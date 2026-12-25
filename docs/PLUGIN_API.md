@@ -113,6 +113,21 @@ class HelloPlugin : ThetaPlugin {
 - 工具侧：命名、Schema、调用状态、审批、执行、结果、超时和崩溃恢复。
 - MCP 和四种 API 协议的映射。
 
+#### 工具注册后，模型如何找到它
+
+宿主先按本次运行的范围筛选工具，再生成发给模型的目录。外部工具按非第一方定义计数，内置工具不占这 64 个名额。
+
+| 当前运行中的外部工具数 | 模型看到的目录 |
+|---|---|
+| 0–64 | 直接提供可用工具的名称、说明和参数 Schema。 |
+| 超过 64 | 内置工具仍直接可见。宿主提供 `host/tool_search` 和 `host/tool_call` 两个入口，按需查找插件、脚本与 MCP 工具。 |
+
+插件仍注册普通 `Tool`。名称应稳定，说明中写清操作对象和用途，便于按关键词或来源检索。模型通过搜索结果中的 `tool` 别名选择目标，把参数放到 `arguments` 对象中。不要在插件里自行拼接模型别名，也不要把整个包装对象当成目标工具的参数。宿主对实际目标执行 Schema 校验、工具规则和资源协调。查不到工具时，先检查本轮是否包含它，再排查名称冲突。外部工具快照上限为 4096，超出后按工具键排序截取。
+
+**无人值守任务**还会应用单独的工具范围。未指定分组时继承常规目录，显式空集合关闭通用工具。设置了分组白名单时，MCP 使用 `MCP` 分组，第三方工具不会因为显示名与内置工具相同而进入白名单。任务管理、会话唤醒和条件盯防工具不会在无人值守任务中开放。任务报告和进度工具另按当前运行启用。
+
+实现见 [目录投影](../agent-core/src/main/kotlin/io/github/bytejuno/thetacore/agent/execution/ToolCatalogProjection.kt)、[宿主目录](../app/src/main/kotlin/io/github/bytejuno/thetacore/plugin/FrozenToolCatalog.kt) 和 [任务工具范围](../app/src/main/kotlin/io/github/bytejuno/thetacore/automation/TaskToolScope.kt)。用户操作见[自动化指南](AUTOMATION.md)。
+
 ### 入口适配器
 
 把一个触发方式接到 Theta 上，比如语音助手、快捷方式、耳机按键。

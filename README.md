@@ -4,17 +4,44 @@
 
 <img src="docs/theta-icon.svg" width="88" height="88" alt="Theta icon" align="right" />
 
-Theta 是一个全开放、可自定义的 Android AI 助手基座。宿主共享 Agent 执行与设备能力，插件可扩展模型协议、工具、运行流程、聊天界面和厂商集成，让定制可以独立安装和分享。
+Theta 是一款可自行配置模型、工具和插件的 Android AI 助手。你可以在同一台设备上并行处理多段对话，让助手在共享工作区里读写文件、操作网页，或在指定时间和设备事件发生时运行任务。
 
-## 宿主共享能力
+[安装与首次对话](#安装与首次对话) · [自动化指南](docs/AUTOMATION.md) · [插件开发](docs/PLUGIN_API.md) · [社区与反馈](#社区与反馈)
 
-- **Agent Core**：账本化执行、崩溃恢复与安全模式、多会话并行与独立模型绑定、3 层上下文窗口自动识别、非破坏性上下文压缩与长期记忆；外部工具超过 64 个时按需懒加载（`tool_search` / `tool_call`）；内置全局 Token 用量与 3 层价格账本（自定义单价 / `models.dev` / 内置参考价）、定时自动化与零 Token 条件轮询 / 后台事件唤醒；支持 OpenAI Chat / Responses、Anthropic 与 Gemini 原生协议，并内置角色卡（SillyTavern PNG/JSON）与备份恢复。
-- **多模态、排版与语音**：内置纯 Compose Markdown 与原生 LaTeX 数学公式渲染、多服务商生图与 Gemini 原生参考图编辑及图片画廊；支持长按听写面板以及多服务商 ASR / TTS 语音朗读（系统、Qwen、MiMo、MiniMax、Gemini、OpenAI）。
-- **终端与 Linux**：本地终端、后台常驻进程及按需 Linux 容器，支持 Root `chroot` / 外部 `proot`，挂载共享工作区。
-- **文件与可视化浏览器**：共享工作区文件直通工具，以及内置共享 WebView 浏览器，支持聊天内实时可视化舞台、页面交互和人工接管浮层。
-- **屏幕与后台虚拟屏**：屏幕控制、Set-of-Mark 标注与后台虚拟屏，结合 Root / Shizuku / 无障碍增强能力；支持聊天内交互式实时预览、单步 `auto / virtual / main` 路由、`present_to_user` 无损迁回主屏与主屏触控即时接管。具体能力取决于设备支持和已授予的权限。
-- **双向外部控制面与快捷入口**：Intent / 分享 / 快捷设置磁贴 / 悬浮球 / 桌面小组件 / 划词提问、本地或局域网 HTTP + SSE API、宿主内置 MCP Server；外部程序可调用宿主，宿主也可使用外部工具。
-- **双外观界面**：默认 **Miuix 0.9.5 液态玻璃**外观（支持毛玻璃开关、深灰/纯黑 AMOLED 夜间底色、多种色板风格与数据主题包），完整保留 **Material 3** 风格、全会话目录大纲与双语设置搜索。
+## 安装与首次对话
+
+需要 **Android 13（API 33）或更高版本**。本文介绍 `main` 分支，安装包的功能取决于它所用的提交。
+
+| 获取方式 | 操作 |
+|---|---|
+| 签名测试包 | 登录 GitHub，打开 [Signed build](https://github.com/ByteJuno/Theta/actions/workflows/signed-build.yml)，选择成功的运行，在 **Artifacts** 下载 `theta-core-release`，解压后安装 `app-release.apk`。产物保留 7 天，下载前核对分支和提交。 |
+| 正式版或预发布版 | [Releases](https://github.com/ByteJuno/Theta/releases) 有对应版本时，下载 `theta-<tag>.apk`，用同页的 `.apk.sha256` 核对文件。 |
+| 本地构建 | 见[从源码构建](#从源码构建)。 |
+
+1. 在欢迎页点 **连接服务商**，或进入 **设置 → 服务商与模型 → 添加服务商**。选择与服务商匹配的协议，按需填写地址和密钥。
+2. 添加或启用对话模型，选为默认模型。新建对话，先发送一条普通消息，确认模型能回复。
+3. 需要自动执行操作时，先到设置中检查工具范围。工具默认可直接执行，可按工具设为询问或停用。只为要使用的功能授予设备权限。普通文字对话无需 Root、Shizuku 或无障碍服务。
+
+如果能连接服务商却无法发送消息，先确认启用的是对话模型，再检查当前会话绑定的模型。已有会话可以单独选模型，排查时可新建对话与默认模型对照。
+
+## 日常使用
+
+| 想做什么 | 从哪里开始 |
+|---|---|
+| 整理多个项目 | 在侧栏用 **分组** 管理对话、项目指令和工作目录。点文件夹标题展开或收起，重启后保留各组状态。可用宽度达到 600 dp 时，可把侧栏固定在对话旁并随时收起。 |
+| 查看模型开销 | 在 **上下文与用量** 查看请求与压缩状态，在 **设置 → 用量统计** 查看全局 Token 用量。费用按自定义价格、手动同步的 `models.dev` 价格、内置参考价的顺序估算，实际扣费以服务商账单为准。 |
+| 持续跟进任务 | 在 **设置 → 定时任务** 选择按时间或按事件触发。每个任务可在侧栏显示一条时间线，预览结果不会挤满对话列表。见[触发条件、归档与排错](docs/AUTOMATION.md)。 |
+| 在当前对话等待结果 | 后台进程结束、计时器或本地条件满足后可以唤醒会话。条件轮询本身不调用模型，唤醒后继续推理会产生用量。 |
+| 浏览网页或操作设备 | 共享浏览器可在聊天内预览、展开和接管。设备操作另有主屏与虚拟屏路由、标注、触控接管和 `present_to_user`。详见[屏幕工具](docs/SCREEN_TOOLS.md)。 |
+| 使用语音和图片 | 长按麦克风听写，上滑取消。可配置语音识别与朗读服务，使用支持的模型生图或用 Gemini 编辑参考图，在画廊跨会话查看结果。 |
+| 从其他应用进入 | 可通过分享、划词、快捷设置磁贴、悬浮球和桌面小组件进入。见[快捷入口](docs/QUICK_ENTRY.md)。 |
+
+## 模型与运行环境
+
+- **模型和上下文**支持 OpenAI Chat / Responses、Anthropic 与 Gemini 原生协议。可按会话选择模型，设置服务商和模型级自定义请求体、上下文窗口及输出上限。上下文压缩保留原始历史。
+- **助手与外观**支持角色卡（SillyTavern PNG/JSON）、人设、技能、长期记忆、备份与恢复。聊天支持 Markdown 和 LaTeX，默认使用 Miuix 液态玻璃外观，可切换到 Material 3。
+- **工具和工作区**支持本地终端、后台进程、共享文件和按需 Linux 环境（Root `chroot` 或外部 `proot`）。外部工具超过 64 个时，模型可用 `tool_search` 检索、用 `tool_call` 调用。
+- **外部集成**支持本地或局域网 HTTP + SSE、内置 MCP Server 和外部 MCP 服务。Agent 执行账本用于追踪工具调用和崩溃恢复。
 
 ## 四类扩展与插件
 
@@ -29,20 +56,16 @@ SDK 的六类宿主桥为 `ModelBridge`、`TerminalBridge`、`WorkspaceBridge`�
 
 dex 插件和 App 同进程运行，采用与 LSPosed 模块相同的显式信任模型：只安装你信任的作者的插件。卸载时立即撤销宿主注册，彻底清理可能需要重启。Hook 目标范围由用户在 LSPosed 中明确选择。
 
-## 下载与安装
-
-前往 [GitHub Releases](https://github.com/ByteJuno/Theta/releases)，选择版本并下载 `theta-<tag>.apk` 安装；同页的 `theta-<tag>.apk.sha256` 用于校验下载文件。Android 最低版本为 13（API 33）。
-
 ## 从源码构建
 
-需要 JDK 17 或更高版本（CI 用 JDK 25）和 Android SDK Platform 37。
+建议与 CI 一致，安装 **JDK 25** 和 **Android SDK Platform 37**。[`agent-core`](agent-core/build.gradle.kts) 选用 JDK 25 工具链，目标字节码为 JVM 17。Windows 下将 `./gradlew` 换为 `.\gradlew.bat`。
 
 ```bash
 ./gradlew assembleDebug
 ./gradlew assembleRelease
 ```
 
-未配置正式签名时，本地 Release 构建使用调试签名。正式发版工作流从受保护的 `release` environment 读取签名材料，并强制校验证书指纹。
+Debug 安装包位于 `app/build/outputs/apk/debug/app-debug.apk`。未配置正式签名时，本地 Release 构建使用调试签名。正式发版工作流从受保护的 `release` environment 读取签名材料，并强制校验证书指纹。
 
 推送版本 tag（例如 `v0.1.0`）或手动运行 [Release 工作流](.github/workflows/release.yml) 并填写已有 tag，即可构建该 tag 对应的正式签名 APK，创建或更新 GitHub Release 并上传 APK 与 SHA-256 校验文件。手动勾选 `prerelease` 或 tag 含 `-` 时标为预发布。仓库管理员需在 `release` environment 中配置签名 secrets，并允许所用发版 ref（自动触发使用 `v*` tags）通过环境保护规则。
 
@@ -66,14 +89,11 @@ dex 插件和 App 同进程运行，采用与 LSPosed 模块相同的显式信�
 | `samples/storage-fixture` | 存储测试夹具 |
 | `samples/official-themes` | 官方主题数据示例，非 Gradle 子模块 |
 
-文档索引：架构设计见 [docs/DESIGN.md](docs/DESIGN.md)，插件 API 见 [docs/PLUGIN_API.md](docs/PLUGIN_API.md)（中文），构建扫描与上架见 [docs/PLUGIN_PUBLISHING.md](docs/PLUGIN_PUBLISHING.md)（英文），主题包格式见 [docs/PLUGIN_THEMES.md](docs/PLUGIN_THEMES.md)（英文），屏幕与虚拟屏工具见 [docs/SCREEN_TOOLS.md](docs/SCREEN_TOOLS.md)（英文），UI 设计规范见 [docs/UI_DESIGN.md](docs/UI_DESIGN.md)（中文）。
+## 开发文档
 
-## 社区与反馈
-
-- Telegram 讨论群：[t.me/AndroidTheta](https://t.me/AndroidTheta)
-- 插件市场目录：[bytejuno.github.io/theta-plugins](https://bytejuno.github.io/theta-plugins/)
-- 讨论与分享：[GitHub Discussions](https://github.com/ByteJuno/Theta/discussions)
-- 问题反馈：[GitHub Issues](https://github.com/ByteJuno/Theta/issues)
+- [宿主架构](docs/DESIGN.md) · [执行协议](docs/PROTOCOL.md) · [账本与归档存储](docs/LEDGER_STORAGE.md)
+- [界面规范](docs/UI_DESIGN.md) · [快捷入口](docs/QUICK_ENTRY.md) · [屏幕与虚拟屏](docs/SCREEN_TOOLS.md)
+- [插件 API](docs/PLUGIN_API.md) · [构建、扫描与上架](docs/PLUGIN_PUBLISHING.md) · [主题包格式](docs/PLUGIN_THEMES.md)
 
 ## 社区与反馈
 
