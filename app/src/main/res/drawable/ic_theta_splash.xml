@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Keep the rounded brand mark inside the system splash icon's safe area. -->
-<inset xmlns:android="http://schemas.android.com/apk/res/android"
-    android:drawable="@drawable/ic_theta_mark"
-    android:inset="22%" />
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/theta_splash_mascot">
+    <target android:name="mascot" android:animation="@animator/theta_hop" />
+    <target android:name="antenna" android:animation="@animator/theta_antenna" />
+    <target android:name="eyes" android:animation="@animator/theta_blink" />
+</animated-vector>
