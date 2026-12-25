@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<objectAnimator xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="600" android:interpolator="@android:interpolator/linear">
+    <!-- Close just before landing, hold through compression and open on the little rebound. -->
+    <propertyValuesHolder android:propertyName="scaleY" android:valueType="floatType">
+        <keyframe android:fraction="0" android:value="1.0" />
+        <keyframe android:fraction="0.51" android:value="1.0" />
+        <keyframe android:fraction="0.55" android:value="0.85" />
+        <keyframe android:fraction="0.61" android:value="0.16" />
+        <keyframe android:fraction="0.67" android:value="0.16" />
+        <keyframe android:fraction="0.74" android:value="0.89" />
+        <keyframe android:fraction="0.79" android:value="1.0" />
+        <keyframe android:fraction="1" android:value="1.0" />
+    </propertyValuesHolder>
+</objectAnimator>

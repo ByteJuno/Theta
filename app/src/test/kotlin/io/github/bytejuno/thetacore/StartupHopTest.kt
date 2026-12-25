@@ -1,34 +1,40 @@
 package io.github.bytejuno.thetacore
 
+import android.app.Application
+import android.graphics.drawable.AnimatedVectorDrawable
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.time.Duration
+import java.time.Instant
 
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [34])
 class StartupHopTest {
-    @Test fun startsAtRestAndSettlesBeforeExit() {
-        assertEquals(HopFrame(0f, 0f, 1f), startupHopFrame(0f))
-        val end = startupHopFrame(HOP_DURATION_MS.toFloat())
-        assertEquals(0f, end.lift, .0001f)
-        assertEquals(0f, end.stretch, .0001f)
-        assertEquals(0f, end.alpha, .0001f)
+    @Test fun onlyWaitsForTheUnplayedPartOfTheHop() {
+        val start = Instant.EPOCH
+        val duration = Duration.ofMillis(600)
+        assertEquals(380L, remainingHopMs(start, duration, start.plusMillis(220)))
+        assertEquals(0L, remainingHopMs(start, duration, start.plusMillis(800)))
+        assertEquals(0L, remainingHopMs(null, duration, start))
+        assertEquals(0L, remainingHopMs(start, null, start))
+        assertEquals(600L, remainingHopMs(start, Duration.ofSeconds(3), start.minusMillis(50)))
     }
 
-    @Test fun anticipationFlightLandingAndSmallRebound() {
-        assertTrue(startupHopFrame(40f).stretch < 0f)
-        val apex = startupHopFrame(200f)
-        assertEquals(.125f, apex.lift, .0001f)
-        assertEquals(0f, startupHopFrame(320f).lift, .0001f)
-        assertTrue(startupHopFrame(344f).stretch < 0f)
-        assertTrue(startupHopFrame(402f).lift in .01f.. .02f)
-    }
+    @Test @Config(qualifiers = "notnight")
+    fun blueMascotOnWhite() = verifyMascot(0xff2554c7.toInt(), 0xffffffff.toInt())
 
-    @Test fun exitOnlyFadesAfterLandingAndNeverReappears() {
-        var alpha = 1f
-        for (ms in 0..HOP_DURATION_MS.toInt()) {
-            val frame = startupHopFrame(ms.toFloat())
-            assertTrue(frame.alpha in 0f..alpha)
-            if (ms <= 360) assertEquals(1f, frame.alpha, 0f)
-            alpha = frame.alpha
-        }
+    @Test @Config(qualifiers = "night")
+    fun whiteMascotWithBlueEyes() = verifyMascot(0xffffffff.toInt(), 0xff2554c7.toInt())
+
+    private fun verifyMascot(body: Int, eyes: Int) {
+        val context = RuntimeEnvironment.getApplication()
+        assertEquals(body, context.getColor(R.color.splash_body))
+        assertEquals(eyes, context.getColor(R.color.splash_eyes))
+        assertTrue(context.getDrawable(R.drawable.ic_theta_splash) is AnimatedVectorDrawable)
     }
 }
