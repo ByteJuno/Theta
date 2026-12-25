@@ -24,7 +24,7 @@
     <string name="palette_charcoal">Charcoal</string>
     <string name="palette_wallpaper">Wallpaper</string>
     <string name="palette_wallpaper_note">Wallpaper colors control the accent. Select built-in colors to choose your own.</string>
-    <string name="palette_cobalt">Cobalt</string>
+    <string name="palette_cobalt">Default</string>
     <string name="palette_violet">Violet</string>
     <string name="palette_rose">Rose</string>
     <string name="palette_red">Red</string>

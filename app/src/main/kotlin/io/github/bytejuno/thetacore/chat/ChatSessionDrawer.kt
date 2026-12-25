@@ -46,10 +46,7 @@ import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.NewMessage
 import top.yukonga.miuix.kmp.squircle.squircleSurface
-import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -160,30 +157,8 @@ internal fun ColumnScope.ChatSessionDrawer(
                 ThetaBrandMark(Modifier.size(28.dp))
                 Text(strings.get(R.string.app_name), style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                if (tokens.hyper) {
-                    ThetaIconButton(
-                        enabled = enabled,
-                        onClick = { closeDrawer(actions.newSession) },
-                        modifier = Modifier.size(48.dp).background(
-                            color = colors.primaryContainer, shape = CircleShape,
-                        ),
-                    ) {
-                        Icon(
-                            painter = rememberSymbolPainter(MiuixIcons.Symbol.NewMessage),
-                            contentDescription = strings.get(R.string.chat_drawer_new_chat),
-                            modifier = Modifier.size(22.dp),
-                            tint = colors.onPrimaryContainer.copy(alpha = if (enabled) 1f else 0.38f),
-                        )
-                    }
-                } else {
-                    ThetaIconButton(enabled = enabled, onClick = { closeDrawer(actions.newSession) },
-                        modifier = Modifier.size(48.dp)) {
-                        Surface(shape = CircleShape, color = colors.surfaceContainerHigh, modifier = Modifier.size(32.dp)) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(painterResource(R.drawable.ic_chat_new), strings.get(R.string.chat_drawer_new_chat), Modifier.size(18.dp))
-                            }
-                        }
-                    }
+                NewConversationButton(enabled, strings.get(R.string.chat_drawer_new_chat)) {
+                    closeDrawer(actions.newSession)
                 }
             }
             DrawerSearch(

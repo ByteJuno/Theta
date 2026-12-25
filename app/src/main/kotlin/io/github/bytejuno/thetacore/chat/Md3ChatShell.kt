@@ -112,9 +112,7 @@ private fun Md3ChatTopBar(snapshot: ChatUiSnapshot, actions: ChatUiActions, open
                 Icon(painterResource(R.drawable.ic_chat_chevron_down), null, Modifier.size(14.dp), tint = colors.onSurfaceVariant)
             }
         }
-        FilledTonalIconButton(onClick = actions.newSession, enabled = chatShellSessionEnabled(snapshot)) {
-            Icon(painterResource(R.drawable.ic_chat_new), strings.get(R.string.chat_new), Modifier.size(20.dp))
-        }
+        NewConversationButton(chatShellSessionEnabled(snapshot), strings.get(R.string.chat_new), onClick = actions.newSession)
     }
 }
 

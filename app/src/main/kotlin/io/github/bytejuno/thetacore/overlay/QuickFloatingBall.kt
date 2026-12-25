@@ -426,7 +426,7 @@ internal class QuickFloatingBall(
         background = if (hide) separatedBackground(dark, Gravity.TOP) else rowBackground(dark)
         setPadding(application.dp(10), 0, application.dp(10), 0)
         val icon = context.getDrawable(iconResource)?.let { DrawableCompat.wrap(it).mutate() }?.apply {
-            DrawableCompat.setTint(this, if (hide) muted else Color.parseColor(if (dark) "#87BAFF" else "#0B57D0"))
+            DrawableCompat.setTint(this, if (hide) muted else Color.parseColor(if (dark) "#F2F2F2" else "#111111"))
             val size = application.dp(if (hide) 16 else 18)
             setBounds(0, 0, size, size)
         }

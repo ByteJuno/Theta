@@ -37,7 +37,6 @@ private val TASK_CHANNEL = TaskChannel.RUNNING.id
 private val WAITING_CHANNEL = TaskChannel.ATTENTION.id
 private const val TASK_NOTIFICATION = 8301
 private const val WAITING_NOTIFICATION = 8302
-private const val BRAND_COLOR = 0xFF2554C7.toInt()
 internal const val EXECUTION_ID = "execution_id"
 
 internal class AndroidChatTaskPresence(
@@ -227,7 +226,6 @@ internal class AndroidChatTaskPresence(
 
     private fun base(channel: String, text: String) = Notification.Builder(context, channel)
         .setSmallIcon(R.drawable.ic_theta_waiting)
-        .setColor(BRAND_COLOR)
         .setContentTitle(context.getString(R.string.app_name))
         .setContentText(text)
         .setStyle(Notification.BigTextStyle().bigText(text))
@@ -311,7 +309,6 @@ internal class AndroidChatTaskPresence(
                 progress is ChatTaskProgress.Tool -> R.drawable.ic_theta_working
                 else -> R.drawable.ic_theta_thinking
             })
-            .setColor(BRAND_COLOR)
             .setContentTitle(headline)
             .setContentIntent(open)
             .setVisibility(Notification.VISIBILITY_PRIVATE)

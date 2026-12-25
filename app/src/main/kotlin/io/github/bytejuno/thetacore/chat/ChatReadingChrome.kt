@@ -45,6 +45,34 @@ import top.yukonga.miuix.kmp.icon.symbol.Sidebar
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 @Composable
+internal fun NewConversationButton(
+    enabled: Boolean,
+    description: String,
+    backdrop: Backdrop? = null,
+    onClick: () -> Unit,
+) {
+    if (LocalThetaThemeTokens.current.hyper) {
+        GlassIconButton(
+            onClick = { if (enabled) onClick() },
+            backdrop = backdrop,
+            size = GlassTopAppBarDefaults.ButtonSize,
+            modifier = if (enabled) Modifier else Modifier.semantics { disabled() },
+        ) {
+            Icon(
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.NewMessage),
+                contentDescription = description,
+                modifier = Modifier.size(28.dp),
+                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else .38f),
+            )
+        }
+    } else {
+        FilledTonalIconButton(onClick = onClick, enabled = enabled) {
+            Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_chat_new), description, Modifier.size(20.dp))
+        }
+    }
+}
+
+@Composable
 internal fun MiuixChatTopBar(
     snapshot: ChatUiSnapshot,
     actions: ChatUiActions,
@@ -168,18 +196,7 @@ internal fun MiuixChatTopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            GlassIconButton(
-                onClick = { if (enabled) newSession() },
-                backdrop = backdrop,
-                modifier = if (!enabled) Modifier.semantics { disabled() } else Modifier,
-            ) {
-                Icon(
-                    painter = rememberSymbolPainter(MiuixIcons.Symbol.NewMessage),
-                    contentDescription = strings.get(R.string.chat_new),
-                    modifier = Modifier.size(25.dp),
-                    tint = colors.onSurface.copy(alpha = if (enabled) 1f else 0.38f),
-                )
-            }
+            NewConversationButton(enabled, strings.get(R.string.chat_new), backdrop, newSession)
             GlassIconButton(
                 onClick = { showMenu = true },
                 backdrop = backdrop,

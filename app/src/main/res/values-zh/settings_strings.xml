@@ -11,10 +11,10 @@
     <string name="settings_theme_light">浅色</string>
     <string name="settings_theme_dark">深色</string>
     <string name="settings_theme_palette">配色方案</string>
-    <string name="settings_theme_brand">Theta 品牌默认色 · 钴蓝与暖金</string>
+    <string name="settings_theme_brand">经典配色</string>
     <string name="settings_theme_failed">无法读取或保存主题，已保留上次保存的选择。请重新加载或重试。</string>
     <string name="settings_future_themes">主题皮肤包</string>
-    <string name="settings_future_themes_detail">数据插件主题皮肤包将在后续版本开放。目前可使用上方的系统配色或 Theta 品牌色。</string>
+    <string name="settings_future_themes_detail">可选择经典配色、系统动态色或已安装的插件主题。</string>
     <string name="settings_future_chat">聊天界面插件</string>
     <string name="settings_future_chat_detail">自定义聊天界面将在后续版本开放。目前使用 Theta 内置聊天界面与安全控件。</string>
     <string name="settings_persona_busy">请先完成或停止当前任务，再更改人设。</string>

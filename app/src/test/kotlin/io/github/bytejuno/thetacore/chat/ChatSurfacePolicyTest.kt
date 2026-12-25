@@ -10,13 +10,13 @@ import org.junit.Test
 import java.time.*
 
 class ChatSurfacePolicyTest {
-    @Test fun themeUsesBrandLightDarkAndRejectsMalformedColors() {
+    @Test fun themeUsesClassicLightDarkAndRejectsMalformedColors() {
         val light = thetaBrandScheme(false)
         val dark = thetaBrandScheme(true)
-        assertEquals(0xFF2554C7.toInt(), light.primary.toArgb())
-        assertEquals(0xFFF7F8FA.toInt(), light.surface.toArgb())
-        assertEquals(0xFF0E1015.toInt(), dark.surface.toArgb())
-        assertEquals(0xFFFFC94D.toInt(), thetaTokens(dark).brandAccent.toArgb())
+        assertEquals(hyperBrandScheme(false).primary.toArgb(), light.primary.toArgb())
+        assertEquals(0xFFF7F7F7.toInt(), light.surface.toArgb())
+        assertEquals(0xFF141414.toInt(), dark.surface.toArgb())
+        assertEquals(dark.primary.toArgb(), thetaTokens(dark).brandAccent.toArgb())
         assertEquals(light.primaryContainer, thetaTokens(light).userBubbleContainer)
         assertNotEquals(thetaTokens(light).composerContainer, thetaTokens(dark).composerContainer)
         assertEquals(brandColor("#aAbBcC"), brandColor("#AABBCC"))

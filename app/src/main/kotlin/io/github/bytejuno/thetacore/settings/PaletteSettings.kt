@@ -102,7 +102,8 @@ internal fun PaletteSettings(state: ThemePreferenceState, enabled: Boolean) {
                         Box(Modifier.size(48.dp).clip(CircleShape)
                             .selectable(selected, role = Role.RadioButton) { accent = option }
                             .semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
-                            val tone = if (darkNow) option.night else option.day
+                            val tone = if (option == Accent.COBALT && style == PaletteStyle.ORIGINAL)
+                                thetaBrandScheme(darkNow).primary else if (darkNow) option.night else option.day
                             val rim = if (selected) Modifier.border(2.dp, tone, CircleShape) else Modifier
                             Box(rim.size(42.dp).padding(5.dp).background(tone, CircleShape), contentAlignment = Alignment.Center) {
                                 if (selected) Box(Modifier.size(10.dp).background(if (darkNow) Color.Black else Color.White, CircleShape))

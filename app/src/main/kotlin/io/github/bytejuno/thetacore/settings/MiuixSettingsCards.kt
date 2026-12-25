@@ -87,7 +87,6 @@ internal fun MiuixLink(
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val isDark = colors.surface.luminance() < .5f
     WithSafeSquircle {
         BasicComponent(
             modifier = modifier.fillMaxWidth().semantics(mergeDescendants = true) {
@@ -105,21 +104,11 @@ internal fun MiuixLink(
                 { Box(if (enabled) Modifier else Modifier.alpha(0.45f)) { leadingContent() } }
             } else icon?.let { resource ->
                 {
-                    val accent = iconTint ?: colors.primary
-                    WithSafeSquircle {
-                        Box(
-                            Modifier.padding(end = 4.dp).size(28.dp).squircleSurface(
-                                color = if (enabled) accent.copy(alpha = if (isDark) 0.20f else 0.13f) else colors.surfaceContainerHigh,
-                                cornerRadius = thetaCorner(Corner.TAG),
-                            ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                painterResource(resource), null, Modifier.size(18.dp),
-                                tint = if (enabled) accent else colors.disabledContentColor,
-                            )
-                        }
-                    }
+                    val accent = iconTint ?: colors.onSurfaceVariant
+                    Icon(
+                        painterResource(resource), null, Modifier.padding(end = 8.dp).size(24.dp),
+                        tint = if (enabled) accent else colors.disabledContentColor,
+                    )
                 }
             },
             endActions = {

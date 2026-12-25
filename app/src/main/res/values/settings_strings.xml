@@ -11,10 +11,10 @@
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_theme_palette">Color palette</string>
-    <string name="settings_theme_brand">Theta brand colors · cobalt blue &amp; warm gold</string>
+    <string name="settings_theme_brand">Classic colors</string>
     <string name="settings_theme_failed">Could not read or save the theme. Your last saved choice is kept. Reload or try again.</string>
     <string name="settings_future_themes">Theme packs</string>
-    <string name="settings_future_themes_detail">Data plugin theme packs will be available in a future update. Choose system or Theta colors above for now.</string>
+    <string name="settings_future_themes_detail">Choose classic colors, system colors, or an installed theme.</string>
     <string name="settings_future_chat">Chat interface plugins</string>
     <string name="settings_future_chat_detail">Custom chat interfaces are planned for a future update. Theta currently uses its built-in chat interface and safety controls.</string>
     <string name="settings_persona_busy">Finish or stop the current task before changing the persona.</string>
