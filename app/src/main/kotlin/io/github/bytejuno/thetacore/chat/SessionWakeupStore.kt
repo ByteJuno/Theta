@@ -85,6 +85,7 @@ internal class SessionWakeupStore(directory: File) {
         watch.terminalSessionId?.let { put("terminalSessionId", it) }
         put("cancelCondition", watch.cancelCondition.name)
         put("exactWakeup", watch.exactWakeup)
+        watch.watchSpec?.let { put("watchSpec", encodeWatchSpec(it)) }
     }
 
     private fun decodeWatch(obj: JsonObject): SessionWakeupWatch = SessionWakeupWatch(
@@ -101,6 +102,34 @@ internal class SessionWakeupStore(directory: File) {
         cancelCondition = obj["cancelCondition"]?.jsonPrimitive?.contentOrNull
             ?.let { WakeupCancelCondition.valueOf(it) } ?: WakeupCancelCondition.ANY_EVENT,
         exactWakeup = obj["exactWakeup"]?.jsonPrimitive?.booleanOrNull ?: true,
+        watchSpec = (obj["watchSpec"] as? JsonObject)?.let { decodeWatchSpec(it) },
+    )
+
+    private fun encodeWatchSpec(spec: SessionWatchSpec): JsonObject = buildJsonObject {
+        put("probeKind", spec.probeKind.name)
+        spec.toolKey?.let { put("toolKey", it) }
+        spec.toolArgsJson?.let { put("toolArgsJson", it) }
+        spec.url?.let { put("url", it) }
+        put("triggerMode", spec.triggerMode.name)
+        spec.matchRegex?.let { put("matchRegex", it) }
+        spec.alsoWakeOnRegex?.let { put("alsoWakeOnRegex", it) }
+        put("ignoreCase", spec.ignoreCase)
+        spec.baselineHash?.let { put("baselineHash", it) }
+        put("expiresAtMs", spec.expiresAtMs)
+    }
+
+    private fun decodeWatchSpec(obj: JsonObject): SessionWatchSpec = SessionWatchSpec(
+        probeKind = WatchProbeKind.valueOf(obj["probeKind"]!!.jsonPrimitive.content),
+        toolKey = obj["toolKey"]?.jsonPrimitive?.contentOrNull,
+        toolArgsJson = obj["toolArgsJson"]?.jsonPrimitive?.contentOrNull,
+        url = obj["url"]?.jsonPrimitive?.contentOrNull,
+        triggerMode = obj["triggerMode"]?.jsonPrimitive?.contentOrNull
+            ?.let { WatchTriggerMode.valueOf(it) } ?: WatchTriggerMode.CHANGED,
+        matchRegex = obj["matchRegex"]?.jsonPrimitive?.contentOrNull,
+        alsoWakeOnRegex = obj["alsoWakeOnRegex"]?.jsonPrimitive?.contentOrNull,
+        ignoreCase = obj["ignoreCase"]?.jsonPrimitive?.booleanOrNull ?: true,
+        baselineHash = obj["baselineHash"]?.jsonPrimitive?.contentOrNull,
+        expiresAtMs = obj["expiresAtMs"]!!.jsonPrimitive.longOrNull ?: 0L,
     )
 
     private fun encodeEvent(event: SessionWakeupEvent): JsonObject = buildJsonObject {
@@ -117,6 +146,9 @@ internal class SessionWakeupStore(directory: File) {
         put("processLostAfterRestart", event.processLostAfterRestart)
         event.terminalSessionId?.let { put("terminalSessionId", it) }
         put("iterationRemaining", event.iterationRemaining)
+        event.triggerReason?.let { put("triggerReason", it) }
+        put("timedOut", event.timedOut)
+        put("checkCount", event.checkCount)
     }
 
     private fun decodeEvent(obj: JsonObject): SessionWakeupEvent = SessionWakeupEvent(
@@ -133,6 +165,9 @@ internal class SessionWakeupStore(directory: File) {
         processLostAfterRestart = obj["processLostAfterRestart"]?.jsonPrimitive?.booleanOrNull ?: false,
         terminalSessionId = obj["terminalSessionId"]?.jsonPrimitive?.contentOrNull,
         iterationRemaining = obj["iterationRemaining"]?.jsonPrimitive?.intOrNull ?: 0,
+        triggerReason = obj["triggerReason"]?.jsonPrimitive?.contentOrNull,
+        timedOut = obj["timedOut"]?.jsonPrimitive?.booleanOrNull ?: false,
+        checkCount = obj["checkCount"]?.jsonPrimitive?.intOrNull ?: 0,
     )
 
     private companion object {

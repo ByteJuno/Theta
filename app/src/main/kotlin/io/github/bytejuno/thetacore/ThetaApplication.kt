@@ -54,6 +54,7 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
     internal val floatingProgress by lazy { io.github.bytejuno.thetacore.overlay.FloatingProgressRuntime(this) }
     internal val quickFloatingBall by lazy { io.github.bytejuno.thetacore.overlay.QuickFloatingBall(this, { crashRecovery.policy.skipCode || crashRecovery.policy.skipData }, { floatingProgress.isOverlayActive }) }
     internal val chatTaskPresence by lazy { io.github.bytejuno.thetacore.overlay.floatingTaskPresence(this) }
+    private val watchWebHttp by lazy { io.github.bytejuno.thetacore.web.WebHttp() }
     internal val sessionWakeups: io.github.bytejuno.thetacore.chat.SessionWakeupCoordinator by lazy {
         val terminal = io.github.bytejuno.thetacore.terminal.TerminalRuntime.get(this).executor
         io.github.bytejuno.thetacore.chat.SessionWakeupCoordinator(
@@ -64,6 +65,8 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
             unobserveProcessExit = { tid -> terminal.unobserveSessionExit(tid) },
             isProcessRunning = { tid -> terminal.isSessionRunning(tid) },
             readProcessTail = { tid -> terminal.readSessionTail(tid) },
+            runToolProbe = io.github.bytejuno.thetacore.chat.catalogToolWatchProbe(::hostTools),
+            runHttpProbe = io.github.bytejuno.thetacore.chat.httpWatchProbe(watchWebHttp),
             presence = chatTaskPresence,
             wakeSession = { sessionId, event -> chat.wakeFromEvent(sessionId, event) },
         )
@@ -215,6 +218,8 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
                         io.github.bytejuno.thetacore.hook.HookStatusTool(this@ThetaApplication))
                     it.catalog.registerHost(io.github.bytejuno.thetacore.chat.SESSION_WAKEUP_TOOL_KEY, "1",
                         io.github.bytejuno.thetacore.chat.SessionScheduleTool(sessionWakeups))
+                    it.catalog.registerHost(io.github.bytejuno.thetacore.chat.SESSION_WATCH_TOOL_KEY, "1",
+                        io.github.bytejuno.thetacore.chat.SessionWatchTool(sessionWakeups, ::hostTools, watchWebHttp))
                     mcp.attach(it.catalog)
                     Log.i("ThetaHostTools", "Host tools initialized")
                 }

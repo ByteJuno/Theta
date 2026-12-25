@@ -28,7 +28,7 @@ import org.robolectric.annotation.GraphicsMode
 class ChatWaitingBannerTest {
     @get:Rule val rule = createEmptyComposeRule()
 
-    private fun verifyBanner(style: UiStyle) {
+    private fun verifyTimerBanner(style: UiStyle) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {
             val activity = controller.get()
@@ -69,10 +69,14 @@ class ChatWaitingBannerTest {
             }
             rule.waitForIdle()
             rule.onNodeWithTag(ChatWaitingUiKeys.BANNER).assertIsDisplayed()
-            rule.onNodeWithText(
-                activity.getString(R.string.chat_wakeup_waiting_timer, "PR #42 CI", activity.getString(R.string.chat_wakeup_in_minutes, 1L)),
-            ).assertIsDisplayed()
-            rule.onNodeWithText(activity.getString(R.string.chat_wakeup_waiting_more, 1)).assertIsDisplayed()
+            rule.onNodeWithText("PR #42 CI").assertIsDisplayed()
+            val expectedBase = activity.getString(
+                R.string.chat_wakeup_next_check_in,
+                activity.getString(R.string.chat_wakeup_in_minutes, 1L),
+            )
+            rule.onNodeWithText(activity.getString(R.string.chat_wakeup_status_with_more, expectedBase, 1))
+                .assertIsDisplayed()
+            rule.onNodeWithTag(ChatWaitingUiKeys.STATUS).assertIsDisplayed()
             rule.onNodeWithText(activity.getString(R.string.chat_wakeup_limit_reached)).assertIsDisplayed()
 
             rule.onNodeWithTag(ChatWaitingUiKeys.CHECK_NOW).performClick()
@@ -84,7 +88,56 @@ class ChatWaitingBannerTest {
         }
     }
 
-    @Test fun hyperBannerRendersCountdownMoreLimitAndActions() = verifyBanner(UiStyle.HYPER)
+    private fun verifyConditionWatchBanner(style: UiStyle) {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            runBlocking { themePreferenceStore(activity).setUiStyle(style) }
+            val baseNow = 200_000L
+            val wakeups = listOf(
+                SessionWakeupSummary(
+                    id = "w-watch",
+                    kind = SessionWakeupKind.CONDITION_WATCH,
+                    label = "Theta #359/#360 CI",
+                    triggerAtMs = baseNow + 3_600_000L,
+                    terminalSessionId = null,
+                    remainingIterations = 1,
+                    intervalSeconds = 20,
+                    lastCheckedAtMs = baseNow - 12_000L,
+                    checkCount = 4,
+                ),
+            )
+            val view = ComposeView(activity)
+            activity.setContentView(view)
+            view.setContent {
+                ThetaTheme {
+                    ChatWaitingBanner(
+                        wakeups = wakeups,
+                        limitReached = false,
+                        onCheckNow = {},
+                        onCancel = {},
+                        nowMs = { baseNow },
+                    )
+                }
+            }
+            rule.waitForIdle()
+            rule.onNodeWithTag(ChatWaitingUiKeys.BANNER).assertIsDisplayed()
+            rule.onNodeWithText("Theta #359/#360 CI").assertIsDisplayed()
+            val expectedStatus = activity.getString(
+                R.string.chat_wakeup_watching_checked_ago,
+                activity.getString(R.string.chat_wakeup_ago_seconds, 12L),
+            )
+            rule.onNodeWithText(expectedStatus).assertIsDisplayed()
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
 
-    @Test fun materialBannerRendersCountdownMoreLimitAndActions() = verifyBanner(UiStyle.MATERIAL3)
+    @Test fun hyperTimerBannerRendersTwoLinesLimitAndActions() = verifyTimerBanner(UiStyle.HYPER)
+
+    @Test fun materialTimerBannerRendersTwoLinesLimitAndActions() = verifyTimerBanner(UiStyle.MATERIAL3)
+
+    @Test fun hyperConditionWatchBannerRendersLiveCheckedAgo() = verifyConditionWatchBanner(UiStyle.HYPER)
+
+    @Test fun materialConditionWatchBannerRendersLiveCheckedAgo() = verifyConditionWatchBanner(UiStyle.MATERIAL3)
 }

@@ -1,10 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="chat_builtin_session_schedule">定时唤醒会话</string>
+    <string name="chat_builtin_session_watch">持续盯防任务</string>
     <string name="chat_task_waiting_background">后台等待中：%1$s</string>
     <string name="chat_wakeup_waiting_process">等待后台任务：%1$s</string>
     <string name="chat_wakeup_waiting_timer">下次检查：%1$s（%2$s）</string>
     <string name="chat_wakeup_waiting_more">另有 %1$d 项</string>
+    <string name="chat_wakeup_watching_interval">持续盯防中 · 每 %1$d 秒</string>
+    <string name="chat_wakeup_watching_checked_ago">持续盯防中 · %1$s前已查</string>
+    <string name="chat_wakeup_running_process">后台运行中</string>
+    <string name="chat_wakeup_next_check_in">%1$s后复查</string>
+    <string name="chat_wakeup_status_with_more">%1$s · 另有 %2$d 项</string>
+    <string name="chat_wakeup_ago_seconds">%1$d 秒</string>
+    <string name="chat_wakeup_ago_minutes">%1$d 分钟</string>
+    <string name="chat_wakeup_ago_just_now">刚刚</string>
     <string name="chat_wakeup_check_now">立即检查</string>
     <string name="chat_wakeup_cancel">取消</string>
     <string name="chat_wakeup_limit_reached">已达自动唤醒上限，发送消息即可继续。</string>
