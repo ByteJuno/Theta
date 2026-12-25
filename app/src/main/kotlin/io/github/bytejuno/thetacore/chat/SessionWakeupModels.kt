@@ -177,6 +177,7 @@ internal data class SessionWakeupSummary(
     val checkCount: Int = 0,
     val awaitingDelivery: Boolean = false,
     val blocked: Boolean = false,
+    val held: Boolean = false,
 )
 
 internal enum class WakeDeliveryResult {
@@ -186,11 +187,21 @@ internal enum class WakeDeliveryResult {
     MISSING_SESSION,
 }
 
+internal enum class TaskPhase { WAITING, READY, CONTINUING, FINISHED, INTERRUPTED, CANCELLED, TIMED_OUT, HELD, RESUMED, FAILED }
+
+/** Bounded, display-only log. Neither command output nor continuation instructions are copied here. */
+internal data class TaskCheckpoint(
+    val session: String, val watch: String, val group: String, val label: String,
+    val phase: TaskPhase, val time: Long,
+)
+
 internal data class SessionWakeupBook(
     val version: Int = 1,
     val watches: List<SessionWakeupWatch> = emptyList(),
     val pendingEvents: List<SessionWakeupEvent> = emptyList(),
     val autoWakeCounts: Map<String, Int> = emptyMap(),
+    val heldSessions: Set<String> = emptySet(),
+    val trail: List<TaskCheckpoint> = emptyList(),
 )
 
 internal fun sanitizeWakeupLabel(raw: String?, fallback: String): String {

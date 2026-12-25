@@ -186,7 +186,8 @@ internal object HistoryCodec {
                 "sessionId" to v.sessionId, "runId" to v.runId, "unattended" to v.unattended,
                 "stepId" to v.stepId, "assistant" to v.assistant, "resultReader" to v.resultReader)
             is CallLocation -> fields("callId" to v.callId, "revision" to v.revision, "batchHash" to v.batchHash)
-            is StoredMessage -> fields("role" to v.role, "parts" to v.parts)
+            is StoredMessage -> if (v.taskEventId == null) fields("role" to v.role, "parts" to v.parts)
+                else fields("role" to v.role, "parts" to v.parts, "taskEventId" to v.taskEventId)
             is StoredPart -> {
                 val base = mutableListOf<Pair<String, Any?>>(
                     "kind" to v.kind, "text" to v.text, "name" to v.name, "args" to v.args,

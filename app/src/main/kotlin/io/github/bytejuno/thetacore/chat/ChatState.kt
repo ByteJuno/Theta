@@ -68,6 +68,7 @@ internal data class ChatState(
     val compactionStatus: CompactionStatusRecord? = null,
     val followUps: List<ComposerFollowUp> = emptyList(),
     val pendingWakeups: List<SessionWakeupSummary> = emptyList(),
+    val taskTrail: List<TaskCheckpoint> = emptyList(),
     val wakeupLimitReached: Boolean = false,
     val sessionUsage: io.github.bytejuno.thetacore.usage.SessionUsageRecord? = null,
 ) {

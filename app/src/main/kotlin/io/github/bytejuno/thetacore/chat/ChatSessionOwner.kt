@@ -95,6 +95,11 @@ internal class ChatSessionOwner(
                 }
             }
             scope.launch {
+                coordinator.timeline.collect { all ->
+                    mutable.update { current -> current.copy(taskTrail = current.sessionId?.let { all[it] }.orEmpty()) }
+                }
+            }
+            scope.launch {
                 coordinator.autoWakeLimitReached.collect { reached ->
                     mutable.update { current ->
                         val sid = current.sessionId ?: return@update current
@@ -582,6 +587,7 @@ internal class ChatSessionOwner(
                 active = running != null, executionId = running?.executionId,
                 activeSessionIds = activeIds, activeExecutionIds = executionIds,
                 timelineTiming = running?.timelineTiming,
+                taskTrail = sessionWakeups?.timeline?.value?.get(key).orEmpty(),
                 pendingWakeups = sessionWakeups?.watchesBySession?.value?.get(key).orEmpty(),
                 wakeupLimitReached = sessionWakeups?.autoWakeLimitReached?.value?.contains(key) == true)
             val nextPage = pageState(disk, null, activeForDisk = running != null)(initial)
@@ -1593,6 +1599,10 @@ internal class ChatSessionOwner(
             catch (error: Exception) { recordDiagnostic(error) }
             try { controls.finished(run.sessionId, run.executionId, notice, finalSnapshot.result, run.history) }
             catch (error: Exception) { reportRunError(run.sessionId, error) }
+            if (run.fromWakeup) {
+                try { sessionWakeups?.finishContinuation(run.sessionId, completed) }
+                catch (error: Exception) { recordDiagnostic(error) }
+            }
             val waitingWakeup = sessionWakeups?.hasPendingWakeupsNow(run.sessionId) == true
             if (run.sessionId !in activeRuns) {
                 sessionWakeups?.onSessionIdle(run.sessionId)
@@ -1936,6 +1946,10 @@ internal class ChatSessionOwner(
             recordDiagnostic(error)
             WakeDeliveryResult.BLOCKED
         }
+    }
+
+    fun holdTaskDelivery(sessionId: String, hold: Boolean) {
+        scope.launch { sessionWakeups?.holdDelivery(sessionId, hold) }
     }
 
     fun triggerWakeupNow(sessionId: String, watchId: String) {

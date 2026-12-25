@@ -57,6 +57,39 @@ class SessionWakeupCoordinatorTest {
         onApproval = { _, _ -> true },
     )
 
+    @Test fun heldResultsSurviveRestartAndResumeOnce() = runBlocking {
+        val dir = Files.createTempDirectory("hold-restart").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val delivered = CopyOnWriteArrayList<SessionWakeupEvent>()
+        fun coordinator() = SessionWakeupCoordinator(
+            store = SessionWakeupStore(dir), scheduler = FakeScheduler(), scope = scope,
+            wakeSession = { _, event -> delivered += event; WakeDeliveryResult.DISPATCHED },
+        )
+        try {
+            val original = coordinator()
+            original.initialize()
+            val watch = original.registerTimerWatch("home", 60, "resume")
+            original.holdDelivery("home", true)
+            original.onTimerFired(watch.id)
+            val restarted = coordinator()
+            restarted.initialize()
+            assertTrue(delivered.isEmpty())
+            assertTrue(restarted.watchesBySession.value.getValue("home").single().held)
+            restarted.holdDelivery("home", false)
+            restarted.drainSession("home")
+            assertEquals(watch.id, delivered.single().watchId)
+            restarted.finishContinuation("home", true)
+            val rows = restarted.timeline.value.getValue("home")
+            assertEquals(TaskPhase.FINISHED, rows.last().phase)
+            assertTrue(rows.all { it.group == watch.id })
+            restarted.onSessionDeleted("home")
+            assertTrue(restarted.timeline.value.isEmpty())
+        } finally {
+            scope.cancel()
+            dir.deleteRecursively()
+        }
+    }
+
     @Test
     fun storeRoundTripPersistsWatchesEventsAndCounts() {
         val dir = Files.createTempDirectory("wakeup-store").toFile()

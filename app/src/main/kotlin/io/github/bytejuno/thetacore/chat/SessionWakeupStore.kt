@@ -43,6 +43,17 @@ internal class SessionWakeupStore(directory: File) {
                 watches = watches,
                 pendingEvents = pendingEvents,
                 autoWakeCounts = autoWakeCounts,
+                heldSessions = root["heldSessions"]?.jsonArray.orEmpty().mapNotNull {
+                    (it as? JsonPrimitive)?.contentOrNull
+                }.toSet(),
+                trail = root["trail"]?.jsonArray.orEmpty().takeLast(256).mapNotNull { item ->
+                    runCatching {
+                        val row = item.jsonObject
+                        fun field(name: String) = row.getValue(name).jsonPrimitive.content
+                        TaskCheckpoint(field("session"), field("watch"), field("group"), field(KEY_LABEL),
+                            TaskPhase.valueOf(field("phase")), field("time").toLong())
+                    }.getOrNull()
+                },
             )
         }.getOrElse { SessionWakeupBook() }
     }
@@ -65,6 +76,13 @@ internal class SessionWakeupStore(directory: File) {
 
     private fun encodeBook(book: SessionWakeupBook): JsonObject = buildJsonObject {
         put("version", BOOK_VERSION)
+        put("heldSessions", buildJsonArray { book.heldSessions.forEach { add(JsonPrimitive(it)) } })
+        put("trail", buildJsonArray {
+            book.trail.forEach { entry -> add(buildJsonObject {
+                put("session", entry.session); put("watch", entry.watch); put("group", entry.group)
+                put(KEY_LABEL, entry.label); put("phase", entry.phase.name); put("time", entry.time)
+            }) }
+        })
         put("watches", buildJsonArray { book.watches.forEach { add(encodeWatch(it)) } })
         put("pendingEvents", buildJsonArray { book.pendingEvents.forEach { add(encodeEvent(it)) } })
         put("autoWakeCounts", buildJsonObject {

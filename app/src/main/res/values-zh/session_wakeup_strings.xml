@@ -24,4 +24,19 @@
     <string name="chat_task_queued">结果已就绪 · 等待会话空闲</string>
     <string name="chat_task_blocked">暂时无法继续 · 请检查会话后重试</string>
     <string name="chat_task_retry">重试</string>
+    <string name="task_history_title">任务时间线</string>
+    <string name="task_hold_delivery">暂停自动续接</string>
+    <string name="task_resume_delivery">恢复自动续接</string>
+    <string name="task_hold_hint">暂停期间后台命令和监听仍在运行，结果会保留到恢复后处理。</string>
+    <string name="task_resume_short">恢复</string>
+    <string name="task_held">已暂停自动续接</string>
+    <string name="task_waiting">开始等待</string>
+    <string name="task_ready">结果已就绪</string>
+    <string name="task_continuing">正在续接</string>
+    <string name="task_finished">本轮处理完成</string>
+    <string name="task_interrupted">执行中断，需核实状态</string>
+    <string name="task_cancelled">已取消</string>
+    <string name="task_timed_out">监听超时</string>
+    <string name="task_resumed">已恢复续接</string>
+    <string name="task_failed">命令失败</string>
 </resources>
