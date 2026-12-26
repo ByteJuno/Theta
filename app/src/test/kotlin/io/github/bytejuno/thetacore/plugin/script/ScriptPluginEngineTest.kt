@@ -199,6 +199,18 @@ class ScriptPluginEngineTest {
             assertTrue(manager.setPackageEnabled("demo.scripts", false))
             assertFalse(catalog.registeredDefinitions().any { it.toolKey == "script/demo.scripts/echo_two" })
 
+            val v2 = manager.entries.value.single()
+            assertEquals(1L, v2.rollbackCode)
+            assertTrue(runCatching { manager.installZip(zipV2) }.isFailure)
+            assertTrue(manager.rollback(v2))
+            assertFalse(manager.rollback(v2)) // stale confirmation
+            val restored = manager.entries.value.single()
+            assertFalse(restored.enabled)
+            assertEquals(1L, restored.versionCode)
+            val reopened = ScriptPluginManager(filesDir, { wsDir }, runner)
+            assertEquals(2L, reopened.installedPackages().single().rollbackCode)
+            assertTrue(manager.rollback(restored))
+
             // Re-enable restores immediately
             assertTrue(manager.setPackageEnabled("demo.scripts", true))
             assertTrue(catalog.registeredDefinitions().any { it.toolKey == "script/demo.scripts/echo_two" })
@@ -217,6 +229,15 @@ class ScriptPluginEngineTest {
             // Uninstall removes permanently
             assertTrue(manager.uninstallPackage("demo.scripts"))
             assertTrue(catalog.registeredDefinitions().none { it.toolKey.startsWith("script/") })
+
+            val content = "# @theta-tool {\"name\":\"same\",\"description\":\"collision\"}\necho ok\n"
+            val local = manager.writeLocalScript("same", "sh", content)
+            val workspace = File(wsDir, "scripts/other.sh").apply { parentFile!!.mkdirs(); writeText(content) }
+            manager.refreshNow()
+            assertEquals(local.path, manager.entries.value.single { it.path == workspace.absolutePath }.shadowedBy)
+            assertTrue(manager.setLocalScriptEnabled(local.path, false))
+            assertTrue(manager.entries.value.single { it.enabled }.shadowedBy == null)
+            assertEquals(workspace.absolutePath, manager.entries.value.single { it.enabled }.path)
         } finally {
             scope.cancel()
         }

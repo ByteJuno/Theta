@@ -1,0 +1,7 @@
+<resources>
+    <string name="script_shadowed">Not active. Another enabled script provides this tool: %1$s</string>
+    <string name="script_current_version">Version code: %1$s</string>
+    <string name="script_restore_version">Restore previous version</string>
+    <string name="script_restore_confirm">Switch %1$s from build %2$s to build %3$s? Running scripts in this package will stop. Its enabled state will be kept.</string>
+    <string name="script_restore_failed">Could not restore the previous package. Refresh the list and verify the saved version.</string>
+</resources>

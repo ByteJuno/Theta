@@ -1,0 +1,7 @@
+<resources>
+    <string name="script_shadowed">未生效，同名工具由此脚本提供：%1$s</string>
+    <string name="script_current_version">版本号：%1$s</string>
+    <string name="script_restore_version">恢复上一版本</string>
+    <string name="script_restore_confirm">将 %1$s 从版本 %2$s 切换到 %3$s？该包正在运行的脚本将停止，启用状态保持不变。</string>
+    <string name="script_restore_failed">未能恢复上一版本，请刷新列表并检查保留的安装包。</string>
+</resources>
