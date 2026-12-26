@@ -1737,7 +1737,12 @@ internal class ChatSessionOwner(
             val estimateTokens: (ChatRequest) -> Long? = { candidate ->
                 estimateChatRequestTokens(candidate, estimateRequestBytes)
             }
-            val requestBudget = ContextBudget(estimateTokens, { window })
+            val advisoryWindow = DEFAULT_AUTO_SUMMARY_WINDOW_TOKENS.takeIf {
+                window == null && autoCompactByDefault && allowAutoSummary && !id.unattended
+            }
+            // Reserve output in the estimator only. Do not send a synthetic maxOutputTokens.
+            val requestBudget = ContextBudget(estimateTokens, { window },
+                defaultOutputReserve = chatOutputLimit(advisoryWindow, null)?.toLong())
             val effectiveSummaryWindow = when {
                 !allowAutoSummary -> null
                 context.summaryWindowTokens != null -> context.summaryWindowTokens
@@ -1793,6 +1798,7 @@ internal class ChatSessionOwner(
                     resumeId,
                     readmitId,
                     measuredProactive = true,
+                    advisoryWindow = advisoryWindow,
                     autoCompactActiveRun = autoCompactByDefault && summary != null && !id.unattended,
                     dropIncompatibleReasoning = autoCompactByDefault && !id.unattended,
                     supersedeStaleReview = autoCompactByDefault && !id.unattended,

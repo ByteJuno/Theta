@@ -76,10 +76,13 @@ data class ContextPolicy(
      * cannot reduce the request below [RequestViewLimit]; original durable history is never mutated. */
     val trimMemoryInRequestView: Boolean = false,
     val roleplay: Boolean = false,
+    /** Advisory only. Never refuse admission using an unconfirmed model window. */
+    val advisoryWindow: Long? = null,
 ) {
     init {
         require(goal.isNotBlank() && priorMessageCount >= 0)
         require(resumeCheckpointId == null || readmitBudgetCheckpointId == null)
+        require(advisoryWindow == null || advisoryWindow > 0)
         require(proactiveCompactPercent in 50..100)
     }
 }

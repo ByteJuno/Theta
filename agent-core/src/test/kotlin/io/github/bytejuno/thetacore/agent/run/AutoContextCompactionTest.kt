@@ -164,6 +164,29 @@ class AutoContextCompactionTest {
         }
     }
 
+    @Test fun unknownWindowCanCompactBeforeFirstRequestWithoutCreatingAHardLimit() = runTest {
+        for (hasHistory in listOf(true, false)) {
+            val fixture = RunFixture(definitions = listOf(testDefinition("read_info")))
+            val main = ScriptProvider(listOf(finalAnswer()))
+            val summaries = ScriptProvider(listOf(finalAnswer("condensed prior steps")))
+            TestRunHistory.create(root.resolve("advisory-$hasHistory"), "session", durability).use { history ->
+                val prior = if (hasHistory) listOf(user("old"), message(Role.ASSISTANT, textPart("x".repeat(4000)))) else emptyList()
+                history.append(0, prior + user(if (hasHistory) "now" else "y".repeat(4000)))
+                val result = AgentRunLoop(identity, ModelTarget("provider", main, Credentials { "test" }),
+                    fixture.request(), history, LedgerToolExecutor(fixture.ledger, fixture.gate, fixture.definitions,
+                        fixture.bridge, RunApprovals { Decision.ALLOW_ONCE }), fixture.journal,
+                    budget = ContextBudget(::cost, { null }, defaultOutputReserve = 256L),
+                    limits = RunLimits(maxSteps = 20, maxRetries = 12),
+                    contextPolicy = ContextPolicy("task", prior.size, summaryModel(summaries), autoCompactActiveRun = true,
+                        measuredProactive = true, advisoryWindow = 3000L)).run()
+                assertEquals(RunState.COMPLETED, result.state, result.reason)
+                assertEquals(if (hasHistory) 1 else 0, summaries.requests.size)
+                assertEquals(1, main.requests.size)
+                assertEquals(if (hasHistory) 2 else 1, main.requests.single().messages.size)
+            }
+        }
+    }
+
     @Test fun activeRunAutoCompactsOnServerContextTooLongEvenWhenWindowUnknown() = runTest {
         val fixture = RunFixture(definitions = listOf(testDefinition("read_info")))
         fixture.onSubmit = { ticket ->

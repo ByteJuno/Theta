@@ -602,9 +602,9 @@ class SessionWakeupCoordinatorTest {
     }
 
     @Test
-    fun cancelTerminalWatchesClearsQueuedEventsAndBlockedReasonIsExposed() = runBlocking {
+    fun cancelTerminalWatchesClearsQueuedEventsAndBlockedReasonIsExposed() = kotlinx.coroutines.test.runTest {
         val dir = Files.createTempDirectory("wakeup-stop-block").toFile()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(SupervisorJob() + kotlinx.coroutines.test.StandardTestDispatcher(testScheduler))
         try {
             val listeners = mutableMapOf<String, (TerminalSessionExitEvent) -> Unit>()
             var deliveryMode = WakeDeliveryResult.DEFERRED_BUSY
@@ -644,7 +644,7 @@ class SessionWakeupCoordinatorTest {
                     stoppedExplicitly = false,
                 ),
             )
-            kotlinx.coroutines.delay(50)
+            testScheduler.runCurrent()
             assertEquals(1, coordinator.watchesBySession.value["s1"]?.size)
             assertTrue(coordinator.watchesBySession.value["s1"]!!.single().awaitingDelivery)
 
@@ -655,7 +655,7 @@ class SessionWakeupCoordinatorTest {
 
             deliveryMode = WakeDeliveryResult.DISPATCHED
             coordinator.onSessionIdle("s1")
-            kotlinx.coroutines.delay(50)
+            testScheduler.runCurrent()
             assertTrue(delivered.isEmpty())
 
             // 2. When wakeSession returns BLOCKED, the specific reason resource is propagated into summary.
@@ -682,7 +682,7 @@ class SessionWakeupCoordinatorTest {
                     stoppedExplicitly = false,
                 ),
             )
-            kotlinx.coroutines.delay(50)
+            testScheduler.runCurrent()
             val blockedSummary = coordinator.watchesBySession.value["s1"]?.single()
             assertEquals(true, blockedSummary?.blocked)
             assertEquals(io.github.bytejuno.thetacore.R.string.queue_block_unknown, blockedSummary?.blockedReasonRes)
