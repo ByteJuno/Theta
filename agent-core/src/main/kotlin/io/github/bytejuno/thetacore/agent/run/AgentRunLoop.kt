@@ -733,11 +733,12 @@ class AgentRunLoop(
             }
             val estimate = budget.tokens(effectiveRequest)
             val capacity = budget.limit(effectiveRequest.model)
+            val softLimit = capacity ?: contextPolicy?.advisoryWindow
             val canTrim = contextPolicy?.autoCompactActiveRun == true && !identity.unattended &&
                 !serverLoopOpen && !serverUnknown
             // Rebuild through provider preparation and hooks, then re-estimate the final request.
-            if (canTrim && toolTrimLevel == 0 && estimate != null && capacity != null &&
-                estimate >= capacity * 0.60 && toolView(rawMessages, 1) !== rawMessages) {
+            if (canTrim && toolTrimLevel == 0 && estimate != null && softLimit != null &&
+                estimate >= softLimit * 0.60 && toolView(rawMessages, 1) !== rawMessages) {
                 toolTrimLevel = 1
                 continue
             }
@@ -754,15 +755,17 @@ class AgentRunLoop(
             val projected = if (proactivePolicy?.measuredProactive == true) {
                 inputSample?.takeIf { it.provider == target.id && it.model == request.model }
                     ?.let { sample -> estimate?.let { sample.projected(it) } }
+                    // With no provider window, the first long turn may have no usage sample.
+                    ?: estimate?.takeIf { capacity == null && softLimit != null && it >= softLimit * 0.95 }
             } else estimate
             if (proactivePolicy != null && proactivePolicy.autoCompactActiveRun &&
                 (proactivePolicy.summaryModel != null || hooks.hasCompactionHook) &&
-                projected != null && estimate != null && capacity != null && lastProactiveCompactSize != view.messages.size &&
-                projected >= capacity * (if (contextView == null && proactivePolicy.priorMessageCount > 0)
+                projected != null && estimate != null && softLimit != null && lastProactiveCompactSize != view.messages.size &&
+                projected >= softLimit * (if (contextView == null && proactivePolicy.priorMessageCount > 0)
                     minOf(75, proactivePolicy.proactiveCompactPercent) else proactivePolicy.proactiveCompactPercent) / 100L) {
                 lastProactiveCompactSize = view.messages.size
                 pressure = "proactive"
-                if (!irreducible(view) && proactiveCompact(view, deep = projected >= capacity * 0.95)) continue
+                if (!irreducible(view) && proactiveCompact(view, deep = projected >= softLimit * 0.95)) continue
             }
             pressure = "other"
             if (!mediaSupported(target, effectiveRequest)) return result(RunState.FAILED, "Image input disabled for active model")
