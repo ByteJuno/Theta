@@ -1926,7 +1926,7 @@ internal class ChatSessionOwner(
         val disk = displayed ?: store.openHistory(sessionId)
         try {
             if (ownsNewHandle) prepareSelectedHistory(disk, host)
-            val blockReason = chatBlockReason(disk, host)
+            val blockReason = chatBlockReason(disk, host, ignoreSupersededUnknown = true)
             if (blockReason != null) {
                 lastWakeBlockReasons[sessionId] = blockReason
                 if (ownsNewHandle) disk.close()

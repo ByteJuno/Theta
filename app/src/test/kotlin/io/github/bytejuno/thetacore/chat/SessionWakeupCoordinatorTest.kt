@@ -628,6 +628,8 @@ class SessionWakeupCoordinatorTest {
                 terminalSessionId = "term-old",
                 label = "Old CI watch",
                 notifyOnExit = true,
+                notifyAfterSeconds = null,
+                wakeupPrompt = null,
             )
             listeners["term-old"]?.invoke(
                 TerminalSessionExitEvent(
@@ -664,6 +666,8 @@ class SessionWakeupCoordinatorTest {
                 terminalSessionId = "term-new",
                 label = "New CI watch",
                 notifyOnExit = true,
+                notifyAfterSeconds = null,
+                wakeupPrompt = null,
             )
             listeners["term-new"]?.invoke(
                 TerminalSessionExitEvent(
