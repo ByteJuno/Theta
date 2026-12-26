@@ -2411,11 +2411,14 @@ class ChatSessionOwnerTest {
             f.owner.decide(record.callId, record.pending!!.id, Decision.ALLOW_ONCE).join()
             await { !f.owner.state.value.active }
             val id = requireNotNull(f.owner.state.value.sessionId)
+            f.owner.newSession().join()
             f.store.openHistory(id).use { disk ->
                 assertEquals(R.string.queue_block_unknown, chatBlockReason(disk, f.host, ignoreSupersededUnknown = true))
             }
+            f.owner.select(id).join()
             f.owner.send("new independent task").join()
             await { !f.owner.state.value.active }
+            f.owner.newSession().join()
             f.store.openHistory(id).use { disk ->
                 assertNull(chatBlockReason(disk, f.host, ignoreSupersededUnknown = true))
                 assertEquals(R.string.queue_block_unknown, chatBlockReason(disk, f.host))
