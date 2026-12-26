@@ -26,6 +26,12 @@
     <string name="queue_pause">暂停排队</string>
     <string name="queue_next">发送一条</string>
     <string name="queue_resume">全部继续</string>
-    <string name="queue_resolve">请先处理上方暂停的任务，待发消息会保留。</string>
+    <string name="queue_resolve">发送前会重新检查任务状态。待发消息已保留。</string>
+    <string name="queue_retry_next">检查并发送</string>
+    <string name="queue_block_step">上次操作尚未完成，请先处理工具确认或已保存的步骤。</string>
+    <string name="queue_block_unknown">上次操作结果不确定，请先核实，避免重复执行。</string>
+    <string name="queue_block_run">上一轮未正常结束，请在待发列表中检查恢复选项。</string>
+    <string name="queue_block_restart">工具服务需要重启，请重新打开 Theta。待发消息已保留。</string>
+    <string name="queue_block_tool">工具尚未退出或仍在等待确认，请稍后重试。</string>
     <string name="queue_wait">本轮结束后可继续发送，待发消息会保留。</string>
 </resources>

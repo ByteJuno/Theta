@@ -26,6 +26,12 @@
     <string name="queue_pause">Pause queue</string>
     <string name="queue_next">Send one</string>
     <string name="queue_resume">Resume all</string>
-    <string name="queue_resolve">Resolve the paused task above before sending. Your messages are saved.</string>
+    <string name="queue_resolve">Task status will be checked again before sending. Queued messages are saved.</string>
+    <string name="queue_retry_next">Check and send</string>
+    <string name="queue_block_step">Resolve the outstanding tool or saved step before sending.</string>
+    <string name="queue_block_unknown">Verify the previous operation first. Its outcome is unknown.</string>
+    <string name="queue_block_run">The previous turn did not finish. Check recovery options in the queue.</string>
+    <string name="queue_block_restart">Restart Theta to reconnect the tool service. Queued messages are saved.</string>
+    <string name="queue_block_tool">A tool is still exiting or awaiting confirmation. Try again shortly.</string>
     <string name="queue_wait">The queue will stay paused when this reply finishes.</string>
 </resources>

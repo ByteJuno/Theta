@@ -79,10 +79,24 @@ internal fun FollowUpSheet(chat: ChatState, actions: ChatUiActions, route: ChatM
                     Text(strings.get(when {
                         head == null -> R.string.queue_empty
                         head.held && chat.active -> R.string.queue_wait
-                        head.held && chat.queueNeedsRecovery() -> R.string.queue_resolve
+                        head.held && (chat.queueNeedsRecovery() || head.blockedReason != null) -> chat.queueHoldLabel()
                         head.held -> R.string.queue_paused
                         else -> R.string.queue_order
                     }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (head?.held == true && !chat.active && head.entry != null && valid && editing == null && text.isEmpty()) item {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ThetaTextButton(onClick = { close(); actions.sendQueue() }) { Text(strings.get(R.string.queue_next)) }
+                        if (chat.followUps.isNotEmpty()) actions.resumeQueue?.let { resume ->
+                            ThetaTextButton(onClick = { close(); resume() }) { Text(strings.get(R.string.queue_resume)) }
+                        }
+                    }
+                }
+                if (head?.held == true && !chat.active && !chat.pending && chat.recovery != null) item {
+                    ChatRecoveryCard(state = chat, recover = { token, action, window, confirmed ->
+                        close()
+                        actions.recover(token, action, window, confirmed)
+                    })
                 }
                 if (fixed != null) item(key = fixed.id) {
                     SettingsCard {

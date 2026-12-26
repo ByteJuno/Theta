@@ -13,7 +13,8 @@ import java.util.UUID
 internal data class QueuedChatMessage(val id: String, val sessionId: String, val text: String,
     val images: List<PendingUserImage>, val documents: List<ComposerDocument>, val receipt: ChatDraftReceipt?,
     val executionId: String?, val interrupt: Boolean, val held: Boolean = false,
-    val external: QueuedSessionSubmission? = null, val entry: ComposerFollowUp? = null) {
+    val external: QueuedSessionSubmission? = null, val entry: ComposerFollowUp? = null,
+    val blockedReason: Int? = null) {
     val attachmentCount get() = entry?.attachments ?: (images.size + documents.size)
 }
 
@@ -189,11 +190,15 @@ internal class ChatControls(
         val current = state.value
         if (current.sessionId != session || executionOf(session) != null || current.loading) return@operation
         if (resume != null && (item.entry == null || current.pendingMessages() != resume)) return@operation
-        if (chatControlsBlocked(history(), host(), allowInterrupted = true)) {
-            state.update { it.copy(error = R.string.queue_resolve) }
+        // A stale fork flag is not an admission decision. Re-read the durable guards under the owner gate.
+        val disk = history()
+        if (disk.sessionId != session) return@operation
+        val reason = chatBlockReason(disk, host(), allowInterrupted = true)
+        if (reason != null) {
+            hold(item, reason)
             return@operation
         }
-        dispatch(history(), if (resume == null) item else item.copy(held = false))
+        dispatch(disk, item.copy(held = resume == null, blockedReason = null))
     }
 
     private fun interruptHead(session: String, execution: String) {
@@ -221,14 +226,15 @@ internal class ChatControls(
         if (item.held || item.executionId != execution) { hold(item); return }
         val completed = notice == R.string.chat_complete && result?.state == RunState.COMPLETED
         val interrupted = item.interrupt && notice == R.string.chat_stopped
-        if ((completed || interrupted) && !chatControlsBlocked(disk, host(), allowInterrupted = interrupted)) {
+        val reason = chatBlockReason(disk, host(), allowInterrupted = interrupted)
+        if ((completed || interrupted) && reason == null) {
             try { dispatch(disk, item) }
             catch (error: Exception) { hold(item); throw error }
-        } else hold(item)
+        } else hold(item, reason)
     }
 
-    private fun hold(item: QueuedChatMessage) {
-        queued[item.sessionId] = item.copy(held = true, interrupt = false)
+    private fun hold(item: QueuedChatMessage, reason: Int? = null) {
+        queued[item.sessionId] = item.copy(held = true, interrupt = false, blockedReason = reason)
         item.external?.held()
         selected()
     }
@@ -288,18 +294,31 @@ internal fun mergeRecalledQueueText(queuedText: String, currentDraft: String): S
 private const val USER_INTERRUPTION = "Interrupted by user"
 internal fun ChatState.queueNeedsRecovery() = !active && forkBlocked && result?.reason != USER_INTERRUPTION
 
+internal fun ChatState.queueHoldLabel(): Int = queued?.blockedReason ?: when {
+    pending -> R.string.queue_block_step
+    reconciliation != null || result?.serverExecutionUnknown == true -> R.string.queue_block_unknown
+    recovery != null || result?.state == RunState.PAUSED || result?.state == RunState.FAILED -> R.string.queue_block_run
+    else -> R.string.queue_resolve
+}
+
 internal fun chatControlsBlocked(disk: SqliteRunHistory, host: HostToolExecutionService,
-    allowInterrupted: Boolean = false): Boolean {
-    if (host.submissionsClosed || disk.hasPendingIntent() || disk.pendingStep(host.ledger) != null ||
-        disk.retryReconciliation() != null || host.ledger.sessionDeletionBlocked(disk.sessionId)) return true
-    if (requireNotNull(host.sessionStore).records().any { record ->
-        record.input.sessionId == disk.sessionId && (record.restartRequired ||
-            ((record.result?.effect == Effect.UNKNOWN || record.evidence.any { it.outcome?.effect == Effect.UNKNOWN }) &&
-                record.isolation?.resolution != RecoveryResolution.VERIFIED_CLEAR))
-    }) return true
+    allowInterrupted: Boolean = false): Boolean = chatBlockReason(disk, host, allowInterrupted) != null
+
+private fun chatBlockReason(disk: SqliteRunHistory, host: HostToolExecutionService, allowInterrupted: Boolean): Int? {
+    if (host.submissionsClosed) return R.string.queue_block_restart
+    if (disk.hasPendingIntent() || disk.pendingStep(host.ledger) != null) return R.string.queue_block_step
+    if (disk.retryReconciliation() != null) return R.string.queue_block_unknown
+    val records = requireNotNull(host.sessionStore).records().filter { it.input.sessionId == disk.sessionId }
+    if (records.any { it.restartRequired }) return R.string.queue_block_restart
+    if (records.any { record ->
+            (record.result?.effect == Effect.UNKNOWN || record.evidence.any { it.outcome?.effect == Effect.UNKNOWN }) &&
+                record.isolation?.resolution != RecoveryResolution.VERIFIED_CLEAR
+        }) return R.string.queue_block_unknown
+    if (host.ledger.sessionDeletionBlocked(disk.sessionId)) return R.string.queue_block_tool
     val result = disk.chatResult()
-    if (result?.serverExecutionUnknown == true || disk.chatRecoveryIdentity()?.unattended == true) return true
+    if (result?.serverExecutionUnknown == true) return R.string.queue_block_unknown
+    if (disk.chatRecoveryIdentity()?.unattended == true) return R.string.queue_block_run
+    if (disk.checkpointInfo()?.kind?.let { it !in setOf("VIEW", "COMPLETE") } == true) return R.string.queue_block_run
     val interrupted = allowInterrupted && result?.reason == USER_INTERRUPTION
-    if (disk.checkpointInfo()?.kind?.let { it !in setOf("VIEW", "COMPLETE") } == true) return true
-    return result != null && result.state != RunState.COMPLETED && !interrupted
+    return if (result != null && result.state != RunState.COMPLETED && !interrupted) R.string.queue_block_run else null
 }

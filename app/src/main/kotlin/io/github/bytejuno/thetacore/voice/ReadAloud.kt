@@ -17,12 +17,7 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.protocol.ContentPart
 import io.github.bytejuno.thetacore.agent.protocol.Message
 import io.github.bytejuno.thetacore.chat.ChatState
-import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.uiStrings
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Close1
-import top.yukonga.miuix.kmp.icon.symbol.Speaker
-import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import androidx.compose.ui.graphics.luminance
 
 private data class Playback(val reader: ReplyReader, val rate: Float)
@@ -79,7 +74,6 @@ internal fun ReadAloudAction(message: Message) {
     val playback = LocalPlayback.current ?: return
     if (message.parts.none { it is ContentPart.Text && it.text.isNotBlank() }) return
     val strings = uiStrings()
-    val hyper = LocalThetaThemeTokens.current.hyper
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
     val active = playback.reader.current === message
@@ -89,20 +83,11 @@ internal fun ReadAloudAction(message: Message) {
         val spoken = if (active) strings.get(R.string.voice_empty_value) else spokenReply(message, strings.get(R.string.voice_code))
         playback.reader.toggle(message, spoken, playback.rate)
     }, modifier = androidx.compose.ui.Modifier.size(width = 32.dp, height = 40.dp)) {
-        if (hyper) {
-            Icon(
-                painter = rememberSymbolPainter(if (active) MiuixIcons.Symbol.Close1 else MiuixIcons.Symbol.Speaker),
-                contentDescription = desc,
-                modifier = androidx.compose.ui.Modifier.size(16.dp),
-                tint = tint,
-            )
-        } else {
-            Icon(
-                painterResource(if (active) R.drawable.ic_chat_stop else R.drawable.ic_chat_speaker),
-                desc,
-                modifier = androidx.compose.ui.Modifier.size(16.dp),
-                tint = tint,
-            )
-        }
+        Icon(
+            painterResource(if (active) R.drawable.ic_chat_stop else R.drawable.ic_chat_speaker),
+            desc,
+            modifier = androidx.compose.ui.Modifier.size(18.dp),
+            tint = tint,
+        )
     }
 }

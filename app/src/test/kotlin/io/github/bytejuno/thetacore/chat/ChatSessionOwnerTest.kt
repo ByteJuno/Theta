@@ -2370,6 +2370,11 @@ class ChatSessionOwnerTest {
             assertEquals(pending, f.owner.state.value.pendingMessages())
             assertEquals(pending, f.store.composerDrafts.followUps(id))
             assertTrue(f.owner.state.value.queued!!.held); assertEquals(1L, f.owner.state.value.acceptedMessages)
+            val held = requireNotNull(f.owner.state.value.queued)
+            f.owner.controls.sendHeld(id, held.id).join()
+            assertNotNull(f.owner.state.value.queued?.blockedReason)
+            assertEquals(1L, f.owner.state.value.acceptedMessages)
+            assertEquals(pending, f.store.composerDrafts.followUps(id))
             val before = f.store.sessionIds()
             val point = chatForkPoint(f.owner.state.value, f.owner.state.value.messages.first())!!
             f.owner.controls.fork(point, "edit").join()
