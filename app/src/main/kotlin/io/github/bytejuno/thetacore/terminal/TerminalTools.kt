@@ -110,16 +110,21 @@ private class TerminalExecTool(private val bridge: TerminalBridge, private val p
         val envMap = parseEnvMap(args["environment"] as? JsonObject)
         val timeoutMs = args["timeoutMs"]?.jsonPrimitive?.longOrNull ?: 30_000L
 
-        val res = bridge.exec(
-            terminalExecRequest(command) {
-                this.mode = mode
-                this.workingDirectory = workingDir
-                this.environment = envMap
-                this.timeoutMs = timeoutMs
-            }.inProject(projects.directory(env)),
-        )
+        val plan = TerminalToolPlan(env)
+        val request = terminalExecRequest(command) {
+            this.mode = mode
+            this.workingDirectory = workingDir
+            this.environment = envMap
+            this.timeoutMs = timeoutMs
+        }.inProject(projects.directory(env))
+        val res = if (bridge is HostTerminalExecutor) bridge.exec(request, plan) else {
+            plan.prepare(mode)
+            if (mode == TerminalMode.LINUX) plan.approveLinuxRoot(LinuxRuntimeMode.AUTO)
+            bridge.exec(request)
+        }
         val text = buildString {
             append("mode=").append(res.mode.name.lowercase())
+            plan.backend?.let { append(" backend=").append(it.name.lowercase()) }
             append(" exit=").append(res.exitCode ?: "none")
             if (res.timedOut) append(" [TIMED_OUT]")
             if (res.cancelled) append(" [CANCELLED]")
@@ -130,6 +135,7 @@ private class TerminalExecTool(private val bridge: TerminalBridge, private val p
         }
         val structured = buildJsonObject {
             put("mode", res.mode.name.lowercase())
+            plan.backend?.let { put("backend", it.name.lowercase()) }
             res.exitCode?.let { put("exitCode", it) }
             put("stdout", res.stdout)
             put("stderr", res.stderr)
@@ -142,7 +148,7 @@ private class TerminalExecTool(private val bridge: TerminalBridge, private val p
             text = text,
             structured = structured,
             isError = !res.isSuccess,
-            effect = ToolEffect.APPLIED,
+            effect = if (res.timedOut || res.cancelled || res.exitCode == null) ToolEffect.UNKNOWN else ToolEffect.APPLIED,
         )
     }
 }
@@ -226,14 +232,18 @@ private class TerminalBgManageTool(
                 if (notifyAfterSeconds != null && notifyAfterSeconds !in 10..86_400) {
                     return@runTerminalTool ToolResult("notifyAfterSeconds must be within 10..86400", isError = true, effect = ToolEffect.NONE)
                 }
-                val info = bridge.startSession(
-                    terminalExecRequest(command) {
-                        this.mode = mode
-                        this.workingDirectory = workDir
-                        this.environment = envMap
-                    }.inProject(projects.directory(env)),
-                    label = label,
-                )
+                require(mode == TerminalMode.SHELL || mode == TerminalMode.LINUX) { "Background sessions support SHELL or LINUX mode" }
+                val request = terminalExecRequest(command) {
+                    this.mode = mode
+                    this.workingDirectory = workDir
+                    this.environment = envMap
+                }.inProject(projects.directory(env))
+                val plan = TerminalToolPlan(env)
+                val info = if (bridge is HostTerminalExecutor) bridge.startSession(request, label, plan) else {
+                    plan.prepare(mode)
+                    if (mode == TerminalMode.LINUX) plan.approveLinuxRoot(LinuxRuntimeMode.AUTO)
+                    bridge.startSession(request, label)
+                }
                 val shouldWatch = !env.unattended && !isDaemon && (notifyOnExit || notifyAfterSeconds != null)
                 val watchNote = if (shouldWatch) {
                     registerWatch?.invoke(env.sessionId, info.sessionId, info.label, notifyOnExit, notifyAfterSeconds, wakeupPrompt)
@@ -242,6 +252,7 @@ private class TerminalBgManageTool(
                     put("sessionId", info.sessionId)
                     info.label?.let { put("label", it) }
                     put("mode", info.mode.name.lowercase())
+                    plan.backend?.let { put("backend", it.name.lowercase()) }
                     put("workingDirectory", info.workingDirectory)
                     put("running", info.running)
                     put("startedAtMillis", info.startedAtMillis)
@@ -279,6 +290,7 @@ private class TerminalBgManageTool(
                                 put("sessionId", s.sessionId)
                                 s.label?.let { put("label", it) }
                                 put("mode", s.mode.name.lowercase())
+                                (bridge as? HostTerminalExecutor)?.sessionBackend(s.sessionId)?.let { put("backend", it.name.lowercase()) }
                                 put("workingDirectory", s.workingDirectory)
                                 put("running", s.running)
                                 s.exitCode?.let { put("exitCode", it) }
@@ -312,7 +324,8 @@ private class TerminalBgManageTool(
                 val input = args["input"]?.jsonPrimitive?.contentOrNull
                     ?: return@runTerminalTool ToolResult("Action 'write' requires 'input'", isError = true, effect = ToolEffect.NONE)
                 val newline = args["appendNewline"]?.jsonPrimitive?.booleanOrNull ?: true
-                bridge.writeSessionInput(sid, input, appendNewline = newline)
+                if (bridge is HostTerminalExecutor) bridge.writeSessionInput(sid, input, newline, TerminalToolPlan(env))
+                else bridge.writeSessionInput(sid, input, appendNewline = newline)
                 ToolResult("Sent ${input.length} char(s) to session $sid", effect = ToolEffect.APPLIED)
             }
             "stop" -> {
@@ -402,6 +415,8 @@ private suspend inline fun runTerminalTool(
     block: suspend () -> ToolResult,
 ): ToolResult = try {
     block()
+} catch (denied: TerminalAdmissionDenied) {
+    ToolResult(denied.message.orEmpty(), isError = true, effect = ToolEffect.NONE)
 } catch (cancelled: CancellationException) {
     throw cancelled
 } catch (error: Exception) {
