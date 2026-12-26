@@ -306,6 +306,19 @@ open class SqliteRunHistory private constructor(
     }
 
     /** One bounded atomic counter per chain, independent of history and context-view provenance. */
+    /** Completing a turn rotates chat-chain, so chatContext() intentionally no longer
+     * returns that turn. Only trust a receipt from the same durable head and rotation.
+     * Older databases and interrupted rotations retain the session-wide safety check. */
+    @Synchronized fun wakeupEffectChains(): Set<String>? {
+        ready()
+        val current = chatTaskChainId()
+        if (chatResult()?.state != RunState.COMPLETED) return chatContext()?.let { setOf(it.taskChainId) }
+        if (!hasValue("wake-completion") || !hasValue("chat-context")) return null
+        val last = HistoryCodec.json.decodeFromString<ChatTaskContext>(read<String>("chat-context")).taskChainId
+        if (read<String>("wake-completion") != "${head.revision}:$current:$last") return null
+        return setOf(current, last)
+    }
+
     @Synchronized fun accountingSteps(taskChainId: String): Int = loadAccounting(taskChainId)?.steps ?: 0
     @Synchronized fun accountingRetries(taskChainId: String): Int = loadAccounting(taskChainId)?.retries ?: 0
 
@@ -963,7 +976,9 @@ open class SqliteRunHistory private constructor(
             if (completion != null) {
                 writeValue(accountingPath(completion.taskChainId), completion)
                 if (rotateChain) {
-                    writeValue("chat-chain", UUID.randomUUID().toString())
+                    val successor = UUID.randomUUID().toString()
+                    writeValue("chat-chain", successor)
+                    writeValue("wake-completion", "${value.revision}:$successor:${completion.taskChainId}")
                     // A completed admitted chat has consumed its previous checkpoint. Keep the
                     // independently stored context view and reconciliation receipts.
                     deleteValue(checkpointPath())

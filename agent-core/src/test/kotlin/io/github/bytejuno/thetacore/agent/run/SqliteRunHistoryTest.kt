@@ -20,6 +20,25 @@ class SqliteRunHistoryTest {
     }
     private fun canonical(messages: List<Message>) = messages.map(HistoryCodec::encodeMessage)
 
+    @Test fun wakeupScopeSurvivesRotationButDoesNotFollowUnrelatedHistoryChanges() {
+        val path = Files.createTempDirectory("wake-receipt")
+        TestRunHistory.create(path, durability = durability).use { disk ->
+            val id = disk.sessionId
+            assertNull(disk.wakeupEffectChains())
+            disk.saveChatContext(ChatTaskContext(id, "Watch", 0))
+            disk.appendChatInput(0, user("Watch"), RunIdentity(id, id, "first"))
+            disk.appendChatAnswer(disk.revision(), message(Role.ASSISTANT, textPart("Waiting")),
+                RunAccounting(id, id, "first", 1, 0, false), rotateChain = true, replyModel = "primary")
+            disk.saveChatResult(RunResult(RunState.COMPLETED, "done", 1, 0))
+        }
+        TestRunHistory.open(path, durability).use { disk ->
+            assertNull(disk.chatContext())
+            assertEquals(setOf(disk.sessionId, disk.chatTaskChainId()), disk.wakeupEffectChains())
+            disk.append(disk.revision(), listOf(user("new head")))
+            assertNull(disk.wakeupEffectChains())
+        }
+    }
+
     @Test fun firstAdmissionRemainsIdentifiableAfterCompletionAndReopen() {
         for (background in listOf(true, false)) {
             val path = Files.createTempDirectory("history-admission")

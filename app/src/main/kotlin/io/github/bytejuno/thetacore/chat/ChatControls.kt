@@ -315,9 +315,9 @@ internal fun chatBlockReason(
     if (disk.retryReconciliation() != null) return R.string.queue_block_unknown
     val records = requireNotNull(host.sessionStore).records().filter { it.input.sessionId == disk.sessionId }
     if (records.any { it.restartRequired }) return R.string.queue_block_restart
-    val activeChainId = disk.chatContext()?.taskChainId
-    val unknownScope = if (ignoreSupersededUnknown && activeChainId != null) {
-        records.filter { it.input.taskChainId == activeChainId }
+    val relevantChains = if (ignoreSupersededUnknown) disk.wakeupEffectChains() else null
+    val unknownScope = if (relevantChains != null) {
+        records.filter { it.input.taskChainId in relevantChains }
     } else records
     if (unknownScope.any { record ->
             (record.result?.effect == Effect.UNKNOWN || record.evidence.any { it.outcome?.effect == Effect.UNKNOWN }) &&

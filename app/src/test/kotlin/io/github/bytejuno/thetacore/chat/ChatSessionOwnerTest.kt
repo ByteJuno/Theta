@@ -2400,6 +2400,33 @@ class ChatSessionOwnerTest {
         } finally { f.close(); root.deleteRecursively() }
     }
 
+    @Test fun wakeupChecksLastCompletedTurnWithoutRevivingAnOlderUnknown() = runBlocking {
+        val root = Files.createTempDirectory("chat-wake-retired").toFile()
+        val count = AtomicInteger()
+        val f = fixture(root, count, provider(), tool(count, ToolResult("unknown", effect = ToolEffect.UNKNOWN)))
+        try {
+            f.owner.open().join(); f.owner.send("tool").join()
+            await { f.owner.state.value.records.values.any { it.pending != null } }
+            val record = f.owner.state.value.records.values.single()
+            f.owner.decide(record.callId, record.pending!!.id, Decision.ALLOW_ONCE).join()
+            await { !f.owner.state.value.active }
+            val id = requireNotNull(f.owner.state.value.sessionId)
+            f.owner.newSession().join()
+            f.store.openHistory(id).use { disk ->
+                assertEquals(R.string.queue_block_unknown, chatBlockReason(disk, f.host, ignoreSupersededUnknown = true))
+            }
+            f.owner.select(id).join()
+            f.owner.send("new independent task").join()
+            await { !f.owner.state.value.active }
+            f.owner.newSession().join()
+            f.store.openHistory(id).use { disk ->
+                assertNull(chatBlockReason(disk, f.host, ignoreSupersededUnknown = true))
+                assertEquals(R.string.queue_block_unknown, chatBlockReason(disk, f.host))
+            }
+            assertEquals(1, count.get())
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
     @Test fun unknownEffectsBlockForkAndAutomaticQueueDespiteCompletedAnswer() = runBlocking {
         val root = Files.createTempDirectory("chat-fork-unknown").toFile()
         val count = AtomicInteger(); val f = fixture(root, count, provider(), tool(count, ToolResult("unknown", effect = ToolEffect.UNKNOWN)))
