@@ -264,7 +264,13 @@ internal class VirtualDisplaySession(
     }
     // A reused display can now contain a different app. Invalidate even A -> B -> A gestures.
     fun launched(packageName: String) {
-        if (mutable.value.activePackageName == packageName) return
+        val previous = mutable.value.activePackageName
+        if (previous == packageName) return
+        // Empty displays have no app frame to invalidate; keep the initial preview subscription.
+        if (previous == null) {
+            mutable.value = mutable.value.copy(activePackageName = packageName)
+            return
+        }
         mutableFrame.value = null
         mutableTouch.value = null
         mutable.value = mutable.value.copy(activePackageName = packageName, generation = ++generation)
