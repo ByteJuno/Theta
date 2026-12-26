@@ -107,6 +107,8 @@ internal class FloatingProgressRuntime(private val host: Application,
     )
     private val glowWindow = OverlayGlowWindow(host)
     private val resultCard = OverlayResultCardWindow(host) { openChat(it) }
+    private val minimizeTransition = TaskMinimizeTransitionWindow(host)
+    private var leavingForeground = false
 
     private fun syncOutsideTouchWatch(active: Boolean) {
         if (active && window.isAttached) {
@@ -165,11 +167,58 @@ internal class FloatingProgressRuntime(private val host: Application,
         observer(state.isForeground)
     }
 
+    /**
+     * Triggered from MainActivity.onUserLeaveHint() when the user swipes home or switches apps.
+     * Promotes Live Capsule (流体云) early and plays a shrink-to-capsule / shrink-to-floating-window
+     * handoff animation while a task is actively running.
+     */
+    fun onUserLeavingForeground(activity: Activity) {
+        if (activity.chatDisplayId() != Display.DEFAULT_DISPLAY) return
+        val currentTask = state.task
+        if (currentTask == null || currentTask.needsAttention) return
+        leavingForeground = true
+        // Promote the system Live Capsule (流体云) right as the user leaves so it arrives in sync.
+        foregroundObserver?.invoke(false)
+        val target = resolveTaskMinimizeTarget(
+            hasRunningTask = true,
+            floatingEnabled = enabled.value,
+            hasOverlayPermission = permission.value,
+            liveUpdateActive = state.liveUpdateTaskId == currentTask.taskId,
+            screenControlTask = isScreenControlTask(currentTask),
+        )
+        when (target) {
+            TaskMinimizeTarget.FLOATING_WINDOW -> {
+                val played = minimizeTransition.play(
+                    target = target,
+                    floatingOffsetX = window.params.x,
+                    floatingY = window.params.y,
+                )
+                if (played) window.prepareMinimizeLanding(delayMs = 120L)
+                state.foreground(false)
+            }
+            TaskMinimizeTarget.LIVE_CAPSULE -> {
+                minimizeTransition.play(target = target)
+            }
+            TaskMinimizeTarget.NONE -> Unit
+        }
+    }
+
     private fun updateForeground() {
         // A self-inspection run may have a resumed Theta activity on a private display.
         val visible = hasPrimaryActivity(started.map { it.chatDisplayId() })
-        if (visible) resultCard.dismiss()
+        if (visible) {
+            minimizeTransition.cancel()
+            resultCard.dismiss()
+        }
         takeoverController.setAppForeground(visible)
+        val wasLeaving = leavingForeground
+        if (visible && wasLeaving) {
+            leavingForeground = false
+            state.foreground(true)
+            foregroundObserver?.invoke(true)
+            return
+        }
+        if (!visible) leavingForeground = false
         if (state.isForeground == visible) return
         // Hide before demoting on entry; reserve the system slot before rendering on exit.
         if (visible) state.foreground(true)
@@ -357,6 +406,7 @@ internal class FloatingProgressRuntime(private val host: Application,
     }
 
     override suspend fun beforeCapture() = withContext(Dispatchers.Main.immediate) {
+        minimizeTransition.cancel()
         (host as? ThetaApplication)?.quickFloatingBall?.setCapturing(true)
         state.beforeCapture()
         // removeViewImmediate detaches the surface; cross two vsync boundaries before capture.
