@@ -230,4 +230,23 @@ class BuiltinSubagentsTest {
             assertTrue(runtime.batches("home").getValue("queued").all { it.stage == TaskStage.CANCELLED })
         }
     }
+
+    @Test fun boardCombinesLiveAndRecentBatchesOnlyForItsParent() = runBlocking {
+        withTimeout(5000) {
+            val runtime = runtime()
+            runtime.run("old", "home", listOf(task)) { result("saved") }
+            runtime.run("foreign", "other", listOf(task)) { result("private") }
+            val job = launch { runtime.run("new", "home", listOf(task)) { awaitCancellation() } }
+            val board = runtime.board("home")
+            val active = board.first { it["new"]?.single()?.stage == TaskStage.RUNNING }
+            assertEquals(setOf("old", "new"), active.keys)
+            assertEquals("saved", active.getValue("old").single().output)
+            assertTrue(runtime.stop("home", "new", 0))
+            job.join()
+            assertEquals(TaskStage.CANCELLED, board.first().getValue("new").single().stage)
+            runtime.forget("home")
+            assertTrue(board.first().isEmpty())
+            assertEquals(setOf("foreign"), runtime.board("other").first().keys)
+        }
+    }
 }
