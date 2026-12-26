@@ -143,4 +143,55 @@ class SubagentCardTest {
         assertTrue(subagentHistory("other", done, null).isEmpty())
         assertEquals(listOf("写一首诗", "译成英文"), subagentHistory("s", done, null).map { it.prompt })
     }
+
+    @Test fun boardExcludesManagementAndNeverDraftsUntrustedIdsOrActiveChildren() {
+        assertTrue(done().isTaskReceipt("s"))
+        assertFalse(done().isTaskReceipt("other"))
+        assertFalse(done().copy(executionArgs = """{"action":"result"}""").isTaskReceipt("s"))
+        assertFalse(done().copy(executionArgs = """{"background":true}""").isTaskReceipt("s"))
+        val paused = Subtask("review", stage = TaskStage.PAUSED, childId = "child-1")
+        assertTrue(paused.canDraftContinuation())
+        assertFalse(paused.copy(stage = TaskStage.RUNNING).canDraftContinuation())
+        for (bad in listOf("", "a".repeat(97), "id\nother", "../outside")) {
+            assertFalse(paused.copy(childId = bad).canDraftContinuation())
+        }
+    }
+
+    @Test fun boardTargetsOriginalIndexAndAppendsOnlyAnExplicitFollowUp() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val completed = Subtask("汇总", stage = TaskStage.COMPLETED, output = "整理完成", childId = "child-1")
+            val current = MutableStateFlow(mapOf("batch" to listOf(completed, Subtask("核查"))))
+            var stopped: Triple<String, String, Int>? = null
+            var draft = ""
+            var closed = false
+            val reports = SubagentReports({ _, _ -> error("not a single card") }, { _, _ -> null },
+                stop = { session, call, index -> stopped = Triple(session, call, index); true },
+                board = { session -> check(session == "s"); current })
+            val receipts = mapOf(id to done())
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                ThetaTheme { SubagentBoard("s", receipts, reports, { draft = it; true }) { closed = true } }
+            } })
+            settle()
+            text("多智能体工作台").assertIsDisplayed()
+            text("整理完成").assertIsDisplayed()
+            rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("停止此任务"))
+            text("停止此任务").performClick()
+            assertEquals(Triple("s", "batch", 1), stopped)
+            assertTrue(draft.isEmpty())
+            current.value = emptyMap()
+            rule.waitUntil(5000) { rule.onAllNodesWithText("批次 ${id.take(8)}").fetchSemanticsNodes().isNotEmpty() }
+            settle()
+            text("批次 ${id.take(8)}").performClick()
+            rule.waitUntil(5000) { rule.onAllNodesWithText("山间月").fetchSemanticsNodes().isNotEmpty() }
+            current.value = mapOf(id to listOf(completed))
+            settle()
+            text("山间月").assertDoesNotExist()
+            text("将续接请求加入草稿").performScrollTo().performClick()
+            assertTrue(closed)
+            assertTrue(draft.contains("resume_session_id=child-1"))
+            assertFalse(draft.contains(completed.output))
+        } finally { controller.pause().stop().destroy() }
+    }
 }

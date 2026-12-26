@@ -130,7 +130,9 @@ internal fun SubagentSheet(rows: List<Subtask>, loading: Boolean, raw: String, a
                 }
                 if (loading) item { Text(strings.get(R.string.subagents_pending)) }
                 if (!loading && rows.isNotEmpty() && visible.isEmpty()) item { Text(strings.get(R.string.subagents_empty_results)) }
-                items(visible, key = { it }) { index -> TaskRow(index + 1, rows[index], stop) }
+                items(visible, key = { it }) { index ->
+                    SubagentTaskRow(index + 1, rows[index], stop?.let { cancel -> { cancel(index) } })
+                }
                 if (!loading && raw.isNotBlank()) item {
                     var details by rememberSaveable { mutableStateOf(false) }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -151,7 +153,8 @@ internal fun SubagentSheet(rows: List<Subtask>, loading: Boolean, raw: String, a
 }
 
 @Composable
-private fun TaskRow(number: Int, row: Subtask, stop: ((Int) -> Unit)?) {
+internal fun SubagentTaskRow(number: Int, row: Subtask, stop: (() -> Unit)?,
+    appendDraft: ((String) -> Boolean)? = null) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val status = when (row.stage) {
@@ -197,7 +200,7 @@ private fun TaskRow(number: Int, row: Subtask, stop: ((Int) -> Unit)?) {
                 Text(builtinTitleForKey(tool)?.let { strings.get(it) } ?: tool, style = MaterialTheme.typography.bodyMedium,
                     color = colors.primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            if (row.active && stop != null) ThetaTextButton(onClick = { stop(number - 1) }) {
+            if (row.active && stop != null) ThetaTextButton(onClick = stop) {
                 Text(strings.get(R.string.subagents_stop_one), color = colors.error)
             }
             if (row.childId.isNotBlank()) SelectionContainer {
@@ -219,6 +222,14 @@ private fun TaskRow(number: Int, row: Subtask, stop: ((Int) -> Unit)?) {
                 if (clipped || expanded) ThetaTextButton({ expanded = !expanded }) {
                     Text(strings.get(if (expanded) R.string.subagents_hide_result else R.string.subagents_expand_result))
                 }
+            }
+            if (appendDraft != null && row.canDraftContinuation()) {
+                var failed by remember { mutableStateOf(false) }
+                ThetaTextButton({ failed = !appendDraft(strings.get(R.string.subagents_resume_prompt, row.childId)) }) {
+                    Text(strings.get(R.string.subagents_resume_draft))
+                }
+                if (failed) Text(strings.get(R.string.subagents_draft_failed),
+                    style = MaterialTheme.typography.bodySmall, color = colors.error)
             }
         }
     }

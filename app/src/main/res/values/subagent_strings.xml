@@ -55,4 +55,14 @@
     <string name="subagents_stop_one">Stop task</string>
     <string name="subagents_child_id">Child session · %1$s</string>
     <string name="subagents_elapsed_seconds">%1$ds</string>
+    <string name="subagents_board">Agent task board</string>
+    <string name="subagents_board_empty">No tasks in the loaded chat. Ask the assistant to delegate work to subagents.</string>
+    <string name="subagents_group">Batch %1$s · Finished %2$d of %3$d</string>
+    <string name="subagents_history">Earlier results in this chat</string>
+    <string name="subagents_receipt">Batch %1$s</string>
+    <string name="subagents_unavailable">No task results available for this batch.</string>
+    <string name="subagents_stop_failed">Could not stop this task. Check its latest status.</string>
+    <string name="subagents_resume_draft">Add follow-up to draft</string>
+    <string name="subagents_resume_prompt">Continue with this subagent using host_subagent_run (resume_session_id=%1$s). Follow-up:</string>
+    <string name="subagents_draft_failed">Cannot append to this draft. Check its length or try again later.</string>
 </resources>

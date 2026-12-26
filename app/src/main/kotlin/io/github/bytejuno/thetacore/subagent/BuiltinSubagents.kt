@@ -36,9 +36,12 @@ internal class BuiltinSubagents(
     fun reports(session: String, call: String) = combine(observe(session, call), recent) { live, done ->
         live.ifEmpty { done[session to call].orEmpty() }
     }.distinctUntilChanged()
+    fun board(session: String) = combine(monitor.observeSession(session), recent) { live, done ->
+        done.forSession(session) + live
+    }.distinctUntilChanged()
     fun batches(session: String): Map<String, List<Subtask>> {
         val active = synchronized(activeBatches) { activeBatches.values.filter { it.session == session } }
-        return recent.value.filterKeys { it.first == session }.mapKeys { it.key.second } + active.associate { it.call to it.rows() }
+        return recent.value.forSession(session) + active.associate { it.call to it.rows() }
     }
     fun stop(session: String, call: String, index: Int): Boolean {
         val batch = synchronized(activeBatches) { activeBatches[session to call] } ?: return false
