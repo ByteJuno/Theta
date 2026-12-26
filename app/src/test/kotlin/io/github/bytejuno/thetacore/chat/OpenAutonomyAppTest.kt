@@ -108,6 +108,53 @@ class OpenAutonomyAppTest {
     }
 
     @Test
+    fun unreadableRulesBlockToolsUntilRefreshRestoresOriginalPolicy(): Unit = runBlocking {
+        val root = Files.createTempDirectory("approval-recovery").toFile()
+        val budget = PluginExecutionBudget()
+        try {
+            val dir = File(root, "settings").apply { mkdirs() }
+            ChatApprovalSettingsStore(dir).setToolRule("host/blocked", true, null)
+            val file = File(dir, "${ChatApprovalSettingsStore.DIRECTORY}/settings.properties")
+            val saved = file.readBytes()
+            file.writeText("mode=FULL_AUTO\ntoolRules=broken\n")
+            val settings = ChatApprovalSettingsStore(dir)
+            assertTrue(settings.ensureLoaded().rulesUnavailable)
+            AndroidAgentStore.open(File(root, "db").apply { mkdirs() }, BundledSQLiteDriver()).use { db ->
+                val service = HostToolBridgeRoot(budget).initialize(policy = settings.policy()) { db }
+                fun probe(name: String, risk: ToolRisk) = object : Tool {
+                    override val id = name
+                    override val spec = ToolSpec(id, "Test probe", emptySchema, risk = risk)
+                    override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult = error("Unexpected dispatch")
+                }
+                val allowed = service.catalog.registerHost("host/probe", "1", probe("probe", ToolRisk.ROOT))
+                val blocked = service.catalog.registerHost("host/blocked", "1", probe("blocked", ToolRisk.READ))
+                service.catalog.freeze("recovery")
+                var index = 0
+                suspend fun prepare(def: FrozenDefinition, unattended: Boolean): Status {
+                    val n = index++
+                    val input = InvocationInput(
+                        BindingValue("p", "req", null, n, "w$n", UUID.randomUUID().toString()),
+                        "chain", "session", "recovery", "step$n", 0, "{}", def,
+                        unattended = unattended, initialRisk = def.initialRisk,
+                    )
+                    return (service.prepare(input) as Mutation.Applied).record.state
+                }
+                for (unattended in listOf(false, true)) {
+                    assertEquals(Status.REJECTED, prepare(allowed, unattended))
+                    assertEquals(Status.REJECTED, prepare(blocked, unattended))
+                }
+                file.writeBytes(saved)
+                assertFalse(settings.ensureLoaded().rulesUnavailable)
+                assertEquals(Status.READY, prepare(allowed, false))
+                assertEquals(Status.REJECTED, prepare(blocked, false))
+            }
+        } finally {
+            budget.close()
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun optInAskToolsAndDeniedToolsEnforceInteractiveAskUnattendedDenyAndInternalRequestApproval() = runBlocking {
         val root = Files.createTempDirectory("open1-overrides").toFile()
         val budget = PluginExecutionBudget()
