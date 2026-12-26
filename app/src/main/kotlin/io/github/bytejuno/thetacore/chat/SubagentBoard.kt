@@ -16,12 +16,6 @@ import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val childIdPattern = Regex("[A-Za-z0-9._-]{1,96}")
-
-// Only prepare a draft. The host still checks ownership when executing resume_session_id.
-internal fun Subtask.canDraftContinuation() =
-    (stage == TaskStage.COMPLETED || stage == TaskStage.PAUSED) && childId.matches(childIdPattern)
-
 @Composable
 internal fun rememberTaskBoard(chat: ChatState, actions: ChatUiActions): (() -> Unit)? {
     val session = chat.sessionId ?: return null
@@ -78,11 +72,11 @@ internal fun SubagentBoard(session: String, records: Map<String, InvocationRecor
                 }
                 current.entries.toList().asReversed().sortedByDescending { batch -> batch.value.any { it.active } }
                     .forEach { (call, tasks) ->
-                        item(key = "batch:$call") {
+                        item(key = BoardItemKey.BATCH to call) {
                             Text(strings.get(R.string.subagents_group, call.take(8), tasks.count { !it.active }, tasks.size),
                                 style = MaterialTheme.typography.titleSmall)
                         }
-                        itemsIndexed(tasks, key = { index, _ -> "task:$call:$index" }) { index, row ->
+                        itemsIndexed(tasks, key = { index, _ -> Triple(BoardItemKey.TASK, call, index) }) { index, row ->
                             var stopFailed by remember { mutableStateOf(false) }
                             SubagentTaskRow(index + 1, row, reports.stop?.let { cancel ->
                                 { stopFailed = !cancel(session, call, index) }
@@ -94,7 +88,7 @@ internal fun SubagentBoard(session: String, records: Map<String, InvocationRecor
                 if (older.isNotEmpty()) item { Text(strings.get(R.string.subagents_history), style = MaterialTheme.typography.titleMedium) }
                 older.forEach { receipt ->
                     val call = receipt.callId
-                    item(key = "receipt:$call") {
+                    item(key = BoardItemKey.RECEIPT to call) {
                         ThetaTextButton({ selected = if (selected == call) null else call }) {
                             Text(strings.get(R.string.subagents_receipt, call.take(8)))
                             ThetaExpandChevron(selected == call)
@@ -103,7 +97,7 @@ internal fun SubagentBoard(session: String, records: Map<String, InvocationRecor
                     if (record?.callId == call) {
                         if (history.isNullOrEmpty()) item {
                             Text(strings.get(if (history == null) R.string.subagents_pending else R.string.subagents_unavailable))
-                        } else itemsIndexed(history, key = { index, _ -> "saved:$call:$index" }) { index, row ->
+                        } else itemsIndexed(history, key = { index, _ -> Triple(BoardItemKey.SAVED, call, index) }) { index, row ->
                             SubagentTaskRow(index + 1, row, null, resume?.takeUnless { busy.any { it.childId == row.childId } })
                         }
                     }

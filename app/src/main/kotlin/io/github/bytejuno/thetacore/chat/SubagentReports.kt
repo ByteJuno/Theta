@@ -7,6 +7,13 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.*
 
+internal enum class BoardItemKey { BATCH, TASK, RECEIPT, SAVED }
+
+private val childIdPattern = Regex("[A-Za-z0-9._-]{1,96}")
+
+internal fun Subtask.canDraftContinuation() =
+    (stage == TaskStage.COMPLETED || stage == TaskStage.PAUSED) && childId.matches(childIdPattern)
+
 internal class SubagentReports(
     val live: (String, String) -> Flow<List<Subtask>>,
     val read: suspend (String, String) -> JsonObject?,
