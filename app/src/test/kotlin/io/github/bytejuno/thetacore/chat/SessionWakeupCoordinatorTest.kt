@@ -57,6 +57,39 @@ class SessionWakeupCoordinatorTest {
         onApproval = { _, _ -> true },
     )
 
+    @Test fun heldResultsSurviveRestartAndResumeOnce() = runBlocking {
+        val dir = Files.createTempDirectory("hold-restart").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val delivered = CopyOnWriteArrayList<SessionWakeupEvent>()
+        fun coordinator() = SessionWakeupCoordinator(
+            store = SessionWakeupStore(dir), scheduler = FakeScheduler(), scope = scope,
+            wakeSession = { _, event -> delivered += event; WakeDeliveryResult.DISPATCHED },
+        )
+        try {
+            val original = coordinator()
+            original.initialize()
+            val watch = original.registerTimerWatch("home", 60, "resume")
+            original.holdDelivery("home", true)
+            original.onTimerFired(watch.id)
+            val restarted = coordinator()
+            restarted.initialize()
+            assertTrue(delivered.isEmpty())
+            assertTrue(restarted.watchesBySession.value.getValue("home").single().held)
+            restarted.holdDelivery("home", false)
+            restarted.drainSession("home")
+            assertEquals(watch.id, delivered.single().watchId)
+            restarted.finishContinuation("home", true)
+            val rows = restarted.timeline.value.getValue("home")
+            assertEquals(WakeupTaskPhase.FINISHED, rows.last().phase)
+            assertTrue(rows.all { it.group == watch.id })
+            restarted.onSessionDeleted("home")
+            assertTrue(restarted.timeline.value.isEmpty())
+        } finally {
+            scope.cancel()
+            dir.deleteRecursively()
+        }
+    }
+
     @Test
     fun storeRoundTripPersistsWatchesEventsAndCounts() {
         val dir = Files.createTempDirectory("wakeup-store").toFile()
@@ -202,9 +235,9 @@ class SessionWakeupCoordinatorTest {
                 ),
             )
             await { delivered.size == 1 }
-            val msg = delivered[0].formatAsWakeupMessage()
+            val msg = delivered[0].taskPayload()
             assertTrue(msg.contains("PROCESS_EXIT"))
-            assertTrue(msg.contains("exited with code 0"))
+            assertTrue(msg.contains("\"exitCode\":0"))
             assertTrue(msg.contains("BUILD SUCCESSFUL"))
             assertTrue(scheduler.cancelled.contains(fallbackTimer.id))
             assertFalse(scheduler.cancelled.contains(persistentTimer.id))
@@ -328,6 +361,7 @@ class SessionWakeupCoordinatorTest {
             assertTrue(delivered.isEmpty())
             assertTrue(coordinator.hasPendingWakeupsNow("s1"))
 
+            assertTrue(coordinator.watchesBySession.value.getValue("s1").single().awaitingDelivery)
             busy = false
             coordinator.onSessionIdle("s1")
             // The callback records delivery before drainSession persists and publishes the empty queue.
@@ -493,7 +527,7 @@ class SessionWakeupCoordinatorTest {
             val resetEvent = delivered.firstOrNull { it.sessionId == "s-dead" }
             assertNotNull(resetEvent)
             assertTrue(resetEvent!!.processLostAfterRestart)
-            assertTrue(resetEvent.formatAsWakeupMessage().contains("PROCESS_RESET"))
+            assertTrue(resetEvent.taskPayload().contains("PROCESS_RESET"))
             assertTrue(delivered.any { it.sessionId == "s-timer" && it.watchId == "wake-overdue" })
             assertEquals(listOf("wake-live"), coordinator.listWatches("s-live").map { it.id })
         } finally {

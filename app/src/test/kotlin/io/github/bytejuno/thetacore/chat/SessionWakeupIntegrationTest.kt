@@ -83,7 +83,7 @@ class SessionWakeupIntegrationTest {
             override fun chat(request: ChatRequest, auth: Credentials): Flow<ModelEvent> = flow {
                 val prompt = lastUserText(request)
                 seenPrompts += prompt
-                val reply = if (prompt.contains("[Session Wakeup")) "PR merged!" else "Waiting for CI..."
+                val reply = if (prompt.contains("background_task_event")) "PR merged!" else "Waiting for CI..."
                 emit(Events.started("r-${requests.incrementAndGet()}", request.model))
                 emit(Events.text(0, reply))
                 emit(Events.end(0))
@@ -144,12 +144,18 @@ class SessionWakeupIntegrationTest {
 
             coordinator.onTimerFired(persistentWatch.id)
             await { seenPrompts.size == 3 && sessionA !in owner.state.value.activeSessionIds }
-            assertTrue(seenPrompts[2].contains("[Session Wakeup · TIMER]"))
+            assertTrue(seenPrompts[2].contains("\"kind\":\"TIMER\""))
             assertTrue(seenPrompts[2].contains("Check PR #42 and merge"))
 
             await { presence.results.any { it.sessionId == sessionA } }
             assertEquals(1, presence.results.count { it.sessionId == sessionA })
             assertEquals(sessionB, owner.state.value.sessionId)
+            store.openHistory(sessionA).use { disk ->
+                val messages = disk.page(null, 40).messages
+                val event = messages.single { it.taskEventId != null }
+                assertEquals(event.taskEventId, disk.lastTaskEventId())
+                assertEquals(2, buildConversationTurns(messages, 0L).size)
+            }
         } finally {
             scope.cancel()
             store.close()

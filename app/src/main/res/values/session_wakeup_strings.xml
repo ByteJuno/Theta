@@ -20,4 +20,23 @@
     <string name="chat_wakeup_in_seconds">in %1$ds</string>
     <string name="chat_wakeup_in_minutes">in %1$dm</string>
     <string name="chat_wakeup_in_hours">in %1$dh %2$dm</string>
+    <string name="chat_background_tasks">Background tasks</string>
+    <string name="chat_task_queued">Result queued · waiting for this chat</string>
+    <string name="chat_task_blocked">Continuation blocked · check the chat and retry</string>
+    <string name="chat_task_retry">Retry</string>
+    <string name="task_history_title">Task timeline</string>
+    <string name="task_hold_delivery">Pause automatic continuation</string>
+    <string name="task_resume_delivery">Resume automatic continuation</string>
+    <string name="task_hold_hint">Commands and monitors keep running. Results wait until you resume.</string>
+    <string name="task_resume_short">Resume</string>
+    <string name="task_held">Continuation paused</string>
+    <string name="task_waiting">Waiting</string>
+    <string name="task_ready">Result ready</string>
+    <string name="task_continuing">Continuing</string>
+    <string name="task_finished">Turn finished</string>
+    <string name="task_interrupted">Interrupted — verify status</string>
+    <string name="task_cancelled">Cancelled</string>
+    <string name="task_timed_out">Watch timed out</string>
+    <string name="task_resumed">Continuation resumed</string>
+    <string name="task_failed">Command failed</string>
 </resources>

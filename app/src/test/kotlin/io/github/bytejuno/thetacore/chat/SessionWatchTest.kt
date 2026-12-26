@@ -136,8 +136,8 @@ class SessionWatchTest {
             assertEquals(4, probeCount.get())
             assertEquals(4, delivered[0].checkCount)
             assertEquals(SessionWakeupKind.CONDITION_WATCH, delivered[0].kind)
-            assertTrue(delivered[0].formatAsWakeupMessage().contains("CONDITION_WATCH"))
-            assertTrue(delivered[0].formatAsWakeupMessage().contains("All green!"))
+            assertTrue(delivered[0].taskPayload().contains("CONDITION_WATCH"))
+            assertTrue(delivered[0].taskPayload().contains("All green!"))
             assertTrue(coordinator.listWatches("s1").isEmpty())
             assertTrue(presence.finishes.any { it.first == "wakeup-watch:${watch.id}" })
         } finally {
@@ -231,8 +231,8 @@ class SessionWatchTest {
             )
             coordinator.triggerNow("s1", watch.id)
             await { delivered.size == 1 }
-            assertTrue(delivered[0].formatAsWakeupMessage().contains("Manual check requested"))
-            assertTrue(delivered[0].formatAsWakeupMessage().contains("manual-snapshot"))
+            assertTrue(delivered[0].taskPayload().contains("Manual check requested"))
+            assertTrue(delivered[0].taskPayload().contains("manual-snapshot"))
             assertTrue(coordinator.listWatches("s1").isEmpty())
         } finally {
             scope.cancel()
@@ -313,7 +313,7 @@ class SessionWatchTest {
             await { delivered.size == 1 }
             val ev = delivered.single()
             assertTrue(ev.timedOut)
-            assertTrue(ev.formatAsWakeupMessage().contains("WATCH_TIMEOUT"))
+            assertTrue(ev.taskPayload().contains("WATCH_TIMEOUT"))
             assertTrue(coordinator.listWatches("s1").isEmpty())
             assertEquals(watch.id, ev.watchId)
         } finally {
@@ -546,6 +546,8 @@ class SessionWatchTest {
                 testEnv(onApproval = { _, _ -> true }),
             )
             assertFalse(allowed.isError)
+            coordinator.onUserMessageSent("s1")
+            assertEquals(WakeupCancelCondition.NEVER, coordinator.listWatches("s1").single().cancelCondition)
             assertEquals(1, coordinator.listWatches("s1").size)
 
             // Baseline already matches -> short-circuits with alreadyTriggered=true

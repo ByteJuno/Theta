@@ -216,7 +216,7 @@ internal fun buildConversationTurns(
     var i = 0
     while (i < messages.size) {
         val m = messages[i]
-        if (m.role != Role.USER) {
+        if (m.taskEventId != null || m.role != Role.USER) {
             i++
             continue
         }
@@ -228,7 +228,7 @@ internal fun buildConversationTurns(
         var j = i + 1
         var toolCount = 0
         val assistantTexts = mutableListOf<String>()
-        while (j < messages.size && messages[j].role != Role.USER) {
+        while (j < messages.size && (messages[j].role != Role.USER || messages[j].taskEventId != null)) {
             val next = messages[j]
             if (next.role == Role.ASSISTANT) {
                 toolCount += next.parts.count { it is ContentPart.ToolCall }

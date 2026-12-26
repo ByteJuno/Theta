@@ -68,6 +68,7 @@ fun SqliteRunHistory.readOutline(checkCancelled: () -> Unit = {}): HistoryOutlin
         for (index in page.messages.indices.reversed()) {
             checkCancelled()
             val message = page.messages[index]
+            if (message.taskEventId != null) continue
             when (message.role) {
                 Role.ASSISTANT -> {
                     pendingToolCount += message.parts.count { it is ContentPart.ToolCall }

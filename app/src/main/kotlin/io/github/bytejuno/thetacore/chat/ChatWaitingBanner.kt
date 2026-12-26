@@ -24,6 +24,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.mutableStateOf
+import io.github.bytejuno.thetacore.ui.theme.ThetaBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,6 +70,8 @@ internal fun ChatWaitingBanner(
     onCancel: (String) -> Unit,
     modifier: Modifier = Modifier,
     nowMs: () -> Long = System::currentTimeMillis,
+    trail: List<TaskCheckpoint> = emptyList(),
+    onHold: ((Boolean) -> Unit)? = null,
 ) {
     val visible = wakeups.isNotEmpty() || limitReached
     AnimatedVisibility(
@@ -77,7 +85,40 @@ internal fun ChatWaitingBanner(
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
 
+    var details by remember { mutableStateOf(false) }
     val primary = wakeups.firstOrNull()
+    if (details && primary != null) {
+        ThetaBottomSheet(onDismissRequest = { details = false }, skipPartiallyExpanded = true) {
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState())
+                .padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(strings.get(R.string.chat_background_tasks), style = MaterialTheme.typography.titleLarge)
+                if (onHold != null) {
+                    ThetaTextButton(onClick = { onHold(!primary.held) }) {
+                        Text(strings.get(if (primary.held) R.string.task_resume_delivery else R.string.task_hold_delivery))
+                    }
+                    Text(strings.get(R.string.task_hold_hint), style = MaterialTheme.typography.bodySmall)
+                }
+                wakeups.forEach { task ->
+                    androidx.compose.runtime.key(task.id) {
+                        Column(Modifier.fillMaxWidth()) {
+                            Text(task.label, style = MaterialTheme.typography.titleMedium)
+                            Text(taskStatus(strings, task, nowMs()), style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant)
+                            Row {
+                                if (!task.held) ThetaTextButton(onClick = { onCheckNow(task.id) }) {
+                                    Text(strings.get(if (task.awaitingDelivery) R.string.chat_task_retry else R.string.chat_wakeup_check_now))
+                                }
+                                ThetaTextButton(onClick = { onCancel(task.id) }) {
+                                    Text(strings.get(R.string.chat_wakeup_cancel))
+                                }
+                            }
+                        }
+                    }
+                }
+                TaskTrailRows(trail)
+            }
+        }
+    }
     val needsTick = primary != null && (
         primary.kind == SessionWakeupKind.CONDITION_WATCH && primary.lastCheckedAtMs != null ||
             primary.kind != SessionWakeupKind.CONDITION_WATCH &&
@@ -129,12 +170,13 @@ internal fun ChatWaitingBanner(
                     ) {
                         Text(
                             text = primary.label,
+                            modifier = Modifier.clickable { details = true },
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
                             color = colors.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        val baseStatus = formatWakeupStatus(strings, primary, tickNow)
+                        val baseStatus = taskStatus(strings, primary, tickNow)
                         val statusText = if (wakeups.size > 1) {
                             strings.get(R.string.chat_wakeup_status_with_more, baseStatus, wakeups.size - 1)
                         } else baseStatus
@@ -149,13 +191,13 @@ internal fun ChatWaitingBanner(
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         ThetaTextButton(
-                            onClick = { onCheckNow(primary.id) },
+                            onClick = { if (primary.held) onHold?.invoke(false) else onCheckNow(primary.id) },
                             modifier = Modifier.testTag(ChatWaitingUiKeys.CHECK_NOW),
                             contentColor = colors.primary,
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                         ) {
                             Text(
-                                text = strings.get(R.string.chat_wakeup_check_now),
+                                text = strings.get(if (primary.held) R.string.task_resume_short else if (primary.awaitingDelivery) R.string.chat_task_retry else R.string.chat_wakeup_check_now),
                                 style = MaterialTheme.typography.labelMedium,
                             )
                         }
@@ -247,6 +289,13 @@ internal fun ChatWaitingBanner(
         }
     }
     }
+}
+
+private fun taskStatus(strings: io.github.bytejuno.thetacore.UiStrings, task: SessionWakeupSummary, now: Long): String = when {
+    task.held -> strings.get(R.string.task_held)
+    task.blocked -> strings.get(R.string.chat_task_blocked)
+    task.awaitingDelivery -> strings.get(R.string.chat_task_queued)
+    else -> formatWakeupStatus(strings, task, now)
 }
 
 private fun formatWakeupStatus(

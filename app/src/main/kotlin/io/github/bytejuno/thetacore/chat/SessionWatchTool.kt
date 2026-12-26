@@ -382,9 +382,9 @@ internal class SessionWatchTool(
     }
 
     private fun parseCancelCondition(raw: String?): WakeupCancelCondition? = when (raw?.trim()?.lowercase(Locale.ROOT)) {
-        null, "", "any_event" -> WakeupCancelCondition.ANY_EVENT
+        null, "", "never" -> WakeupCancelCondition.NEVER
+        "any_event" -> WakeupCancelCondition.ANY_EVENT
         "user_message" -> WakeupCancelCondition.USER_MESSAGE
-        "never" -> WakeupCancelCondition.NEVER
         else -> null
     }
 

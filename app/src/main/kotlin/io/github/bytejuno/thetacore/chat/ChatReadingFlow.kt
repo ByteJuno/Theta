@@ -120,7 +120,7 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
 
     // Equal history pages can contain fresh message instances used to locate fork points.
     val visibleIndices = remember(state.messages) {
-        state.messages.indices.filter { state.messages[it].parts.any(ContentPart::isTimelineContent) }
+        state.messages.indices.filter { state.messages[it].taskEventId == null && state.messages[it].parts.any(ContentPart::isTimelineContent) }
     }
     val timelineEntries = remember(state.messages, visibleIndices, state.records, state.toolInputs, state.recoveries, qaOnly, tokens.uiStyle, snapshot.messagePartRenderers, state.showingOlder) {
         buildTimelineEntries(visibleIndices, state, qaOnly,

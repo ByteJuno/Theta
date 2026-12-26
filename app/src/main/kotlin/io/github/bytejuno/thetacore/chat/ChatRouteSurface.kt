@@ -299,6 +299,8 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
                 io.github.bytejuno.thetacore.memory.MemoryNoticePill(host, state.sessionId) { settings.open(SettingsDestination.MEMORY) }
                 ChatWaitingBanner(
                     wakeups = state.pendingWakeups,
+                    trail = state.taskTrail,
+                    onHold = { hold -> state.sessionId?.let { owner.holdTaskDelivery(it, hold) } },
                     limitReached = state.wakeupLimitReached,
                     onCheckNow = { watchId -> state.sessionId?.let { owner.triggerWakeupNow(it, watchId) } },
                     onCancel = { watchId -> state.sessionId?.let { owner.cancelWakeup(it, watchId) } },

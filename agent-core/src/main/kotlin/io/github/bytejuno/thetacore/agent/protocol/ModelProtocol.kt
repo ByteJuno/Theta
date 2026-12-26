@@ -183,11 +183,15 @@ interface Message {
     val role: Role; val parts: List<ContentPart>
     /** Request-view hint only. Adapters without explicit prompt caching ignore it. */
     val cacheBreakpoint: Boolean get() = false
+    /** Host-originated continuation, not a human utterance. Never inferred from message text. */
+    val taskEventId: String? get() = null
 }
-fun message(role: Role, vararg parts: ContentPart, cacheBreakpoint: Boolean = false): Message =
-    MessageValue(role, frozen(parts.toList()), cacheBreakpoint)
+fun message(role: Role, vararg parts: ContentPart, cacheBreakpoint: Boolean = false, taskEventId: String? = null): Message {
+    require(taskEventId == null || (role == Role.USER && taskEventId.isNotBlank() && parts.singleOrNull() is ContentPart.Text))
+    return MessageValue(role, frozen(parts.toList()), cacheBreakpoint, taskEventId)
+}
 private data class MessageValue(override val role: Role, override val parts: List<ContentPart>,
-    override val cacheBreakpoint: Boolean) : Message
+    override val cacheBreakpoint: Boolean, override val taskEventId: String?) : Message
 interface ModelTool { val name: String; val description: String; val inputSchema: JsonObject }
 fun modelTool(name: String, description: String, inputSchema: JsonObject): ModelTool = ToolValue(name, description, inputSchema)
 private data class ToolValue(override val name: String, override val description: String,
@@ -227,7 +231,7 @@ class ChatRequestBuilder(val model: String) {
         require(maxOutputTokens == null || maxOutputTokens!! > 0)
         require(temperature == null || (temperature!!.isFinite() && temperature!! in 0.0..2.0))
         require(topP == null || (topP!!.isFinite() && topP!! in 0.0..1.0))
-        return RequestValue(requestId, model, system, frozen(messages.map { message(it.role, *it.parts.toTypedArray(), cacheBreakpoint = it.cacheBreakpoint) }),
+        return RequestValue(requestId, model, system, frozen(messages.map { message(it.role, *it.parts.toTypedArray(), cacheBreakpoint = it.cacheBreakpoint, taskEventId = it.taskEventId) }),
             frozen(tools.sortedBy { it.name }), toolChoice, parallelToolCalls, reasoningLevel,
             maxOutputTokens, temperature, topP, frozen(stopSequences), responseSchema, extraBody)
     }

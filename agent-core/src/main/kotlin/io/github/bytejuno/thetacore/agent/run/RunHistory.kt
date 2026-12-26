@@ -72,7 +72,7 @@ internal fun freezeMessages(messages: List<Message>): List<Message> = frozen(mes
             }
             is ContentPart.ToolResult -> FrozenResult(p.callId, p.text, p.isError, replay, toolResultPart(p.callId, p.content, p.isError).content)
         }
-    }.toTypedArray(), cacheBreakpoint = m.cacheBreakpoint)
+    }.toTypedArray(), cacheBreakpoint = m.cacheBreakpoint, taskEventId = m.taskEventId)
 })
 
 private data class FrozenResult(override val callId: String, override val text: String,

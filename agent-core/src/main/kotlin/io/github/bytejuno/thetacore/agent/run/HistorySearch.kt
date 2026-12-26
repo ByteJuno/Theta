@@ -41,6 +41,7 @@ internal fun SqliteRunHistory.findMessages(query: String, limit: Int, detectMore
         for (index in page.messages.indices.reversed()) {
             checkCancelled()
             val message = page.messages[index]
+            if (message.taskEventId != null) continue
             if (message.role != Role.USER && message.role != Role.ASSISTANT) continue
             for (part in message.parts) {
                 if (part !is ContentPart.Text) continue

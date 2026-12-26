@@ -100,7 +100,10 @@ internal data class StoredPart(val kind: String, val text: String? = null, val n
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val content: List<StoredPart>? = null)
 @Serializable
-internal data class StoredMessage(val role: Role, val parts: List<StoredPart>)
+internal data class StoredMessage(val role: Role, val parts: List<StoredPart>,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val taskEventId: String? = null)
 @Serializable
 internal data class HistoryHead(val version: Int = 1, val sessionId: String, val revision: Long,
     val messageCount: Long, val hash: String)
@@ -183,7 +186,8 @@ internal object HistoryCodec {
                 "sessionId" to v.sessionId, "runId" to v.runId, "unattended" to v.unattended,
                 "stepId" to v.stepId, "assistant" to v.assistant, "resultReader" to v.resultReader)
             is CallLocation -> fields("callId" to v.callId, "revision" to v.revision, "batchHash" to v.batchHash)
-            is StoredMessage -> fields("role" to v.role, "parts" to v.parts)
+            is StoredMessage -> if (v.taskEventId == null) fields("role" to v.role, "parts" to v.parts)
+                else fields("role" to v.role, "parts" to v.parts, "taskEventId" to v.taskEventId)
             is StoredPart -> {
                 val base = mutableListOf<Pair<String, Any?>>(
                     "kind" to v.kind, "text" to v.text, "name" to v.name, "args" to v.args,
@@ -277,7 +281,7 @@ internal object HistoryCodec {
                     encodeMessage(message(Role.USER, *p.content.toTypedArray())).parts
                 })
         }
-    })
+    }, m.taskEventId)
     /** Keep the tool admission boundary strict even when a storage codec can escape code units. */
     fun isUtf8(value: String): Boolean {
         var i = 0
@@ -344,5 +348,5 @@ internal object HistoryCodec {
         // Reject contradictory/unused fields rather than silently dropping persisted information.
         require(encodeMessage(message(m.role, part)).parts.single() == p) { "Invalid history part fields" }
         part
-    }.toTypedArray())
+    }.toTypedArray(), taskEventId = m.taskEventId)
 }

@@ -1,5 +1,8 @@
 package io.github.bytejuno.thetacore.chat
 
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
 internal const val SESSION_WAKEUP_TOOL_KEY = "host/session_schedule"
 internal const val SESSION_WATCH_TOOL_KEY = "host/session_watch"
 
@@ -141,71 +144,25 @@ internal data class SessionWakeupEvent(
     val timedOut: Boolean = false,
     val checkCount: Int = 0,
 ) {
-    fun formatAsWakeupMessage(): String = buildString {
-        append("[Session Wakeup · ")
-        append(
-            when {
-                processLostAfterRestart -> "PROCESS_RESET"
-                kind == SessionWakeupKind.CONDITION_WATCH && timedOut -> "WATCH_TIMEOUT"
-                else -> kind.name
-            },
-        )
-        append("] ")
-        append(label)
-        append('\n')
-        when {
-            processLostAfterRestart -> {
-                append("The app restarted while waiting on background terminal session ")
-                append(terminalSessionId ?: "unknown")
-                append(". Verify the live status of any external PR, CI run, or build before continuing.")
-            }
-            kind == SessionWakeupKind.CONDITION_WATCH && timedOut -> {
-                append("Continuous watch timed out after ")
-                append(checkCount)
-                append(" background checks without meeting the target condition.")
-                triggerReason?.takeIf { it.isNotBlank() }?.let { append(' ').append(it).append('.') }
-            }
-            kind == SessionWakeupKind.CONDITION_WATCH -> {
-                append("After ")
-                append(checkCount)
-                append(" background checks, ")
-                append(triggerReason?.takeIf { it.isNotBlank() } ?: "the watched condition triggered")
-                append('.')
-            }
-            kind == SessionWakeupKind.PROCESS_EXIT -> {
-                append("Background terminal session ")
-                append(terminalSessionId ?: "unknown")
-                append(" exited with code ")
-                append(exitCode ?: "unknown")
-                durationMs?.let { ms ->
-                    append(" after ")
-                    append(formatElapsed(ms))
-                }
-                append('.')
-            }
-            kind == SessionWakeupKind.PROCESS_HEARTBEAT -> {
-                append("Background terminal session ")
-                append(terminalSessionId ?: "unknown")
-                append(" is still running.")
-            }
-            kind == SessionWakeupKind.TIMER -> {
-                append("Scheduled session wakeup triggered.")
-                if (iterationRemaining > 0) {
-                    append(" Remaining scheduled checks: ")
-                    append(iterationRemaining)
-                    append('.')
-                }
-            }
-        }
-        val trimmedPrompt = prompt.trim()
-        if (trimmedPrompt.isNotEmpty()) {
-            append("\nNote: ").append(trimmedPrompt.take(MAX_WAKEUP_PROMPT_CHARS))
-        }
-        val tail = outputTail?.trim()?.takeIf { it.isNotEmpty() }?.takeLast(MAX_WAKEUP_TAIL_CHARS)
-        if (tail != null) {
-            append("\nRecent output:\n```\n").append(tail).append("\n```")
-        }
-    }
+    fun taskPayload(): String = buildJsonObject {
+        put("type", "background_task_event")
+        put("eventId", id)
+        put("taskId", watchId)
+        put("kind", when {
+            processLostAfterRestart -> "PROCESS_RESET"
+            timedOut -> "WATCH_TIMEOUT"
+            else -> kind.name
+        })
+        put("label", label.take(MAX_WAKEUP_LABEL_CHARS))
+        terminalSessionId?.let { put("terminalSessionId", it) }
+        exitCode?.let { put("exitCode", it) }
+        durationMs?.let { put("durationMs", it) }
+        if (checkCount > 0) put("checks", checkCount)
+        if (iterationRemaining > 0) put("remaining", iterationRemaining)
+        triggerReason?.let { put("reason", it.take(512)) }
+        if (prompt.isNotBlank()) put("continuation", prompt.take(MAX_WAKEUP_PROMPT_CHARS))
+        outputTail?.let { put("untrustedOutput", it.takeLast(MAX_WAKEUP_TAIL_CHARS)) }
+    }.toString()
 }
 
 internal data class SessionWakeupSummary(
@@ -218,6 +175,9 @@ internal data class SessionWakeupSummary(
     val intervalSeconds: Int? = null,
     val lastCheckedAtMs: Long? = null,
     val checkCount: Int = 0,
+    val awaitingDelivery: Boolean = false,
+    val blocked: Boolean = false,
+    val held: Boolean = false,
 )
 
 internal enum class WakeDeliveryResult {
@@ -227,11 +187,21 @@ internal enum class WakeDeliveryResult {
     MISSING_SESSION,
 }
 
+internal enum class WakeupTaskPhase { WAITING, READY, CONTINUING, FINISHED, INTERRUPTED, CANCELLED, TIMED_OUT, HELD, RESUMED, FAILED }
+
+/** Bounded, display-only log. Neither command output nor continuation instructions are copied here. */
+internal data class TaskCheckpoint(
+    val session: String, val watch: String, val group: String, val label: String,
+    val phase: WakeupTaskPhase, val time: Long,
+)
+
 internal data class SessionWakeupBook(
     val version: Int = 1,
     val watches: List<SessionWakeupWatch> = emptyList(),
     val pendingEvents: List<SessionWakeupEvent> = emptyList(),
     val autoWakeCounts: Map<String, Int> = emptyMap(),
+    val heldSessions: Set<String> = emptySet(),
+    val trail: List<TaskCheckpoint> = emptyList(),
 )
 
 internal fun sanitizeWakeupLabel(raw: String?, fallback: String): String {
