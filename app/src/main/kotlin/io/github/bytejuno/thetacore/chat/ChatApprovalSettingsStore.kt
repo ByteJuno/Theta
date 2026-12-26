@@ -37,7 +37,7 @@ internal fun canGrantMultiCallApproval(approval: ApprovalRequest, allowRootLongT
 
 /**
  * Host-owned local persistence for per-tool rules and grant preferences.
- * Fresh installations and corrupted-config fallbacks default to FULL_AUTO mode.
+ * Fresh installations default to FULL_AUTO. Unreadable rules block tools until a successful reload.
  */
 internal class ChatApprovalSettingsStore(noBackupDirectory: File) {
     private val root = noBackupDirectory.absoluteFile.toPath().normalize()
@@ -92,7 +92,11 @@ internal class ChatApprovalSettingsStore(noBackupDirectory: File) {
     }
 
     fun policy(denied: (InvocationInput) -> Boolean = { false }): ApprovalPolicy = ApprovalPolicy(
-        denied = { it.definition?.toolKey in current().deniedTools || denied(it) },
+        denied = { input ->
+            // A missing deny list cannot be treated as an empty one, even for read-only tools.
+            val settings = current()
+            settings.rulesUnavailable || input.definition?.toolKey in settings.deniedTools || denied(input)
+        },
         allowRootLongTerm = { current().allowRootLongTerm },
         mode = { current().mode },
         grantRevoked = { it.request.id in current().revokedReceipts },
@@ -131,7 +135,7 @@ internal class ChatApprovalSettingsStore(noBackupDirectory: File) {
             }
             ApprovalToolRulesCodec.decode(props, ChatApprovalSettings(allowRootLongTerm = allowRoot))
         } catch (_: Exception) {
-            // Corrupted config falls back to FULL_AUTO while preserving rulesUnavailable so disk isn't silently clobbered.
+            // Keep the mode for compatibility; rulesUnavailable blocks execution and preference writes.
             ChatApprovalSettings(mode = ApprovalMode.FULL_AUTO, allowRootLongTerm = false, rulesUnavailable = true)
         }
     }

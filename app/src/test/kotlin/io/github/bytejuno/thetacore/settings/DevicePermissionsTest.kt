@@ -184,7 +184,12 @@ class DevicePermissionsTest {
             assertFalse(job.isCompleted); assertFalse(process.actualExit)
             assertFalse(RootRuntime.rootReady)
             assertNull(RootRuntime.checkPermission(context, RootBackend { error("Unsafe retry") }))
-            assertEquals("stop", directory.resolve("stop").readText())
+            // RootBridge publishes cleanupPending before requestStop writes the marker.
+            val marker = directory.resolve("stop")
+            withTimeout(5_000) {
+                while (marker.length() < 4L) delay(10)
+            }
+            assertEquals("stop", marker.readText())
             directory.resolve("clean").writeText("clean")
             assertEquals(RootPermissionCheck.TIMED_OUT, withTimeout(5_000) { job.await() })
             assertFalse(RootRuntime.permissionCheck.value.inFlight)
