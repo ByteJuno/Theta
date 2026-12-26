@@ -179,7 +179,11 @@ internal class VirtualDisplayRoute(
                     controller.clearSnapshot(); lastGeneration = session.state.value.generation
                 }
                 try {
-                    controller.execute(action, env)
+                    controller.execute(action, env).also {
+                        // A successful launch may advance the preview generation inside execute.
+                        // Its after-action snapshot already belongs to the new package.
+                        lastGeneration = session.state.value.generation
+                    }
                 } catch (error: Throwable) {
                     // A failed command can leave this display alive after changing its UI.
                     // Invalidate under the session gate, before another operation observes it.

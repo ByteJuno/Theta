@@ -54,6 +54,7 @@ class VirtualDisplayHandoffAndTouchTest {
         private val moveOk: Boolean = false,
         private val moveTaskId: Int? = null,
         private val moveCode: String = "TASK_NOT_FOUND",
+        private val moveDelayMs: Long = 0,
     ) : VirtualDisplayTransport, VirtualDisplayConnection {
         override var ready = true
         var opens = 0
@@ -68,6 +69,7 @@ class VirtualDisplayHandoffAndTouchTest {
         override suspend fun exchange(command: VirtualDisplayCommand, size: VirtualDisplaySize?): JsonObject {
             VirtualDisplayProtocol.validate(command, size)
             commands += command
+            if (command.operation == "move_to_main") kotlinx.coroutines.delay(moveDelayMs)
             return buildJsonObject {
                 put("ok", true)
                 when (command.operation) {
@@ -234,6 +236,45 @@ class VirtualDisplayHandoffAndTouchTest {
 
         session.stop()
         assertNull(session.touchEvent.value)
+    }
+
+    @Test
+    fun lateMoveReplyNeverRelaunchesForToolOrManualTakeover() = runTest {
+        for (manual in listOf(false, true)) {
+            val transport = RecordingTransport(moveOk = true, moveDelayMs = 3_000)
+            val session = VirtualDisplaySession(transport, scope = backgroundScope)
+            session.use("run") { session.launched("com.example.shop") }
+            val launched = mutableListOf<String>()
+            if (manual) {
+                val control = VirtualDisplayTakeover(session, { "run" }, {}, { launched += it; true })
+                assertFalse(control.act(session.state.value, true))
+            } else {
+                val tool = PresentToUserTool(session, { error("Unexpected redirect") }, { launched += it; true })
+                val result = tool.call(buildJsonObject {}, env("run"))
+                assertTrue(result.isError)
+                assertEquals(ToolEffect.UNKNOWN, result.effect)
+            }
+            assertTrue(launched.isEmpty())
+            assertNull(session.state.value.displayId)
+            assertEquals(1, transport.commands.count { it.operation == "move_to_main" })
+        }
+    }
+
+    @Test
+    fun switchingPackagesInvalidatesOldGesturesEvenAfterSwitchingBack() = runTest {
+        val transport = RecordingTransport()
+        val session = VirtualDisplaySession(transport, scope = backgroundScope)
+        session.use("run") { session.launched("example.a") }
+        val old = session.state.value
+        session.publish(CaptureFrame(byteArrayOf(1), 1080, 2400, false))
+        session.use("run") { session.launched("example.b"); session.launched("example.a") }
+        assertNull(session.latestFrame.value)
+        assertEquals(old.displayId, session.state.value.displayId)
+        assertFalse(session.injectUserTap(old.generation, 0f, 0f, false))
+        assertFalse(session.injectUserSwipe(old.generation, 0f, 0f, 1f, 1f, 300))
+        assertFalse(transport.commands.any { it.operation in setOf("tap", "swipe") })
+        assertTrue(session.injectUserTap(session.state.value.generation, 0f, 0f, false))
+        session.stop()
     }
 
     @Test

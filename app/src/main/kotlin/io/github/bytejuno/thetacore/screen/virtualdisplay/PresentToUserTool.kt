@@ -75,6 +75,12 @@ internal class PresentToUserTool(
         }
 
         val outcome = session.presentToMain(env.runId)
+        if (outcome.unknown) return ToolResult(
+            text = "Move outcome unknown. Do not retry or relaunch; ask the user to verify the main screen.",
+            structured = buildJsonObject { put("ok", false); put("code", outcome.code) },
+            isError = true,
+            effect = ToolEffect.UNKNOWN,
+        )
         if (outcome.moved) {
             markRunOnMain(env.runId)
             return ToolResult(

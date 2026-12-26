@@ -35,8 +35,9 @@ internal class VirtualDisplayTakeover(
                 }
                 if (!session.claimUserTakeover(expected)) return@withContext false
                 if (execution != null) cancel(execution)
-                val moved = session.finishUserTakeover(expected)
-                if (moved) return@withContext true
+                val outcome = session.finishUserTakeover(expected) ?: return@withContext false
+                if (outcome.moved) return@withContext true
+                if (outcome.unknown) return@withContext false
                 if (target == null || (currentRun() != null && currentRun() != execution) || session.state.value.displayId != null) return@withContext false
                 launchOnMain(target)
             }
