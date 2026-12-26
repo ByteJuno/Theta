@@ -164,6 +164,34 @@ class AutoContextCompactionTest {
         }
     }
 
+    @Test fun sustainedToolProgressSurvivesMoreThanTwelveRollingSummaries() = runTest {
+        val fixture = RunFixture(definitions = listOf(testDefinition("read_info")))
+        val submitted = mutableSetOf<String>()
+        fixture.onSubmit = { ticket ->
+            assertTrue(submitted.add(ticket.callId), "tool submitted twice")
+            fixture.ledger.complete(ticket.callId, ticket.attemptId, Status.SUCCEEDED, "r".repeat(600))
+        }
+        val steps = 48
+        val main = ScriptProvider(List(steps) { toolCallStep(it + 1, "q$it") } + listOf(finalAnswer()))
+        val summaries = ScriptProvider(List(steps) { finalAnswer("compact summary $it") })
+        TestRunHistory.create(root.resolve("sustained"), "session", durability).use { history ->
+            history.append(0, listOf(user("solve multi-step task")))
+            val result = AgentRunLoop(identity, ModelTarget("provider", main, Credentials { "test" }),
+                fixture.request(), history,
+                LedgerToolExecutor(fixture.ledger, fixture.gate, fixture.definitions, fixture.bridge, RunApprovals { Decision.ALLOW_ONCE }),
+                fixture.journal, budget = budget(2200L), limits = RunLimits(maxSteps = 120, maxRetries = 12),
+                timeouts = EventTimeouts(100, 100),
+                contextPolicy = ContextPolicy(goal = "solve multi-step task", priorMessageCount = 0,
+                    summaryModel = summaryModel(summaries), autoCompactActiveRun = true, proactiveCompactPercent = 80),
+            ).run()
+            assertEquals(RunState.COMPLETED, result.state, result.reason)
+            assertTrue(summaries.requests.size > 12)
+            assertEquals(steps, submitted.size)
+            assertEquals(2 * steps + 2, history.snapshot().messages.size)
+            main.requests.forEach { validateHistory(it.messages) }
+        }
+    }
+
     @Test fun unknownWindowCanCompactBeforeFirstRequestWithoutCreatingAHardLimit() = runTest {
         for (hasHistory in listOf(true, false)) {
             val fixture = RunFixture(definitions = listOf(testDefinition("read_info")))

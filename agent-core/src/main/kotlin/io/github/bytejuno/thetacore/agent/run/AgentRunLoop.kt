@@ -93,6 +93,12 @@ class AgentRunLoop(
     private var reasoningRemoved = false
     private var reasoningOutputObserved = false
     private var summarySteps = 0
+    // A rolling summary is routine maintenance once a new tool step has durably completed.
+    // Keep charging the historical counters and step limit. Credit only one successful
+    // advancing view per new tool boundary, never a retry or the same input twice.
+    private var rollingCredits = 0
+    private var completedToolBoundary = false
+    private fun summaryBudgetSpent() = retries - rollingCredits
 
     private fun persistAccounting() {
         if (accountingActive) (history as? SqliteRunHistory)?.saveAccounting(
@@ -352,8 +358,8 @@ class AgentRunLoop(
             roleplay = contextPolicy?.roleplay == true,
             truncateOversizedToolResults = true,
         ) {
-            if (limits.stepLimitReached(steps) || retries >= limits.maxRetries ||
-                (proactiveAttempt && (limits.stepLimitReached(steps + 1) || retries + 2 >= limits.maxRetries))) false
+            if (limits.stepLimitReached(steps) || summaryBudgetSpent() >= limits.maxRetries ||
+                (proactiveAttempt && (limits.stepLimitReached(steps + 1) || summaryBudgetSpent() + 2 >= limits.maxRetries))) false
             else {
                 beforeModelSubmit()
                 currentCoroutineContext().ensureActive()
@@ -385,7 +391,7 @@ class AgentRunLoop(
 
     private suspend fun proactiveCompact(source: HistorySnapshot, deep: Boolean): Boolean {
         if (proactiveDisabled || summaryFailed || serverLoopOpen || serverUnknown || admissionPending ||
-            limits.stepLimitReached(steps + 1) || retries + 2 >= limits.maxRetries) return false
+            limits.stepLimitReached(steps + 1) || summaryBudgetSpent() + 2 >= limits.maxRetries) return false
         val priorAttempts = summarySteps
         proactiveAttempt = true
         try {
@@ -453,7 +459,7 @@ class AgentRunLoop(
         if (!policy.autoCompactActiveRun || (policy.summaryModel == null && !hooks.hasCompactionHook) || summaryFailed) return false
         val disk = history as? SqliteRunHistory ?: return false
         if (serverLoopOpen || serverUnknown) return false
-        if (proactive && retries + 2 >= limits.maxRetries) return false
+        if (proactive && summaryBudgetSpent() + 2 >= limits.maxRetries) return false
         val records = tools.checkpointRecords(source.messages)
         if (tools.compactionBlocked(records)) return false
         val existing = contextView
@@ -499,6 +505,7 @@ class AgentRunLoop(
         val beforeMessages = requestMessages(source)
         val beforeTokens = if (requestViewLimit.admits(beforeMessages)) budget.tokens(copyRequest(config, beforeMessages)) else null
         recordCompactionStatus(CompactionStatus.RUNNING, beforeTokens = beforeTokens)
+        val attemptsBefore = summarySteps
         val summary = try {
             summarize(source, toSummarize, records, "${identity.sessionId}@${source.revision}")
         } catch (e: CancellationException) {
@@ -525,6 +532,10 @@ class AgentRunLoop(
         }
         disk.saveCheckpoint(saved)
         contextView = saved
+        if (!identity.unattended && completedToolBoundary && splitIndex > baseCount && summarySteps > attemptsBefore) {
+            rollingCredits++
+            completedToolBoundary = false
+        }
         recordCompactionStatus(CompactionStatus.SUCCEEDED, beforeTokens = beforeTokens, afterTokens = afterTokens, summarized = splitIndex)
         return true
     }
@@ -981,6 +992,8 @@ class AgentRunLoop(
                     else history.append(view.revision, batch)
                     if (finalAnswer) accountingActive = false // Final counters committed with the answer.
                     view = history.runSnapshot()
+                    if (calls.isNotEmpty() && executionFailure == null && finish.reason == FinishReason.TOOL_CALLS)
+                        completedToolBoundary = true
                     inputSample = if (estimate != null && confirmedGenerationResponse && finish.reason == FinishReason.TOOL_CALLS)
                         reducer.usage?.inputTokens?.takeIf { it > 0 }?.let { InputSample(target.id, request.model, it, estimate) }
                     else null

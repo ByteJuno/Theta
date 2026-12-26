@@ -112,6 +112,8 @@ class SessionWatchTest {
                     WatchProbeResult(outputs[idx], isError = false)
                 },
                 wakeSession = { _, ev ->
+                    // Real chat admission suspends on storage/model configuration.
+                    delay(5)
                     delivered += ev
                     WakeDeliveryResult.DISPATCHED
                 },

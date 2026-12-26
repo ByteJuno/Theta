@@ -57,6 +57,58 @@ class SessionWakeupCoordinatorTest {
         onApproval = { _, _ -> true },
     )
 
+    @Test fun cancelledDispatchRetainsIdentityAndUnlocksQueueForRetry() = runBlocking<Unit> {
+        val dir = Files.createTempDirectory("wake-cancel").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val attempted = mutableListOf<String>()
+        try {
+            val store = SessionWakeupStore(dir)
+            val coordinator = SessionWakeupCoordinator(store, FakeScheduler(), scope) { _, event ->
+                attempted += event.id
+                if (attempted.size == 1) throw kotlinx.coroutines.CancellationException("interrupted admission")
+                WakeDeliveryResult.DISPATCHED
+            }
+            val watch = coordinator.registerTimerWatch("home", 60, "resume")
+            val failure = runCatching { coordinator.onTimerFired(watch.id) }.exceptionOrNull()
+            assertTrue(failure is kotlinx.coroutines.CancellationException)
+            assertEquals(WakeupTaskPhase.INTERRUPTED, store.read().trail.last().phase)
+            assertEquals(attempted.single(), store.read().pendingEvents.single().id)
+            coordinator.drainSession("home")
+            coordinator.drainSession("home")
+            assertEquals(2, attempted.size)
+            assertEquals(attempted.first(), attempted.last())
+            assertTrue(store.read().pendingEvents.isEmpty())
+            assertEquals(1, store.read().autoWakeCounts["home"])
+        } finally { scope.cancel(); dir.deleteRecursively() }
+    }
+
+    @Test fun queuedLongTaskSurvivesRepeatedRestartAndPauseWithoutDuplicateDelivery() = runBlocking<Unit> {
+        val dir = Files.createTempDirectory("wake-stress").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val delivered = mutableListOf<String>()
+        try {
+            fun open() = SessionWakeupCoordinator(SessionWakeupStore(dir), FakeScheduler(), scope) { _, event ->
+                delay(1)
+                delivered += event.id
+                WakeDeliveryResult.DISPATCHED
+            }
+            var coordinator = open()
+            repeat(30) { n ->
+                val watch = coordinator.registerTimerWatch("home", 60, "step-$n")
+                coordinator.holdDelivery("home", true)
+                coordinator.onTimerFired(watch.id)
+                if (n % 3 == 0) coordinator = open().also { it.initialize() }
+                assertEquals(n, delivered.size)
+                coordinator.holdDelivery("home", false)
+                coordinator.finishContinuation("home", true)
+                coordinator.onTimerFired(watch.id)
+                assertEquals(n + 1, delivered.size)
+            }
+            assertEquals(30, delivered.toSet().size)
+            assertEquals(30, SessionWakeupStore(dir).read().autoWakeCounts["home"])
+        } finally { scope.cancel(); dir.deleteRecursively() }
+    }
+
     @Test fun heldResultsSurviveRestartAndResumeOnce() = runBlocking {
         val dir = Files.createTempDirectory("hold-restart").toFile()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
