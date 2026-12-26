@@ -155,13 +155,13 @@ class TabletSidebarTest {
     @Test @Config(qualifiers = "en-w400dp-h800dp-mdpi")
     fun phoneDrawerNavigatesImmediatelyWithoutClosingFirst() = withActivity(UiStyle.HYPER) { activity, view ->
         var settingsClicks = 0
-        var providerClicks = 0
+        var taskClicks = 0
         var pluginClicks = 0
         var current by mutableStateOf(sampleSnapshot("alpha"))
         var dismissToken by mutableStateOf(0)
         val callbacks = actions().copy(
             settings = { settingsClicks++ },
-            providers = { providerClicks++ },
+            automation = { taskClicks++ },
             plugins = { pluginClicks++ },
         )
         view.setContent {
@@ -177,10 +177,10 @@ class TabletSidebarTest {
         // Pause clock to verify callbacks fire synchronously with zero drawer-close animation wait.
         rule.mainClock.autoAdvance = false
         rule.onNodeWithContentDescription(activity.getString(R.string.chat_settings)).performClick()
-        rule.onNodeWithText(activity.getString(R.string.drawer_models)).performClick()
+        rule.onNodeWithText(activity.getString(R.string.drawer_tasks)).performClick()
         rule.onNodeWithText(activity.getString(R.string.chat_plugins)).performClick()
         assertEquals(1, settingsClicks)
-        assertEquals(1, providerClicks)
+        assertEquals(1, taskClicks)
         assertEquals(1, pluginClicks)
         rule.onNodeWithText("Alpha Session").assertIsDisplayed()
 

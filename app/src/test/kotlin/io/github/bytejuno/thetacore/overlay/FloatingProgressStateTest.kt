@@ -315,4 +315,60 @@ class FloatingProgressStateTest {
         assertFalse(s.glowVisible)
         assertEquals(listOf(true, false), glowEvents)
     }
+
+    @Test fun minimizeTargetMatchesLiveCapsuleOrFloatingWindowPriority() {
+        assertEquals(
+            TaskMinimizeTarget.NONE,
+            resolveTaskMinimizeTarget(
+                hasRunningTask = false,
+                floatingEnabled = true,
+                hasOverlayPermission = true,
+                liveUpdateActive = true,
+                screenControlTask = false,
+            ),
+        )
+        assertEquals(
+            TaskMinimizeTarget.NONE,
+            resolveTaskMinimizeTarget(
+                hasRunningTask = true,
+                floatingEnabled = true,
+                hasOverlayPermission = false,
+                liveUpdateActive = true,
+                screenControlTask = false,
+            ),
+        )
+        // Outside the app, non-screen tasks prefer Live Capsule (流体云) when active.
+        assertEquals(
+            TaskMinimizeTarget.LIVE_CAPSULE,
+            resolveTaskMinimizeTarget(
+                hasRunningTask = true,
+                floatingEnabled = true,
+                hasOverlayPermission = true,
+                liveUpdateActive = true,
+                screenControlTask = false,
+            ),
+        )
+        // Screen-control tasks still dock into FloatingProgressWindow when enabled.
+        assertEquals(
+            TaskMinimizeTarget.FLOATING_WINDOW,
+            resolveTaskMinimizeTarget(
+                hasRunningTask = true,
+                floatingEnabled = true,
+                hasOverlayPermission = true,
+                liveUpdateActive = true,
+                screenControlTask = true,
+            ),
+        )
+        // Without Live Capsule, shrink into FloatingProgressWindow when enabled.
+        assertEquals(
+            TaskMinimizeTarget.FLOATING_WINDOW,
+            resolveTaskMinimizeTarget(
+                hasRunningTask = true,
+                floatingEnabled = true,
+                hasOverlayPermission = true,
+                liveUpdateActive = false,
+                screenControlTask = false,
+            ),
+        )
+    }
 }

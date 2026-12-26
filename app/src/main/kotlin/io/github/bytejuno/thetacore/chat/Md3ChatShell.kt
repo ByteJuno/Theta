@@ -11,8 +11,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.provider.availableChatModel
 import io.github.bytejuno.thetacore.provider.LlmBrandBadge
@@ -70,9 +72,7 @@ private fun Md3ChatTopBar(
     val model = snapshot.models.catalog.availableChatModel()
     val modelLabel = model?.label ?: strings.get(if (snapshot.models.loading) R.string.chat_models_loading else R.string.chat_profile_unconfigured)
     val otherRunning = !sidebarDockedOpen && snapshot.chat.activeSessionIds.any { it != snapshot.chat.sessionId }
-    val sessionTitle = snapshot.chat.character?.card?.name ?: snapshot.chat.takeIf { it.messages.isNotEmpty() }?.let { chat ->
-        chat.sessions.firstOrNull { it.sessionId == chat.sessionId }?.title?.takeIf { it.isNotBlank() }
-    }
+    val roleTitle = chatTopBarRoleTitle(snapshot, strings.get(R.string.app_name))
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Box {
             FilledTonalIconButton(onClick = openDrawer) {
@@ -96,37 +96,25 @@ private fun Md3ChatTopBar(
         }
         Surface(onClick = openModel, enabled = !snapshot.models.loading && !snapshot.models.saving && !snapshot.persona.busy,
             color = colors.surfaceContainerHigh, shape = CircleShape, modifier = Modifier.weight(1f)) {
-            Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                Column(Modifier.weight(1f)) {
-                    if (sessionTitle != null) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        text = roleTitle,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (model != null) LlmBrandBadge(resolveModelBrand(snapshot.models.catalog, activeRef), size = 12.dp, framed = false)
                         Text(
-                            text = sessionTitle,
-                            style = MaterialTheme.typography.titleSmall,
+                            text = modelLabel,
+                            modifier = Modifier.weight(1f, fill = false),
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                            color = colors.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            if (model != null) LlmBrandBadge(resolveModelBrand(snapshot.models.catalog, activeRef), size = 14.dp, framed = false)
-                            Text(
-                                text = modelLabel,
-                                modifier = Modifier.weight(1f, fill = false),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    } else {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (model != null) LlmBrandBadge(resolveModelBrand(snapshot.models.catalog, activeRef), size = 18.dp, framed = false)
-                            Text(modelLabel,
-                                modifier = Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleSmall,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        Text(snapshot.persona.label ?: strings.get(R.string.reading_default_assistant),
-                            style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 Icon(painterResource(R.drawable.ic_chat_chevron_down), null, Modifier.size(14.dp), tint = colors.onSurfaceVariant)

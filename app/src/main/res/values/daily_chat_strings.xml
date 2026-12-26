@@ -17,6 +17,12 @@
     <string name="drawer_tasks">Tasks</string>
     <string name="drawer_workspace">Workspace</string>
     <string name="drawer_memory">Memory</string>
+    <string name="drawer_shortcuts_title">Shortcuts</string>
+    <string name="drawer_shortcuts_customize">Customize</string>
+    <string name="drawer_shortcuts_dialog_title">Customize sidebar shortcuts</string>
+    <string name="drawer_shortcuts_dialog_hint">Choose which quick entries appear at the top of the sidebar.</string>
+    <string name="drawer_shortcuts_reset">Reset</string>
+    <string name="drawer_shortcuts_empty">No shortcuts pinned. Tap Customize to add.</string>
     <string name="drawer_select_multiple">Select multiple</string>
     <plurals name="drawer_selection_count">
         <item quantity="one">%1$d chat selected</item>

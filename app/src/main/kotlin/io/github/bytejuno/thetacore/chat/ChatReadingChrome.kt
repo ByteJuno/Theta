@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.provider.LlmBrandBadge
 import io.github.bytejuno.thetacore.provider.availableChatModel
@@ -45,8 +46,6 @@ import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.NewMessage
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.Sidebar
-import top.yukonga.miuix.kmp.squircle.squircleBorder
-import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 @Composable
@@ -77,6 +76,11 @@ internal fun NewConversationButton(
     }
 }
 
+internal fun chatTopBarRoleTitle(snapshot: ChatUiSnapshot, defaultName: String): String =
+    snapshot.chat.character?.card?.name?.takeIf { it.isNotBlank() }
+        ?: snapshot.persona.label?.takeIf { it.isNotBlank() }
+        ?: defaultName
+
 @Composable
 internal fun MiuixChatTopBar(
     snapshot: ChatUiSnapshot,
@@ -95,9 +99,7 @@ internal fun MiuixChatTopBar(
     val model = snapshot.models.catalog.availableChatModel()
     val modelLabel = model?.label ?: strings.get(if (snapshot.models.loading) R.string.chat_models_loading else R.string.chat_profile_unconfigured)
     val otherRunning = !sidebarDockedOpen && snapshot.chat.activeSessionIds.any { it != snapshot.chat.sessionId }
-    val sessionTitle = snapshot.chat.character?.card?.name ?: snapshot.chat.takeIf { it.messages.isNotEmpty() }?.let { chat ->
-        chat.sessions.firstOrNull { it.sessionId == chat.sessionId }?.title?.takeIf { it.isNotBlank() }
-    }
+    val roleTitle = chatTopBarRoleTitle(snapshot, strings.get(R.string.app_name))
     var showMenu by remember { mutableStateOf(false) }
     var archive by remember(snapshot.chat.sessionId) { mutableStateOf(false) }
     var trail by remember(snapshot.chat.sessionId) { mutableStateOf(false) }
@@ -137,73 +139,41 @@ internal fun MiuixChatTopBar(
                 )
             }
         }
-        // Subtle frosted pill when starting a fresh chat; clean floating title inside active conversations.
+        // Muse-style minimal floating title: role on top (defaulting to Theta), smaller model below.
         Box(
             modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
             contentAlignment = Alignment.Center,
         ) {
             val source = remember { MutableInteractionSource() }
             val enabledModel = !snapshot.models.loading && !snapshot.models.saving && !snapshot.persona.busy
-            val isDark = colors.surface.luminance() < 0.5f
-            val emptyChatPill = if (sessionTitle == null) {
-                val pillCorner = io.github.bytejuno.thetacore.ui.theme.thetaCorner(io.github.bytejuno.thetacore.ui.theme.Corner.DOCK)
-                Modifier
-                    .squircleSurface(
-                        color = if (isDark) colors.surfaceContainerHigh.copy(alpha = 0.55f) else colors.surfaceContainerLowest.copy(alpha = 0.72f),
-                        cornerRadius = pillCorner,
-                    )
-                    .squircleBorder(
-                        0.5.dp,
-                        colors.outlineVariant.copy(alpha = if (isDark) 0.22f else 0.18f),
-                        cornerRadius = pillCorner,
-                    )
-            } else Modifier
             Row(
                 modifier = Modifier
                     .hyperPressScale(enabledModel, source)
-                    .then(emptyChatPill)
                     .clickable(enabled = enabledModel, role = Role.Button, interactionSource = source, indication = null, onClick = openModel)
                     .widthIn(max = 228.dp)
                     .heightIn(min = 44.dp)
-                    .padding(horizontal = if (sessionTitle == null) 12.dp else 8.dp, vertical = 4.dp),
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (sessionTitle != null) {
+                Column(
+                    Modifier.weight(1f, fill = false),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                ) {
+                    Text(
+                        text = roleTitle,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (model != null) LlmBrandBadge(resolveModelBrand(snapshot.models.catalog, activeRef), size = 12.dp, framed = false)
                         Text(
-                            text = sessionTitle,
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = colors.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            if (model != null) LlmBrandBadge(resolveModelBrand(snapshot.models.catalog, activeRef), size = 14.dp, framed = false)
-                            Text(
-                                text = modelLabel,
-                                modifier = Modifier.weight(1f, fill = false),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    } else {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (model != null) LlmBrandBadge(resolveModelBrand(snapshot.models.catalog, activeRef), size = 16.dp, framed = false)
-                            Text(
-                                text = modelLabel,
-                                modifier = Modifier.weight(1f, fill = false),
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = colors.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Text(
-                            text = snapshot.persona.label ?: strings.get(R.string.reading_default_assistant),
-                            style = MaterialTheme.typography.labelSmall,
+                            text = modelLabel,
+                            modifier = Modifier.weight(1f, fill = false),
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                             color = colors.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -213,8 +183,8 @@ internal fun MiuixChatTopBar(
                 Icon(
                     painter = rememberSymbolPainter(MiuixIcons.Symbol.ChevronForward),
                     contentDescription = null,
-                    modifier = Modifier.size(12.dp),
-                    tint = colors.onSurfaceVariant.copy(alpha = 0.72f),
+                    modifier = Modifier.size(11.dp),
+                    tint = colors.onSurfaceVariant.copy(alpha = 0.68f),
                 )
             }
         }

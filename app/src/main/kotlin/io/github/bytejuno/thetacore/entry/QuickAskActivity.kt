@@ -7,9 +7,10 @@ import android.view.View
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -18,9 +19,7 @@ import io.github.bytejuno.thetacore.MainActivity
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
 import io.github.bytejuno.thetacore.chat.*
-import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.ThetaTheme
-import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import kotlinx.coroutines.*
 import kotlin.coroutines.resume
 
@@ -93,8 +92,13 @@ class QuickAskActivity : ComponentActivity() {
                 catch (_: Exception) { message = R.string.chat_operation_failed }
             }
             ThetaTheme(manager = host.plugins) {
-                Surface(Modifier.fillMaxWidth().height(targetHeight), shape = thetaShape(Corner.DOCK)) {
-                    val current by host.chat.state.collectAsState()
+                val current by host.chat.state.collectAsState()
+                val expandedSheet = quickEntryExpanded(current)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (expandedSheet) Modifier.height(targetHeight) else Modifier.heightIn(max = targetHeight)),
+                ) {
                     LaunchedEffect(current.sessionId, current.loading, resumed, pendingWakeup) {
                         if (resumed && !current.loading && current.sessionId != null && pendingWakeup == null &&
                             !shortcutCaptureConsumed && QuickEntryContract.wantsScreenshot(intent)) {

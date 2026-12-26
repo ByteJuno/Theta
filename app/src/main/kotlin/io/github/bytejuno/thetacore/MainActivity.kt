@@ -88,6 +88,11 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        (application as? ThetaApplication)?.floatingProgress?.onUserLeavingForeground(this)
+    }
+
     override fun onDestroy() {
         pageLease.pause() // Idempotent, and cannot clear another Activity's attribution.
         super.onDestroy()

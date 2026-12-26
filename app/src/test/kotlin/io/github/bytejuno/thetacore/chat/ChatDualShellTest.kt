@@ -657,4 +657,52 @@ class ChatDualShellTest {
             itemBottomOnScreen <= inputTopOnScreen + 1f,
         )
     }
+
+    @Test fun topBarShowsRoleAboveModelWithoutSessionTitleInHyper() = exerciseMuseTopBar(UiStyle.HYPER)
+    @Test fun topBarShowsRoleAboveModelWithoutSessionTitleInMaterial() = exerciseMuseTopBar(UiStyle.MATERIAL3)
+
+    private fun exerciseMuseTopBar(style: UiStyle) = withActivity(style) { activity, view ->
+        val persona = DataPersona("p-reviewer", "Code Reviewer", "Review code carefully")
+        var current by mutableStateOf(
+            snapshot(
+                ChatState(
+                    loading = false,
+                    sessionId = "titled-session",
+                    sessions = listOf(SessionPreview("titled-session", "Preview", "Quarterly Budget Plan")),
+                    messages = listOf(
+                        message(Role.USER, textPart("Hello")),
+                        message(Role.ASSISTANT, textPart("Hi there")),
+                    ),
+                ),
+            ),
+        )
+        view.setContent { ThetaTheme { DefaultChatSurface(current, actions()) } }
+        rule.waitForIdle()
+        // Default role is Theta above model label; session title never replaces the header.
+        val appName = activity.getString(R.string.app_name)
+        val modelBounds = rule.onNodeWithText("Alpha", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val topBarRoleBounds = rule.onAllNodesWithText(appName, useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .minByOrNull { it.boundsInRoot.top }
+            ?.boundsInRoot
+        assertNotNull("Expected default role '$appName' in top bar", topBarRoleBounds)
+        assertTrue("Expected role above model: $topBarRoleBounds vs $modelBounds", topBarRoleBounds!!.bottom <= modelBounds.top + 4f)
+        rule.onAllNodesWithText("Quarterly Budget Plan").assertCountEquals(0)
+
+        // Selecting a persona updates the top bar role while keeping model underneath.
+        rule.runOnIdle {
+            current = current.copy(
+                persona = ChatPersonaState(
+                    personas = listOf(persona),
+                    selection = PersonaSelection(id = persona.id),
+                    busy = false,
+                ),
+            )
+        }
+        rule.waitForIdle()
+        val personaBounds = rule.onNodeWithText("Code Reviewer", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val modelAfterPersona = rule.onNodeWithText("Alpha", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(personaBounds.bottom <= modelAfterPersona.top + 4f)
+        rule.onAllNodesWithText("Quarterly Budget Plan").assertCountEquals(0)
+    }
 }
