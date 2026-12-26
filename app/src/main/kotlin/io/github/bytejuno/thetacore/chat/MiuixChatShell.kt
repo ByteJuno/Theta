@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.chat
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -66,7 +67,7 @@ internal fun MiuixChatShell(
                                 .onSizeChanged { topHeight = it.height }
                                 .semantics { contentDescription = strings.get(R.string.chat_shell_glass_top) },
                         ) {
-                            Column(Modifier.fillMaxWidth().statusBarsPadding()) {
+                            Column(Modifier.fillMaxWidth().background(tokens.canvas.copy(alpha = 0.96f)).statusBarsPadding()) {
                                 MiuixChatTopBar(snapshot, actions, chatShellSessionEnabled(snapshot), openDrawer, openModel, actions.newSession, backdrop = stageBackdrop, sidebarDockedOpen = sidebarDockedOpen)
                                 LocalMemoryNoticeContent.current()
                             }

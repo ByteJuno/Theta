@@ -53,7 +53,7 @@ internal fun ChatQueueStatus(snapshot: ChatUiSnapshot, actions: ChatUiActions, m
     val colors = MaterialTheme.colorScheme
     val tokens = LocalThetaThemeTokens.current
     val managed = item.entry != null
-    val blocked = managed && item.held && snapshot.chat.queueNeedsRecovery()
+    val blocked = item.held && (item.blockedReason != null || managed && snapshot.chat.queueNeedsRecovery())
     val onRecall = if (item.entry != null) manage else actions.recallQueue ?: actions.cancelQueue
     val attachmentCount = item.attachmentCount
     val preview = remember(item.text) { singleLineQueuePreview(item.text) }
@@ -149,12 +149,17 @@ internal fun ChatQueueStatus(snapshot: ChatUiSnapshot, actions: ChatUiActions, m
                     ThetaTextButton(onClick = actions.cancelQueue) { Text(strings.get(R.string.chat_controls_cancel_queue)) }
                     ThetaTextButton(onClick = onRecall) { Text(strings.get(R.string.chat_controls_edit_queue)) }
                 }
+                if (blocked && item.entry != null) actions.recallEntry?.let { recall ->
+                    ThetaTextButton(onClick = { recall(item.entry) { ok -> if (!ok) manage() } }) {
+                        Text(strings.get(R.string.queue_recall))
+                    }
+                }
                 if (managed && !item.held && !item.interrupt) actions.pauseQueue?.let { pause ->
                     ThetaTextButton(onClick = pause) { Text(strings.get(R.string.queue_pause)) }
                 }
-                if (item.held && !snapshot.chat.active && !blocked) {
+                if (item.held && !snapshot.chat.active && !snapshot.chat.loading) {
                     ThetaTextButton(onClick = actions.sendQueue) {
-                        Text(strings.get(if (managed) R.string.queue_next else R.string.chat_controls_send_held))
+                        Text(strings.get(if (blocked) R.string.queue_retry_next else if (managed) R.string.queue_next else R.string.chat_controls_send_held))
                     }
                     if (managed && snapshot.chat.followUps.isNotEmpty()) actions.resumeQueue?.let { resume ->
                         ThetaTextButton(onClick = resume) { Text(strings.get(R.string.queue_resume)) }
@@ -164,7 +169,7 @@ internal fun ChatQueueStatus(snapshot: ChatUiSnapshot, actions: ChatUiActions, m
             if (item.held && (!managed || blocked || snapshot.chat.active)) {
                 Text(
                     text = strings.get(when {
-                        blocked -> R.string.queue_resolve
+                        blocked -> snapshot.chat.queueHoldLabel()
                         managed -> R.string.queue_wait
                         else -> R.string.chat_controls_queue_help
                     }),
