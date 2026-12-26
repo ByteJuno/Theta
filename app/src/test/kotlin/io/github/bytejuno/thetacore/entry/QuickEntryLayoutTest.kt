@@ -77,4 +77,24 @@ class QuickEntryLayoutTest {
     @Test fun smallEnglishLightWindowPreservesMainActions() = checkLayout(1f, false)
     @Test @Config(qualifiers = "zh-rCN-w320dp-h640dp-mdpi")
     fun chineseLargeTextDarkWindowPreservesMainActions() = checkLayout(1.5f, true)
+
+    @Test fun quickEntryStaysCompactWhenIdleAndExpandsForConversation() {
+        assertFalse(quickEntryExpanded(ChatState(loading = false, sessionId = "s")))
+        assertTrue(quickEntryExpanded(ChatState(loading = false, sessionId = "s", active = true)))
+        assertTrue(quickEntryExpanded(ChatState(loading = false, sessionId = "s", pending = true)))
+        assertTrue(
+            quickEntryExpanded(
+                ChatState(
+                    loading = false,
+                    sessionId = "s",
+                    messages = listOf(
+                        io.github.bytejuno.thetacore.agent.protocol.message(
+                            io.github.bytejuno.thetacore.agent.protocol.Role.USER,
+                            io.github.bytejuno.thetacore.agent.protocol.textPart("Hi"),
+                        ),
+                    ),
+                ),
+            ),
+        )
+    }
 }

@@ -3,34 +3,85 @@ package io.github.bytejuno.thetacore.entry
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
-import io.github.bytejuno.thetacore.chat.*
+import io.github.bytejuno.thetacore.chat.ChatComposerSurface
+import io.github.bytejuno.thetacore.chat.ChatModelSheet
+import io.github.bytejuno.thetacore.chat.ChatReadingFlow
+import io.github.bytejuno.thetacore.chat.ChatState
+import io.github.bytejuno.thetacore.chat.ChatUiActions
+import io.github.bytejuno.thetacore.chat.ChatUiSnapshot
+import io.github.bytejuno.thetacore.chat.MAX_USER_IMAGES_PER_MESSAGE
+import io.github.bytejuno.thetacore.chat.chatComposerAvailability
 import io.github.bytejuno.thetacore.provider.LlmBrandBadge
 import io.github.bytejuno.thetacore.provider.availableChatModel
 import io.github.bytejuno.thetacore.provider.resolveModelBrand
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaMascot
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
-import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import io.github.bytejuno.thetacore.uiStrings
+import io.github.bytejuno.thetacore.voice.GeminiLuminousHaloBar
 
-internal data class QuickEntryControls(val expand: () -> Unit, val close: () -> Unit,
-    val capture: () -> Unit, val capturing: Boolean, val message: Int? = null,
-    val retry: (() -> Unit)? = null, val receiving: Boolean = false)
+internal data class QuickEntryControls(
+    val expand: () -> Unit,
+    val close: () -> Unit,
+    val capture: () -> Unit,
+    val capturing: Boolean,
+    val message: Int? = null,
+    val retry: (() -> Unit)? = null,
+    val receiving: Boolean = false,
+)
 
+internal fun quickEntryExpanded(state: ChatState): Boolean =
+    state.messages.isNotEmpty() ||
+        state.active ||
+        state.pending ||
+        state.recovery != null ||
+        state.error != null ||
+        state.records.values.any { it.pending != null } ||
+        state.toolInputs.isNotEmpty()
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun QuickEntrySurface(
     snapshot: ChatUiSnapshot,
@@ -41,6 +92,7 @@ internal fun QuickEntrySurface(
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val tokens = LocalThetaThemeTokens.current
+    val isDark = colors.surface.luminance() < 0.5f
     var choosing by rememberSaveable(snapshot.chat.sessionId) { mutableStateOf(false) }
     if (choosing) ChatModelSheet(snapshot, actions) { choosing = false }
     val activeRef = snapshot.models.catalog.bindings.activeChatModelRef
@@ -50,75 +102,188 @@ internal fun QuickEntrySurface(
         chatComposerAvailability(snapshot.chat, snapshot.models.saving || snapshot.persona.busy, snapshot.draft).edit &&
         snapshot.draft.images.size < MAX_USER_IMAGES_PER_MESSAGE
     val captureLabel = strings.get(if (controls.capturing) R.string.quick_capturing else R.string.quick_capture)
+    val showConversation = quickEntryExpanded(snapshot.chat) ||
+        snapshot.stream.isNotEmpty() ||
+        snapshot.liveReasoning.isNotEmpty()
+    val capsuleBg = if (isDark) {
+        colors.surfaceContainerHigh.copy(alpha = 0.94f)
+    } else {
+        colors.surfaceContainerLowest.copy(alpha = 0.96f)
+    }
+    val pillBorder = BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = if (isDark) 0.28f else 0.22f))
     val modelContent: @Composable RowScope.() -> Unit = {
         if (model != null) {
-            LlmBrandBadge(resolveModelBrand(snapshot.models.catalog, activeRef), size = 15.dp, framed = false)
+            LlmBrandBadge(resolveModelBrand(snapshot.models.catalog, activeRef), size = 14.dp, framed = false)
             Spacer(Modifier.width(6.dp))
         }
         Text(
-            model?.label ?: strings.get(R.string.quick_model_choose),
-            Modifier.weight(1f, fill = false),
+            text = model?.label ?: strings.get(R.string.quick_model_choose),
+            modifier = Modifier.weight(1f, fill = false),
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+            color = colors.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Icon(painterResource(R.drawable.ic_chat_chevron_down), strings.get(R.string.quick_model_title), Modifier.size(16.dp))
+        Spacer(Modifier.width(2.dp))
+        Icon(
+            painterResource(R.drawable.ic_chat_chevron_down),
+            strings.get(R.string.quick_model_title),
+            Modifier.size(14.dp),
+            tint = colors.onSurfaceVariant,
+        )
     }
-    Column(Modifier.fillMaxSize().imePadding().navigationBarsPadding()
-        .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            ThetaIconButton(onClick = controls.expand,
-                enabled = !controls.capturing && !controls.receiving && !snapshot.draft.importing) {
-                Icon(painterResource(R.drawable.ic_quick_expand), strings.get(R.string.quick_expand), Modifier.size(22.dp))
-            }
-            if (tokens.hyper) {
-                val source = remember { MutableInteractionSource() }
-                val capsuleBg = if (colors.surface.luminance() < 0.5f) {
-                    colors.surfaceContainerHigh.copy(alpha = 0.94f)
-                } else {
-                    colors.surfaceContainerLowest.copy(alpha = 0.94f)
-                }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (showConversation) Modifier.fillMaxHeight() else Modifier),
+    ) {
+        // Gemini-inspired luminous top halo bar hugging the floating quick sheet.
+        GeminiLuminousHaloBar(active = snapshot.chat.active || controls.capturing)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (showConversation) Modifier.weight(1f) else Modifier)
+                .imePadding()
+                .navigationBarsPadding()
+                .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // Compact Gemini-style top row: mascot + model pill + expand & close actions.
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                ThetaMascot(Modifier.size(24.dp), active = snapshot.chat.active)
+                val modelSource = remember { MutableInteractionSource() }
                 Surface(
-                    modifier = Modifier.weight(1f).hyperPressScale(modelEnabled, source),
+                    modifier = Modifier
+                        .weight(1f)
+                        .hyperPressScale(modelEnabled, modelSource),
                     shape = CircleShape,
                     color = capsuleBg,
-                    border = BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = 0.25f)),
+                    border = pillBorder,
                 ) {
                     Row(
-                        Modifier.clickable(
-                            enabled = modelEnabled,
-                            role = Role.Button,
-                            interactionSource = source,
-                            indication = null,
-                            onClick = { choosing = true },
-                        ).heightIn(min = 40.dp).padding(horizontal = 12.dp),
+                        modifier = Modifier
+                            .clickable(
+                                enabled = modelEnabled,
+                                role = Role.Button,
+                                interactionSource = modelSource,
+                                indication = if (tokens.hyper) null else ripple(),
+                                onClick = { choosing = true },
+                            )
+                            .heightIn(min = 36.dp)
+                            .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
                         content = modelContent,
                     )
                 }
-            } else {
-                ThetaTonalButton(
-                    onClick = { choosing = true },
-                    modifier = Modifier.weight(1f),
-                    enabled = modelEnabled,
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                    content = modelContent,
+                ThetaIconButton(
+                    onClick = controls.expand,
+                    enabled = !controls.capturing && !controls.receiving && !snapshot.draft.importing,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Icon(painterResource(R.drawable.ic_quick_expand), strings.get(R.string.quick_expand), Modifier.size(20.dp))
+                }
+                ThetaIconButton(
+                    onClick = controls.close,
+                    enabled = !controls.capturing,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_close), Modifier.size(18.dp))
+                }
+            }
+            if (showConversation) {
+                // Expand smoothly into the scrollable conversation timeline once messages or streaming exist.
+                ChatReadingFlow(
+                    if (controls.message != null) snapshot.copy(chat = snapshot.chat.copy(notice = controls.message)) else snapshot,
+                    actions,
+                    entryFeedback = controls.retry?.let { retry ->
+                        {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ThetaTextButton(onClick = retry) { Text(strings.get(R.string.quick_share_retry)) }
+                                ThetaTextButton(onClick = controls.close) { Text(strings.get(R.string.quick_share_dismiss)) }
+                            }
+                        }
+                    },
                 )
+            } else if (controls.message != null || controls.retry != null) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.secondaryContainer.copy(alpha = if (isDark) 0.72f else 0.84f),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        controls.message?.let { messageRes ->
+                            Text(
+                                text = strings.get(messageRes),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSecondaryContainer,
+                            )
+                        }
+                        controls.retry?.let { retry ->
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ThetaTextButton(onClick = retry) { Text(strings.get(R.string.quick_share_retry)) }
+                                ThetaTextButton(onClick = controls.close) { Text(strings.get(R.string.quick_share_dismiss)) }
+                            }
+                        }
+                    }
+                }
             }
-            ThetaIconButton(onClick = controls.capture, enabled = canCapture) {
-                Icon(painterResource(R.drawable.ic_quick_capture), captureLabel, Modifier.size(22.dp))
+            // Gemini-style contextual action pill right above the input bar ("Ask about screen").
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val captureSource = remember { MutableInteractionSource() }
+                val contentAlpha = if (canCapture) 1f else 0.38f
+                Surface(
+                    modifier = Modifier.hyperPressScale(canCapture, captureSource),
+                    shape = CircleShape,
+                    color = capsuleBg,
+                    border = pillBorder,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .clickable(
+                                enabled = canCapture,
+                                role = Role.Button,
+                                interactionSource = captureSource,
+                                indication = if (tokens.hyper) null else ripple(),
+                                onClick = controls.capture,
+                            )
+                            .semantics {
+                                contentDescription = captureLabel
+                                if (!canCapture) disabled()
+                            }
+                            .heightIn(min = 34.dp)
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_quick_capture),
+                            null,
+                            Modifier.size(16.dp),
+                            tint = colors.primary.copy(alpha = contentAlpha),
+                        )
+                        Text(
+                            text = captureLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.onSurface.copy(alpha = contentAlpha),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
-            ThetaIconButton(onClick = controls.close, enabled = !controls.capturing) {
-                Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_close), Modifier.size(20.dp))
-            }
+            ChatComposerSurface(true, snapshot, actions, autoStartVoiceToken = autoStartVoiceToken)
         }
-        // Feedback belongs in the scrollable reading area, leaving the composer usable with IME/large text.
-        ChatReadingFlow(if (controls.message != null) snapshot.copy(chat = snapshot.chat.copy(notice = controls.message)) else snapshot, actions,
-            entryFeedback = controls.retry?.let { retry -> { FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ThetaTextButton(onClick = retry) { Text(strings.get(R.string.quick_share_retry)) }
-                ThetaTextButton(onClick = controls.close) { Text(strings.get(R.string.quick_share_dismiss)) }
-            } } })
-        ChatComposerSurface(true, snapshot, actions, autoStartVoiceToken = autoStartVoiceToken)
     }
 }

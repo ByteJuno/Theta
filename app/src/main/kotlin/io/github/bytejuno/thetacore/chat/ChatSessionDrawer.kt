@@ -321,22 +321,10 @@ internal fun ColumnScope.ChatSessionDrawer(
         if (!selecting && !searchActive && state.selectedGroup == SessionGroupFilter.All) item(key = DrawerNavKey.SHORTCUTS) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 DrawerNavRow(
-                    icon = R.drawable.ic_settings_models,
-                    label = strings.get(R.string.drawer_models),
-                    onClick = { navigateFromDrawer(actions.providers) },
-                )
-                DrawerNavRow(
                     icon = R.drawable.ic_settings_automation,
                     label = strings.get(R.string.drawer_tasks),
                     onClick = { navigateFromDrawer(actions.automation) },
                 )
-                actions.characters?.let { openCharacters ->
-                    DrawerNavRow(
-                        icon = R.drawable.ic_settings_identities,
-                        label = strings.get(R.string.character_shortcut),
-                        onClick = { navigateFromDrawer(openCharacters) },
-                    )
-                }
                 DrawerNavRow(
                     icon = R.drawable.ic_drawer_plugins,
                     label = strings.get(R.string.chat_plugins),

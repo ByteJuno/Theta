@@ -7,8 +7,11 @@ import android.view.View
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -93,8 +96,21 @@ class QuickAskActivity : ComponentActivity() {
                 catch (_: Exception) { message = R.string.chat_operation_failed }
             }
             ThetaTheme(manager = host.plugins) {
-                Surface(Modifier.fillMaxWidth().height(targetHeight), shape = thetaShape(Corner.DOCK)) {
-                    val current by host.chat.state.collectAsState()
+                val current by host.chat.state.collectAsState()
+                val expandedSheet = quickEntryExpanded(current)
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (expandedSheet) Modifier.height(targetHeight) else Modifier.heightIn(max = targetHeight)),
+                    shape = thetaShape(Corner.DOCK),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(
+                        1.dp,
+                        io.github.bytejuno.thetacore.voice.geminiAccentBrush(active = current.active, alpha = 0.42f),
+                    ),
+                    tonalElevation = 4.dp,
+                    shadowElevation = 10.dp,
+                ) {
                     LaunchedEffect(current.sessionId, current.loading, resumed, pendingWakeup) {
                         if (resumed && !current.loading && current.sessionId != null && pendingWakeup == null &&
                             !shortcutCaptureConsumed && QuickEntryContract.wantsScreenshot(intent)) {

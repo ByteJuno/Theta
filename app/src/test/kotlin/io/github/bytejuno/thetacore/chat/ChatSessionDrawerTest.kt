@@ -94,11 +94,12 @@ class ChatSessionDrawerTest {
             var created = 0
             var folder: String? = null
             var searched: String? = null
-            val shortcuts = listOf(R.string.drawer_models, R.string.drawer_tasks)
+            val shortcuts = listOf(R.string.drawer_tasks)
             val destinations = mutableListOf<Int>()
             val callbacks = actions().copy(selectSession = { selected = it }, settings = { settings++ },
                 plugins = { plugins++ }, newSession = { created++ }, createGroup = { name, _ -> folder = name },
                 providers = { destinations.add(R.string.drawer_models) }, automation = { destinations.add(R.string.drawer_tasks) },
+                characters = { destinations.add(R.string.character_shortcut) },
                 workspace = { destinations.add(R.string.drawer_workspace) }, memory = { destinations.add(R.string.drawer_memory) },
                 searchSessions = { searched = it })
             view.setContent {
@@ -122,7 +123,9 @@ class ChatSessionDrawerTest {
             assertTrue(icon(R.string.chat_drawer_new_chat).fetchSemanticsNode().boundsInRoot.bottom <
                 text(R.string.chat_search_sessions).fetchSemanticsNode().boundsInRoot.top)
             rule.onAllNodesWithContentDescription(activity.getString(R.string.chat_new)).assertCountEquals(0)
-            // Workspace and Memory must not appear in the redesigned sidebar.
+            // Only Tasks and Plugins shortcuts appear in the sidebar; Models, Roles, Workspace and Memory stay out.
+            rule.onAllNodesWithText(activity.getString(R.string.drawer_models)).assertCountEquals(0)
+            rule.onAllNodesWithText(activity.getString(R.string.character_shortcut)).assertCountEquals(0)
             rule.onAllNodesWithText(activity.getString(R.string.drawer_workspace)).assertCountEquals(0)
             rule.onAllNodesWithText(activity.getString(R.string.drawer_memory)).assertCountEquals(0)
             text(R.string.chat_drawer_history).assertIsDisplayed()

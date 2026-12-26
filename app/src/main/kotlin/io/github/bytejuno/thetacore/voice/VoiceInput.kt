@@ -4,27 +4,46 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.key.*
-import androidx.compose.ui.input.pointer.*
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.*
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -63,24 +82,14 @@ internal fun rememberDictation(append: (String) -> Unit): Dictation {
 
 @Composable
 internal fun DictationFeedback(control: Dictation) {
-    val strings = uiStrings()
-    val feedback = control.error?.let { strings.get(it) } ?: when {
-        control.cancelling -> strings.get(R.string.voice_hold_cancel)
-        control.holding -> strings.get(R.string.voice_hold_release)
-        control.processing -> strings.get(R.string.voice_processing)
-        else -> control.preview.ifBlank { strings.get(R.string.voice_listening) }
-    }
-    val showFeedback = control.error != null || control.listening
-    if (showFeedback) Text(feedback, style = MaterialTheme.typography.bodySmall,
-        modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
-        color = if (control.error != null || control.cancelling) MaterialTheme.colorScheme.error else LocalContentColor.current,
-        maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    GeminiInlineVoiceBar(control)
 }
 
 @Composable
 internal fun MicrophoneButton(control: Dictation, enabled: Boolean) {
     val context = LocalContext.current
     val strings = uiStrings()
+    val colors = MaterialTheme.colorScheme
     val haptic = LocalHapticFeedback.current
     var pressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (pressed) 0.90f else 1f, tween(120))
@@ -98,72 +107,108 @@ internal fun MicrophoneButton(control: Dictation, enabled: Boolean) {
             else -> permission.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
-    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(40.dp)
-        .graphicsLayer { scaleX = scale; scaleY = scale }
-        .semantics(mergeDescendants = true) {
-        role = Role.Button
-        if (!enabled) disabled()
-        onClick { toggle(); enabled }
-    }.onKeyEvent {
-        if (enabled && it.type == KeyEventType.KeyUp && (it.key == Key.Enter || it.key == Key.Spacebar)) {
-            toggle(); true
-        } else false
-    }.focusable(enabled).pointerInput(control, enabled) {
-        if (!enabled) return@pointerInput
-        val cancelDistance = 54.dp.toPx()
-        awaitEachGesture {
-            val down = awaitFirstDown()
-            down.consume()
-            pressed = true
-            try {
-                val alreadyListening = control.listening
-                val tap = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                    val up = waitForUpOrCancellation()
-                    up?.consume()
-                    up != null
-                }
-                if (tap != null) {
-                    if (tap && alreadyListening == control.listening) toggle()
-                    return@awaitEachGesture
-                }
-                if (alreadyListening || control.listening) return@awaitEachGesture
-                if (!granted()) {
-                    if (waitForUpOrCancellation() != null) permission.launch(Manifest.permission.RECORD_AUDIO)
-                    return@awaitEachGesture
-                }
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                control.start(true, hold = true)
-                try {
-                    while (control.holding) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.singleOrNull()?.takeIf { it.id == down.id && !it.isConsumed } ?: break
-                        change.consume()
-                        control.slide(down.position.y - change.position.y >= cancelDistance)
-                        if (!change.pressed) { control.release(); break }
-                    }
-                } finally { control.release(aborted = true) }
-            } finally {
-                pressed = false
+    val listening = control.listening
+    val cancelling = control.cancelling
+    val activeBg by animateColorAsState(
+        when {
+            cancelling -> colors.errorContainer
+            listening -> colors.primaryContainer
+            else -> Color.Transparent
+        },
+        tween(150),
+    )
+    val tint by animateColorAsState(
+        when {
+            cancelling -> colors.onErrorContainer
+            listening -> colors.onPrimaryContainer
+            else -> colors.onSurfaceVariant
+        },
+        tween(150),
+    )
+    val borderBrush = if (listening) geminiAccentBrush(active = !cancelling, alert = cancelling, alpha = 0.85f) else null
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(40.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                if (!enabled) disabled()
+                onClick { toggle(); enabled }
             }
-        }
-    }) {
+            .onKeyEvent {
+                if (enabled && it.type == KeyEventType.KeyUp && (it.key == Key.Enter || it.key == Key.Spacebar)) {
+                    toggle(); true
+                } else false
+            }
+            .focusable(enabled)
+            .pointerInput(control, enabled) {
+                if (!enabled) return@pointerInput
+                val cancelDistance = 54.dp.toPx()
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    down.consume()
+                    pressed = true
+                    try {
+                        val alreadyListening = control.listening
+                        val tap = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                            val up = waitForUpOrCancellation()
+                            up?.consume()
+                            up != null
+                        }
+                        if (tap != null) {
+                            if (tap && alreadyListening == control.listening) toggle()
+                            return@awaitEachGesture
+                        }
+                        if (alreadyListening || control.listening) return@awaitEachGesture
+                        if (!granted()) {
+                            if (waitForUpOrCancellation() != null) permission.launch(Manifest.permission.RECORD_AUDIO)
+                            return@awaitEachGesture
+                        }
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        control.start(true, hold = true)
+                        try {
+                            while (control.holding) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.singleOrNull()?.takeIf { it.id == down.id && !it.isConsumed } ?: break
+                                change.consume()
+                                control.slide(down.position.y - change.position.y >= cancelDistance)
+                                if (!change.pressed) { control.release(); break }
+                            }
+                        } finally { control.release(aborted = true) }
+                    } finally {
+                        pressed = false
+                    }
+                }
+            },
+    ) {
         val hyper = LocalThetaThemeTokens.current.hyper
-        val tint = if (control.listening) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-        val desc = strings.get(if (control.listening) R.string.voice_stop_input else R.string.voice_start_input)
-        if (hyper) {
-            Icon(
-                painter = rememberSymbolPainter(if (control.listening) MiuixIcons.Symbol.Close1 else MiuixIcons.Symbol.Microphone),
-                contentDescription = desc,
-                modifier = Modifier.size(21.dp),
-                tint = tint,
-            )
-        } else {
-            Icon(
-                painterResource(if (control.listening) R.drawable.ic_chat_stop else R.drawable.ic_voice_mic),
-                desc,
-                modifier = Modifier.size(20.dp),
-                tint = tint,
-            )
+        val desc = strings.get(if (listening) R.string.voice_stop_input else R.string.voice_start_input)
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .background(activeBg, CircleShape)
+                .then(
+                    if (borderBrush != null) Modifier.border(1.2.dp, borderBrush, CircleShape)
+                    else Modifier,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (hyper) {
+                Icon(
+                    painter = rememberSymbolPainter(if (listening && !control.holding) MiuixIcons.Symbol.Close1 else MiuixIcons.Symbol.Microphone),
+                    contentDescription = desc,
+                    modifier = Modifier.size(if (listening) 19.dp else 21.dp),
+                    tint = tint,
+                )
+            } else {
+                Icon(
+                    painterResource(if (listening && !control.holding) R.drawable.ic_chat_stop else R.drawable.ic_voice_mic),
+                    desc,
+                    modifier = Modifier.size(if (listening) 18.dp else 20.dp),
+                    tint = tint,
+                )
+            }
         }
     }
 }
