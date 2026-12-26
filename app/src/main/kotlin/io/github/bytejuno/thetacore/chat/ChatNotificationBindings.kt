@@ -8,16 +8,24 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.bytejuno.thetacore.automation.AUTOMATION_SESSION
 import io.github.bytejuno.thetacore.automation.AutomationSessionNavigation
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun rememberChatNotificationRequest(): () -> Unit {
     val context = LocalContext.current
+    LaunchedEffect(context) {
+        withContext(Dispatchers.IO) {
+            warmChatNotifications(context)
+        }
+    }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     return { requestChatNotificationsOnce(context) { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) } }
 }

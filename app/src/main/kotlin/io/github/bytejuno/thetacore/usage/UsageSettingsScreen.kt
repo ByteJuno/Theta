@@ -2,6 +2,7 @@ package io.github.bytejuno.thetacore.usage
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,23 +14,32 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
@@ -42,21 +52,16 @@ import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsHintText
 import io.github.bytejuno.thetacore.settings.SettingsPage
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
-import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
 import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaCircularProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaConfirmDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
-import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSegmentedTabs
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
+import io.github.bytejuno.thetacore.ui.theme.tabularNums
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import io.github.bytejuno.thetacore.uiStrings
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 
 @Composable
 internal fun UsageSettingsScreen(host: ThetaApplication, back: () -> Unit) {
@@ -73,19 +78,22 @@ internal fun UsageSettingsContent(
     ledger: UsageLedger,
     pricing: UsagePricingCatalog,
     back: () -> Unit,
+    autoSyncPricing: Boolean = true,
 ) {
     val strings = uiStrings()
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
-    val scope = rememberCoroutineScope()
 
     val book by ledger.state.collectAsState()
     val pricingState by pricing.state.collectAsState()
+    val syncing by pricing.syncing.collectAsState()
     var range by rememberSaveable { mutableStateOf(UsageRange.DAYS_7) }
     var editingModel by remember { mutableStateOf<ModelUsageRow?>(null) }
-    var syncing by remember { mutableStateOf(false) }
-    var syncNotice by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
+
+    LaunchedEffect(pricing, autoSyncPricing) {
+        if (autoSyncPricing) pricing.ensureAutoSynced()
+    }
 
     val report = remember(book, pricingState, range) {
         ledger.report(range, pricing, book)
@@ -134,7 +142,9 @@ internal fun UsageSettingsContent(
                                 )
                                 Text(
                                     formatCompactTokens(report.totals.totalTokens),
-                                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    style = MaterialTheme.typography.headlineSmall.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                    ).tabularNums(),
                                     color = colors.onSurface,
                                 )
                             }
@@ -151,7 +161,9 @@ internal fun UsageSettingsContent(
                                     )
                                     Text(
                                         formatCurrencyList(report.costsByCurrency),
-                                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        style = MaterialTheme.typography.headlineSmall.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                        ).tabularNums(),
                                         color = colors.primary,
                                     )
                                 }
@@ -187,10 +199,14 @@ internal fun UsageSettingsContent(
                 }
             }
 
-            if (report.trend.size > 1 && report.totals.totalTokens > 0L) {
+            if (range != UsageRange.TODAY && report.trend.isNotEmpty() && report.totals.totalTokens > 0L) {
                 SettingsSectionTitle(strings.get(R.string.usage_trend_section))
                 SettingsCard {
-                    DailyTrendChart(report.trend, Modifier.fillMaxWidth().padding(tokens.pageInset))
+                    DailyTrendChart(
+                        range = range,
+                        points = report.trend,
+                        modifier = Modifier.fillMaxWidth().padding(tokens.pageInset),
+                    )
                 }
             }
 
@@ -224,50 +240,38 @@ internal fun UsageSettingsContent(
                 ) {
                     Text(strings.get(R.string.usage_sync_title), style = MaterialTheme.typography.titleSmall)
                     val syncedAt = pricingState.syncedAtMs
-                    Text(
-                        if (syncedAt == null) strings.get(R.string.usage_sync_never)
-                        else strings.get(
-                            R.string.usage_sync_status,
-                            pricingState.synced.size,
-                            formatSyncTimestamp(syncedAt),
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                    )
-                    syncNotice?.let { (ok, text) ->
-                        SettingsStatusBadge(text, ok)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (syncing) {
+                            ThetaCircularProgress(size = 12.dp, strokeWidth = 1.5.dp)
+                            Text(
+                                strings.get(R.string.usage_sync_auto_updating),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                            )
+                        } else {
+                            Text(
+                                if (syncedAt == null) strings.get(R.string.usage_sync_auto_pending)
+                                else strings.get(
+                                    R.string.usage_sync_status,
+                                    pricingState.synced.size,
+                                    formatSyncTimestamp(syncedAt),
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                            )
+                        }
                     }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ThetaSecondaryButton(
-                            enabled = !syncing,
-                            modifier = Modifier.testTag(UsageUiKeys.SYNC_BUTTON),
-                            onClick = {
-                                syncing = true
-                                syncNotice = null
-                                scope.launch {
-                                    try {
-                                        val res = pricing.syncFromModelsDev()
-                                        syncNotice = true to strings.get(R.string.usage_sync_success, res.modelCount)
-                                    } catch (cancelled: CancellationException) {
-                                        throw cancelled
-                                    } catch (_: Exception) {
-                                        syncNotice = false to strings.get(R.string.usage_sync_failed)
-                                    } finally {
-                                        syncing = false
-                                    }
-                                }
-                            },
-                        ) {
-                            Text(strings.get(if (syncing) R.string.usage_syncing else R.string.usage_sync_action))
-                        }
-                        ThetaTextButton(
-                            enabled = !report.totals.isEmpty || book.buckets.isNotEmpty(),
-                            contentColor = colors.error,
-                            modifier = Modifier.testTag(UsageUiKeys.CLEAR_BUTTON),
-                            onClick = { confirmClear = true },
-                        ) {
-                            Text(strings.get(R.string.usage_clear_action))
-                        }
+                    SettingsCardDivider()
+                    ThetaTextButton(
+                        enabled = !report.totals.isEmpty || book.buckets.isNotEmpty(),
+                        contentColor = colors.error,
+                        modifier = Modifier.testTag(UsageUiKeys.CLEAR_BUTTON),
+                        onClick = { confirmClear = true },
+                    ) {
+                        Text(strings.get(R.string.usage_clear_action))
                     }
                 }
             }
@@ -301,46 +305,214 @@ internal fun UsageSettingsContent(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DailyTrendChart(points: List<DailyTrendPoint>, modifier: Modifier = Modifier) {
+private fun DailyTrendChart(
+    range: UsageRange,
+    points: List<DailyTrendPoint>,
+    modifier: Modifier = Modifier,
+) {
+    val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
+    val isDark = colors.surface.luminance() < 0.5f
     val maxTokens = remember(points) { points.maxOfOrNull { it.totalTokens }?.coerceAtLeast(1L) ?: 1L }
+    val defaultDay = remember(range, points) {
+        points.lastOrNull { it.totalTokens > 0L }?.day ?: points.lastOrNull()?.day
+    }
+    var selectedDay by remember(range, defaultDay) { mutableStateOf(defaultDay) }
+    val selectedPoint = remember(points, selectedDay) {
+        points.firstOrNull { it.day == selectedDay } ?: points.last()
+    }
     val barShape = thetaShape(Corner.TAG)
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().height(72.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.Bottom,
+    val columnShape = thetaShape(Corner.TAG)
+    val gridColor = colors.outlineVariant.copy(alpha = if (isDark) 0.25f else 0.35f)
+    val scrollable = points.size > 7
+    val scrollState = rememberScrollState()
+
+    LaunchedEffect(range, points.size, scrollable) {
+        if (scrollable) scrollState.scrollTo(scrollState.maxValue)
+    }
+
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Selected-day inspector header
+        Column(
+            modifier = Modifier.fillMaxWidth().testTag(UsageUiKeys.TREND_DETAIL),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            points.forEach { point ->
-                val ratio = (point.totalTokens.toDouble() / maxTokens.toDouble()).toFloat().coerceIn(0f, 1f)
-                val barFraction = if (point.totalTokens > 0L) maxOf(ratio, 0.08f) else 0.03f
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(barFraction)
-                        .clip(barShape)
-                        .background(
-                            if (point.totalTokens > 0L) colors.primary
-                            else colors.outlineVariant.copy(alpha = 0.25f),
-                        ),
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        text = formatTrendDetailDate(selectedPoint.day),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.onSurface,
+                    )
+                    Text(
+                        text = if (selectedPoint.requests > 0L) {
+                            strings.get(R.string.usage_trend_requests, formatExactTokens(selectedPoint.requests))
+                        } else {
+                            strings.get(R.string.usage_trend_no_usage)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        text = formatCompactTokens(selectedPoint.totalTokens),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ).tabularNums(),
+                        color = colors.onSurface,
+                    )
+                    if (selectedPoint.costs.isNotEmpty()) {
+                        Text(
+                            text = formatCurrencyList(selectedPoint.costs),
+                            style = MaterialTheme.typography.labelMedium.tabularNums(),
+                            color = colors.primary,
+                        )
+                    }
+                }
+            }
+            if (selectedPoint.totalTokens > 0L) {
+                val c = selectedPoint.counters
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = strings.get(R.string.usage_trend_input_short, formatCompactTokens(c.inputTokens)),
+                        style = MaterialTheme.typography.labelSmall.tabularNums(),
+                        color = colors.onSurfaceVariant,
+                    )
+                    Text(
+                        text = strings.get(R.string.usage_trend_output_short, formatCompactTokens(c.outputTokens)),
+                        style = MaterialTheme.typography.labelSmall.tabularNums(),
+                        color = colors.onSurfaceVariant,
+                    )
+                    if (c.cacheReadTokens > 0L) {
+                        Text(
+                            text = strings.get(R.string.usage_trend_cache_short, formatCompactTokens(c.cacheReadTokens)),
+                            style = MaterialTheme.typography.labelSmall.tabularNums(),
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                    if (c.reasoningTokens > 0L) {
+                        Text(
+                            text = strings.get(R.string.usage_trend_reasoning_short, formatCompactTokens(c.reasoningTokens)),
+                            style = MaterialTheme.typography.labelSmall.tabularNums(),
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
+
+        SettingsCardDivider()
+
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.End,
         ) {
             Text(
-                formatShortDayLabel(points.first().day),
-                style = MaterialTheme.typography.labelSmall,
+                text = strings.get(R.string.usage_trend_peak, formatCompactTokens(maxTokens)),
+                style = MaterialTheme.typography.labelSmall.tabularNums(),
                 color = colors.onSurfaceVariant,
             )
-            Text(
-                formatShortDayLabel(points.last().day),
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.onSurfaceVariant,
-            )
+        }
+
+        val renderColumns: @Composable (Modifier, Dp, Boolean) -> Unit = { colModifier, barWidth, fixedWidth ->
+            points.forEachIndexed { index, point ->
+                val isSelected = point.day == selectedPoint.day
+                val showMonth = index == 0 || point.day.take(7) != points[index - 1].day.take(7)
+                val detailDate = formatTrendDetailDate(point.day)
+                val cd = strings.get(R.string.usage_trend_bar_cd, detailDate, formatCompactTokens(point.totalTokens))
+                val ratio = (point.totalTokens.toDouble() / maxTokens.toDouble()).toFloat().coerceIn(0f, 1f)
+                val barColor = when {
+                    point.totalTokens > 0L && isSelected -> colors.primary
+                    point.totalTokens > 0L -> colors.primary.copy(alpha = if (isDark) 0.42f else 0.34f)
+                    isSelected -> colors.onSurfaceVariant.copy(alpha = 0.45f)
+                    else -> colors.outlineVariant.copy(alpha = 0.35f)
+                }
+                val itemModifier = (if (fixedWidth) colModifier.width(36.dp) else colModifier)
+                    .clip(columnShape)
+                    .background(if (isSelected) colors.primary.copy(alpha = if (isDark) 0.12f else 0.07f) else androidx.compose.ui.graphics.Color.Transparent)
+                    .clickable(role = Role.Button) { selectedDay = point.day }
+                    .semantics {
+                        selected = isSelected
+                        contentDescription = cd
+                    }
+                    .testTag(UsageUiKeys.trendBar(point.day))
+                    .padding(vertical = 4.dp)
+
+                Column(
+                    modifier = itemModifier,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().height(104.dp),
+                        contentAlignment = Alignment.BottomCenter,
+                    ) {
+                        if (point.totalTokens > 0L) {
+                            Box(
+                                modifier = Modifier
+                                    .width(barWidth)
+                                    .fillMaxHeight(maxOf(ratio, 0.06f))
+                                    .clip(barShape)
+                                    .background(barColor),
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .width(barWidth)
+                                    .height(3.dp)
+                                    .clip(barShape)
+                                    .background(barColor),
+                            )
+                        }
+                    }
+                    Text(
+                        text = formatTrendAxisLabel(point.day, showMonth),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        ).tabularNums(),
+                        color = if (isSelected) colors.primary else colors.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+
+        val gridModifier = Modifier.drawBehind {
+            val topY = 4.dp.toPx()
+            val bottomY = topY + 104.dp.toPx()
+            val midY = (topY + bottomY) / 2f
+            val stroke = 0.75.dp.toPx()
+            drawLine(gridColor, Offset(0f, topY), Offset(size.width, topY), strokeWidth = stroke)
+            drawLine(gridColor, Offset(0f, midY), Offset(size.width, midY), strokeWidth = stroke)
+            drawLine(gridColor, Offset(0f, bottomY), Offset(size.width, bottomY), strokeWidth = stroke)
+        }
+
+        if (scrollable) {
+            Row(
+                modifier = Modifier.fillMaxWidth().then(gridModifier).horizontalScroll(scrollState),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                renderColumns(Modifier, 14.dp, true)
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth().then(gridModifier),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                renderColumns(Modifier.weight(1f), 20.dp, false)
+            }
         }
     }
 }
@@ -394,7 +566,7 @@ private fun ModelUsageRowItem(row: ModelUsageRow, onClick: () -> Unit) {
         row.estimatedCost?.let { cost ->
             Text(
                 formatCurrencyAmount(cost),
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelLarge.tabularNums(),
                 color = colors.primary,
             )
         }
@@ -420,7 +592,7 @@ private fun SourceUsageRowItem(row: SourceUsageRow, totalTokens: Long) {
             Text(
                 if (row.costs.isEmpty()) formatCompactTokens(row.counters.totalTokens)
                 else formatSourceSummary(formatCompactTokens(row.counters.totalTokens), formatCurrencyList(row.costs)),
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.tabularNums(),
                 color = colors.onSurfaceVariant,
             )
         }
@@ -441,7 +613,11 @@ private fun UsageMetricRow(titleRes: Int, value: String) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Text(value, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+        Text(
+            value,
+            style = MaterialTheme.typography.labelLarge.tabularNums(),
+            color = MaterialTheme.colorScheme.onSurface,
+        )
     }
 }
 

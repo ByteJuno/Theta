@@ -44,6 +44,7 @@ class ChatWaitingBannerTest {
                     triggerAtMs = baseNow + 90_000L,
                     terminalSessionId = null,
                     remainingIterations = 2,
+                    createdAtMs = baseNow - 125_000L,
                 ),
                 SessionWakeupSummary(
                     id = "w-proc",
@@ -69,7 +70,10 @@ class ChatWaitingBannerTest {
             }
             rule.waitForIdle()
             rule.onNodeWithTag(ChatWaitingUiKeys.BANNER).assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.chat_wakeup_codex_scheduled)).assertIsDisplayed()
+            rule.onNodeWithText("02:05").assertIsDisplayed()
             rule.onNodeWithText("PR #42 CI").assertIsDisplayed()
+            rule.onNodeWithText("Gradle build").assertIsDisplayed()
             val expectedBase = activity.getString(
                 R.string.chat_wakeup_next_check_in,
                 activity.getString(R.string.chat_wakeup_in_minutes, 1L),
@@ -105,6 +109,7 @@ class ChatWaitingBannerTest {
                     intervalSeconds = 20,
                     lastCheckedAtMs = baseNow - 12_000L,
                     checkCount = 4,
+                    createdAtMs = baseNow - 84_000L,
                 ),
             )
             val view = ComposeView(activity)
@@ -122,6 +127,9 @@ class ChatWaitingBannerTest {
             }
             rule.waitForIdle()
             rule.onNodeWithTag(ChatWaitingUiKeys.BANNER).assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.chat_wakeup_codex_watching)).assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.chat_wakeup_check_count, 4)).assertIsDisplayed()
+            rule.onNodeWithText("01:24").assertIsDisplayed()
             rule.onNodeWithText("Theta #359/#360 CI").assertIsDisplayed()
             val expectedStatus = activity.getString(
                 R.string.chat_wakeup_watching_checked_ago,

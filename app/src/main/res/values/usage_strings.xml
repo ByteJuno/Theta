@@ -24,6 +24,14 @@
     <string name="usage_empty_state">No token usage recorded in this period.</string>
 
     <string name="usage_trend_section">Daily trend</string>
+    <string name="usage_trend_requests">%1$s req</string>
+    <string name="usage_trend_no_usage">No usage recorded</string>
+    <string name="usage_trend_peak">Peak %1$s</string>
+    <string name="usage_trend_input_short">In %1$s</string>
+    <string name="usage_trend_output_short">Out %1$s</string>
+    <string name="usage_trend_cache_short">Cache %1$s</string>
+    <string name="usage_trend_reasoning_short">Reason %1$s</string>
+    <string name="usage_trend_bar_cd">%1$s, %2$s tokens</string>
     <string name="usage_by_model_section">By model</string>
     <string name="usage_by_source_section">By source</string>
     <string name="usage_source_chat">Chat</string>
@@ -43,11 +51,9 @@
     <string name="usage_pricing_section">Pricing &amp; data</string>
     <string name="usage_sync_title">Public price catalog (models.dev)</string>
     <string name="usage_sync_never">Not synced yet; built-in reference prices are used.</string>
-    <string name="usage_sync_status">%1$d models cached · %2$s</string>
-    <string name="usage_sync_action">Sync public pricing</string>
-    <string name="usage_syncing">Syncing…</string>
-    <string name="usage_sync_success">Synced %1$d model prices.</string>
-    <string name="usage_sync_failed">Price sync failed. Check network and retry.</string>
+    <string name="usage_sync_auto_pending">Syncs automatically when online; using built-in reference prices.</string>
+    <string name="usage_sync_auto_updating">Updating public pricing…</string>
+    <string name="usage_sync_status">%1$d models auto-synced · %2$s</string>
     <string name="usage_clear_action">Clear usage history</string>
     <string name="usage_clear_title">Clear usage history?</string>
     <string name="usage_clear_message">Removes all recorded daily token totals and session counters. Custom and synced unit prices are kept.</string>

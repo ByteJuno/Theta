@@ -70,6 +70,19 @@ internal fun formatShortDayLabel(day: String): String {
     return if (parts.size == 3) "${parts[1]}-${parts[2]}" else day
 }
 
+internal fun formatTrendDetailDate(day: String, locale: Locale = Locale.getDefault()): String =
+    runCatching {
+        val date = java.time.LocalDate.parse(day)
+        val pattern = if (locale.language == Locale.CHINESE.language) "M月d日 E" else "MMM d · EEE"
+        date.format(java.time.format.DateTimeFormatter.ofPattern(pattern, locale))
+    }.getOrDefault(day)
+
+internal fun formatTrendAxisLabel(day: String, showMonth: Boolean): String =
+    runCatching {
+        val date = java.time.LocalDate.parse(day)
+        if (showMonth) "${date.monthValue}/${date.dayOfMonth}" else "${date.dayOfMonth}"
+    }.getOrDefault(formatShortDayLabel(day))
+
 internal fun formatSourceSummary(tokens: String, cost: String): String =
     "$tokens · $cost"
 

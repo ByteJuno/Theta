@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.ui.theme
 
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -16,3 +17,5 @@ internal val EditorialLineHeightStyle = LineHeightStyle(
     alignment = LineHeightStyle.Alignment.Center,
     trim = LineHeightStyle.Trim.None,
 )
+
+internal fun TextStyle.tabularNums(): TextStyle = copy(fontFeatureSettings = "tnum")

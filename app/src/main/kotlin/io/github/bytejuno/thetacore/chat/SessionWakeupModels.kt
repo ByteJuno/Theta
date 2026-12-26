@@ -81,6 +81,7 @@ internal data class WatchProbeResult(
 internal data class WatchLiveTelemetry(
     val lastCheckedAtMs: Long? = null,
     val checkCount: Int = 0,
+    val createdAtMs: Long? = null,
 )
 
 internal enum class WakeupCancelCondition {
@@ -123,6 +124,7 @@ internal data class SessionWakeupWatch(
         intervalSeconds = intervalSeconds,
         lastCheckedAtMs = telemetry?.lastCheckedAtMs,
         checkCount = telemetry?.checkCount ?: 0,
+        createdAtMs = createdAtMs,
     )
 }
 
@@ -179,6 +181,7 @@ internal data class SessionWakeupSummary(
     val blocked: Boolean = false,
     val blockedReasonRes: Int? = null,
     val held: Boolean = false,
+    val createdAtMs: Long? = null,
 )
 
 internal enum class WakeDeliveryResult {
@@ -233,5 +236,17 @@ private fun formatElapsed(ms: Long): String {
         minutes == 0L -> "${seconds}s"
         minutes < 60L -> "${minutes}m ${seconds}s"
         else -> "${minutes / 60L}h ${minutes % 60L}m"
+    }
+}
+
+internal fun formatWakeupElapsed(elapsedMs: Long): String {
+    val totalSeconds = (elapsedMs / 1_000L).coerceAtLeast(0L)
+    val hours = totalSeconds / 3_600L
+    val minutes = (totalSeconds % 3_600L) / 60L
+    val seconds = totalSeconds % 60L
+    return if (hours > 0L) {
+        String.format(java.util.Locale.ROOT, "%d:%02d:%02d", hours, minutes, seconds)
+    } else {
+        String.format(java.util.Locale.ROOT, "%02d:%02d", minutes, seconds)
     }
 }

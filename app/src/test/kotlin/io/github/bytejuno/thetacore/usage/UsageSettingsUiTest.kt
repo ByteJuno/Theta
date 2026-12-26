@@ -4,9 +4,11 @@ import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -22,6 +24,7 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -44,8 +47,24 @@ class UsageSettingsUiTest {
             val activity = controller.get()
             runBlocking { themePreferenceStore(activity).setUiStyle(style) }
             val today = LocalDate.of(2026, 12, 25)
+            val twoDaysAgo = today.minusDays(2)
             val nowMs = today.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() + 3_600_000L
-            val pricing = UsagePricingCatalog(dir)
+            val twoDaysAgoMs = twoDaysAgo.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() + 3_600_000L
+            val fakeModelsDev = """
+                {
+                  "openai": {
+                    "models": {
+                      "gpt-4.1": { "id": "gpt-4.1", "cost": { "input": 2.0, "output": 8.0, "cache_read": 0.5 } },
+                      "gpt-6.3-astra": { "id": "gpt-6.3-astra", "cost": { "input": 8.0, "output": 40.0 } }
+                    }
+                  }
+                }
+            """.trimIndent()
+            val pricing = UsagePricingCatalog(
+                directory = dir,
+                fetchModelsDevJson = { fakeModelsDev },
+                now = { nowMs },
+            )
             val ledger = UsageLedger(dir, now = { nowMs }, zoneId = { ZoneOffset.UTC })
             ledger.record(
                 providerId = "openai",
@@ -56,6 +75,15 @@ class UsageSettingsUiTest {
                 usage = tokenUsage(inputTokens = 1_000_000, outputTokens = 500_000, cacheReadTokens = 200_000),
                 timestampMs = nowMs,
             )
+            ledger.record(
+                providerId = "openai",
+                modelId = "gpt-6.3-astra",
+                protocol = "openai-chat",
+                source = UsageSource.CHAT,
+                sessionId = "s2",
+                usage = tokenUsage(inputTokens = 100_000, outputTokens = 50_000),
+                timestampMs = twoDaysAgoMs,
+            )
             val view = ComposeView(activity)
             activity.setContentView(view)
             view.setContent {
@@ -63,10 +91,36 @@ class UsageSettingsUiTest {
                     UsageSettingsContent(ledger = ledger, pricing = pricing, back = {})
                 }
             }
+            rule.waitUntil(timeoutMillis = 5_000) { pricing.state.value.syncedAtMs != null }
             rule.waitForIdle()
             rule.onNodeWithTag(UsageUiKeys.SCREEN).assertIsDisplayed()
             rule.onNodeWithTag(UsageUiKeys.COST_SUMMARY).assertIsDisplayed()
-            rule.onNodeWithText("gpt-4.1").assertIsDisplayed()
+            assertNotNull(pricing.state.value.syncedAtMs)
+            assertEquals(PriceSource.SYNCED, pricing.resolve("openai", "gpt-6.3-astra")?.source)
+            // Manual sync button should no longer exist
+            rule.onNodeWithText("Sync public pricing").assertDoesNotExist()
+            rule.onNodeWithText("gpt-4.1").performScrollTo().assertIsDisplayed()
+
+            // Default selected trend day is latest day with usage (today = 1.5M)
+            rule.onNodeWithTag(UsageUiKeys.TREND_DETAIL).performScrollTo()
+            rule.onNode(
+                hasText("1.5M") and hasAnyAncestor(hasTestTag(UsageUiKeys.TREND_DETAIL)),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
+
+            // Tap twoDaysAgo bar -> detail panel switches to 150.0k and $2.80
+            rule.onNodeWithTag(UsageUiKeys.trendBar(twoDaysAgo.toString()))
+                .performScrollTo()
+                .performClick()
+            rule.waitForIdle()
+            rule.onNode(
+                hasText("150.0k") and hasAnyAncestor(hasTestTag(UsageUiKeys.TREND_DETAIL)),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
+            rule.onNode(
+                hasText("$2.80") and hasAnyAncestor(hasTestTag(UsageUiKeys.TREND_DETAIL)),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
 
             // Switch to Today tab and back to 7 days
             rule.onNodeWithText(activity.getString(R.string.usage_range_today)).performClick()

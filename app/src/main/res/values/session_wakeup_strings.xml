@@ -39,4 +39,9 @@
     <string name="task_timed_out">Watch timed out</string>
     <string name="task_resumed">Continuation resumed</string>
     <string name="task_failed">Command failed</string>
+    <string name="chat_wakeup_codex_watching">Watching live</string>
+    <string name="chat_wakeup_codex_running">Running task</string>
+    <string name="chat_wakeup_codex_scheduled">Scheduled follow-up</string>
+    <string name="chat_wakeup_codex_paused">Auto-wakeup paused</string>
+    <string name="chat_wakeup_check_count">#%1$d</string>
 </resources>

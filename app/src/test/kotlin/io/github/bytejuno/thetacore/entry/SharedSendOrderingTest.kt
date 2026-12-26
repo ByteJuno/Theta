@@ -101,4 +101,59 @@ class SharedSendOrderingTest {
             assertEquals(id, drafts.sharedImportSession("request"))
         } finally { scope.coroutineContext[Job]!!.cancelAndJoin(); budget.close(); store.close(); root.deleteRecursively() }
     }
+
+    @Test fun receiptForSendRunsBeforeSendAndStartPublishesUserMessageImmediately() = runBlocking {
+        val root = Files.createTempDirectory("send-immediate-publish").toFile()
+        val store = AndroidAgentStore.open(root, BundledSQLiteDriver())
+        val budget = PluginExecutionBudget()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val events = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val chatEntered = CompletableDeferred<Unit>()
+        val releaseChat = CountDownLatch(1)
+        val provider = object : ModelProvider {
+            override fun executionMode(request: ChatRequest) = ModelExecutionMode.GENERATION_ONLY
+            override fun chat(request: ChatRequest, auth: Credentials) = flow {
+                events += "provider"
+                chatEntered.complete(Unit)
+                check(releaseChat.await(5, TimeUnit.SECONDS))
+                emit(Events.started("response", "model")); emit(Events.text(0, "ok")); emit(Events.end(0))
+                emit(Events.finished(FinishReason.STOP))
+            }
+        }
+        try {
+            val service = HostToolBridgeRoot(budget).initialize { store }
+            val owner = ChatSessionOwner(scope, { service }, {
+                events += "config"
+                OpenAiRunSnapshot(OpenAiProviderSettings("chat", "https://example.invalid/v1", "model"), NoAuthCredentials)
+            }, targetForRun = { ModelTarget("chat", provider, NoAuthCredentials) })
+            owner.open().join()
+            val id = requireNotNull(owner.state.value.sessionId)
+            val drafts = owner.composerDrafts
+            drafts[id].edit("instant message")
+            val pendingSend = drafts.receiptForSend(id)
+            assertNull(pendingSend.pendingFlush)
+            val sendJob = owner.send(
+                drafts[id].input,
+                draft = pendingSend.receipt,
+                beforeSend = { events += "beforeSend" },
+            )
+            withTimeout(5_000) { chatEntered.await() }
+            assertEquals(listOf("beforeSend", "config", "provider"), events)
+            val lastMessage = owner.state.value.messages.lastOrNull()
+            assertNotNull(lastMessage)
+            assertEquals(Role.USER, lastMessage!!.role)
+            assertTrue(lastMessage.parts.filterIsInstance<ContentPart.Text>().any { it.text == "instant message" })
+            assertEquals(1L, owner.state.value.acceptedMessages)
+            assertEquals(pendingSend.receipt, owner.state.value.acceptedDraft)
+            releaseChat.countDown()
+            sendJob.join()
+            withTimeout(5_000) { while (owner.state.value.active) delay(10) }
+        } finally {
+            releaseChat.countDown()
+            scope.coroutineContext[Job]!!.cancelAndJoin()
+            budget.close()
+            store.close()
+            root.deleteRecursively()
+        }
+    }
 }

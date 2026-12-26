@@ -5,6 +5,12 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 
+internal fun warmChatNotifications(context: Context) {
+    if (Build.VERSION.SDK_INT < 33 ||
+        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+    context.getSharedPreferences("chat_notifications", Context.MODE_PRIVATE)
+}
+
 internal fun requestChatNotificationsOnce(context: Context, request: () -> Unit) {
     if (Build.VERSION.SDK_INT < 33 ||
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return

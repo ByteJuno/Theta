@@ -97,7 +97,7 @@ internal fun ChatComposerContent(
     val send = available.send && !snapshot.models.loading
     var attachments by remember { mutableStateOf(false) }
     LaunchedEffect(attach) { if (!attach) attachments = false }
-    var composerTopInWindowPx by remember { mutableIntStateOf(0) }
+    val composerTopInWindowPx = remember { mutableIntStateOf(0) }
     var manageQueue by androidx.compose.runtime.saveable.rememberSaveable(state.sessionId) { mutableStateOf(false) }
     if (manageQueue) {
         val route = if (snapshot.quickChoice != null) snapshot.models.catalog.quickRoute() else null
@@ -140,7 +140,7 @@ internal fun ChatComposerContent(
                 ThetaAbovePopupMenu(
                     expanded = attachments && attach,
                     onDismissRequest = { attachments = false },
-                    boundaryTopWindowPx = composerTopInWindowPx,
+                    boundaryTopWindowPx = composerTopInWindowPx.intValue,
                 ) {
                     ThetaMenuItem(
                         text = { Text(strings.get(R.string.chat_image_add_photo)) },
@@ -188,7 +188,7 @@ internal fun ChatComposerContent(
                 val fileVec = rememberThetaSymbolVector(MiuixIcons.Symbol.File)
                 val popupVisuals = thetaOpaquePopupVisuals(colors, colors.surface.luminance() < 0.5f)
                 val aboveSizing = remember { GlassPopupSizing(safeMargin = 8.dp) }
-                ThetaOverlayLayerAbove(composerTopInWindowPx) {
+                ThetaOverlayLayerAbove(composerTopInWindowPx.intValue) {
                     GlassTransformPopup(
                         show = attachments && attach,
                         onDismissRequest = { attachments = false },
@@ -339,7 +339,7 @@ internal fun ChatComposerContent(
 
     Column(
         Modifier
-            .onGloballyPositioned { composerTopInWindowPx = it.positionInWindow().y.roundToInt() }
+            .onGloballyPositioned { composerTopInWindowPx.intValue = it.positionInWindow().y.roundToInt() }
             .padding(horizontal = 8.dp, vertical = 4.dp),
     ) {
             io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayChatStatus(state.executionId, compact = compact)
@@ -419,8 +419,18 @@ internal fun ChatComposerContent(
                     }
                 }
             }
-            val dictation = key(state.sessionId, edit, state.acceptedMessages) {
+            val dictation = key(state.sessionId) {
                 io.github.bytejuno.thetacore.voice.rememberDictation(actions.appendSpeech)
+            }
+            LaunchedEffect(dictation, edit) {
+                if (!edit) dictation.close()
+            }
+            var lastAcceptedForDictation by remember(dictation) { mutableLongStateOf(state.acceptedMessages) }
+            LaunchedEffect(dictation, state.acceptedMessages) {
+                if (state.acceptedMessages != lastAcceptedForDictation) {
+                    lastAcceptedForDictation = state.acceptedMessages
+                    dictation.close()
+                }
             }
             var consumedAutoVoiceToken by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
             val composerContext = androidx.compose.ui.platform.LocalContext.current
@@ -511,11 +521,13 @@ internal fun ChatComposerContent(
                     }
                 }
             }
-            val actionContext = remember(snapshot, actions) { buildComposerActionContext(snapshot, actions) }
-            val visiblePluginActions = remember(snapshot.composerActions, actionContext) {
-                visibleComposerActions(snapshot.composerActions, actionContext)
+            val actionContext = remember(snapshot.composerActions.isEmpty(), snapshot, actions) {
+                if (snapshot.composerActions.isEmpty()) null else buildComposerActionContext(snapshot, actions)
             }
-            if (visiblePluginActions.isNotEmpty()) {
+            val visiblePluginActions = remember(snapshot.composerActions, actionContext) {
+                if (actionContext == null) emptyList() else visibleComposerActions(snapshot.composerActions, actionContext)
+            }
+            if (visiblePluginActions.isNotEmpty() && actionContext != null) {
                 LazyRow(
                     Modifier
                         .fillMaxWidth()
@@ -591,7 +603,7 @@ internal fun ChatComposerContent(
                                 choices = reasoningChoices,
                                 enabled = !stop && edit && !snapshot.models.saving,
                                 onSelect = actions.selectReasoningLevel,
-                                aboveBoundaryWindowPx = composerTopInWindowPx,
+                                aboveBoundaryWindowPx = composerTopInWindowPx.intValue,
                             )
                         }
                     }

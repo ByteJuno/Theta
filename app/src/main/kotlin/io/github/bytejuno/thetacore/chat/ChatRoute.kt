@@ -109,8 +109,12 @@ internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resum
         }
     }
     LaunchedEffect(owner) { owner.open() }
-    LaunchedEffect(drafts, state.sessionId, state.acceptedMessages, state.acceptedDraft, state.draftSync, resumed) {
-        reconcileDraftsAsync(drafts, state.sessionId, state.acceptedDraft)
+    var wasResumed by remember { mutableStateOf(resumed) }
+    LaunchedEffect(drafts, resumed) {
+        if (resumed && !wasResumed) {
+            reconcileDraftsAsync(drafts, state.sessionId, state.acceptedDraft)
+        }
+        wasResumed = resumed
     }
     val files = rememberDocumentPicker(drafts, state.sessionId, owner)
     ChatRouteSurface(host, drafts, state, composer, frame?.text.orEmpty(), frame?.reasoning.orEmpty(), modelSelection, modelState, approvalSettings,

@@ -126,4 +126,7 @@ internal data class ChatUiActions(
     val followUpArchivedSession: (String) -> Unit = {},
     val deleteReplies: (Long?) -> Unit = {},
     val deleteArchivedSession: (String) -> Unit = {},
+    val triggerWakeupNow: (String) -> Unit = {},
+    val cancelWakeup: (String) -> Unit = {},
+    val holdTaskDelivery: ((Boolean) -> Unit)? = null,
 )

@@ -5,10 +5,13 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -47,8 +50,12 @@ internal class UsagePricingCatalog(
     private val customFile = File(directory, "usage-pricing-custom.json").canonicalFile
     private val syncedFile = File(directory, "usage-pricing-synced.json").canonicalFile
     private val lock = Any()
+    private val syncMutex = Mutex()
+    @Volatile private var lastFailureAtMs: Long? = null
     private val mutableState = MutableStateFlow(loadInitial())
     val state: StateFlow<PricingCatalogState> = mutableState.asStateFlow()
+    private val mutableSyncing = MutableStateFlow(false)
+    val syncing: StateFlow<Boolean> = mutableSyncing.asStateFlow()
 
     fun resolve(providerId: String?, modelId: String): ResolvedModelPrice? {
         val current = mutableState.value
@@ -101,6 +108,40 @@ internal class UsagePricingCatalog(
         if (exactRemoved || wildcardRemoved) {
             writeCustomLocked(next)
             mutableState.value = mutableState.value.copy(custom = next)
+        }
+    }
+
+    fun needsAutoSync(
+        maxAgeMs: Long = DEFAULT_AUTO_SYNC_MAX_AGE_MS,
+        failureCooldownMs: Long = DEFAULT_AUTO_SYNC_FAILURE_COOLDOWN_MS,
+    ): Boolean {
+        val currentNow = now()
+        val lastFailure = lastFailureAtMs
+        if (lastFailure != null && currentNow - lastFailure < failureCooldownMs) return false
+        val syncedAt = mutableState.value.syncedAtMs ?: return true
+        return currentNow - syncedAt >= maxAgeMs
+    }
+
+    suspend fun ensureAutoSynced(
+        maxAgeMs: Long = DEFAULT_AUTO_SYNC_MAX_AGE_MS,
+        failureCooldownMs: Long = DEFAULT_AUTO_SYNC_FAILURE_COOLDOWN_MS,
+    ): Boolean {
+        if (!needsAutoSync(maxAgeMs, failureCooldownMs)) return false
+        return syncMutex.withLock {
+            if (!needsAutoSync(maxAgeMs, failureCooldownMs)) return@withLock false
+            mutableSyncing.value = true
+            try {
+                syncFromModelsDev()
+                lastFailureAtMs = null
+                true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                lastFailureAtMs = now()
+                false
+            } finally {
+                mutableSyncing.value = false
+            }
         }
     }
 
@@ -220,6 +261,8 @@ internal class UsagePricingCatalog(
     )
 
     companion object {
+        internal const val DEFAULT_AUTO_SYNC_MAX_AGE_MS = 24L * 60L * 60L * 1000L
+        internal const val DEFAULT_AUTO_SYNC_FAILURE_COOLDOWN_MS = 15L * 60L * 1000L
         private const val FILE_VERSION = 1
         private const val MAX_PRICE_FILE_BYTES = 1_000_000
         private const val MAX_SYNCED_CACHE_BYTES = 4_000_000

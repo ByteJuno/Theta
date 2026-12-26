@@ -37,15 +37,16 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
     val toolInputDrafts = remember { ToolInputDrafts() }
     SideEffect { toolInputDrafts.retain(state.toolInputs.values.map { it.id }.toSet()) }
     var operating by remember { mutableStateOf(false) }
+    var submittingReceipt by remember(state.sessionId) { mutableStateOf<ChatDraftReceipt?>(null) }
     var conversationJump by remember { mutableStateOf<ConversationJump?>(null) }
     var error by remember { mutableStateOf<Int?>(null) }
     var pluginNotice by remember { mutableStateOf<String?>(null) }
     fun locked(): Boolean = owner.state.value.let { it.active || it.pending || it.loading } ||
-        operating || composer.importing || models.state.value.saving || persona.state.busy
+        operating || submittingReceipt != null || composer.importing || models.state.value.saving || persona.state.busy
     fun navigationLocked(): Boolean = owner.state.value.loading ||
         operating || composer.importing || models.state.value.saving || persona.state.busy
     fun draftLocked(): Boolean = owner.state.value.let { it.loading || it.queueLocksDraft() || (it.pending && !it.active) } ||
-        operating || composer.importing || models.state.value.saving || persona.state.busy
+        operating || submittingReceipt != null || composer.importing || models.state.value.saving || persona.state.busy
     val exportSession = rememberSessionExporter(host, ::navigationLocked)
     fun backSettings() = backFromSettings(settings, { owner.latest() }, persona::load)
     val recoveryPolicy = host.crashRecovery.policy
@@ -61,10 +62,35 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
     )
     val quickChoice = if (quick != null) host.quickChatModels.choice.collectAsState().value else null
     val route = if (quick != null) modelState.catalog.quickRoute() else null
+    LaunchedEffect(submittingReceipt, state.sessionId, composer.textVersion, composer.input, composer.images, composer.documents) {
+        val active = submittingReceipt ?: return@LaunchedEffect
+        if (active.sessionId != state.sessionId) {
+            submittingReceipt = null
+            return@LaunchedEffect
+        }
+        val textPending = composer.input.isNotEmpty() && active.clearsText(composer.textVersion)
+        val imagesPending = composer.images.any { active.clearsImage(it.localId) }
+        val docsPending = composer.documents.any { active.clearsDocument(it.id) }
+        if (!textPending && !imagesPending && !docsPending) {
+            submittingReceipt = null
+        }
+    }
+    val activeSubmit = submittingReceipt?.takeIf { it.sessionId == state.sessionId }
+    val projectedDraft = if (activeSubmit != null) {
+        ChatDraftSnapshot(
+            text = if (activeSubmit.clearsText(composer.textVersion)) "" else composer.input,
+            images = activeSubmit.remaining(composer.images),
+            error = composer.error,
+            documents = composer.documents.filterNot { activeSubmit.clearsDocument(it.id) },
+            importing = composer.importing,
+        )
+    } else {
+        ChatDraftSnapshot(composer.input, composer.images.toList(), composer.error, composer.documents.toList(), composer.importing)
+    }
     val snapshot = ChatUiSnapshot(state.copy(loading = state.loading || operating), modelState, approval,
         quickChoice = quickChoice,
         persona = persona.state, stream = stream,
-        draft = ChatDraftSnapshot(composer.input, composer.images.toList(), composer.error, composer.documents.toList(), composer.importing),
+        draft = projectedDraft,
         enabledPlugins = host.plugins.plugins.count { it.enabled } + host.plugins.dataInventory.count { it.state.enabled },
         externalSessionGroups = externalGroups,
         slashCommands = activeSlashCommands,
@@ -140,9 +166,28 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
             } else if (modelState.catalog.chatModelAccess() != ChatModelAccess.READY) {
                 settings.open(SettingsDestination.PROVIDERS)
             } else {
-                val images = composer.images; val receipt = drafts.receipt(state.sessionId)
+                val images = composer.images
+                val pendingSend = drafts.receiptForSend(state.sessionId)
                 val documents = composer.documents.toList()
-                composer.error = null; launchTask { owner.send(text, images, receipt, documents, route) }
+                submittingReceipt = pendingSend.receipt
+                composer.error = null
+                var sendJob: Job? = null
+                launchTask {
+                    sendJob = owner.send(text, images, pendingSend.receipt, documents, route, beforeSend = pendingSend.pendingFlush)
+                }
+                if (sendJob != null) {
+                    val job = sendJob!!
+                    scope.launch {
+                        job.join()
+                        if (submittingReceipt === pendingSend.receipt &&
+                            owner.state.value.acceptedDraft !== pendingSend.receipt
+                        ) {
+                            submittingReceipt = null
+                        }
+                    }
+                } else {
+                    submittingReceipt = null
+                }
                 requestNotifications()
             }
         } }, stop = { owner.stop(expectedExecutionId = state.executionId) }, plugins = onPlugins,
@@ -262,7 +307,10 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         },
         runSlashCommand = ::executeSlashCommand,
         sendDirectText = ::sendDirectText,
-        dismissPluginNotice = { pluginNotice = null })
+        dismissPluginNotice = { pluginNotice = null },
+        triggerWakeupNow = { watchId -> state.sessionId?.let { owner.triggerWakeupNow(it, watchId) } },
+        cancelWakeup = { watchId -> state.sessionId?.let { owner.cancelWakeup(it, watchId) } },
+        holdTaskDelivery = { hold -> state.sessionId?.let { owner.holdTaskDelivery(it, hold) } })
     var autoStartVoiceToken by remember { mutableIntStateOf(0) }
     var drawerDismissToken by rememberSaveable { mutableIntStateOf(0) }
     val latestOnWakeupConsumed by rememberUpdatedState(onWakeupConsumed)
@@ -295,17 +343,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
     CompositionLocalProvider(LocalToolInputDrafts provides toolInputDrafts,
         LocalUsagePricing provides host.usagePricing,
         LocalMemoryNoticeContent provides {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                io.github.bytejuno.thetacore.memory.MemoryNoticePill(host, state.sessionId) { settings.open(SettingsDestination.MEMORY) }
-                ChatWaitingBanner(
-                    wakeups = state.pendingWakeups,
-                    trail = state.taskTrail,
-                    onHold = { hold -> state.sessionId?.let { owner.holdTaskDelivery(it, hold) } },
-                    limitReached = state.wakeupLimitReached,
-                    onCheckNow = { watchId -> state.sessionId?.let { owner.triggerWakeupNow(it, watchId) } },
-                    onCancel = { watchId -> state.sessionId?.let { owner.cancelWakeup(it, watchId) } },
-                )
-            }
+            io.github.bytejuno.thetacore.memory.MemoryNoticePill(host, state.sessionId) { settings.open(SettingsDestination.MEMORY) }
         }) {
         io.github.bytejuno.thetacore.voice.ChatVoicePlayback(state, chatVisible,
             allowAutomatic = quick == null && activeCustomSurface == null) {
