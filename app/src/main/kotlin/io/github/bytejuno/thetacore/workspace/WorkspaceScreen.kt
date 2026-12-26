@@ -38,13 +38,17 @@ internal fun WorkspaceScreen(manager: WorkspaceManager, back: () -> Unit, settin
             if (projectDirectory == null) WorkspaceBrowser(config.activeRootDir)
             else WorkspaceBrowser(java.io.File(projectDirectory), project = true)
         }
-        WorkspaceFiles(browser, back, settings, terminal, projectDirectory)
+        var showChanges by rememberSaveable { mutableStateOf(false) }
+        WorkspaceFiles(browser, back, settings, terminal, projectDirectory) { showChanges = true }
+        if (showChanges) WorkspaceChangesSheet(manager.operations.changes, projectDirectory ?: config.activeRootPath) {
+            showChanges = false
+        }
     }
 }
 
 @Composable
 private fun WorkspaceFiles(browser: WorkspaceBrowser, back: () -> Unit, settings: () -> Unit, terminal: () -> Unit,
-    projectDirectory: String?) {
+    projectDirectory: String?, changes: () -> Unit) {
     val strings = uiStrings()
     val resolver = LocalContext.current.contentResolver
     val scope = rememberCoroutineScope()
@@ -127,6 +131,7 @@ private fun WorkspaceFiles(browser: WorkspaceBrowser, back: () -> Unit, settings
                         }
                         ThetaSecondaryButton(enabled = !busy, onClick = { creating = true }) { Text(strings.get(R.string.files_create)) }
                         ThetaTextButton(enabled = !busy, onClick = terminal) { Text(strings.get(R.string.console_title)) }
+                        ThetaTextButton(enabled = !busy, onClick = changes) { Text(strings.get(R.string.workspace_changes)) }
                     }
                 }
                 notice?.let { message -> item { SettingsHintText(message) } }
