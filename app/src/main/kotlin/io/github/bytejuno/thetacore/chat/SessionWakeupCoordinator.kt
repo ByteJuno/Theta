@@ -6,6 +6,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -69,7 +72,6 @@ internal class SessionWakeupCoordinator(
 
         gate.withLock {
             if (initialized) return
-            initialized = true
             val loaded = if (loadedFromStore) book else store.read().also { loadedFromStore = true }
             book = loaded
             // A completed dispatch is not permission to repeat commands after a process loss.
@@ -151,6 +153,7 @@ internal class SessionWakeupCoordinator(
             book = book.copy(watches = survivingWatches, pendingEvents = newEvents)
             newEvents.filterNot { it in loaded.pendingEvents }.forEach { event -> recordReady(event) }
             persistAndPublishLocked()
+            initialized = true
         }
 
         toCancel.forEach { runCatching { scheduler.cancel(it) } }
@@ -720,9 +723,9 @@ internal class SessionWakeupCoordinator(
                 persistAndPublishLocked()
                 null
             } else {
-                draining += sessionId
                 continuing[sessionId] = mark(sessionId, next.watchId, next.label, WakeupTaskPhase.CONTINUING)
                 persistAndPublishLocked()
+                draining += sessionId
                 next
             }
         }
@@ -734,14 +737,27 @@ internal class SessionWakeupCoordinator(
         val result = try {
             wakeSession(sessionId, event)
         } catch (cancelled: CancellationException) {
-            gate.withLock { draining.remove(sessionId) }
+            // Never acknowledge an interrupted delivery. Retry the same durable event ID only
+            // when an explicit idle/retry signal arrives; history deduplicates accepted IDs.
+            withContext(NonCancellable) {
+                gate.withLock {
+                    draining.remove(sessionId)
+                    deferredIdle.remove(sessionId)
+                    if (continuing[sessionId]?.watch == event.watchId) continuing.remove(sessionId)
+                    if (book.pendingEvents.any { it.id == event.id }) {
+                        mark(sessionId, event.watchId, event.label, WakeupTaskPhase.INTERRUPTED)
+                        persistAndPublishLocked()
+                    }
+                }
+            }
             throw cancelled
         } catch (_: Exception) {
             WakeDeliveryResult.BLOCKED
         }
 
         var missingWatches: List<SessionWakeupWatch> = emptyList()
-        val retryIdle = gate.withLock {
+        // A caller can be cancelled between accepting a run and acquiring the queue mutex.
+        val retryIdle = withContext(NonCancellable) { gate.withLock {
             draining.remove(sessionId)
             if (result != WakeDeliveryResult.DISPATCHED) {
                 continuing.remove(sessionId)
@@ -785,7 +801,7 @@ internal class SessionWakeupCoordinator(
             }
             deferredIdle.remove(sessionId) && result != WakeDeliveryResult.BLOCKED &&
                 book.pendingEvents.any { it.sessionId == sessionId }
-        }
+        } }
         if (retryIdle) onSessionIdle(sessionId)
         if (missingWatches.isNotEmpty()) {
             cleanupRemovedWatches(missingWatches)
@@ -919,9 +935,11 @@ internal class SessionWakeupCoordinator(
                 delay(minOf(intervalMs, remainingMs).coerceAtLeast(50L))
                 val stillActive = gate.withLock { book.watches.any { it.id == watch.id } }
                 if (!stillActive) break
+                if (now() >= spec.expiresAtMs) continue
 
                 val result = executeProbe(watch)
                 checks++
+                if (now() >= spec.expiresAtMs) continue
                 if (result.outputText.isNotBlank()) {
                     lastOutputTail = result.outputText.takeLast(4_000)
                 }
@@ -1011,7 +1029,10 @@ internal class SessionWakeupCoordinator(
             cancelledWatches = pair.first
             jobsToCancel = pair.second
         }
-        jobsToCancel.forEach { it.cancel() }
+        // The winning polling loop is one of the removed jobs. Cancelling it here would
+        // abort the next real suspension (alarm cleanup, presence update or chat dispatch).
+        val delivering = currentCoroutineContext()[Job]
+        jobsToCancel.filterNot { it === delivering }.forEach { it.cancel() }
         runCatching { scheduler.cancel(watchId) }
         releaseWatchPresence(watchId)
         cancelledWatches.forEach { dropped ->
