@@ -20,6 +20,15 @@ class ChatCompactLayoutTest {
         assertTrue(compactChatWindow(479f, 0.85f))
     }
 
+    @Test fun keyboardFollowsOnlyTheShrinkingLiveEdge() {
+        val heights = listOf(800, 790, 731, 650, 550, 550)
+        assertEquals(250, heights.zipWithNext().sumOf { (a, b) -> chatViewportFollowDelta(a, b, true, false) })
+        assertEquals(0, chatViewportFollowDelta(550, 800, true, false))
+        assertEquals(0, chatViewportFollowDelta(800, 550, false, false))
+        assertEquals(0, chatViewportFollowDelta(800, 550, true, true))
+        assertEquals(0, chatViewportFollowDelta(800, 0, true, false))
+    }
+
     @Test fun sendAndAttachmentControlsPreserveLoadingSavingAndRunGuards() {
         val draft = ChatComposerDraft("hello")
         val ready = ChatState(loading = false, sessionId = "session")
