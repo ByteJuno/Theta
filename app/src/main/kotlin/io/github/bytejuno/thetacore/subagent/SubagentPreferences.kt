@@ -15,8 +15,11 @@ internal data class SubagentPreferences(
     val reasoning: String? = null,
     val parallel: Int = 4,
     val steps: Int = 24,
+    val idleMinutes: Int = 5,
+    val totalMinutes: Int = 30,
 ) {
     init {
+        require(idleMinutes in 1..10 && totalMinutes in 10..120)
         require(parallel in 1..8 && steps in 1..64)
         require(model == null || model.providerId.isNotBlank() && model.modelId.isNotBlank())
     }
@@ -38,6 +41,8 @@ internal class SubagentPreferenceStore(context: Context) {
             model = if (provider == null && model == null) null else ModelRef(requireNotNull(provider), requireNotNull(model)),
             reasoning = prefs.getString("reasoning", null),
             parallel = prefs.getInt("parallel", defaults.parallel).coerceIn(1, 8),
+            idleMinutes = prefs.getInt("idleMinutes", 5).coerceIn(1, 10),
+            totalMinutes = prefs.getInt("totalMinutes", 30).coerceIn(10, 120),
             steps = prefs.getInt("steps", defaults.steps).coerceIn(1, 64),
         )
     }
@@ -48,6 +53,7 @@ internal class SubagentPreferenceStore(context: Context) {
         check(prefs.edit().putBoolean("enabled", value.enabled)
             .putString("provider", value.model?.providerId).putString("model", value.model?.modelId)
             .putString("reasoning", value.reasoning).putInt("parallel", value.parallel)
+            .putInt("idleMinutes", value.idleMinutes).putInt("totalMinutes", value.totalMinutes)
             .putInt("steps", value.steps).commit())
     }
 }

@@ -15,6 +15,7 @@ import io.github.bytejuno.thetacore.sdk.protocol.BlobRef
 import io.github.bytejuno.thetacore.sdk.protocol.blobRef
 import io.github.bytejuno.thetacore.sdk.subagentTask
 import io.github.bytejuno.thetacore.subagent.TrackedResult
+import io.github.bytejuno.thetacore.subagent.manage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +25,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -57,6 +59,7 @@ internal class HostSubagentRunTool(
     private val builtin: io.github.bytejuno.thetacore.subagent.BuiltinSubagents? = null,
     private val bridgeProvider: () -> SessionBridge,
 ) : Tool {
+    internal val limits get() = builtin?.preferences?.value
     override val id: String = "subagent_run"
 
     override val spec: ToolSpec = ToolSpec(
@@ -65,6 +68,18 @@ internal class HostSubagentRunTool(
         inputSchema = buildJsonObject {
             put("type", "object")
             putJsonObject("properties") {
+                if (builtin != null) {
+                    putJsonObject("action") {
+                        put("type", "string")
+                        put("description", "run (default), list, status, result or cancel. For resume use run with resume_session_id. Management is restricted to this conversation.")
+                    }
+                    putJsonObject("background") {
+                        put("type", "boolean")
+                        put("description", "Optional foreground-chat submission. Returns a batch ID immediately; end the turn to receive completion wakeup. In-process only, not restartable.")
+                    }
+                    putJsonObject("batch_id") { put("type", "string") }
+                    putJsonObject("task_number") { put("type", "integer"); put("minimum", 1); put("maximum", 64) }
+                }
                 putJsonObject("prompt") {
                     put("type", "string")
                     put("description", "Prompt for a single subagent task (omit when supplying tasks array).")
@@ -145,6 +160,12 @@ internal class HostSubagentRunTool(
     )
 
     override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult {
+        val action = args["action"]?.jsonPrimitive?.contentOrNull ?: "run"
+        if (action != "run") {
+            requireNotNull(builtin)
+            return builtin.manage(env.sessionId, action, args["batch_id"]?.jsonPrimitive?.contentOrNull,
+                args["task_number"]?.let { requireNotNull(it.jsonPrimitive.intOrNull).also { n -> require(n in 1..64) } })
+        }
         val bridge = bridgeProvider()
         val tasksArray = args["tasks"] as? JsonArray
         val resumeIds = if (tasksArray != null && tasksArray.isNotEmpty()) {
@@ -161,9 +182,17 @@ internal class HostSubagentRunTool(
             }
             listOf(parseTaskObject(args, env.sessionId))
         }
+        if (args["background"]?.jsonPrimitive?.booleanOrNull == true) {
+            require(!env.unattended && bridge is HostSessionBridge && builtin != null) { "Background delegation requires a live chat" }
+            val parentRun = env.runId
+            val keys = bridge.delegationKeys(parentRun)
+            return builtin.submit(env.sessionId, env.callId, requests, resumeIds) { task, resumeId ->
+                bridge.runBuiltinSubagent(parentRun, task, this, resumeId, keys)
+            }
+        }
         val outcomes = if (builtin != null) {
             withSubagentCapacity {
-                builtin.runResumable(env.callId, env.sessionId, requests, resumeIds) { task, resumeId ->
+                builtin.runResumable(env.callId, env.sessionId, requests, resumeIds, { env.progress(it) }) { task, resumeId ->
                     if (bridge is HostSessionBridge) bridge.runBuiltinSubagent(env.runId, task, this, resumeId)
                     else bridge.runSubagent(task)
                 }

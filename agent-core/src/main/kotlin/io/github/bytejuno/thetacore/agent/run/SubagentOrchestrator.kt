@@ -50,6 +50,7 @@ class SubagentRunContext(
     val journal: RunJournal = MemoryRunJournal(),
     val onResult: (RunResult) -> Unit = {},
     val onInterrupted: () -> Unit = {},
+    val onActivity: () -> Unit = {},
 )
 
 /**
@@ -80,6 +81,7 @@ class SubagentOrchestrator(
                 timeouts = ctx.timeouts,
                 hooks = ctx.hooks,
                 journal = ctx.journal,
+                onEvent = { _, _ -> ctx.onActivity() },
             ).run()
             ctx.onResult(result)
             val messages = ctx.history.runSnapshot().messages

@@ -50,4 +50,9 @@
     <string name="subagents_raw">Original record</string>
     <string name="subagents_expand_result">Show full result</string>
     <string name="subagents_hide_result">Show less</string>
+    <string name="subagents_idle_minutes">Idle timeout (minutes)</string>
+    <string name="subagents_total_minutes">Total time including queue (minutes)</string>
+    <string name="subagents_stop_one">Stop task</string>
+    <string name="subagents_child_id">Child session · %1$s</string>
+    <string name="subagents_elapsed_seconds">%1$ds</string>
 </resources>

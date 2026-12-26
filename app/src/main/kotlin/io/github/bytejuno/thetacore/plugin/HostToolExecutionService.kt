@@ -277,6 +277,12 @@ internal class HostToolExecutionService(
         beforeResume: suspend (String) -> Unit, ancestry: ToolCallAncestry): PluginInvocation {
         val executionDomain = entry.definition.builtinToolKey ?: entry.definition.owner
         val executableTool = agentHooks?.wrapTool(entry.tool, entry.definition.toolKey, entry.definition.modelName) ?: entry.tool
+        // Child timers expire first, leaving time to collect partial receipts and release leases.
+        val delegation = (entry.tool as? HostSubagentRunTool)?.takeIf {
+            entry.definition.builtinToolKey == io.github.bytejuno.thetacore.subagent.BUILTIN_SUBAGENT_KEY
+        }?.limits
+        val configured = totalTimeoutMillis()
+        val outerLimit = delegation?.let { it.totalMinutes * 60_000L + 30_000L }
         val invocation = PluginInvocation(budget, executionDomain, owner, executableTool,
             Json.parseToJsonElement(ticket.argsJson).jsonObject,
             ToolInvocationRequest(record.input.runId, record.input.sessionId, ticket.callId, record.input.unattended),
@@ -287,8 +293,8 @@ internal class HostToolExecutionService(
                     ledger.get(ticket.callId)?.state == Status.RUNNING }
                 if (allowed) inputRequests.request(ticket.callId, prompt, schema) else null
             },
-            totalTimeoutMillis = totalTimeoutMillis(),
-            frozenSpec = entry.spec, reservation = reservation, unattendedApprovalPolicy = true, clock = invocationClock, ancestry = ancestry,
+            totalTimeoutMillis = if (configured == DEFAULT_TOOL_TOTAL_TIMEOUT_MILLIS && outerLimit != null) outerLimit else configured,
+            frozenSpec = if (outerLimit == null) entry.spec else entry.spec.copy(timeoutMs = outerLimit), reservation = reservation, unattendedApprovalPolicy = true, clock = invocationClock, ancestry = ancestry,
             beforeExecution = {
                 gate.withGate {
                     val failure = ledger.executionAdmissionFailure()
