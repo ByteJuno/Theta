@@ -58,23 +58,30 @@ class VoiceHoldPanelTest {
             rule.waitForIdle()
             rule.mainClock.autoAdvance = false
 
+            fun pump(ms: Long = 300L) {
+                androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+                rule.mainClock.advanceTimeByFrame()
+                rule.mainClock.advanceTimeBy(ms)
+                rule.mainClock.advanceTimeByFrame()
+            }
+
             // Start tap dictation and emit partial transcript.
             rule.runOnUiThread {
                 dictation.start(true)
                 backends.last().partial("Check weather tomorrow")
             }
-            rule.mainClock.advanceTimeBy(300L)
+            pump()
             rule.onNodeWithText("Check weather tomorrow").assertIsDisplayed()
 
             // Tap done/stop control on inline bar.
             rule.onNodeWithContentDescription(activity.getString(R.string.voice_stop_input)).performClick()
-            rule.mainClock.advanceTimeBy(100L)
+            pump(100L)
             assertEquals(1, backends.last().stops)
             assertTrue(dictation.processing)
             rule.runOnUiThread {
                 backends.last().finish("Check weather tomorrow", null)
             }
-            rule.mainClock.advanceTimeBy(300L)
+            pump()
             assertFalse(dictation.listening)
             assertEquals(listOf("Check weather tomorrow"), appended)
 
@@ -83,7 +90,7 @@ class VoiceHoldPanelTest {
                 dictation.start(true)
                 backends.last().partial("Discard me")
             }
-            rule.mainClock.advanceTimeBy(300L)
+            pump()
             rule.onNodeWithText("Discard me").assertIsDisplayed()
             rule.onNodeWithContentDescription(activity.getString(R.string.cancel)).performClick()
             rule.mainClock.autoAdvance = true
