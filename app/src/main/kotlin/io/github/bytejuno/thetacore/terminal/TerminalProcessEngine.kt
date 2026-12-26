@@ -544,6 +544,7 @@ internal class AndroidShizukuCommandExecutor(private val context: Context) : Shi
 
 private class ManagedBackgroundSession(
     val sessionId: String,
+    val backend: TerminalBackend,
     val label: String?,
     val mode: TerminalMode,
     val workingDirectory: String,
@@ -599,18 +600,31 @@ internal class HostTerminalExecutor(
         }
     }
 
-    override suspend fun exec(request: TerminalExecRequest): TerminalExecResult {
+    override suspend fun exec(request: TerminalExecRequest): TerminalExecResult = try {
+        exec(request, null)
+    } catch (denied: TerminalAdmissionDenied) {
+        terminalExecResult(mode = request.mode, exitCode = null, error = denied.message)
+    }
+
+    internal suspend fun exec(request: TerminalExecRequest, plan: TerminalToolPlan?): TerminalExecResult {
         currentCoroutineContext().ensureActive()
+        checkExecutionAllowed()
+        plan?.prepare(request.mode)
+        checkExecutionAllowed()
         val workDir = resolveWorkingDirectory(request.workingDirectory)
         return when (request.mode) {
             TerminalMode.SHELL -> execLocal(request, workDir, extraEnv = emptyMap())
-            TerminalMode.LINUX -> execLinux(request, workDir)
+            TerminalMode.LINUX -> execLinux(request, workDir, plan)
             TerminalMode.ROOT -> execRoot(request, workDir)
             TerminalMode.SHIZUKU -> execShizuku(request, workDir)
         }
     }
 
-    private suspend fun linuxStartSpec(request: TerminalExecRequest, workDir: File, interactive: Boolean): TerminalStartSpec {
+    private fun checkExecutionAllowed() {
+        if (mutableRecoverySuspended.value) throw TerminalAdmissionDenied("Terminal execution suspended during crash recovery")
+    }
+
+    private suspend fun linuxStartSpec(request: TerminalExecRequest, workDir: File, interactive: Boolean, plan: TerminalToolPlan?): TerminalStartSpec {
         check(!mutableRecoverySuspended.value) { "Linux environment is suspended in crash recovery mode" }
         val mode = linuxManager.refresh().runtimeMode
         check(linuxManager.state.value.installed) { "On-demand Linux environment is not installed. Install it from Settings -> Host Capabilities first." }
@@ -642,6 +656,9 @@ internal class HostTerminalExecutor(
             else -> "/usr/bin/env sh"
         }
         val inner = "cd ${shellSingleQuote(containerDir)} || exit 126\n${request.command}"
+        if (mode != LinuxRuntimeMode.NO_ROOT_PROOT) plan?.approveLinuxRoot(mode)
+        currentCoroutineContext().ensureActive()
+        checkExecutionAllowed()
         val root = if (mode == LinuxRuntimeMode.NO_ROOT_PROOT) null else try {
             rootBridgeProvider()?.execute("id -u", 10_000)
         } catch (cancelled: CancellationException) {
@@ -676,11 +693,15 @@ internal class HostTerminalExecutor(
         ), interactive)
     }
 
-    private suspend fun execLinux(request: TerminalExecRequest, workDir: File): TerminalExecResult {
+    private suspend fun execLinux(request: TerminalExecRequest, workDir: File, plan: TerminalToolPlan?): TerminalExecResult {
         var lease: AutoCloseable? = null
         try {
             lease = linuxManager.acquireContainer()
-            return execLocal(request, workDir, emptyMap(), linuxStartSpec(request, workDir, false))
+            val spec = linuxStartSpec(request, workDir, false, plan)
+            plan?.select(spec.backend)
+            return execLocal(request, workDir, emptyMap(), spec)
+        } catch (denied: TerminalAdmissionDenied) {
+            throw denied
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -695,6 +716,7 @@ internal class HostTerminalExecutor(
         startSpec: TerminalStartSpec? = null,
     ): TerminalExecResult = withContext(Dispatchers.IO) {
         val mergedEnv = LinkedHashMap<String, String>(extraEnv).apply { putAll(request.environment) }
+        checkExecutionAllowed()
         val process = try {
             localBackend.start(
                 startSpec ?: TerminalStartSpec(
@@ -810,6 +832,9 @@ internal class HostTerminalExecutor(
     }
 
     override suspend fun startSession(request: TerminalExecRequest, label: String?): TerminalSessionInfo =
+        startSession(request, label, null)
+
+    internal suspend fun startSession(request: TerminalExecRequest, label: String?, plan: TerminalToolPlan?): TerminalSessionInfo =
         withContext(Dispatchers.IO) {
             if (mutableRecoverySuspended.value) {
                 throw IllegalStateException("Background terminal sessions are suspended in crash recovery mode")
@@ -826,10 +851,14 @@ internal class HostTerminalExecutor(
             }
             val workDir = resolveWorkingDirectory(request.workingDirectory)
             val lease = if (request.mode == TerminalMode.LINUX) linuxManager.acquireContainer() else null
+            val spec: TerminalStartSpec
             val process = try {
-                val spec = if (request.mode == TerminalMode.LINUX) linuxStartSpec(request, workDir, true) else
+                spec = if (request.mode == TerminalMode.LINUX) linuxStartSpec(request, workDir, true, plan) else
                     TerminalStartSpec(request.command, request.mode, workDir, request.environment, true,
                         requireExistingDirectory = request is ManualTerminalRequest && request.workingDirectory != null)
+                plan?.select(spec.backend)
+                currentCoroutineContext().ensureActive()
+                checkExecutionAllowed()
                 val managed = localBackend.start(spec)
                 if (lease == null) managed else object : ManagedTerminalProcess by managed {
                     override fun close() {
@@ -841,6 +870,7 @@ internal class HostTerminalExecutor(
             val id = "term-" + UUID.randomUUID().toString().take(8)
             val session = ManagedBackgroundSession(
                 sessionId = id,
+                backend = spec.backend,
                 label = label?.trim()?.takeIf { it.isNotEmpty() },
                 mode = request.mode,
                 workingDirectory = workDir.absolutePath,
@@ -948,10 +978,19 @@ internal class HostTerminalExecutor(
         )
     }
 
+    internal fun sessionBackend(id: String): TerminalBackend? = sessions[id]?.backend
+
     override suspend fun writeSessionInput(sessionId: String, input: String, appendNewline: Boolean) =
+        writeSessionInput(sessionId, input, appendNewline, null)
+
+    internal suspend fun writeSessionInput(sessionId: String, input: String, appendNewline: Boolean, plan: TerminalToolPlan?) =
         withContext(Dispatchers.IO) {
             val session = sessions[sessionId] ?: throw IllegalArgumentException("Unknown terminal session: $sessionId")
-            if (!session.process.isAlive) {
+            checkExecutionAllowed()
+            plan?.prepareWrite(session.backend)
+            currentCoroutineContext().ensureActive()
+            checkExecutionAllowed()
+            if (sessions[sessionId] !== session || !session.process.isAlive) {
                 throw IllegalStateException("Terminal session $sessionId is no longer running")
             }
             val payload = if (appendNewline) "$input\n" else input

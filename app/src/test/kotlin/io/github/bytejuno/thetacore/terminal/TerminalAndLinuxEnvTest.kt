@@ -1,6 +1,7 @@
 package io.github.bytejuno.thetacore.terminal
 
 import io.github.bytejuno.thetacore.sdk.TerminalMode
+import io.github.bytejuno.thetacore.sdk.ToolEffect
 import io.github.bytejuno.thetacore.sdk.ToolEnv
 import io.github.bytejuno.thetacore.sdk.ToolRisk
 import io.github.bytejuno.thetacore.sdk.terminalExecRequest
@@ -1091,6 +1092,66 @@ class TerminalAndLinuxEnvTest {
             assertFalse(linuxMountMarker(base).exists())
             LinuxEnvironmentManager.assertNoRootfsMounts(base)
         }
+    }
+
+    @Test fun terminalToolRejectsBeforeRootProbeAndRecordsResolvedRoute() = runBlocking<Unit> {
+        val proot = File(tempFolder.root, "plan-proot").apply { writeText("runtime"); setExecutable(true) }
+        val manager = installedManager("plan-linux", proot)
+        var probes = 0
+        var rootAvailable = true
+        val starts = mutableListOf<TerminalStartSpec>()
+        val executor = HostTerminalExecutor({ tempFolder.root }, LocalShellBackend { spec ->
+            starts += spec
+            FakeManagedProcess(stayAliveUntilStopped = spec.interactive)
+        }, manager, rootBridgeProvider = { probes++; fakeRootBridge(rootAvailable) })
+        val tools = terminalBuiltInTools(executor, manager).associateBy { it.id }
+        val exec = tools.getValue("terminal_exec")
+        val bg = tools.getValue("terminal_bg_manage")
+        val risks = mutableListOf<ToolRisk>()
+        val deny = ToolEnv("run", "session", "call", false, onProgress = { _, _ -> },
+            onApproval = { _, risk -> risks += risk; false })
+        fun command(mode: String) = buildJsonObject { put("mode", mode); put("command", "true") }
+        val start = buildJsonObject { put("action", "start"); put("command", "true"); put("mode", "linux") }
+        for (mode in listOf("root", "shizuku", "linux")) {
+            val rejected = exec.call(command(mode), deny)
+            assertTrue(rejected.isError)
+            assertEquals(ToolEffect.NONE, rejected.effect)
+        }
+        assertTrue(bg.call(start, deny).isError)
+        assertEquals(listOf(ToolRisk.ROOT, ToolRisk.DEVICE_CONTROL, ToolRisk.ROOT, ToolRisk.ROOT), risks)
+        assertEquals(0, probes)
+        assertTrue(starts.isEmpty())
+        fun backend(result: io.github.bytejuno.thetacore.sdk.ToolResult) =
+            result.structured!!.jsonObject.getValue("backend").jsonPrimitive.content
+        assertEquals("android_shell", backend(exec.call(command("shell"), deny)))
+        assertEquals("root_chroot", backend(exec.call(command("linux"), testEnv)))
+        assertTrue(starts.last().privileged)
+        rootAvailable = false
+        assertEquals("proot", backend(exec.call(command("linux"), testEnv)))
+        assertFalse(starts.last().privileged)
+        assertEquals(2, probes)
+        manager.setRuntimeMode(LinuxRuntimeMode.NO_ROOT_PROOT)
+        assertEquals("proot", backend(exec.call(command("linux"), deny)))
+        assertEquals(2, probes)
+        manager.setRuntimeMode(LinuxRuntimeMode.ROOT_CHROOT)
+        rootAvailable = true
+        val session = bg.call(start, testEnv)
+        assertEquals("root_chroot", backend(session))
+        val id = session.structured!!.jsonObject.getValue("sessionId").jsonPrimitive.content
+        try {
+            val write = buildJsonObject { put("action", "write"); put("sessionId", id); put("input", "pwd") }
+            risks.clear()
+            assertTrue(bg.call(write, deny).isError)
+            assertEquals(listOf(ToolRisk.ROOT), risks)
+            assertFalse(executor.readSessionOutput(id, 0, 100).output.contains("pwd"))
+        } finally { executor.stopSession(id) }
+        executor.setRecoverySuspended(true)
+        val previousStarts = starts.size
+        for (mode in listOf("shell", "root", "shizuku", "linux")) {
+            assertTrue(exec.call(command(mode), testEnv).isError)
+        }
+        assertEquals(previousStarts, starts.size)
+        assertEquals(3, probes)
     }
 
     private fun installedManager(name: String, proot: File? = null): LinuxEnvironmentManager {
