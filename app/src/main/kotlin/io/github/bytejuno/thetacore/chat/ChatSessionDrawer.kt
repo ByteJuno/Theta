@@ -876,7 +876,7 @@ internal fun ColumnScope.ChatSessionDrawer(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
-                        Checkbox(checked = checked, onCheckedChange = null)
+                        io.github.bytejuno.thetacore.ui.theme.ThetaCheckbox(checked = checked, onCheckedChange = null)
                     }
                 }
             }

@@ -680,8 +680,8 @@ class ChatDualShellTest {
         rule.waitForIdle()
         // Default role is Theta above model label; session title never replaces the header.
         val appName = activity.getString(R.string.app_name)
-        val modelBounds = rule.onNodeWithText("Alpha").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        val topBarRoleBounds = rule.onAllNodesWithText(appName)
+        val modelBounds = rule.onNodeWithText("Alpha", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val topBarRoleBounds = rule.onAllNodesWithText(appName, useUnmergedTree = true)
             .fetchSemanticsNodes()
             .minByOrNull { it.boundsInRoot.top }
             ?.boundsInRoot
@@ -700,8 +700,8 @@ class ChatDualShellTest {
             )
         }
         rule.waitForIdle()
-        val personaBounds = rule.onNodeWithText("Code Reviewer").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        val modelAfterPersona = rule.onNodeWithText("Alpha").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val personaBounds = rule.onNodeWithText("Code Reviewer", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val modelAfterPersona = rule.onNodeWithText("Alpha", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         assertTrue(personaBounds.bottom <= modelAfterPersona.top + 4f)
         rule.onAllNodesWithText("Quarterly Budget Plan").assertCountEquals(0)
     }

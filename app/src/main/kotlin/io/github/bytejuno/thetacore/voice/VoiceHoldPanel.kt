@@ -35,7 +35,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -216,7 +215,7 @@ internal fun GeminiInlineVoiceBar(control: Dictation) {
         if (!control.listening && errorRes != null) {
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-                shape = RoundedCornerShape(14.dp),
+                shape = thetaShape(Corner.TILE),
                 color = colors.errorContainer.copy(alpha = if (isDark) 0.72f else 0.85f),
             ) {
                 Text(
@@ -252,7 +251,7 @@ internal fun GeminiInlineVoiceBar(control: Dictation) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 4.dp, vertical = 4.dp),
-                shape = RoundedCornerShape(18.dp),
+                shape = thetaShape(Corner.CARD),
                 color = cardBg,
                 border = BorderStroke(1.2.dp, borderBrush),
             ) {

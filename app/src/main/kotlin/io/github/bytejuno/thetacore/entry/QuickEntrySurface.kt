@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -293,7 +292,7 @@ internal fun QuickEntrySurface(
                             } else if (controls.message != null || controls.retry != null) {
                                 Surface(
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = thetaShape(Corner.TILE),
                                     color = colors.secondaryContainer.copy(alpha = if (isDark) 0.72f else 0.84f),
                                 ) {
                                     Column(

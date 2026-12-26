@@ -86,7 +86,8 @@ class VoiceHoldPanelTest {
             rule.mainClock.advanceTimeBy(300L)
             rule.onNodeWithText("Discard me").assertIsDisplayed()
             rule.onNodeWithContentDescription(activity.getString(R.string.cancel)).performClick()
-            rule.mainClock.advanceTimeBy(300L)
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
             assertFalse(dictation.listening)
             assertEquals(1, backends.last().closes)
             assertEquals(listOf("Check weather tomorrow"), appended)
