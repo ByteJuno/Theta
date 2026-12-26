@@ -304,13 +304,22 @@ internal fun ChatState.queueHoldLabel(): Int = queued?.blockedReason ?: when {
 internal fun chatControlsBlocked(disk: SqliteRunHistory, host: HostToolExecutionService,
     allowInterrupted: Boolean = false): Boolean = chatBlockReason(disk, host, allowInterrupted) != null
 
-private fun chatBlockReason(disk: SqliteRunHistory, host: HostToolExecutionService, allowInterrupted: Boolean): Int? {
+internal fun chatBlockReason(
+    disk: SqliteRunHistory,
+    host: HostToolExecutionService,
+    allowInterrupted: Boolean = false,
+    ignoreSupersededUnknown: Boolean = false,
+): Int? {
     if (host.submissionsClosed) return R.string.queue_block_restart
     if (disk.hasPendingIntent() || disk.pendingStep(host.ledger) != null) return R.string.queue_block_step
     if (disk.retryReconciliation() != null) return R.string.queue_block_unknown
     val records = requireNotNull(host.sessionStore).records().filter { it.input.sessionId == disk.sessionId }
     if (records.any { it.restartRequired }) return R.string.queue_block_restart
-    if (records.any { record ->
+    val activeChainId = disk.chatContext()?.taskChainId
+    val unknownScope = if (ignoreSupersededUnknown && activeChainId != null) {
+        records.filter { it.input.taskChainId == activeChainId }
+    } else records
+    if (unknownScope.any { record ->
             (record.result?.effect == Effect.UNKNOWN || record.evidence.any { it.outcome?.effect == Effect.UNKNOWN }) &&
                 record.isolation?.resolution != RecoveryResolution.VERIFIED_CLEAR
         }) return R.string.queue_block_unknown

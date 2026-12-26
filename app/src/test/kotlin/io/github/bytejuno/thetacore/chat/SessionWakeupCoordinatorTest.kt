@@ -600,4 +600,95 @@ class SessionWakeupCoordinatorTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun cancelTerminalWatchesClearsQueuedEventsAndBlockedReasonIsExposed() = runBlocking {
+        val dir = Files.createTempDirectory("wakeup-stop-block").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val listeners = mutableMapOf<String, (TerminalSessionExitEvent) -> Unit>()
+            var deliveryMode = WakeDeliveryResult.DEFERRED_BUSY
+            var blockReason: Int? = null
+            val delivered = mutableListOf<SessionWakeupEvent>()
+            val coordinator = SessionWakeupCoordinator(
+                store = SessionWakeupStore(dir),
+                scheduler = FakeScheduler(),
+                scope = scope,
+                observeProcessExit = { tid, listener -> listeners[tid] = listener },
+                unobserveProcessExit = { tid -> listeners.remove(tid) },
+                wakeBlockReason = { blockReason },
+                wakeSession = { _, event ->
+                    if (deliveryMode == WakeDeliveryResult.DISPATCHED) delivered += event
+                    deliveryMode
+                },
+            )
+            // 1. Terminal exits while session is busy, leaving a pending event queued.
+            coordinator.registerProcessWatch(
+                sessionId = "s1",
+                terminalSessionId = "term-old",
+                label = "Old CI watch",
+                notifyOnExit = true,
+                notifyAfterSeconds = null,
+                wakeupPrompt = null,
+            )
+            listeners["term-old"]?.invoke(
+                TerminalSessionExitEvent(
+                    sessionId = "term-old",
+                    label = "Old CI watch",
+                    mode = io.github.bytejuno.thetacore.sdk.TerminalMode.LINUX,
+                    workingDirectory = "/workspace",
+                    exitCode = 1,
+                    durationMs = 5000L,
+                    outputTail = "cancelled",
+                    outputTruncated = false,
+                    stoppedExplicitly = false,
+                ),
+            )
+            kotlinx.coroutines.delay(50)
+            assertEquals(1, coordinator.watchesBySession.value["s1"]?.size)
+            assertTrue(coordinator.watchesBySession.value["s1"]!!.single().awaitingDelivery)
+
+            // Explicit terminal stop clears the already-queued stale event so idle never resumes it.
+            val cleared = coordinator.cancelTerminalWatches("s1", "term-old")
+            assertEquals(1, cleared)
+            assertTrue(coordinator.watchesBySession.value["s1"].isNullOrEmpty())
+
+            deliveryMode = WakeDeliveryResult.DISPATCHED
+            coordinator.onSessionIdle("s1")
+            kotlinx.coroutines.delay(50)
+            assertTrue(delivered.isEmpty())
+
+            // 2. When wakeSession returns BLOCKED, the specific reason resource is propagated into summary.
+            deliveryMode = WakeDeliveryResult.BLOCKED
+            blockReason = io.github.bytejuno.thetacore.R.string.queue_block_unknown
+            coordinator.registerProcessWatch(
+                sessionId = "s1",
+                terminalSessionId = "term-new",
+                label = "New CI watch",
+                notifyOnExit = true,
+                notifyAfterSeconds = null,
+                wakeupPrompt = null,
+            )
+            listeners["term-new"]?.invoke(
+                TerminalSessionExitEvent(
+                    sessionId = "term-new",
+                    label = "New CI watch",
+                    mode = io.github.bytejuno.thetacore.sdk.TerminalMode.LINUX,
+                    workingDirectory = "/workspace",
+                    exitCode = 0,
+                    durationMs = 2000L,
+                    outputTail = "ok",
+                    outputTruncated = false,
+                    stoppedExplicitly = false,
+                ),
+            )
+            kotlinx.coroutines.delay(50)
+            val blockedSummary = coordinator.watchesBySession.value["s1"]?.single()
+            assertEquals(true, blockedSummary?.blocked)
+            assertEquals(io.github.bytejuno.thetacore.R.string.queue_block_unknown, blockedSummary?.blockedReasonRes)
+        } finally {
+            scope.cancel()
+            dir.deleteRecursively()
+        }
+    }
 }

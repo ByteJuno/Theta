@@ -293,7 +293,7 @@ internal fun ChatWaitingBanner(
 
 private fun taskStatus(strings: io.github.bytejuno.thetacore.UiStrings, task: SessionWakeupSummary, now: Long): String = when {
     task.held -> strings.get(R.string.task_held)
-    task.blocked -> strings.get(R.string.chat_task_blocked)
+    task.blocked -> strings.get(task.blockedReasonRes ?: R.string.chat_task_blocked)
     task.awaitingDelivery -> strings.get(R.string.chat_task_queued)
     else -> formatWakeupStatus(strings, task, now)
 }
