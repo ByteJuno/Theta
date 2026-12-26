@@ -35,6 +35,8 @@ internal class SubagentMonitor {
     fun observe(session: String, callId: String): Flow<List<Subtask>> = active
         .map { it[session to callId].orEmpty() }.distinctUntilChanged()
 
+    fun observeSession(session: String) = active.map { it.forSession(session) }.distinctUntilChanged()
+
     fun start(session: String, callId: String, tasks: List<SubagentTaskRequest>): List<TaskProgress> {
         val key = session to callId
         val rows = tasks.map { Subtask(it.prompt.take(2048), it.modelId, limit = it.maxSteps) }
@@ -51,6 +53,9 @@ internal class SubagentMonitor {
 
     fun finish(session: String, callId: String) { active.update { it - (session to callId) } }
 }
+
+internal fun Map<Pair<String, String>, List<Subtask>>.forSession(session: String) =
+    filterKeys { it.first == session }.mapKeys { it.key.second }
 
 /** Receives only counters, public model/tool names and the final reply. No reasoning or tool arguments. */
 internal class TaskProgress(private var state: Subtask, private val publish: (Subtask) -> Unit) {

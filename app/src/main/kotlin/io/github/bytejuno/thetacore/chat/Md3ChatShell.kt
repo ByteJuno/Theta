@@ -120,7 +120,8 @@ private fun Md3ChatTopBar(
                 Icon(painterResource(R.drawable.ic_chat_chevron_down), null, Modifier.size(14.dp), tint = colors.onSurfaceVariant)
             }
         }
-        if (snapshot.chat.hasReplyArchive || snapshot.chat.taskTrail.isNotEmpty()) {
+        val board = rememberTaskBoard(snapshot.chat, actions)
+        if (board != null || snapshot.chat.hasReplyArchive || snapshot.chat.taskTrail.isNotEmpty()) {
             var trail by remember(snapshot.chat.sessionId) { mutableStateOf(false) }
             if (trail) TaskTrailSheet(snapshot.chat.taskTrail) { trail = false }
             var menu by remember(snapshot.chat.sessionId) { mutableStateOf(false) }
@@ -130,6 +131,8 @@ private fun Md3ChatTopBar(
                     Icon(painterResource(R.drawable.ic_session_more), strings.get(R.string.chat_top_more_actions))
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    if (board != null) DropdownMenuItem(text = { Text(strings.get(R.string.subagents_board)) },
+                        onClick = { menu = false; board() })
                     if (snapshot.chat.taskTrail.isNotEmpty()) DropdownMenuItem(text = { Text(strings.get(R.string.task_history_title)) },
                         onClick = { menu = false; trail = true })
                     if (snapshot.chat.hasReplyArchive) DropdownMenuItem(text = { Text(strings.get(R.string.chat_reply_archive)) },
