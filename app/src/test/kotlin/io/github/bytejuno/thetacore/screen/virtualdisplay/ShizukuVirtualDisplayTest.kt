@@ -15,6 +15,7 @@ class ShizukuVirtualDisplayTest {
         override suspend fun open(): VirtualDisplayConnection { opens++; return this }
         override suspend fun exchange(command: VirtualDisplayCommand, size: VirtualDisplaySize?) = buildJsonObject {
             put("ok", true); put("displayId", 7)
+            if (command.operation == "move_to_main") put("moved", false)
             if (command.operation == "capture") {
                 captures++; put("jpeg", "AQ=="); put("width", 1080); put("height", 2400); put("protectedDisplay", true)
             }

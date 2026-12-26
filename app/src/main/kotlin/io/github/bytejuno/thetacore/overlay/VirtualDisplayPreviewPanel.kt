@@ -100,6 +100,7 @@ internal class VirtualDisplayPreviewPanel(context: Context) : LinearLayout(conte
         var startX = 0f
         var startY = 0f
         var downAt = 0L
+        var downGeneration = 0L
         var dragged = false
         var rect: RectF? = null
         image.setOnTouchListener { _, event ->
@@ -112,6 +113,7 @@ internal class VirtualDisplayPreviewPanel(context: Context) : LinearLayout(conte
                         return@setOnTouchListener false
                     }
                     rect = bounds
+                    downGeneration = state.generation
                     startX = event.x
                     startY = event.y
                     downAt = SystemClock.uptimeMillis()
@@ -126,14 +128,15 @@ internal class VirtualDisplayPreviewPanel(context: Context) : LinearLayout(conte
                 MotionEvent.ACTION_UP -> {
                     val bounds = rect ?: return@setOnTouchListener false
                     rect = null
-                    val generation = state.generation
+                    val generation = downGeneration
+                    val wasDragged = dragged
                     val elapsed = (SystemClock.uptimeMillis() - downAt).toInt()
                     val nx1 = ((startX - bounds.left) / bounds.width()).coerceIn(0f, 1f)
                     val ny1 = ((startY - bounds.top) / bounds.height()).coerceIn(0f, 1f)
                     val nx2 = ((event.x - bounds.left) / bounds.width()).coerceIn(0f, 1f)
                     val ny2 = ((event.y - bounds.top) / bounds.height()).coerceIn(0f, 1f)
                     scope?.launch {
-                        val ok = if (dragged) {
+                        val ok = if (wasDragged) {
                             runtime.session.injectUserSwipe(generation, nx1, ny1, nx2, ny2, elapsed.coerceIn(180, 900))
                         } else {
                             runtime.session.injectUserTap(generation, nx2, ny2, elapsed >= longPressTimeout)
@@ -198,7 +201,12 @@ internal class VirtualDisplayPreviewPanel(context: Context) : LinearLayout(conte
             runtime.session.latestFrame.collect { frame ->
                 val active = runId != null && state.displayId != null && state.executionId == runId && !state.closing
                 if (active && frame != null) {
+                    val generation = state.generation
                     val decoded = withContext(Dispatchers.Default) { decodeFrameBitmap(frame) }
+                    if (generation != runtime.session.state.value.generation) {
+                        decoded?.recycle()
+                        return@collect
+                    }
                     if (expanded) applyDecodedFrame(frame, decoded) else onThumbnailChanged?.invoke(decoded)
                 }
             }

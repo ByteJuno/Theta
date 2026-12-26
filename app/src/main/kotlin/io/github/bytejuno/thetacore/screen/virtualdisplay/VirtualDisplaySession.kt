@@ -25,6 +25,7 @@ internal data class PresentOutcome(
     val packageName: String?,
     val taskId: Int? = null,
     val code: String = if (moved) "OK" else "NOT_MOVED",
+    val unknown: Boolean = false,
 )
 
 internal class VirtualDisplaySession(
@@ -173,46 +174,43 @@ internal class VirtualDisplaySession(
         stoppedByUser = expected.runId to expected.executionId
         return true
     }
-    suspend fun finishUserTakeover(expected: VirtualDisplayState): Boolean = gate.withLock {
-        val instance = current ?: return@withLock false
-        if (instance.owner != expected.runId) return@withLock false
-        val moved = if (!instance.stopping.get() && state.value.displayId != null) {
-            val reply = runCatching {
-                withTimeoutOrNull(2_500L) {
-                    exchange(VirtualDisplayCommand("move_to_main", buildJsonObject {
-                        expected.activePackageName?.let { put("packageName", it) }
-                    }))
-                }
-            }.getOrNull()
-            reply?.get("moved")?.jsonPrimitive?.booleanOrNull == true
-        } else false
-        instance.stopping.set(true)
-        instance.connection?.requestStop()
-        closeLocked(instance)
-        moved
+    suspend fun finishUserTakeover(expected: VirtualDisplayState): PresentOutcome? = gate.withLock {
+        val instance = current ?: return@withLock null
+        if (instance.owner != expected.runId || state.value.generation != expected.generation) return@withLock null
+        moveAndCloseLocked(instance)
     }
     suspend fun presentToMain(runId: String? = null): PresentOutcome = gate.withLock {
         val instance = current ?: return@withLock PresentOutcome(false, null, code = "NO_DISPLAY")
         if (runId != null && instance.owner != runId) {
             return@withLock PresentOutcome(false, null, code = "DIFFERENT_RUN")
         }
+        moveAndCloseLocked(instance)
+    }
+
+    private suspend fun moveAndCloseLocked(instance: Instance): PresentOutcome {
         val pkg = state.value.activePackageName
-        val reply = if (!instance.stopping.get() && state.value.displayId != null) {
-            runCatching {
-                withTimeoutOrNull(2_500L) {
-                    exchange(VirtualDisplayCommand("move_to_main", buildJsonObject {
-                        pkg?.let { put("packageName", it) }
-                    }))
-                }
-            }.getOrNull()
-        } else null
-        val moved = reply?.get("moved")?.jsonPrimitive?.booleanOrNull == true
-        val taskId = reply?.get("taskId")?.jsonPrimitive?.intOrNull
-        val code = reply?.get("code")?.jsonPrimitive?.contentOrNull ?: if (moved) "OK" else "NOT_MOVED"
-        instance.stopping.set(true)
-        instance.connection?.requestStop()
-        closeLocked(instance)
-        PresentOutcome(moved, pkg, taskId, code)
+        val unknown = PresentOutcome(false, pkg, code = "MOVE_UNKNOWN", unknown = true)
+        try {
+            if (instance.stopping.get() || state.value.displayId == null) return unknown
+            val reply = withTimeoutOrNull(2_500L) {
+                exchange(VirtualDisplayCommand("move_to_main", buildJsonObject {
+                    pkg?.let { put("packageName", it) }
+                }))
+            } ?: return unknown
+            val moved = reply["moved"]?.jsonPrimitive?.booleanOrNull ?: return unknown
+            val taskId = reply["taskId"]?.jsonPrimitive?.intOrNull
+            val code = reply["code"]?.jsonPrimitive?.contentOrNull ?: if (moved) "OK" else "NOT_MOVED"
+            return PresentOutcome(moved, pkg, taskId, code)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // A missing response does not prove Android did not move the task.
+            return unknown
+        } finally {
+            instance.stopping.set(true)
+            instance.connection?.requestStop()
+            closeLocked(instance)
+        }
     }
     suspend fun injectUserTap(expectedGeneration: Long, normX: Float, normY: Float, longPress: Boolean): Boolean {
         val locked = withTimeoutOrNull(1_500L) {
@@ -264,7 +262,19 @@ internal class VirtualDisplaySession(
         }
         return locked == true
     }
-    fun launched(packageName: String) { mutable.value = mutable.value.copy(activePackageName = packageName) }
+    // A reused display can now contain a different app. Invalidate even A -> B -> A gestures.
+    fun launched(packageName: String) {
+        val previous = mutable.value.activePackageName
+        if (previous == packageName) return
+        // Empty displays have no app frame to invalidate; keep the initial preview subscription.
+        if (previous == null) {
+            mutable.value = mutable.value.copy(activePackageName = packageName)
+            return
+        }
+        mutableFrame.value = null
+        mutableTouch.value = null
+        mutable.value = mutable.value.copy(activePackageName = packageName, generation = ++generation)
+    }
     fun publish(frame: CaptureFrame) {
         mutableFrame.value = frame
         runCatching { onFrame?.invoke(frame) }
