@@ -90,7 +90,10 @@ internal class VirtualDisplaySession(
             }
             requireNotNull(current).operationApplied = false
             if (current?.stopping?.get() == true) throw VirtualDisplayFailure("SESSION_STOPPED")
-            mutable.value = mutable.value.copy(failure = null)
+            // Execution registration may finish after the display was allocated. Never
+            // transfer ownership of an already bound display to another execution.
+            val previous = mutable.value
+            mutable.value = previous.copy(failure = null, executionId = previous.executionId ?: executionId(runId))
             val result = block(requireNotNull(state.value.displayId))
             // Optional observation can catch cancellation while collecting its tree. Join
             // display cleanup before releasing this operation even if that callback returns.
@@ -143,7 +146,9 @@ internal class VirtualDisplaySession(
         try {
             if (state.value.generation != expectedGeneration || state.value.displayId == null ||
                 state.value.closing || current?.stopping?.get() != false) return null
-            val reply = exchange(VirtualDisplayCommand("capture"))
+            // Never hold the command gate waiting for the first image of an empty display.
+            if (state.value.activePackageName == null) return null
+            val reply = exchange(VirtualDisplayCommand("capture", buildJsonObject { put("preview", 1) }))
             val frame = CaptureFrame(java.util.Base64.getDecoder().decode(reply.getValue("jpeg").jsonPrimitive.content),
                 reply.getValue("width").jsonPrimitive.int, reply.getValue("height").jsonPrimitive.int,
                 reply.getValue("protectedDisplay").jsonPrimitive.boolean)

@@ -1,6 +1,9 @@
 package io.github.bytejuno.thetacore.screen.virtualdisplay
 
 import android.content.Context
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.PowerManager
@@ -53,7 +56,7 @@ import top.yukonga.miuix.kmp.squircle.squircleSurface
 private fun decodePreviewBitmap(frame: CaptureFrame): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(frame.jpeg, 0, frame.jpeg.size, bounds)
-    if (bounds.outWidth !in 1..1600 || bounds.outHeight !in 1..1600) return null
+    if (bounds.outWidth !in 1..4096 || bounds.outHeight !in 1..4096) return null
     val options = BitmapFactory.Options().apply {
         inSampleSize = 1
         while (maxOf(bounds.outWidth, bounds.outHeight) / inSampleSize > 480) inSampleSize *= 2
@@ -75,7 +78,6 @@ internal fun VirtualDisplayChatStatus(runId: String?, compact: Boolean = false) 
     val context = LocalContext.current
     val runtime = remember { VirtualDisplayRuntime.get(context) }
     val state by runtime.session.state.collectAsState()
-    val publishedFrame by runtime.session.latestFrame.collectAsState()
     val scope = rememberCoroutineScope()
     var failed by remember(state.generation) { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -94,52 +96,59 @@ internal fun VirtualDisplayChatStatus(runId: String?, compact: Boolean = false) 
             touchPulse.animateTo(0f, tween(durationMillis = 380, easing = FastOutSlowInEasing))
         }
     }
-    LaunchedEffect(publishedFrame, active) {
-        if (!active) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val power = remember(context) { context.getSystemService(PowerManager::class.java) }
+    var visible by remember(lifecycle) { mutableStateOf(false) }
+    DisposableEffect(lifecycle, power) {
+        val observer = LifecycleEventObserver { _, _ ->
+            visible = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && power?.isInteractive != false
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    val ready = active && state.activePackageName != null
+    val watching = ready && visible && expanded
+    // One decoder per display. StateFlow conflates frames while decoding, rather than
+    // cancelling a slow decode every time another frame arrives.
+    LaunchedEffect(watching, state.generation) {
+        if (!watching) {
             frame = null
             bitmap = null
             return@LaunchedEffect
         }
-        val next = publishedFrame ?: return@LaunchedEffect
-        val decoded = withContext(Dispatchers.Default) {
-            decodePreviewBitmap(next)?.asImageBitmap()
+        runtime.session.latestFrame.collect { next ->
+            if (next == null || next.isLikelyProtectedBlackFrame) {
+                frame = next
+                bitmap = null
+                previewError = false
+            } else {
+                val decoded = withContext(Dispatchers.Default) {
+                    runCatching { decodePreviewBitmap(next)?.asImageBitmap() }.getOrNull()
+                }
+                if (decoded != null) {
+                    frame = next
+                    bitmap = decoded
+                }
+                previewError = decoded == null
+            }
         }
-        frame = next
-        bitmap = decoded
-        previewError = false
     }
-    val power = remember(context) { context.getSystemService(PowerManager::class.java) }
-    val preview = remember(runtime, scope) {
+    val preview = remember(runtime, scope, state.generation) {
         VirtualDisplayPreview(
             scope = scope,
             capture = { generation ->
                 withContext(NonCancellable + Dispatchers.IO) { runtime.session.preview(generation) }
             },
-            show = { next ->
-                if (next != null) {
-                    frame = next
-                    bitmap = decodePreviewBitmap(next)?.asImageBitmap()
-                    previewError = false
-                } else if (!active) {
-                    frame = null
-                    bitmap = null
-                }
-            },
+            show = {}, // session.preview already publishes to latestFrame
             failed = { previewError = true },
         )
     }
-    DisposableEffect(preview) {
-        onDispose { preview.close() }
-    }
-    LaunchedEffect(active, expanded, state.generation) {
-        preview.update(
-            generation = state.generation.takeIf { active },
-            expanded = expanded,
-            interactive = power?.isInteractive != false,
-        )
+    DisposableEffect(preview) { onDispose { preview.close() } }
+    LaunchedEffect(preview, watching) {
+        preview.update(state.generation.takeIf { watching }, expanded, visible)
     }
     LaunchedEffect(state.activePackageName, touchEvent?.sequence) {
-        if (active && expanded) preview.refreshNow()
+        if (watching) preview.refreshNow()
     }
 
     val strings = uiStrings()
@@ -187,7 +196,7 @@ internal fun VirtualDisplayChatStatus(runId: String?, compact: Boolean = false) 
                             .border(0.75.dp, thumbBorder, thetaShape(Corner.MICRO)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        val thumb = bitmap
+                        val thumb = bitmap.takeIf { watching }
                         if (thumb != null && frame?.isLikelyProtectedBlackFrame != true) {
                             Image(
                                 bitmap = thumb,
@@ -243,7 +252,7 @@ internal fun VirtualDisplayChatStatus(runId: String?, compact: Boolean = false) 
                 )
             }
             ThetaExpandable(expanded) {
-                val liveBitmap = bitmap
+                val liveBitmap = bitmap.takeIf { watching }
                 val secure = frame?.isLikelyProtectedBlackFrame == true
                 val aspectRatio = remember(frame, runtime.session.size) {
                     val w = (frame?.width ?: runtime.session.size.width).toFloat()
@@ -263,7 +272,8 @@ internal fun VirtualDisplayChatStatus(runId: String?, compact: Boolean = false) 
                                 .clip(stageShape)
                                 .background(colors.surfaceContainerHighest)
                                 .border(0.75.dp, colors.outlineVariant.copy(alpha = 0.35f), stageShape)
-                                .pointerInput(state.generation, active) {
+                                .pointerInput(state.generation, active, previewError) {
+                                    if (previewError) return@pointerInput
                                     val touchSlopPx = viewConfiguration.touchSlop
                                     val longPressTimeoutMs = viewConfiguration.longPressTimeoutMillis
                                     awaitEachGesture {
@@ -362,7 +372,7 @@ internal fun VirtualDisplayChatStatus(runId: String?, compact: Boolean = false) 
                             }
                         }
                         Text(
-                            strings.get(R.string.virtual_preview_touch_hint),
+                            strings.get(if (previewError) R.string.virtual_preview_stale else R.string.virtual_preview_touch_hint),
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.onSurfaceVariant,
                             maxLines = 1,
@@ -379,6 +389,7 @@ internal fun VirtualDisplayChatStatus(runId: String?, compact: Boolean = false) 
                             Text(
                                 strings.get(
                                     when {
+                                        !ready -> R.string.virtual_preview_wait_app
                                         secure -> R.string.virtual_preview_secure
                                         previewError -> R.string.virtual_preview_failed
                                         else -> R.string.virtual_preview_loading
@@ -389,6 +400,17 @@ internal fun VirtualDisplayChatStatus(runId: String?, compact: Boolean = false) 
                                 modifier = Modifier.padding(horizontal = 16.dp),
                             )
                         }
+                    }
+                    if (ready && !secure) {
+                        Text(
+                            strings.get(if (previewError) R.string.virtual_preview_reconnect else R.string.virtual_preview_refresh),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.primary,
+                            modifier = Modifier.clip(thetaShape(Corner.TAG))
+                                .clickable(role = Role.Button) {
+                                    if (previewError) preview.reconnect() else preview.refreshNow()
+                                }.padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
                     }
                 }
             }

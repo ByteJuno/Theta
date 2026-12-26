@@ -26,4 +26,8 @@
     <string name="virtual_preview_expand">Preview</string>
     <string name="virtual_preview_collapse">Hide</string>
     <string name="virtual_preview_touch_hint">Tap or swipe the preview directly to interact</string>
+    <string name="virtual_preview_wait_app">Waiting for an app to open on the background display</string>
+    <string name="virtual_preview_stale">Last frame · Touch paused until preview resumes</string>
+    <string name="virtual_preview_refresh">Refresh preview</string>
+    <string name="virtual_preview_reconnect">Reconnect preview</string>
 </resources>

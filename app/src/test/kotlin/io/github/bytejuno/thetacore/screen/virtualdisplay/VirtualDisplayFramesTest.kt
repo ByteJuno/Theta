@@ -33,4 +33,16 @@ class VirtualDisplayFramesTest {
         }.code)
         assertEquals("SESSION_STOPPED", assertThrows(VirtualDisplayFailure::class.java) { newer.capture { null } }.code)
     }
+    @Test fun previewIsSingleShotAndLeavesNormalCaptureAvailable() {
+        var elapsed = 0L
+        val frames = VirtualDisplayFrames({ elapsed }, { elapsed += 16 })
+        assertEquals("FRAME_UNAVAILABLE", assertThrows(VirtualDisplayFailure::class.java) {
+            frames.capture(waitForFirst = false) { null }
+        }.code)
+        assertEquals(0L, elapsed)
+        val image = CaptureFrame(byteArrayOf(5), 64, 64, false)
+        assertSame(image, frames.capture { if (elapsed == 0L) null else image })
+        assertSame(image, frames.capture(waitForFirst = false) { null })
+        assertEquals(16L, elapsed)
+    }
 }
