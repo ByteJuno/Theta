@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
@@ -21,6 +22,8 @@ import io.github.bytejuno.thetacore.agent.ledger.normalizedSessionTitle
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaDropdownMenu
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
+import io.github.bytejuno.thetacore.workspace.WorkspaceChangesSheet
+import io.github.bytejuno.thetacore.workspace.WorkspaceManager
 
 @Composable
 internal fun ChatSessionMenu(entry: SessionPreview, enabled: Boolean, actions: ChatUiActions,
@@ -33,6 +36,7 @@ internal fun ChatSessionMenu(entry: SessionPreview, enabled: Boolean, actions: C
     var renaming by rememberSaveable(entry.sessionId) { mutableStateOf(false) }
     var moving by rememberSaveable(entry.sessionId) { mutableStateOf(false) }
     val project = groups.firstOrNull { it.id == entry.groupId }
+    var changes by remember(entry.sessionId, project?.workingDirectory) { mutableStateOf(false) }
     var editingProject by rememberSaveable(entry.sessionId, entry.groupId) { mutableStateOf(false) }
     Box {
         ThetaIconButton(onClick = { expanded = true }, enabled = enabled, modifier = Modifier.size(48.dp)) {
@@ -49,6 +53,8 @@ internal fun ChatSessionMenu(entry: SessionPreview, enabled: Boolean, actions: C
                 if (project.workingDirectory.isNotEmpty() && actions.openProjectFiles != null) {
                     ThetaMenuItem(text = { Text(strings.get(R.string.project_files)) },
                         onClick = { expanded = false; actions.openProjectFiles(project) })
+                    ThetaMenuItem(text = { Text(strings.get(R.string.workspace_changes)) },
+                        onClick = { expanded = false; changes = true })
                 }
             }
             ThetaMenuItem(text = { Text(strings.get(R.string.session_group_move)) }, onClick = { expanded = false; moving = true })
@@ -65,6 +71,11 @@ internal fun ChatSessionMenu(entry: SessionPreview, enabled: Boolean, actions: C
         actions.renameSession(entry.sessionId, title); renaming = false
     }
     if (moving) SessionGroupMove(listOf(entry), groups, enabled, actions) { moving = false }
+    if (changes && project != null) {
+        WorkspaceChangesSheet(WorkspaceManager.get(LocalContext.current).operations.changes, project.workingDirectory) {
+            changes = false
+        }
+    }
     if (editingProject && project != null && actions.saveProject != null) {
         ProjectEditor(project, actions.saveProject) { editingProject = false }
     }

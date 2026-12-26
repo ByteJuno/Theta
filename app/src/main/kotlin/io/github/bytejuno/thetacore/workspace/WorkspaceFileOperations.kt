@@ -47,21 +47,33 @@ internal class WorkspaceFileOperations(
     private val rootDirProvider: () -> File,
     private val maxPageBytes: Int = WORKSPACE_MAX_PAGE_BYTES,
     private val projects: ProjectDirectories? = null,
+    val changes: WorkspaceChanges = WorkspaceChanges(),
+    private val configuredRoot: () -> File = rootDirProvider,
 ) : WorkspaceBridge {
 
     fun forRun(env: ToolEnv): WorkspaceFileOperations {
         val project = projects?.directory(env) ?: return this
-        return WorkspaceFileOperations({ project }, maxPageBytes)
+        return WorkspaceFileOperations({ project }, maxPageBytes, changes = changes)
     }
 
     override val rootDir: File get() = rootDirProvider()
 
-    override fun resolve(path: String): File {
+    override fun resolve(path: String): File = resolveWithRoot(path).second
+
+    // Pin a relative write to one root. Absolute writes must not create an unused workspace.
+    private fun resolveWithRoot(path: String): Pair<File?, File> {
         val trimmed = path.trim()
         require('\u0000' !in trimmed) { "Path must not contain NUL bytes" }
-        if (trimmed.isEmpty() || trimmed == ".") return rootDir
         val candidate = File(trimmed)
-        return if (candidate.isAbsolute) candidate else File(rootDir, trimmed)
+        if (candidate.isAbsolute) return null to candidate
+        val root = rootDir
+        return root to if (trimmed.isEmpty() || trimmed == ".") root else File(root, trimmed)
+    }
+
+    private fun track(path: String, action: FileAction): Pair<File, (() -> Unit)?> {
+        val (relativeRoot, file) = resolveWithRoot(path)
+        val root = relativeRoot ?: try { configuredRoot() } catch (_: Exception) { return file to null }
+        return file to changes.begin(root, file, action)
     }
 
     override suspend fun readFile(
@@ -155,7 +167,7 @@ internal class WorkspaceFileOperations(
         append: Boolean,
         createDirs: Boolean,
     ): WorkspaceWriteResult = withContext(Dispatchers.IO) {
-        val file = resolve(path)
+        val (file, record) = track(path, if (append) FileAction.APPEND else FileAction.WRITE)
         if (file.exists() && file.isDirectory) {
             throw IOException("Cannot write file: path is a directory: ${file.absolutePath}")
         }
@@ -177,6 +189,7 @@ internal class WorkspaceFileOperations(
         } catch (error: IOException) {
             throw withRootOwnershipHint(file, error)
         }
+        record?.invoke()
         workspaceWriteResult(
             path = file.absolutePath,
             bytesWritten = bytes.size.toLong(),
@@ -191,7 +204,7 @@ internal class WorkspaceFileOperations(
         replaceAll: Boolean,
     ): WorkspaceEditResult = withContext(Dispatchers.IO) {
         require(oldText.isNotEmpty()) { "oldText must not be empty" }
-        val file = resolve(path)
+        val (file, record) = track(path, FileAction.EDIT)
         requireReadableFile(file)
         if (isBinaryFile(file)) {
             throw IOException("Cannot edit binary file as text (${file.length()} bytes): ${file.absolutePath}")
@@ -224,6 +237,7 @@ internal class WorkspaceFileOperations(
         } catch (error: IOException) {
             throw withRootOwnershipHint(file, error)
         }
+        record?.invoke()
         workspaceEditResult(
             path = file.absolutePath,
             replacements = if (replaceAll) occurrences else 1,

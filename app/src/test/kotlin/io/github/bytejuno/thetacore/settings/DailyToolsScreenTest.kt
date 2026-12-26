@@ -83,6 +83,26 @@ class DailyToolsScreenTest {
         }
     }
 
+    @Test fun workspaceChangesShowReadOnlyBeforeAndAfterForSelectedFolder() {
+        val root = temp.newFolder().canonicalFile
+        val manager = WorkspaceManager(root, FileWorkspaceConfigStore(temp.newFolder().resolve("settings.json")))
+        val file = root.resolve("src/note.txt")
+        file.parentFile!!.mkdirs()
+        file.writeText("before\n")
+        kotlinx.coroutines.runBlocking { manager.operations.editFile("src/note.txt", "before", "after") }
+        render({ WorkspaceScreen(manager, {}, {}, {}) }) { activity ->
+            waitText("src")
+            rule.onNodeWithText(activity.getString(R.string.workspace_changes)).performClick()
+            waitText(activity.getString(R.string.changes_root, root.path))
+            rule.onNodeWithText("src/note.txt").performClick()
+            waitText("before")
+            waitText("after")
+            rule.onNodeWithText(activity.getString(R.string.changes_list)).performClick()
+            waitText(activity.getString(R.string.changes_scope, CHANGE_HISTORY_LIMIT))
+            assertEquals("after\n", file.readText())
+        }
+    }
+
     @Test fun manualSharesSearchToggleAndSelectPreservesDraftAndPinsRerun() {
         val bridge = TestTerminal().apply { finished = true }
         val workspace = temp.newFolder("Workspace").canonicalFile

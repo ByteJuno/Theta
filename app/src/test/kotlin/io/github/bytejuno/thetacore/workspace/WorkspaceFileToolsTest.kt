@@ -68,6 +68,14 @@ class WorkspaceFileToolsTest {
         val b = async(Dispatchers.IO) { exercise(other, second, "bravo") }
         a.await()
         b.await()
+        val history = manager.operations.changes.history.value
+        assertEquals(4, history.size)
+        for ((folder, value) in listOf(first to "alpha", second to "bravo")) {
+            val records = history.filter { it.root == folder }
+            assertEquals(listOf(FileAction.EDIT, FileAction.CREATE), records.map { it.action })
+            assertEquals("src/README.md", records.first().path)
+            assertEquals(listOf(value, value.uppercase()), records.first().diff()!!.rows.map { it.text.substringBefore(' ') })
+        }
         assertEquals(base, manager.operations.rootDir)
         val unattended = ToolEnv(testEnv.runId, testEnv.sessionId, "silent", true, { _, _ -> })
         assertEquals(base, manager.operations.forRun(unattended).rootDir)
