@@ -13,11 +13,16 @@ import io.github.bytejuno.thetacore.agent.run.ModelTarget
 import java.nio.file.Files
 import java.time.LocalDate
 import java.time.ZoneOffset
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -179,6 +184,20 @@ class UsageLedgerAndPricingTest {
             assertEquals(5.0, week.costsByCurrency.first { it.currency == PriceCurrency.USD }.amount, 0.0001)
             assertEquals(10.0, week.costsByCurrency.first { it.currency == PriceCurrency.CNY }.amount, 0.0001)
 
+            val todayPoint = week.trend.last()
+            assertEquals(baseDay.toString(), todayPoint.day)
+            assertEquals(1_500_000L, todayPoint.counters.inputTokens)
+            assertEquals(250_000L, todayPoint.counters.outputTokens)
+            assertEquals(1, todayPoint.costs.size)
+            assertEquals(5.0, todayPoint.costs[0].amount, 0.0001)
+
+            val threeDaysAgoPoint = week.trend.first { it.day == baseDay.minusDays(3).toString() }
+            assertEquals(1_000_000L, threeDaysAgoPoint.counters.inputTokens)
+            assertEquals(0L, threeDaysAgoPoint.counters.outputTokens)
+            assertEquals(1, threeDaysAgoPoint.costs.size)
+            assertEquals(PriceCurrency.CNY, threeDaysAgoPoint.costs[0].currency)
+            assertEquals(10.0, threeDaysAgoPoint.costs[0].amount, 0.0001)
+
             val month = ledger.report(UsageRange.DAYS_30, pricing)
             assertEquals(30, month.trend.size)
             assertEquals(1, month.unpricedModelCount)
@@ -218,6 +237,68 @@ class UsageLedgerAndPricingTest {
             assertEquals(1L, rec.counters.requests)
             assertEquals(100L, rec.counters.inputTokens)
             assertEquals(50L, rec.counters.outputTokens)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun autoSyncFetchesWhenStaleSkipsWithinTtlDeduplicatesAndRespectsFailureCooldown() = runBlocking {
+        val dir = Files.createTempDirectory("usage-autosync-test").toFile()
+        var currentNow = 1_000_000L
+        val calls = AtomicInteger(0)
+        var shouldFail = false
+        val fakeJson = """
+            {
+              "openai": {
+                "models": {
+                  "gpt-4.1": { "id": "gpt-4.1", "cost": { "input": 2.0, "output": 8.0 } }
+                }
+              }
+            }
+        """.trimIndent()
+        try {
+            val catalog = UsagePricingCatalog(
+                directory = dir,
+                fetchModelsDevJson = {
+                    calls.incrementAndGet()
+                    delay(40)
+                    if (shouldFail) error("offline")
+                    fakeJson
+                },
+                now = { currentNow },
+            )
+            // Never synced -> concurrent calls deduplicate to 1 fetch
+            val results = listOf(
+                async { catalog.ensureAutoSynced() },
+                async { catalog.ensureAutoSynced() },
+            ).awaitAll()
+            assertEquals(1, calls.get())
+            assertEquals(1, results.count { it })
+            assertEquals(currentNow, catalog.state.value.syncedAtMs)
+
+            // Fresh within 24h TTL -> skips fetch
+            currentNow += 60_000L
+            assertFalse(catalog.ensureAutoSynced())
+            assertEquals(1, calls.get())
+
+            // Past 24h TTL, simulate failure -> enters cooldown
+            currentNow += UsagePricingCatalog.DEFAULT_AUTO_SYNC_MAX_AGE_MS
+            shouldFail = true
+            assertFalse(catalog.ensureAutoSynced())
+            assertEquals(2, calls.get())
+
+            // Within 15m cooldown -> skips retry
+            currentNow += 60_000L
+            assertFalse(catalog.ensureAutoSynced())
+            assertEquals(2, calls.get())
+
+            // After cooldown expires -> retries and succeeds
+            currentNow += UsagePricingCatalog.DEFAULT_AUTO_SYNC_FAILURE_COOLDOWN_MS
+            shouldFail = false
+            assertTrue(catalog.ensureAutoSynced())
+            assertEquals(3, calls.get())
+            assertEquals(currentNow, catalog.state.value.syncedAtMs)
         } finally {
             dir.deleteRecursively()
         }

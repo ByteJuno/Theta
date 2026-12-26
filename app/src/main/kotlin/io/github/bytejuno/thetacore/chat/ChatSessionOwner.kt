@@ -930,8 +930,12 @@ internal class ChatSessionOwner(
     }
 
     fun send(text: String, images: List<PendingUserImage> = emptyList(), draft: ChatDraftReceipt? = null,
-        documents: List<ComposerDocument> = emptyList(), modelRoute: ChatModelRoute? = null) =
-        launchOperation { withDraftSubmission(draft, text) { sendOnHistory(requireNotNull(history), text, images, draft, documents, modelRoute) } }
+        documents: List<ComposerDocument> = emptyList(), modelRoute: ChatModelRoute? = null,
+        beforeSend: (() -> Unit)? = null) =
+        launchOperation {
+            beforeSend?.invoke()
+            withDraftSubmission(draft, text) { sendOnHistory(requireNotNull(history), text, images, draft, documents, modelRoute) }
+        }
 
     // A queued shortcut, suggestion or plugin callback cannot follow a session switch.
     fun sendDirectText(sessionId: String, text: String, modelRoute: ChatModelRoute? = null) = launchOperation {
@@ -1145,13 +1149,14 @@ internal class ChatSessionOwner(
         val titleConfig = chatTitles?.preferences?.value?.takeIf {
             it.enabled && documents.isEmpty() && images.isEmpty() && text.isNotBlank() && disk.revision() == 0L
         }
-        val identity = disk.appendUserInput(documentMessage(text, documents, store.documentBlobs, disk.sessionId),
-            mediaParts, draft, hasTypedText = text.isNotBlank(), modelRoute = modelRoute)
+        val messageText = documentMessage(text, documents, store.documentBlobs, disk.sessionId)
+        val identity = disk.appendUserInput(messageText, mediaParts, draft, hasTypedText = text.isNotBlank(), modelRoute = modelRoute)
+        val appendedMessage = buildUserInputMessage(messageText, mediaParts)
         if (store.sessionMetadata.promoteArchivedChat(disk.sessionId)) {
             try { sessions.reload() } catch (error: Exception) { recordDiagnostic(error) }
         }
         sessionWakeups?.onUserMessageSent(disk.sessionId)
-        startAccepted(disk, snapshot, identity, draft)
+        startAccepted(disk, snapshot, identity, draft, appendedMessage = appendedMessage)
         val run = activeRuns[disk.sessionId]
         if (titleConfig != null && run != null && run.character == null && run.scheduled == null) {
             run.titleSeed = TitleSeed(titleConfig, snapshot, text)
@@ -1160,9 +1165,10 @@ internal class ChatSessionOwner(
     }
 
     private fun startAccepted(disk: SqliteRunHistory, snapshot: OpenAiRunSnapshot, identity: RunIdentity,
-        draft: ChatDraftReceipt?, scheduled: ScheduledChatContext? = null, fromWakeup: Boolean = false): String {
+        draft: ChatDraftReceipt?, scheduled: ScheduledChatContext? = null, fromWakeup: Boolean = false,
+        appendedMessage: Message? = null): String {
         val executionId = start(disk, snapshot, null, identity, scheduled = scheduled,
-            acceptMessage = !fromWakeup, acceptDraft = draft, fromWakeup = fromWakeup)
+            acceptMessage = !fromWakeup, acceptDraft = draft, fromWakeup = fromWakeup, appendedMessage = appendedMessage)
         refreshSessionPreview(identity.sessionId)
         return executionId
     }
@@ -1400,7 +1406,8 @@ internal class ChatSessionOwner(
     private fun start(disk: SqliteRunHistory, snapshot: OpenAiRunSnapshot?, pending: PendingHistoryStep?, identity: RunIdentity? = null,
         resumeId: String? = null, readmitId: String? = null, executionId: String = UUID.randomUUID().toString(),
         allowAutoSummary: Boolean = true, scheduled: ScheduledChatContext? = null,
-        acceptMessage: Boolean = false, acceptDraft: ChatDraftReceipt? = null, fromWakeup: Boolean = false): String {
+        acceptMessage: Boolean = false, acceptDraft: ChatDraftReceipt? = null, fromWakeup: Boolean = false,
+        appendedMessage: Message? = null): String {
         check(disk.sessionId !in activeRuns)
         val running = requireNotNull(identity ?: pending?.identity)
         // Snapshot membership under the operation gate. Later moves only affect future turns.
@@ -1421,11 +1428,18 @@ internal class ChatSessionOwner(
         io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime.bindExecution(running.runId, executionId)
         val (activeIds, executionIds) = activeSessionSnapshot()
         if (history?.sessionId == disk.sessionId) {
+            if (acceptMessage) {
+                cachedPage = null
+            }
+            val nextRevision = if (acceptMessage && appendedMessage != null) disk.revision() else null
             synchronized(sessionMetaLock) { sessionFailureDetails.remove(disk.sessionId) }
             mutable.update {
+                val appendNow = acceptMessage && appendedMessage != null && !it.showingOlder
                 it.copy(
                     acceptedMessages = if (acceptMessage) it.acceptedMessages + 1 else it.acceptedMessages,
                     acceptedDraft = if (acceptMessage) acceptDraft ?: it.acceptedDraft else it.acceptedDraft,
+                    historyRevision = nextRevision ?: it.historyRevision,
+                    messages = if (appendNow) it.messages + appendedMessage else it.messages,
                     active = true, error = null, failureDetail = null, notice = null, draft = "", executionId = executionId,
                     completedSpeechExecution = null, streamingModel = run.model,
                     activeSessionIds = activeIds, activeExecutionIds = executionIds,

@@ -2,10 +2,11 @@ package io.github.bytejuno.thetacore.usage
 
 internal object UsageUiKeys {
     const val SCREEN = "usage_settings_screen"
-    const val SYNC_BUTTON = "usage_sync_pricing"
     const val CLEAR_BUTTON = "usage_clear_data"
     const val PRICE_SHEET = "usage_price_sheet"
     const val COST_SUMMARY = "usage_cost_summary"
+    const val TREND_DETAIL = "usage_trend_detail"
+    fun trendBar(day: String): String = "usage_trend_bar_$day"
 }
 
 internal enum class UsageSource {
@@ -134,6 +135,9 @@ internal data class DailyTrendPoint(
     val day: String,
     val totalTokens: Long,
     val requests: Long,
+    val counters: UsageCounters = UsageCounters(requests = requests, inputTokens = totalTokens),
+    val costs: List<CurrencyAmount> = emptyList(),
+    val cacheHitPercent: Int? = null,
 )
 
 internal data class ModelUsageRow(

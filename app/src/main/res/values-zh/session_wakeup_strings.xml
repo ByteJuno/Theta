@@ -39,4 +39,9 @@
     <string name="task_timed_out">监听超时</string>
     <string name="task_resumed">已恢复续接</string>
     <string name="task_failed">命令失败</string>
+    <string name="chat_wakeup_codex_watching">持续盯防中</string>
+    <string name="chat_wakeup_codex_running">任务运行中</string>
+    <string name="chat_wakeup_codex_scheduled">已安排自动复查</string>
+    <string name="chat_wakeup_codex_paused">自动唤醒已暂停</string>
+    <string name="chat_wakeup_check_count">第 %1$d 次</string>
 </resources>

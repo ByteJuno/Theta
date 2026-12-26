@@ -52,6 +52,7 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 private const val STREAM_ITEM_KEY = -13
+private const val WAKEUP_ITEM_KEY = -20
 private const val THINKING_ITEM_KEY = -23
 
 internal val LocalOnChatItemExpand = staticCompositionLocalOf<() -> Unit> { {} }
@@ -207,7 +208,9 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
             .collect { atRest -> if (atRest) tail.following = true }
     }
     LaunchedEffect(tail, historyEnd, state.showingOlder, state.loading, pageActive,
-        state.active, state.notice, state.error, snapshot.draft.error, state.pending, stream.isNotEmpty(), liveReasoning.isNotBlank()) {
+        state.active, state.notice, state.error, snapshot.draft.error, state.pending,
+        stream.isNotEmpty(), liveReasoning.isNotBlank(),
+        state.pendingWakeups.size, state.pendingWakeups.firstOrNull()?.id, state.wakeupLimitReached) {
         if (!pageActive || state.loading || state.showingOlder) return@LaunchedEffect
         if (appendedUserTurn(previousEnd, state)) tail.following = true
         previousEnd = historyEnd
@@ -462,6 +465,21 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
             chatRunIndicatorLabel(state)?.takeUnless { state.active && (liveReasoning.isNotBlank() || stream.isNotEmpty()) }?.let { label ->
                 item(key = -18) { ChatRunIndicator(label, useMascot = activeAssistantTurnStart < 0) }
             }
+            if (!state.showingOlder && (state.pendingWakeups.isNotEmpty() || state.wakeupLimitReached)) {
+                item(key = WAKEUP_ITEM_KEY) {
+                    ChatAssistantBody {
+                        ChatWaitingBanner(
+                            wakeups = state.pendingWakeups,
+                            limitReached = state.wakeupLimitReached,
+                            onCheckNow = actions.triggerWakeupNow,
+                            onCancel = actions.cancelWakeup,
+                            trail = state.taskTrail,
+                            onHold = actions.holdTaskDelivery,
+                            useMascot = !state.active && activeAssistantTurnStart < 0,
+                        )
+                    }
+                }
+            }
             if (!showUnifiedErrorCard) state.error?.let { error -> item(key = -19) { TimelineNotice(strings.get(error), error = true) } }
             snapshot.draft.error?.let { error -> item(key = -21) {
                 TimelineNotice(if (error == R.string.chat_image_limit) strings.get(error, MAX_USER_IMAGES_PER_MESSAGE) else strings.get(error), error = true)
@@ -546,7 +564,7 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                                 }
                             }
                         }
-                        if (current.active || live.stream.isNotEmpty()) {
+                        if (current.active || live.stream.isNotEmpty() || current.pendingWakeups.isNotEmpty()) {
                             Box(
                                 Modifier
                                     .align(Alignment.TopEnd)

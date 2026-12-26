@@ -190,12 +190,75 @@ internal class ChatComposerDrafts(private val store: () -> SessionComposerStore?
     private fun ChatComposerDraft.identity() =
         SavedParts(textVersion, input.isEmpty(), images.map { it.localId }, documents.map { it.id })
 
+    internal data class PendingSendReceipt(
+        val receipt: ChatDraftReceipt,
+        val pendingFlush: (() -> Unit)?,
+    )
+
+    internal class PendingFlushes(
+        val commitAll: () -> Unit,
+        internal val markCommitted: () -> Unit,
+    )
+
+    internal fun collectPendingFlushes(ids: Collection<String>): PendingFlushes {
+        val tasks = ids.mapNotNull { id -> pending[id]?.let { id to it } }
+        return PendingFlushes(
+            commitAll = { tasks.forEach { (_, task) -> task.commit() } },
+            markCommitted = {
+                tasks.forEach { (id, task) ->
+                    if (pending[id] === task && task.committed) {
+                        pending.remove(id)
+                        saved[id] = task.identity
+                    }
+                }
+            },
+        )
+    }
+
+    internal fun markFlushed(flushes: PendingFlushes) {
+        flushes.markCommitted()
+    }
+
     fun receipt(id: String): ChatDraftReceipt {
         val draft = this[id]
         flush(id)
         val baseline = saved[id]
         return ChatDraftReceipt(id, draft.textVersion, draft.images.map { it.localId }.toSet(),
             baseline?.version, baseline?.imageIds.orEmpty(), draft.documents.map { it.id }.toSet(), baseline?.documentIds.orEmpty())
+    }
+
+    /** Builds a send receipt without performing a synchronous SQLite flush on the UI thread. */
+    fun receiptForSend(id: String): PendingSendReceipt {
+        val draft = this[id]
+        val task = pending[id]
+        val baseline: SavedParts?
+        val pendingFlush: (() -> Unit)?
+        when {
+            task != null && task.committed -> {
+                pending.remove(id)
+                saved[id] = task.identity
+                baseline = task.identity
+                pendingFlush = null
+            }
+            task != null -> {
+                baseline = task.identity
+                pendingFlush = { task.commit() }
+            }
+            else -> {
+                baseline = saved[id]
+                pendingFlush = null
+            }
+        }
+        val receipt = ChatDraftReceipt(
+            id,
+            draft.textVersion,
+            draft.images.map { it.localId }.toSet(),
+            baseline?.version,
+            baseline?.imageIds.orEmpty(),
+            draft.documents.map { it.id }.toSet(),
+            baseline?.documentIds.orEmpty(),
+        )
+        return PendingSendReceipt(receipt, pendingFlush)
     }
 
     fun identities(ids: Collection<String>): List<DraftIdentitySnapshot> = ids.mapNotNull { id ->
@@ -208,7 +271,11 @@ internal class ChatComposerDrafts(private val store: () -> SessionComposerStore?
         return snapshots.associate { it.sessionId to activeStore.consumed(it.sessionId, it.textVersion, it.imageIds, it.documentIds) }
     }
 
-    fun applyConsumed(consumed: Map<String, ComposerConsumption>, receipt: ChatDraftReceipt? = null) {
+    fun applyConsumed(
+        consumed: Map<String, ComposerConsumption>,
+        receipt: ChatDraftReceipt? = null,
+        flushPending: Boolean = true,
+    ) {
         val ids = buildSet {
             addAll(consumed.keys)
             if (receipt != null && receipt.sessionId in sessions) add(receipt.sessionId)
@@ -217,8 +284,8 @@ internal class ChatComposerDrafts(private val store: () -> SessionComposerStore?
             val draft = sessions[id] ?: continue
             val dbConsumed = consumed[id]
             val matchingReceipt = receipt?.takeIf { it.sessionId == id }
-            if (matchingReceipt != null || !dbConsumed?.versions.isNullOrEmpty() ||
-                !dbConsumed?.imageIds.isNullOrEmpty() || !dbConsumed?.documentIds.isNullOrEmpty()) flush(id)
+            if (flushPending && (matchingReceipt != null || !dbConsumed?.versions.isNullOrEmpty() ||
+                !dbConsumed?.imageIds.isNullOrEmpty() || !dbConsumed?.documentIds.isNullOrEmpty())) flush(id)
             val textConsumedInDb = dbConsumed != null && draft.textVersion in dbConsumed.versions
             val textClearedByReceipt = matchingReceipt != null && matchingReceipt.clearsText(draft.textVersion)
             if (textConsumedInDb || textClearedByReceipt) {
@@ -365,11 +432,14 @@ internal suspend fun reconcileDraftsAsync(
     }
     if (cached.isEmpty() && targets.isEmpty()) return
     val snapshots = drafts.identities(targets)
+    val flushes = drafts.collectPendingFlushes(targets)
     val (deleted, consumed) = withContext(Dispatchers.IO) {
+        flushes.commitAll()
         drafts.readDeleted(cached) to drafts.readConsumed(snapshots)
     }
+    drafts.markFlushed(flushes)
     drafts.evictDeleted(deleted)
-    drafts.applyConsumed(consumed, receipt)
+    drafts.applyConsumed(consumed, receipt, flushPending = false)
 }
 
 @Composable

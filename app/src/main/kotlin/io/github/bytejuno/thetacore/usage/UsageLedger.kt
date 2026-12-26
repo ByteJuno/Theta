@@ -168,10 +168,18 @@ internal class UsageLedger(
         val sourceAgg = linkedMapOf<UsageSource, UsageCounters>()
         val sourceCosts = linkedMapOf<UsageSource, MutableMap<PriceCurrency, Double>>()
         val totalCosts = linkedMapOf<PriceCurrency, Double>()
-        val trendAgg = linkedMapOf<String, Pair<Long, Long>>()
+        class DayTrendAcc(
+            var counters: UsageCounters = UsageCounters(),
+            val costs: MutableMap<PriceCurrency, Double> = linkedMapOf(),
+            var cacheNumerator: Long = 0L,
+            var cacheDenominator: Long = 0L,
+        )
+        val trendAgg = linkedMapOf<String, DayTrendAcc>()
 
         for (bucket in filtered) {
             totals += bucket.counters
+            val dayAcc = trendAgg.getOrPut(bucket.day) { DayTrendAcc() }
+            dayAcc.counters += bucket.counters
             if (bucket.counters.cacheReadTokens > 0L) {
                 cacheNumerator = cacheNumerator.saturatedPlus(bucket.counters.cacheReadTokens)
                 val denom = if (bucket.protocol == "anthropic") {
@@ -182,6 +190,8 @@ internal class UsageLedger(
                     bucket.counters.inputTokens
                 }
                 cacheDenominator = cacheDenominator.saturatedPlus(denom)
+                dayAcc.cacheNumerator = dayAcc.cacheNumerator.saturatedPlus(bucket.counters.cacheReadTokens)
+                dayAcc.cacheDenominator = dayAcc.cacheDenominator.saturatedPlus(denom)
             }
             val modelKey = Triple(bucket.providerId, bucket.modelId, bucket.protocol)
             modelAgg[modelKey] = (modelAgg[modelKey] ?: UsageCounters()) + bucket.counters
@@ -193,11 +203,8 @@ internal class UsageLedger(
                 totalCosts[cost.currency] = (totalCosts[cost.currency] ?: 0.0) + cost.amount
                 val sc = sourceCosts.getOrPut(bucket.source) { linkedMapOf() }
                 sc[cost.currency] = (sc[cost.currency] ?: 0.0) + cost.amount
+                dayAcc.costs[cost.currency] = (dayAcc.costs[cost.currency] ?: 0.0) + cost.amount
             }
-
-            val prevTrend = trendAgg[bucket.day] ?: (0L to 0L)
-            trendAgg[bucket.day] = prevTrend.first.saturatedPlus(bucket.counters.totalTokens) to
-                prevTrend.second.saturatedPlus(bucket.counters.requests)
         }
 
         val cacheHitPct = if (cacheDenominator > 0L && cacheNumerator > 0L) {
@@ -226,24 +233,38 @@ internal class UsageLedger(
             SourceUsageRow(source = source, counters = counters, costs = costs)
         }.sortedByDescending { it.counters.totalTokens }
 
+        fun toTrendPoint(day: String, acc: DayTrendAcc?): DailyTrendPoint {
+            if (acc == null) return DailyTrendPoint(day, 0L, 0L, UsageCounters(), emptyList(), null)
+            val costs = acc.costs.entries.sortedBy { it.key.ordinal }.map { CurrencyAmount(it.key, it.value) }
+            val hitPct = if (acc.cacheDenominator > 0L && acc.cacheNumerator > 0L) {
+                ((acc.cacheNumerator.toDouble() / acc.cacheDenominator.toDouble()) * 100.0).toInt().coerceIn(0, 100)
+            } else null
+            return DailyTrendPoint(
+                day = day,
+                totalTokens = acc.counters.totalTokens,
+                requests = acc.counters.requests,
+                counters = acc.counters,
+                costs = costs,
+                cacheHitPercent = hitPct,
+            )
+        }
+
         val trend = when (range) {
             UsageRange.DAYS_7, UsageRange.DAYS_30 -> {
                 val days = range.days!!
                 (days - 1 downTo 0).map { offset ->
                     val d = today.minusDays(offset.toLong()).toString()
-                    val pair = trendAgg[d] ?: (0L to 0L)
-                    DailyTrendPoint(d, pair.first, pair.second)
+                    toTrendPoint(d, trendAgg[d])
                 }
             }
             UsageRange.TODAY -> {
                 val d = today.toString()
-                val pair = trendAgg[d] ?: (0L to 0L)
-                listOf(DailyTrendPoint(d, pair.first, pair.second))
+                listOf(toTrendPoint(d, trendAgg[d]))
             }
             UsageRange.ALL -> trendAgg.entries
                 .sortedBy { it.key }
-                .takeLast(30)
-                .map { DailyTrendPoint(it.key, it.value.first, it.value.second) }
+                .takeLast(90)
+                .map { toTrendPoint(it.key, it.value) }
         }
 
         val costsByCurrency = totalCosts.entries
