@@ -853,14 +853,15 @@ internal class ChatSessionOwner(
         mutable.update { it.copy(compacting = true, error = null, notice = null) }
         try {
             val context = disk.chatContext()
-            val window = context?.contextWindowTokens ?: snapshot.contextWindowTokens ?: DEFAULT_AUTO_SUMMARY_WINDOW_TOKENS
+            val requestWindow = context?.contextWindowTokens ?: snapshot.contextWindowTokens
+            val window = requestWindow ?: DEFAULT_AUTO_SUMMARY_WINDOW_TOKENS
             val chain = disk.chatTaskChainId()
             val identity = RunIdentity(chain, sid, UUID.randomUUID().toString(), unattended = false)
             val character = characters().forSession(sid)
             val definitions = host.chatDefinitions(identity.runId, character != null, subagentsEnabled())
-            val prompts = if (character == null) promptSnapshot() else ChatPromptSnapshot()
-            val request = configuredRequest(snapshot, prompts, definitions, window, projectForSession(sid).guidance(),
-                character?.systemFor(disk, window))
+            val prompts = if (character == null) chatPrompts(disk) else ChatPromptSnapshot()
+            val request = configuredRequest(snapshot, prompts, definitions, requestWindow, projectForSession(sid).guidance(),
+                character?.systemFor(disk, requestWindow))
             val mediaReader = MediaContentReader { blob ->
                 io.github.bytejuno.thetacore.plugin.sharedBlobBytes(host, blob.id)
                     ?: host.sessionStore?.privateImages?.readUserImage(sid, blob.id)
@@ -874,7 +875,8 @@ internal class ChatSessionOwner(
             val estimateTokens: (ChatRequest) -> Long? = { candidate ->
                 estimateChatRequestTokens(candidate, estimateRequestBytes)
             }
-            val budget = ContextBudget(estimateTokens, { window })
+            val budget = ContextBudget(estimateTokens, { window },
+                defaultOutputReserve = chatOutputLimit(window, null)?.toLong())
             val compactViewLimit = chatRequestViewLimit(autoCompactByDefault)
             val summaryModel = SummaryModel(
                 target,
@@ -1694,11 +1696,7 @@ internal class ChatSessionOwner(
                 scheduledTools = if (id.unattended) run.scheduled?.scheduledTools.orEmpty() else emptySet(),
                 taskScope = run.scheduled?.toolScope)
             tools?.catalog?.bindOwnerDisplayNames(id.runId, ownerDisplayNamesProvider())
-            val prompts = if (run.character != null) ChatPromptSnapshot() else run.prompts {
-                val query = disk.page(null, 40).messages.lastOrNull { it.role == Role.USER && it.taskEventId == null }?.parts
-                    ?.filterIsInstance<ContentPart.Text>()?.joinToString("\n") { it.text }
-                queryPromptSnapshot?.invoke(query) ?: promptSnapshot()
-            }
+            val prompts = if (run.character != null) ChatPromptSnapshot() else run.prompts { chatPrompts(disk) }
             tools!!.bindSkills(id.runId, prompts.data)
             if (history?.sessionId == run.sessionId) {
                 mutable.update { it.copy(personaUnavailable = prompts.unavailable, personaRecovered = prompts.recovered) }
@@ -1977,6 +1975,12 @@ internal class ChatSessionOwner(
 
     fun cancelAllWakeups(sessionId: String) {
         scope.launch { sessionWakeups?.cancelAllForSession(sessionId) }
+    }
+
+    private suspend fun chatPrompts(disk: SqliteRunHistory): ChatPromptSnapshot {
+        val query = disk.page(null, 40).messages.lastOrNull { it.role == Role.USER && it.taskEventId == null }?.parts
+            ?.filterIsInstance<ContentPart.Text>()?.joinToString("\n") { it.text }
+        return queryPromptSnapshot?.invoke(query) ?: promptSnapshot()
     }
 
     private fun configuredRequest(config: OpenAiRunSnapshot, prompts: ChatPromptSnapshot,

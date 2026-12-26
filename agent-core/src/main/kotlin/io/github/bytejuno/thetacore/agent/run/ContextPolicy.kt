@@ -242,7 +242,7 @@ internal data class ExecutionBarrier(val sessionId: String, val taskChainId: Str
 data class CheckpointInfo(val id: String, val previousRunId: String, val nextIdentity: RunIdentity?,
     val steps: Int, val retries: Int, val reason: String, val canContinue: Boolean,
     val goal: String = "", val catalog: List<FrozenDefinition> = emptyList(), val pauseClass: String = "REVIEW",
-    val kind: String = "PAUSED")
+    val kind: String = "PAUSED", val manualViewId: String? = null)
 
 /** A host can offer new user input without treating the obsolete summary as valid. */
 class CheckpointSettingsChangedException : IllegalArgumentException("Stale checkpoint or changed run settings")

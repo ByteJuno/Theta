@@ -471,7 +471,20 @@ open class SqliteRunHistory private constructor(
 
     /** Independent atomic derived-view commit under the SAME session lock. Never advances HEAD.
      * A stale checkpoint is not replayed; corrupt committed data fails closed and is retained. */
-    @Synchronized internal fun saveCheckpoint(value: ContextCheckpoint, estimates: CompactionEstimates? = null) {
+    @Synchronized internal fun saveManualView(value: ContextCheckpoint, estimates: CompactionEstimates,
+        checkpoint: ContextCheckpoint?, previousView: ContextCheckpoint?): Boolean {
+        if (runActive || hasPendingIntent() || loadBarrier() != null || retryReconciliation() != null ||
+            revision() != value.sourceRevision || loadCheckpoint() != checkpoint || loadView() != previousView) return false
+        val preservePause = checkpoint != null && checkpoint.kind !in setOf("VIEW", "COMPLETE")
+        if (preservePause && !value.isManualViewFor(requireNotNull(checkpoint))) return false
+        persistCheckpoint(value, estimates, viewOnly = preservePause)
+        return true
+    }
+
+    @Synchronized internal fun saveCheckpoint(value: ContextCheckpoint, estimates: CompactionEstimates? = null) =
+        persistCheckpoint(value, estimates, viewOnly = false)
+
+    private fun persistCheckpoint(value: ContextCheckpoint, estimates: CompactionEstimates?, viewOnly: Boolean) {
         ready()
         val source = runSnapshot() // validates the chain once per immutable head without retaining complete history
         require(value.sessionId == sessionId && value.sourceRevision == source.revision)
@@ -490,7 +503,7 @@ open class SqliteRunHistory private constructor(
             if (estimates == null) deleteValue("view-estimates")
             else writeValue("view-estimates", HistoryCodec.json.encodeToString(estimates))
         }
-        write(checkpointPath(), value)
+        if (!viewOnly) write(checkpointPath(), value)
     }
 
     @Synchronized internal fun loadCheckpoint(): ContextCheckpoint? {
@@ -515,7 +528,11 @@ open class SqliteRunHistory private constructor(
             saved.sourceCount in 0..source.messages.size &&
             (saved.kind == "VIEW" || saved.sourceRevision == source.revision && saved.sourceCount == source.messages.size) &&
             saved.sourceDigest == verifiedSourceDigest(source, saved.sourceCount)
-        return if (valid) saved.info() else null
+        if (!valid) return null
+        val manual = if (saved.pauseClass == "BUDGET") loadView()?.takeIf {
+            it.isManualViewFor(saved) && it.sourceDigest == verifiedSourceDigest(source, it.sourceCount)
+        } else null
+        return saved.info().copy(manualViewId = manual?.id)
     }
 
     /** UI hint only; continuation still validates source, catalog, ledger and effects in the loop. */

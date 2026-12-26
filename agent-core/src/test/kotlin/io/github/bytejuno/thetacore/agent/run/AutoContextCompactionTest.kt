@@ -207,6 +207,101 @@ class AutoContextCompactionTest {
         }
     }
 
+    @Test fun repeatedRejectionsShrinkToolsThenSummarizeWithoutReplaying() = runTest {
+        val fixture = RunFixture(definitions = listOf(testDefinition("read_info")))
+        var executions = 0
+        fixture.onSubmit = { ticket ->
+            executions++
+            fixture.ledger.complete(ticket.callId, ticket.attemptId, Status.SUCCEEDED, "x".repeat(2500))
+        }
+        val mainProvider = ScriptProvider(
+            listOf(
+                toolCallStep(1, "step1"),
+                toolCallStep(2, "step2"),
+                listOf(Events.failed(modelError(ModelErrorCode.CONTEXT_TOO_LONG, "prompt too long"))),
+                listOf(Events.failed(modelError(ModelErrorCode.CONTEXT_TOO_LONG, "prompt too long"))),
+                listOf(Events.failed(modelError(ModelErrorCode.CONTEXT_TOO_LONG, "prompt too long"))),
+                finalAnswer("recovered seamlessly"),
+            ),
+        )
+        val summaryProvider = ScriptProvider(listOf(finalAnswer("condensed prior steps")))
+        TestRunHistory.create(root.resolve("multiple-rejections"), "session", durability).use { history ->
+            history.append(0, listOf(user("long task")))
+            val result = AgentRunLoop(
+                identity,
+                ModelTarget("provider", mainProvider, Credentials { "test" }),
+                fixture.request(),
+                history,
+                LedgerToolExecutor(fixture.ledger, fixture.gate, fixture.definitions, fixture.bridge, RunApprovals { Decision.ALLOW_ONCE }),
+                fixture.journal,
+                budget = budget(null),
+                limits = RunLimits(maxSteps = 20, maxRetries = 12),
+                timeouts = EventTimeouts(100, 100),
+                contextPolicy = ContextPolicy(
+                    goal = "long task",
+                    priorMessageCount = 0,
+                    summaryModel = summaryModel(summaryProvider),
+                    autoCompactActiveRun = true,
+                ),
+            ).run()
+
+            assertEquals(RunState.COMPLETED, result.state, result.reason)
+            assertEquals(1, summaryProvider.requests.size)
+            assertEquals(2, executions)
+            assertEquals(6, mainProvider.requests.size)
+            mainProvider.requests.drop(2).zipWithNext().forEach { (before, after) ->
+                assertTrue(cost(after) < cost(before))
+                validateHistory(after.messages)
+            }
+            val recoveredMessages = mainProvider.requests.last().messages
+            assertTrue(recoveredMessages.first().parts.filterIsInstance<ContentPart.Text>().single().text.contains("condensed prior steps"))
+            validateHistory(recoveredMessages)
+        }
+    }
+
+    @Test fun manualViewReadmitsOnlyTheBoundBudgetPauseWithoutAutoCompaction() = runTest {
+        val fixture = RunFixture()
+        val main = ScriptProvider(listOf(finalAnswer()))
+        val target = ModelTarget("provider", main, Credentials { "test" })
+        val summaries = ScriptProvider(listOf(finalAnswer("condensed prior steps")))
+        TestRunHistory.create(root.resolve("manual-budget"), "session", durability).use { history ->
+            history.append(0, listOf(user("old".repeat(500)), message(Role.ASSISTANT, textPart("answer")), user("now")))
+            fun loop(run: String, pauseId: String? = null, model: ModelTarget = target) = AgentRunLoop(
+                identity.copy(runId = run), model, fixture.request(), history,
+                LedgerToolExecutor(fixture.ledger, fixture.gate, fixture.definitions, fixture.bridge,
+                    RunApprovals { Decision.ALLOW_ONCE }), fixture.journal,
+                budget = budget(20_000L), requestViewLimit = RequestViewLimit(maxMessages = 2),
+                contextPolicy = ContextPolicy("goal", priorMessageCount = 0, readmitBudgetCheckpointId = pauseId),
+            )
+            val first = loop("initial").run()
+            assertEquals(RunState.PAUSED, first.state)
+            history.saveChatResult(first)
+            val pause = assertNotNull(history.loadCheckpoint())
+            assertEquals("BUDGET", pause.pauseClass)
+            assertTrue(compactSessionContext(history, identity.copy(runId = "compact"), target, fixture.request(),
+                summaryModel(summaries), fixture.definitions, fixture.ledger, budget(20_000L), "goal").compacted)
+            history.clearCompactedPauseResult()
+            assertEquals(first, history.chatResult())
+            assertEquals(pause, history.loadCheckpoint())
+            val view = assertNotNull(history.loadView())
+            assertEquals(view.id, history.checkpointInfo()?.manualViewId)
+            assertFailsWith<UnchangedBudgetReadmissionException> {
+                loop("wrong-settings", pause.id, ModelTarget("other", main, Credentials { "test" })).run()
+            }
+            // A second pause on identical source must not reuse the first admission.
+            history.saveCheckpoint(pause.copy(id = "later"))
+            assertNull(history.checkpointInfo()?.manualViewId)
+            assertFailsWith<UnchangedBudgetReadmissionException> { loop("stale", "later").run() }
+            assertTrue(main.requests.isEmpty())
+            history.saveCheckpoint(pause)
+            assertEquals(RunState.COMPLETED, loop("resume", pause.id).run().state)
+            val sent = main.requests.single().messages
+            assertEquals(2, sent.size)
+            assertTrue(sent.first().parts.filterIsInstance<ContentPart.Text>().single().text.contains("condensed prior steps"))
+            assertEquals("now", sent.last().parts.filterIsInstance<ContentPart.Text>().single().text)
+        }
+    }
+
     @Test fun unchangedBudgetReadmissionThrowsTypedException() = runTest {
         val fixture = RunFixture()
         val provider = ScriptProvider(listOf(finalAnswer()))

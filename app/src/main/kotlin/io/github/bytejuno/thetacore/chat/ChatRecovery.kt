@@ -30,7 +30,7 @@ internal fun isRecoveryWindowAtCeiling(state: ChatState): Boolean =
 
 internal fun recoveryActions(state: ChatState): Set<ChatRecoveryAction> {
     val token = state.recovery ?: return emptySet()
-    if (state.loading || state.active || state.pending || token.identity.unattended) return emptySet()
+    if (state.loading || state.active || state.pending || state.compacting || token.identity.unattended) return emptySet()
     if (token.identity.sessionId != state.sessionId || token.identity.taskChainId != token.context.taskChainId) return emptySet()
     if (token.reconciliation != null) return setOf(ChatRecoveryAction.RETRY)
     if (token.checkpoint?.canContinue == true) {
@@ -43,7 +43,8 @@ internal fun recoveryActions(state: ChatState): Set<ChatRecoveryAction> {
         if (isMemoryBudgetPause(token.checkpoint) && isRecoveryWindowAtCeiling(state)) {
             return setOf(ChatRecoveryAction.CONTINUE)
         }
-        return setOf(ChatRecoveryAction.READMIT, ChatRecoveryAction.SUMMARIZE)
+        val windows = setOf(ChatRecoveryAction.READMIT, ChatRecoveryAction.SUMMARIZE)
+        return if (token.checkpoint?.manualViewId != null) windows + ChatRecoveryAction.CONTINUE else windows
     }
     return setOf(ChatRecoveryAction.CONTINUE, ChatRecoveryAction.SUMMARIZE)
 }
