@@ -753,7 +753,7 @@ class AgentRunLoop(
             val proactivePolicy = contextPolicy
             val projected = if (proactivePolicy?.measuredProactive == true) {
                 inputSample?.takeIf { it.provider == target.id && it.model == request.model }
-                    ?.let { sample -> estimate?.let { sample.projected(it) } } ?: estimate
+                    ?.let { sample -> estimate?.let { sample.projected(it) } }
             } else estimate
             if (proactivePolicy != null && proactivePolicy.autoCompactActiveRun &&
                 (proactivePolicy.summaryModel != null || hooks.hasCompactionHook) &&
