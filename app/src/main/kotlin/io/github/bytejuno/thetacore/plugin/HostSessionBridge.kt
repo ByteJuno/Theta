@@ -108,17 +108,20 @@ internal class HostSessionBridge(
     /** Only the built-in delegation tool uses this path. Keep the parent run's restrictions,
      * including the absence of personal memory tools in a character chat. Resolve template
      * restrictions before narrowing the tool set so delegation cannot broaden them. */
-    internal suspend fun runBuiltinSubagent(parentRun: String, request: SubagentTaskRequest,
-        progress: TaskProgress, resumeSessionId: String? = null): SubagentRunResult {
+    internal suspend fun delegationKeys(parentRun: String): Set<String> {
         val parent = requireNotNull(serviceProvider().catalog.frozen(parentRun)) { "Parent run unavailable" }
         require(parent.values.any { it.builtinToolKey == BUILTIN_SUBAGENT_KEY }) { "Delegation unavailable in parent run" }
+        return parent.values.mapTo(linkedSetOf()) { it.toolKey } - BUILTIN_SUBAGENT_KEY
+    }
+
+    internal suspend fun runBuiltinSubagent(parentRun: String, request: SubagentTaskRequest,
+        progress: TaskProgress, resumeSessionId: String? = null, frozenKeys: Set<String>? = null): SubagentRunResult {
         val template = request.resolveTemplate()
         val spec = request.toSpec(template)
-        val allowed = parent.values.asSequence().filter { definition ->
-            definition.toolKey != BUILTIN_SUBAGENT_KEY &&
-                spec.allowedToolKeys?.contains(definition.toolKey) != false &&
-                template?.allowedTools?.contains(definition.toolKey) != false
-        }.mapTo(linkedSetOf()) { it.toolKey }
+        val allowed = (frozenKeys ?: delegationKeys(parentRun)).filterTo(linkedSetOf()) { key ->
+            key != BUILTIN_SUBAGENT_KEY && spec.allowedToolKeys?.contains(key) != false &&
+                template?.allowedTools?.contains(key) != false
+        }
         require(resumeSessionId == null || resumeSessionId.matches(Regex("[A-Za-z0-9._-]{1,96}")))
         require(resumeSessionId == null || spec.parentSessionId?.isNotBlank() == true)
         val child = SubagentOrchestrator { prepareSubagentRun(it, progress, resumeSessionId) }
@@ -163,6 +166,7 @@ internal class HostSessionBridge(
                 closePrepared = {
                     try { service.finishChatRun(runId) } finally { history.close() }
                 }
+                progress?.bind(sessionId, runId)
                 service.bindModels(runId, snapshot)
                 val mediaParts = spec.inputBlobs.map { blob ->
                     protoMediaPart(mediaKindForMime(blob.mimeType), blob)
@@ -232,6 +236,7 @@ internal class HostSessionBridge(
                     journal = progress?.journal(journal) ?: journal,
                     onResult = history::saveChatResult,
                     onInterrupted = history::saveChatInterruption,
+                    onActivity = { progress?.pulse() },
                 )
             }
         } catch (error: Throwable) {

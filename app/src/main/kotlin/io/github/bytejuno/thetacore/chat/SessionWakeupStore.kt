@@ -51,7 +51,7 @@ internal class SessionWakeupStore(directory: File) {
                         val row = item.jsonObject
                         fun field(name: String) = row.getValue(name).jsonPrimitive.content
                         TaskCheckpoint(field("session"), field("watch"), field("group"), field(KEY_LABEL),
-                            TaskPhase.valueOf(field("phase")), field("time").toLong())
+                            WakeupTaskPhase.valueOf(field("phase")), field("time").toLong())
                     }.getOrNull()
                 },
             )

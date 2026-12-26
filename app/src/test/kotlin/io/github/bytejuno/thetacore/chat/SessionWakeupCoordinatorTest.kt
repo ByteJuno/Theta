@@ -80,7 +80,7 @@ class SessionWakeupCoordinatorTest {
             assertEquals(watch.id, delivered.single().watchId)
             restarted.finishContinuation("home", true)
             val rows = restarted.timeline.value.getValue("home")
-            assertEquals(TaskPhase.FINISHED, rows.last().phase)
+            assertEquals(WakeupTaskPhase.FINISHED, rows.last().phase)
             assertTrue(rows.all { it.group == watch.id })
             restarted.onSessionDeleted("home")
             assertTrue(restarted.timeline.value.isEmpty())

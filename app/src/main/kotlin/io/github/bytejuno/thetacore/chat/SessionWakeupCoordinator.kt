@@ -32,6 +32,7 @@ internal class SessionWakeupCoordinator(
     private val runToolProbe: (suspend (sessionId: String, toolKey: String, argsJson: String) -> WatchProbeResult)? = null,
     private val runHttpProbe: (suspend (url: String) -> WatchProbeResult)? = null,
     private val presence: ChatTaskPresence = ChatTaskPresence.None,
+    private val stopDelegation: (String) -> Unit = {},
     private val wakeSession: suspend (String, SessionWakeupEvent) -> WakeDeliveryResult,
 ) {
     private val gate = Mutex()
@@ -72,7 +73,7 @@ internal class SessionWakeupCoordinator(
             // A completed dispatch is not permission to repeat commands after a process loss.
             loaded.trail.groupBy { it.session to it.watch }.values.forEach { entries ->
                 val last = entries.last()
-                if (last.phase == TaskPhase.CONTINUING) mark(last.session, last.watch, last.label, TaskPhase.INTERRUPTED)
+                if (last.phase == WakeupTaskPhase.CONTINUING) mark(last.session, last.watch, last.label, WakeupTaskPhase.INTERRUPTED)
             }
             val currentTime = now()
             val survivingWatches = mutableListOf<SessionWakeupWatch>()
@@ -225,7 +226,7 @@ internal class SessionWakeupCoordinator(
                 )
                 added += heartbeatWatch!!
             }
-            added.forEach { mark(it.sessionId, it.id, it.label, TaskPhase.WAITING) }
+            added.forEach { mark(it.sessionId, it.id, it.label, WakeupTaskPhase.WAITING) }
             book = book.copy(watches = book.watches + added)
             persistAndPublishLocked()
         }
@@ -287,7 +288,7 @@ internal class SessionWakeupCoordinator(
             require(existingCount < MAX_WAKEUPS_PER_SESSION) {
                 "Too many pending wakeups for this session (limit $MAX_WAKEUPS_PER_SESSION)"
             }
-            mark(watch.sessionId, watch.id, watch.label, TaskPhase.WAITING)
+            mark(watch.sessionId, watch.id, watch.label, WakeupTaskPhase.WAITING)
             book = book.copy(watches = book.watches + watch)
             persistAndPublishLocked()
         }
@@ -333,7 +334,7 @@ internal class SessionWakeupCoordinator(
             require(existingCount < MAX_WAKEUPS_PER_SESSION) {
                 "Too many pending wakeups for this session (limit $MAX_WAKEUPS_PER_SESSION)"
             }
-            mark(watch.sessionId, watch.id, watch.label, TaskPhase.WAITING)
+            mark(watch.sessionId, watch.id, watch.label, WakeupTaskPhase.WAITING)
             book = book.copy(watches = book.watches + watch)
             watchTelemetry[watch.id] = WatchLiveTelemetry(lastCheckedAtMs = currentTime, checkCount = 0)
             persistAndPublishLocked()
@@ -565,13 +566,13 @@ internal class SessionWakeupCoordinator(
             if (book.pendingEvents.any { it.sessionId == sessionId && it.id == watchId }) {
                 if (sessionId in draining) return false
                 val cancelled = book.pendingEvents.first { it.sessionId == sessionId && it.id == watchId }
-                mark(sessionId, cancelled.watchId, cancelled.label, TaskPhase.CANCELLED)
+                mark(sessionId, cancelled.watchId, cancelled.label, WakeupTaskPhase.CANCELLED)
                 book = book.copy(pendingEvents = book.pendingEvents.filterNot { it.sessionId == sessionId && it.id == watchId })
                 persistAndPublishLocked()
                 return true
             }
             val match = book.watches.firstOrNull { it.sessionId == sessionId && it.id == watchId } ?: return false
-            mark(sessionId, watchId, match.label, TaskPhase.CANCELLED)
+            mark(sessionId, watchId, match.label, WakeupTaskPhase.CANCELLED)
             book = book.copy(watches = book.watches.filterNot { it.id == watchId })
             persistAndPublishLocked()
             match
@@ -584,9 +585,9 @@ internal class SessionWakeupCoordinator(
         val removed = gate.withLock {
             ensureLoadedLocked()
             val matches = book.watches.filter { it.sessionId == sessionId }
-            matches.forEach { mark(sessionId, it.id, it.label, TaskPhase.CANCELLED) }
+            matches.forEach { mark(sessionId, it.id, it.label, WakeupTaskPhase.CANCELLED) }
             book.pendingEvents.filter { it.sessionId == sessionId }.forEach {
-                mark(sessionId, it.watchId, it.label, TaskPhase.CANCELLED)
+                mark(sessionId, it.watchId, it.label, WakeupTaskPhase.CANCELLED)
             }
             book = book.copy(
                 watches = book.watches.filterNot { it.sessionId == sessionId },
@@ -620,10 +621,12 @@ internal class SessionWakeupCoordinator(
     }
 
     suspend fun onSessionStoppedByUser(sessionId: String) {
+        stopDelegation(sessionId)
         cancelAllForSession(sessionId)
     }
 
     suspend fun onSessionDeleted(sessionId: String) {
+        stopDelegation(sessionId)
         val removed = gate.withLock {
             ensureLoadedLocked()
             val matches = book.watches.filter { it.sessionId == sessionId }
@@ -684,7 +687,7 @@ internal class SessionWakeupCoordinator(
                 null
             } else {
                 draining += sessionId
-                continuing[sessionId] = mark(sessionId, next.watchId, next.label, TaskPhase.CONTINUING)
+                continuing[sessionId] = mark(sessionId, next.watchId, next.label, WakeupTaskPhase.CONTINUING)
                 persistAndPublishLocked()
                 next
             }
@@ -711,7 +714,7 @@ internal class SessionWakeupCoordinator(
                 if (result == WakeDeliveryResult.DEFERRED_BUSY) previous?.let { continuing[sessionId] = it }
                 if (book.pendingEvents.any { it.id == event.id }) {
                     mark(sessionId, event.watchId, event.label,
-                        if (result == WakeDeliveryResult.BLOCKED) TaskPhase.INTERRUPTED else TaskPhase.READY)
+                        if (result == WakeDeliveryResult.BLOCKED) WakeupTaskPhase.INTERRUPTED else WakeupTaskPhase.READY)
                     persistAndPublishLocked()
                 }
             }
@@ -759,7 +762,7 @@ internal class SessionWakeupCoordinator(
         }
     }
 
-    private fun mark(session: String, watch: String, label: String, phase: TaskPhase): TaskCheckpoint {
+    private fun mark(session: String, watch: String, label: String, phase: WakeupTaskPhase): TaskCheckpoint {
         val group = book.trail.lastOrNull { it.session == session && it.watch == watch }?.group
             ?: continuing[session]?.group ?: watch
         val point = TaskCheckpoint(session, watch, group, label.take(80), phase, now())
@@ -769,10 +772,10 @@ internal class SessionWakeupCoordinator(
 
     private fun recordReady(event: SessionWakeupEvent) {
         mark(event.sessionId, event.watchId, event.label, when {
-            event.processLostAfterRestart -> TaskPhase.INTERRUPTED
-            event.timedOut -> TaskPhase.TIMED_OUT
-            event.exitCode != null && event.exitCode != 0 -> TaskPhase.FAILED
-            else -> TaskPhase.READY
+            event.processLostAfterRestart -> WakeupTaskPhase.INTERRUPTED
+            event.timedOut -> WakeupTaskPhase.TIMED_OUT
+            event.exitCode != null && event.exitCode != 0 -> WakeupTaskPhase.FAILED
+            else -> WakeupTaskPhase.READY
         })
     }
 
@@ -784,7 +787,7 @@ internal class SessionWakeupCoordinator(
             if (hold && item == null && watch == null) return
             val id = item?.watchId ?: watch?.id
             if (id != null) mark(session, id, item?.label ?: watch?.label.orEmpty(),
-                if (hold) TaskPhase.HELD else TaskPhase.RESUMED)
+                if (hold) WakeupTaskPhase.HELD else WakeupTaskPhase.RESUMED)
             book = book.copy(heldSessions = if (hold) book.heldSessions + session else book.heldSessions - session)
             persistAndPublishLocked()
         }
@@ -793,7 +796,7 @@ internal class SessionWakeupCoordinator(
 
     suspend fun finishContinuation(session: String, completed: Boolean) = gate.withLock {
         val row = continuing.remove(session) ?: return@withLock
-        mark(session, row.watch, row.label, if (completed) TaskPhase.FINISHED else TaskPhase.INTERRUPTED)
+        mark(session, row.watch, row.label, if (completed) WakeupTaskPhase.FINISHED else WakeupTaskPhase.INTERRUPTED)
         persistAndPublishLocked()
     }
 
@@ -801,7 +804,7 @@ internal class SessionWakeupCoordinator(
     private fun persistAndPublishLocked() {
         book.pendingEvents.filter { it.id !in publishedEvents }.forEach { event ->
             if (book.trail.lastOrNull { it.session == event.sessionId && it.watch == event.watchId }?.phase !in
-                setOf(TaskPhase.READY, TaskPhase.FAILED, TaskPhase.INTERRUPTED, TaskPhase.TIMED_OUT))
+                setOf(WakeupTaskPhase.READY, WakeupTaskPhase.FAILED, WakeupTaskPhase.INTERRUPTED, WakeupTaskPhase.TIMED_OUT))
                 recordReady(event)
         }
         publishedEvents = book.pendingEvents.mapTo(mutableSetOf()) { it.id }

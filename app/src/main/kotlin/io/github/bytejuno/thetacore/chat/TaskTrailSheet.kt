@@ -40,16 +40,16 @@ internal fun TaskTrailRows(trail: List<TaskCheckpoint>) {
                 Column(Modifier.weight(1f)) {
                     if (point.watch != rows.last().watch) Text(point.label, style = MaterialTheme.typography.labelMedium)
                     Text(strings.get(when (point.phase) {
-                        TaskPhase.WAITING -> R.string.task_waiting
-                        TaskPhase.READY -> R.string.task_ready
-                        TaskPhase.CONTINUING -> R.string.task_continuing
-                        TaskPhase.FINISHED -> R.string.task_finished
-                        TaskPhase.INTERRUPTED -> R.string.task_interrupted
-                        TaskPhase.CANCELLED -> R.string.task_cancelled
-                        TaskPhase.TIMED_OUT -> R.string.task_timed_out
-                        TaskPhase.HELD -> R.string.task_held
-                        TaskPhase.RESUMED -> R.string.task_resumed
-                        TaskPhase.FAILED -> R.string.task_failed
+                        WakeupTaskPhase.WAITING -> R.string.task_waiting
+                        WakeupTaskPhase.READY -> R.string.task_ready
+                        WakeupTaskPhase.CONTINUING -> R.string.task_continuing
+                        WakeupTaskPhase.FINISHED -> R.string.task_finished
+                        WakeupTaskPhase.INTERRUPTED -> R.string.task_interrupted
+                        WakeupTaskPhase.CANCELLED -> R.string.task_cancelled
+                        WakeupTaskPhase.TIMED_OUT -> R.string.task_timed_out
+                        WakeupTaskPhase.HELD -> R.string.task_held
+                        WakeupTaskPhase.RESUMED -> R.string.task_resumed
+                        WakeupTaskPhase.FAILED -> R.string.task_failed
                     }), style = MaterialTheme.typography.bodySmall)
                 }
             }

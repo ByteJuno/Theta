@@ -50,4 +50,9 @@
     <string name="subagents_raw">原始记录</string>
     <string name="subagents_expand_result">展开完整结果</string>
     <string name="subagents_hide_result">收起结果</string>
+    <string name="subagents_idle_minutes">无进展超时（分钟）</string>
+    <string name="subagents_total_minutes">总时限（含排队，分钟）</string>
+    <string name="subagents_stop_one">停止此任务</string>
+    <string name="subagents_child_id">子会话 · %1$s</string>
+    <string name="subagents_elapsed_seconds">%1$d 秒</string>
 </resources>

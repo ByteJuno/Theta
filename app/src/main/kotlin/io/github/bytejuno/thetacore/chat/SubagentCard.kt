@@ -29,7 +29,8 @@ internal fun SubagentCard(title: String, record: InvocationRecord, elapsed: Stri
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     var open by rememberSaveable(session, record.callId) { mutableStateOf(false) }
-    val live = if (running) {
+    val background = remember(record.executionArgs, record.input.argsJson) { record.isBackgroundDelegation() }
+    val live = if (running || background || (open && !record.hasSubagentReceipt(session))) {
         remember(session, record.callId, reports) { reports.live(session, record.callId) }
             .collectAsState(emptyList()).value
     } else emptyList()
@@ -54,9 +55,10 @@ internal fun SubagentCard(title: String, record: InvocationRecord, elapsed: Stri
         val history by produceState<List<Subtask>?>(null, record.callId, record.revision) {
             if (!running) value = subagentHistory(session, record, reports.read)
         }
-        val rows = if (running) live else history.orEmpty()
+        val rows = if (live.isNotEmpty()) live else history.orEmpty()
         SubagentSheet(rows, rows.isEmpty() && (running || history == null), record.result?.text.orEmpty(),
-            record.executionArgs ?: record.input.argsJson, close = { open = false })
+            record.executionArgs ?: record.input.argsJson, close = { open = false },
+            stop = reports.stop?.let { cancel -> { index -> cancel(session, record.callId, index); Unit } })
     }
 }
 
@@ -68,7 +70,7 @@ private fun BatchBar(rows: List<Subtask>) {
 private enum class TaskFilter { ALL, ACTIVE, ISSUES }
 
 @Composable
-internal fun SubagentSheet(rows: List<Subtask>, loading: Boolean, raw: String, args: String, close: () -> Unit) {
+internal fun SubagentSheet(rows: List<Subtask>, loading: Boolean, raw: String, args: String, close: () -> Unit, stop: ((Int) -> Unit)? = null) {
     val strings = uiStrings()
     val hyper = LocalThetaThemeTokens.current.hyper
     val colors = MaterialTheme.colorScheme
@@ -128,7 +130,7 @@ internal fun SubagentSheet(rows: List<Subtask>, loading: Boolean, raw: String, a
                 }
                 if (loading) item { Text(strings.get(R.string.subagents_pending)) }
                 if (!loading && rows.isNotEmpty() && visible.isEmpty()) item { Text(strings.get(R.string.subagents_empty_results)) }
-                items(visible, key = { it }) { index -> TaskRow(index + 1, rows[index]) }
+                items(visible, key = { it }) { index -> TaskRow(index + 1, rows[index], stop) }
                 if (!loading && raw.isNotBlank()) item {
                     var details by rememberSaveable { mutableStateOf(false) }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -149,7 +151,7 @@ internal fun SubagentSheet(rows: List<Subtask>, loading: Boolean, raw: String, a
 }
 
 @Composable
-private fun TaskRow(number: Int, row: Subtask) {
+private fun TaskRow(number: Int, row: Subtask, stop: ((Int) -> Unit)?) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val status = when (row.stage) {
@@ -171,6 +173,7 @@ private fun TaskRow(number: Int, row: Subtask) {
         if (row.steps > 0) add(if (row.active && row.limit != null) strings.get(R.string.subagents_budget, row.steps, row.limit)
             else strings.get(R.string.subagents_step, row.steps))
         if (row.tools > 0) add(strings.get(R.string.subagents_calls, row.tools))
+        if (row.elapsedMs > 0) add(strings.get(R.string.subagents_elapsed_seconds, row.elapsedMs / 1000))
         row.tokens?.let { add(strings.get(R.string.subagents_tokens, it)) }
     }
     SettingsCard {
@@ -193,6 +196,13 @@ private fun TaskRow(number: Int, row: Subtask) {
             row.currentTool?.let { tool ->
                 Text(builtinTitleForKey(tool)?.let { strings.get(it) } ?: tool, style = MaterialTheme.typography.bodyMedium,
                     color = colors.primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            if (row.active && stop != null) ThetaTextButton(onClick = { stop(number - 1) }) {
+                Text(strings.get(R.string.subagents_stop_one), color = colors.error)
+            }
+            if (row.childId.isNotBlank()) SelectionContainer {
+                Text(strings.get(R.string.subagents_child_id, row.childId),
+                    style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             }
             if (row.problem && row.reason.isNotBlank()) SelectionContainer {
                 Text(row.reason, style = MaterialTheme.typography.bodyMedium, color = colors.error)

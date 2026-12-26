@@ -187,12 +187,12 @@ internal enum class WakeDeliveryResult {
     MISSING_SESSION,
 }
 
-internal enum class TaskPhase { WAITING, READY, CONTINUING, FINISHED, INTERRUPTED, CANCELLED, TIMED_OUT, HELD, RESUMED, FAILED }
+internal enum class WakeupTaskPhase { WAITING, READY, CONTINUING, FINISHED, INTERRUPTED, CANCELLED, TIMED_OUT, HELD, RESUMED, FAILED }
 
 /** Bounded, display-only log. Neither command output nor continuation instructions are copied here. */
 internal data class TaskCheckpoint(
     val session: String, val watch: String, val group: String, val label: String,
-    val phase: TaskPhase, val time: Long,
+    val phase: WakeupTaskPhase, val time: Long,
 )
 
 internal data class SessionWakeupBook(
