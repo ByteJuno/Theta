@@ -37,9 +37,9 @@ internal class VirtualDisplayRuntime private constructor(private val context: Co
         enabled.value = value
         if (!value) { session.requestStop(); session.stop() }
     }
-    fun markRunOnMain(runId: String) {
+    // Presentation changes routing only. Explicit main-screen approval belongs to VirtualDisplayRoute.
+    private fun markRunOnMain(runId: String) {
         runCanvasOverrides[runId] = RequestedDisplay.MAIN
-        approvedMainRuns += runId
     }
     fun presentToUserTool(): Tool = PresentToUserTool(
         session = session,

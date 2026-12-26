@@ -237,6 +237,28 @@ class VirtualDisplayHandoffAndTouchTest {
     }
 
     @Test
+    fun failedPresentationDoesNotRedirectCallerOrDisturbAnotherRun() = runTest {
+        val session = VirtualDisplaySession(RecordingTransport(moveOk = false), scope = backgroundScope)
+        session.use("owner") { session.launched("com.example.shop") }
+        val display = requireNotNull(session.state.value.displayId)
+        val marked = mutableListOf<String>()
+        val launched = mutableListOf<String>()
+        val tool = PresentToUserTool(session, { marked += it }, { launched += it; false })
+
+        val conflict = tool.call(buildJsonObject {}, env("other"))
+        assertTrue(conflict.isError)
+        assertEquals("DIFFERENT_RUN", (conflict.structured as JsonObject).getValue("code").jsonPrimitive.content)
+        assertEquals(display, session.state.value.displayId)
+        assertTrue(launched.isEmpty())
+        assertTrue(marked.isEmpty())
+
+        val failed = tool.call(buildJsonObject {}, env("owner"))
+        assertTrue(failed.isError)
+        assertEquals(listOf("com.example.shop"), launched)
+        assertTrue(marked.isEmpty())
+    }
+
+    @Test
     fun presentToUserToolHandlesLosslessMoveFallbackAlreadyOnMainAndUnattended() = runTest {
         val marked = mutableListOf<String>()
         val launched = mutableListOf<String>()
@@ -255,7 +277,7 @@ class VirtualDisplayHandoffAndTouchTest {
         assertFalse(already.isError)
         assertEquals(ToolEffect.NONE, already.effect)
         assertEquals("already_on_main", (already.structured as JsonObject).getValue("method").jsonPrimitive.content)
-        assertEquals(listOf("run-a"), marked)
+        assertTrue(marked.isEmpty())
 
         // 3. Lossless move_root_task
         val moveTransport = RecordingTransport(moveOk = true, moveTaskId = 99)

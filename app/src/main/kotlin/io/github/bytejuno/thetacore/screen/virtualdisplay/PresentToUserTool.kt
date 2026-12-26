@@ -59,7 +59,6 @@ internal class PresentToUserTool(
         }
 
         if (session.state.value.displayId == null) {
-            markRunOnMain(env.runId)
             return ToolResult(
                 text = "Already on the main screen (Display 0).",
                 structured = buildJsonObject {
@@ -112,13 +111,10 @@ internal class PresentToUserTool(
             )
         }
 
-        markRunOnMain(env.runId)
         return ToolResult(
             text = "Could not move the background app to the main screen (${outcome.code}). Ask the user to open it manually.",
             structured = buildJsonObject {
                 put("ok", false)
-                put("canvas", "main")
-                put("displayId", 0)
                 put("presented", false)
                 put("code", outcome.code)
                 outcome.packageName?.let { put("packageName", it) }
