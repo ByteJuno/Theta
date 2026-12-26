@@ -37,3 +37,6 @@ internal class ChatTailAnchor : NestedScrollConnection {
         return Offset.Zero
     }
 }
+
+internal fun chatViewportFollowDelta(previous: Int, current: Int, following: Boolean, scrolling: Boolean): Int =
+    if (following && !scrolling && current > 0 && previous > current) previous - current else 0

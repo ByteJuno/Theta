@@ -14,6 +14,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -262,12 +263,27 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
     }
 
     if (state.loading) ThetaLinearProgress(Modifier.fillMaxWidth())
-    val readingHistory = !isAtBottom && (!tail.following || stream.isEmpty())
+    // A shrinking viewport is not a user scroll. Avoid briefly inserting the jump pill
+    // (and its extra bottom padding) in the middle of the IME animation.
+    val readingHistory = !isAtBottom && !tail.following
     val showOutlinePill = qaOnly || state.showingOlder || state.older != null ||
         (turns.size >= 2 && (!state.active || readingHistory))
     val showJumpBottom = state.showingOlder || (readingHistory && (timelineEntries.isNotEmpty() || stream.isNotEmpty()))
     val bottomChrome = chromePadding.calculateBottomPadding()
     val navigationClearance = if (showOutlinePill || showJumpBottom) 56.dp else 12.dp
+
+    LaunchedEffect(listState, tail, pageActive, state.showingOlder) {
+        if (!pageActive || state.showingOlder) return@LaunchedEffect
+        var previous = listState.layoutInfo.viewportSize.height
+        snapshotFlow { listState.layoutInfo.viewportSize.height }.collect { height ->
+            val delta = chatViewportFollowDelta(previous, height, initialScrollDone && tail.following,
+                listState.isScrollInProgress)
+            previous = height
+            // Never seek to an item here. A frame may shrink by only a few pixels, or the
+            // entire list may still fit; scrollBy clamps that delta to the actual overflow.
+            if (delta > 0 && listState.canScrollForward) listState.scrollBy(delta.toFloat())
+        }
+    }
 
     LaunchedEffect(bottomChrome, state.showingOlder, pageActive) {
         withFrameNanos { }
