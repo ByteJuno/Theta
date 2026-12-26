@@ -78,7 +78,10 @@ internal fun WorkspaceChangesSheet(changes: WorkspaceChanges, directory: String,
                                 items(result.rows) { row ->
                                     val added = row.new != null
                                     val tint = if (added) colors.primary else colors.error
-                                    val label = if (added) "+${row.new}" else "−${row.old}"
+                                    val label = buildString {
+                                        append(if (added) '+' else '−')
+                                        append(row.new ?: row.old)
+                                    }
                                     Row(Modifier.fillMaxWidth().background(tint.copy(alpha = 0.08f)).padding(4.dp)) {
                                         Text(label, Modifier.widthIn(min = 52.dp), color = tint, fontFamily = ThetaMonospace,
                                             style = MaterialTheme.typography.bodySmall)
@@ -107,6 +110,6 @@ private fun ChangeHeader(change: WorkspaceChange, modifier: Modifier) {
     val time = remember(strings, change) { strings.dateTime(change.time) }
     Column(modifier.fillMaxWidth().padding(vertical = 12.dp)) {
         Text(change.path, style = MaterialTheme.typography.titleMedium)
-        Text("$action · $time", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(strings.get(R.string.changes_header, action, time), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
