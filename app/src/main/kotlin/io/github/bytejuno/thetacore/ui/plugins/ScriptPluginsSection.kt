@@ -21,6 +21,9 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.uiStrings
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 
 /**
  * Displays installed compilation-free script ZIP packages and local hot-reload scripts.
@@ -39,11 +42,36 @@ internal fun ScriptPluginsSection(
     onRunScript: ((ManagedScriptEntry) -> Unit)? = null,
     onImportScript: (() -> Unit)? = null,
     onAskAiCreateScript: (() -> Unit)? = null,
+    onRollbackScript: ((ManagedScriptEntry) -> Boolean)? = null,
 ) {
     if (entries.isEmpty() && !showEmptyWorkbench) return
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     var deleting by remember { mutableStateOf<ManagedScriptEntry?>(null) }
+    val scope = rememberCoroutineScope()
+    var reverting by remember { mutableStateOf<ManagedScriptEntry?>(null) }
+    var rolling by remember { mutableStateOf(false) }
+    var rollbackFailed by remember { mutableStateOf(false) }
+    reverting?.let { entry ->
+        ThetaConfirmDialog(
+            title = strings.get(R.string.script_restore_version),
+            message = strings.get(R.string.script_restore_confirm, entry.name, entry.versionCode.toString(), entry.rollbackCode.toString()),
+            confirmLabel = strings.get(R.string.script_restore_version),
+            dismissLabel = strings.get(R.string.cancel),
+            destructive = true,
+            onConfirm = {
+                reverting = null
+                rolling = true
+                scope.launch {
+                    try {
+                        rollbackFailed = !withContext(Dispatchers.IO) { runCatching { onRollbackScript?.invoke(entry) == true }.getOrDefault(false) }
+                    } finally { rolling = false }
+                }
+            },
+            onDismiss = { reverting = null },
+        )
+    }
+    if (rollbackFailed) Text(strings.get(R.string.script_restore_failed), color = colors.error)
     deleting?.let { entry ->
         ThetaConfirmDialog(
             title = strings.get(R.string.batch_d_script_delete_title),
@@ -100,6 +128,8 @@ internal fun ScriptPluginsSection(
         PluginCard {
             PluginPackageHeading(entry.name, entry.toolKey, PluginIconSpec.script(entry))
             PluginBadge(strings.get(if (entry.isZipPackage) R.string.script_plugins_kind_zip else R.string.script_plugins_kind_local))
+            entry.shadowedBy?.let { Text(strings.get(R.string.script_shadowed, it), color = colors.error) }
+            entry.versionCode?.let { Text(strings.get(R.string.script_current_version, it.toString())) }
             if (entry.description.isNotBlank()) {
                 Text(
                     text = entry.description,
@@ -128,7 +158,10 @@ internal fun ScriptPluginsSection(
                         ),
                     )
                 }
-                if (onRunScript != null) {
+                if (entry.rollbackCode != null && onRollbackScript != null && !rolling) {
+                    ThetaTextButton(onClick = { reverting = entry }) { Text(strings.get(R.string.script_restore_version)) }
+                }
+                if (onRunScript != null && entry.enabled && entry.shadowedBy == null) {
                     ThetaTextButton(onClick = { onRunScript(entry) }) {
                         Text(strings.get(R.string.script_workbench_run))
                     }

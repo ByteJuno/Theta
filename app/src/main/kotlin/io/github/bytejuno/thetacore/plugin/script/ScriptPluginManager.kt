@@ -28,6 +28,7 @@ internal data class InstalledScriptPackageRecord(
     val zipPath: String,
     val runtimeDir: String,
     val enabled: Boolean,
+    val rollbackCode: Long? = null,
 )
 
 /**
@@ -93,6 +94,10 @@ internal class ScriptPluginManager(
         require(zipFile.isFile) { "Script ZIP file not found: ${zipFile.absolutePath}" }
         val manifest = readManifestFromZip(zipFile)
         synchronized(lock) {
+            val previous = packages[manifest.id]
+            require(previous?.versionCode != manifest.versionCode && previous?.rollbackCode != manifest.versionCode) {
+                "Use a new versionCode or restore the previous version from the script workbench"
+            }
             val destZipDir = File(File(pluginsStorageRoot, manifest.id), manifest.versionCode.toString())
             destZipDir.mkdirs()
             val storedZip = File(destZipDir, "plugin.zip")
@@ -106,13 +111,12 @@ internal class ScriptPluginManager(
             // Verify every declared tool entry exists inside the extracted package.
             manifest.tools.forEach { tool ->
                 val f = File(runtimeDir, tool.entryFile).canonicalFile
-                if (!f.isFile || !f.path.startsWith(runtimeDir.canonicalFile.path)) {
+                if (!f.isFile || !f.path.startsWith(runtimeDir.canonicalFile.path + File.separator)) {
                     throw IOException("Declared script entry not found in package: ${tool.entryFile}")
                 }
                 runCatching { f.setExecutable(true, false) }
             }
 
-            val previous = packages[manifest.id]
             runner.cancelNamespace(manifest.id)
             packages[manifest.id] = InstalledScriptPackageRecord(
                 id = manifest.id,
@@ -122,11 +126,56 @@ internal class ScriptPluginManager(
                 zipPath = storedZip.absolutePath,
                 runtimeDir = runtimeDir.absolutePath,
                 enabled = previous?.enabled ?: true,
+                rollbackCode = previous?.versionCode,
             )
             saveStateLocked()
             refreshLocked()
         }
         return manifest
+    }
+
+    /** Only the previously installed version may be restored, not arbitrary leftover directories. */
+    fun rollback(entry: ManagedScriptEntry): Boolean = synchronized(lock) {
+        val current = packages[entry.id] ?: return false
+        val code = current.rollbackCode ?: return false
+        if (recoverySuspended || !entry.isZipPackage || current.versionCode != entry.versionCode ||
+            entry.rollbackCode != code || code == current.versionCode) return false
+        val zip = File(pluginsStorageRoot, "${current.id}/$code/plugin.zip")
+        val dir = File(extractedRoot, "${current.id}/$code")
+        val manifest = readManifestFromZip(zip)
+        if (manifest.id != current.id || manifest.versionCode != code ||
+            ScriptMetadataParser.parsePackageManifest(File(dir, "theta-plugin.json").readText()) != manifest) return false
+        ZipFile(zip).use { archive ->
+            for (tool in manifest.tools) {
+                val file = File(dir, tool.entryFile).canonicalFile
+                if (!file.isFile || !file.path.startsWith(dir.canonicalPath + File.separator)) return false
+                val source = archive.getEntry(tool.entryFile) ?: return false
+                if (source.size != file.length()) return false
+                val crc = java.util.zip.CRC32()
+                file.inputStream().use { input ->
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        crc.update(buffer, 0, n)
+                    }
+                }
+                if (crc.value != source.crc) return false
+            }
+        }
+        runner.cancelNamespace(current.id)
+        packages[current.id] = InstalledScriptPackageRecord(current.id, manifest.name, manifest.version,
+            code, zip.absolutePath, dir.absolutePath, current.enabled, current.versionCode)
+        try {
+            saveStateLocked()
+            refreshLocked()
+        } catch (error: Exception) {
+            packages[current.id] = current
+            saveStateLocked()
+            refreshLocked()
+            throw error
+        }
+        true
     }
 
     fun setPackageEnabled(packageId: String, enabled: Boolean): Boolean {
@@ -187,7 +236,7 @@ internal class ScriptPluginManager(
             disabledLocalScripts.remove(target.canonicalPath)
             saveStateLocked()
             refreshLocked()
-            return mutableEntries.value.firstOrNull { it.path == target.absolutePath || it.toolKey == "script/local/$cleanName" }
+            return mutableEntries.value.firstOrNull { it.path == target.absolutePath }
                 ?: ManagedScriptEntry(
                     id = "local/$cleanName",
                     namespace = "local",
@@ -296,6 +345,7 @@ internal class ScriptPluginManager(
                     version = manifest.version,
                     versionCode = manifest.versionCode,
                     toolKeys = keys,
+                    rollbackCode = rec.rollbackCode,
                 )
             }
         }
@@ -306,6 +356,7 @@ internal class ScriptPluginManager(
             localScriptsDir,
             File(workspaceDirProvider(), "scripts").takeIf { it.canonicalPath != localScriptsDir.canonicalPath },
         )
+        val selectedPaths = mutableMapOf<String, String>()
         scanDirs.forEach { dir ->
             if (!dir.isDirectory) return@forEach
             val files = dir.listFiles()?.sortedBy { it.name } ?: return@forEach
@@ -316,7 +367,9 @@ internal class ScriptPluginManager(
                 val enabled = canonical !in disabledLocalScripts
                 val key = "script/local/${meta.name}"
                 val interp = ScriptMetadataParser.resolveInterpreter(file, meta.interpreter)
+                val shadowedBy = selectedPaths[meta.name].takeIf { enabled }
                 if (enabled && !localTools.containsKey(meta.name)) {
+                    selectedPaths[meta.name] = file.absolutePath
                     localTools[meta.name] = meta.name to runner.createTool("local", file, meta)
                 }
                 uiEntries += ManagedScriptEntry(
@@ -327,6 +380,7 @@ internal class ScriptPluginManager(
                     description = meta.description,
                     path = file.absolutePath,
                     interpreter = interp,
+                    shadowedBy = shadowedBy,
                     enabled = enabled,
                     isZipPackage = false,
                 )
@@ -405,6 +459,7 @@ internal class ScriptPluginManager(
                     zipPath = o["zipPath"]?.jsonPrimitive?.contentOrNull.orEmpty(),
                     runtimeDir = o["runtimeDir"]?.jsonPrimitive?.contentOrNull.orEmpty(),
                     enabled = o["enabled"]?.jsonPrimitive?.booleanOrNull ?: true,
+                    rollbackCode = o["rollbackCode"]?.jsonPrimitive?.longOrNull,
                 )
                 if (File(rec.runtimeDir).isDirectory) packages[id] = rec
             }
@@ -424,6 +479,7 @@ internal class ScriptPluginManager(
                         put("zipPath", rec.zipPath)
                         put("runtimeDir", rec.runtimeDir)
                         put("enabled", rec.enabled)
+                        rec.rollbackCode?.let { put("rollbackCode", it) }
                     }
                 }
             }
@@ -431,7 +487,12 @@ internal class ScriptPluginManager(
                 disabledLocalScripts.forEach { path -> put(path, true) }
             }
         }.toString()
-        stateFile.writeText(payload, Charsets.UTF_8)
+        val staged = File.createTempFile("state-", ".tmp", extractedRoot)
+        try {
+            staged.writeText(payload, Charsets.UTF_8)
+            java.nio.file.Files.move(staged.toPath(), stateFile.toPath(),
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        } finally { staged.delete() }
     }
 
     companion object {
