@@ -33,6 +33,7 @@ internal class SessionWakeupCoordinator(
     private val runHttpProbe: (suspend (url: String) -> WatchProbeResult)? = null,
     private val presence: ChatTaskPresence = ChatTaskPresence.None,
     private val stopDelegation: (String) -> Unit = {},
+    private val wakeBlockReason: ((String) -> Int?)? = null,
     private val wakeSession: suspend (String, SessionWakeupEvent) -> WakeDeliveryResult,
 ) {
     private val gate = Mutex()
@@ -44,6 +45,7 @@ internal class SessionWakeupCoordinator(
     private val continuing = mutableMapOf<String, TaskCheckpoint>()
     private val draining = mutableSetOf<String>()
     private val blockedEvents = mutableSetOf<String>()
+    private val blockedReasons = mutableMapOf<String, Int>()
     private val deferredIdle = mutableSetOf<String>()
     private val limitReached = mutableSetOf<String>()
     private val watchJobs = mutableMapOf<String, Job>()
@@ -368,7 +370,10 @@ internal class SessionWakeupCoordinator(
 
             for ((sessionId, watches) in primaryBySession) {
                 affectedSessions += sessionId
-                if (exit.stoppedExplicitly) continue
+                if (exit.stoppedExplicitly) {
+                    newEvents.removeAll { it.sessionId == sessionId && it.terminalSessionId == exit.sessionId }
+                    continue
+                }
                 val fallback = book.watches.filter {
                     it.sessionId == sessionId && it.id !in removeIds && it.cancelCondition == WakeupCancelCondition.ANY_EVENT
                 }
@@ -581,6 +586,35 @@ internal class SessionWakeupCoordinator(
         return true
     }
 
+    suspend fun cancelTerminalWatches(sessionId: String, terminalSessionId: String? = null): Int {
+        ensureInitialized()
+        val (removedWatches, removedCount) = gate.withLock {
+            val matches = book.watches.filter {
+                it.sessionId == sessionId &&
+                    if (terminalSessionId != null) it.terminalSessionId == terminalSessionId else it.terminalSessionId != null
+            }
+            val pendingMatches = if (sessionId in draining) emptyList() else book.pendingEvents.filter {
+                it.sessionId == sessionId &&
+                    if (terminalSessionId != null) it.terminalSessionId == terminalSessionId else it.terminalSessionId != null
+            }
+            if (matches.isEmpty() && pendingMatches.isEmpty()) return 0
+            val watchIds = matches.mapTo(mutableSetOf()) { it.id }
+            val pendingIds = pendingMatches.mapTo(mutableSetOf()) { it.id }
+            matches.forEach { mark(sessionId, it.id, it.label, WakeupTaskPhase.CANCELLED) }
+            pendingMatches.forEach { mark(sessionId, it.watchId, it.label, WakeupTaskPhase.CANCELLED) }
+            blockedEvents.removeAll(pendingIds)
+            pendingIds.forEach { blockedReasons.remove(it) }
+            book = book.copy(
+                watches = book.watches.filterNot { it.id in watchIds },
+                pendingEvents = book.pendingEvents.filterNot { it.id in pendingIds },
+            )
+            persistAndPublishLocked()
+            matches to (matches.size + pendingMatches.size)
+        }
+        if (removedWatches.isNotEmpty()) cleanupRemovedWatches(removedWatches)
+        return removedCount
+    }
+
     suspend fun cancelAllForSession(sessionId: String): Int {
         val removed = gate.withLock {
             ensureLoadedLocked()
@@ -738,7 +772,14 @@ internal class SessionWakeupCoordinator(
                     persistAndPublishLocked()
                 }
                 WakeDeliveryResult.DEFERRED_BUSY, WakeDeliveryResult.BLOCKED -> {
-                    if (result == WakeDeliveryResult.BLOCKED) blockedEvents += event.id else blockedEvents -= event.id
+                    if (result == WakeDeliveryResult.BLOCKED) {
+                        blockedEvents += event.id
+                        val reason = wakeBlockReason?.invoke(sessionId)
+                        if (reason != null) blockedReasons[event.id] = reason else blockedReasons.remove(event.id)
+                    } else {
+                        blockedEvents -= event.id
+                        blockedReasons.remove(event.id)
+                    }
                     publishWatchesLocked()
                 }
             }
@@ -833,12 +874,18 @@ internal class SessionWakeupCoordinator(
             }
         // Do not disappear between process exit and admission of the continuation. Keep the
         // observation list separate from the durable registration list used to arm timers.
-        blockedEvents.retainAll(book.pendingEvents.map { it.id }.toSet())
+        val liveEventIds = book.pendingEvents.map { it.id }.toSet()
+        blockedEvents.retainAll(liveEventIds)
+        blockedReasons.keys.retainAll(liveEventIds)
         val displayed = grouped.toMutableMap()
         book.pendingEvents.groupBy { it.sessionId }.forEach { (session, events) ->
             val pending = events.map { event ->
-                SessionWakeupSummary(event.id, event.kind, event.label, null, event.terminalSessionId, 0,
-                    awaitingDelivery = true, blocked = event.id in blockedEvents)
+                SessionWakeupSummary(
+                    event.id, event.kind, event.label, null, event.terminalSessionId, 0,
+                    awaitingDelivery = true,
+                    blocked = event.id in blockedEvents,
+                    blockedReasonRes = blockedReasons[event.id],
+                )
             }
             displayed[session] = pending + grouped[session].orEmpty()
         }

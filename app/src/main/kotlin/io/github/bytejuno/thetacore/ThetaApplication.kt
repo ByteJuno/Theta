@@ -75,6 +75,7 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
             runHttpProbe = io.github.bytejuno.thetacore.chat.httpWatchProbe(watchWebHttp),
             presence = chatTaskPresence,
             stopDelegation = { builtinSubagents.background?.stopSession(it) },
+            wakeBlockReason = { sessionId -> chat.lastWakeBlockReason(sessionId) },
             wakeSession = { sessionId, event -> chat.wakeFromEvent(sessionId, event) },
         )
     }

@@ -177,6 +177,7 @@ internal data class SessionWakeupSummary(
     val checkCount: Int = 0,
     val awaitingDelivery: Boolean = false,
     val blocked: Boolean = false,
+    val blockedReasonRes: Int? = null,
     val held: Boolean = false,
 )
 

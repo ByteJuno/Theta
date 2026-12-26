@@ -41,15 +41,22 @@ internal typealias TerminalBgWatchRegistrar = suspend (
     wakeupPrompt: String?,
 ) -> String?
 
+/** Host callback cancelling reactive wakeup watches and pending exit events for stopped terminals. */
+internal typealias TerminalBgWatchCanceller = suspend (
+    sessionId: String,
+    terminalSessionId: String?,
+) -> Int
+
 internal fun terminalBuiltInTools(
     bridge: TerminalBridge,
     linuxManager: LinuxEnvironmentManager? = null,
     projects: ProjectDirectories = ProjectDirectories(),
     registerWatch: TerminalBgWatchRegistrar? = null,
+    cancelWatch: TerminalBgWatchCanceller? = null,
     hostEnvironmentProvider: () -> LinuxHostEnvironment = { LinuxHostEnvironment() },
 ): List<Tool> = listOf(
     TerminalExecTool(bridge, projects),
-    TerminalBgManageTool(bridge, linuxManager, projects, registerWatch, hostEnvironmentProvider),
+    TerminalBgManageTool(bridge, linuxManager, projects, registerWatch, cancelWatch, hostEnvironmentProvider),
 )
 
 private fun parseTerminalMode(raw: String?): TerminalMode = when (raw?.trim()?.lowercase()) {
@@ -145,6 +152,7 @@ private class TerminalBgManageTool(
     private val linuxManager: LinuxEnvironmentManager?,
     private val projects: ProjectDirectories,
     private val registerWatch: TerminalBgWatchRegistrar?,
+    private val cancelWatch: TerminalBgWatchCanceller?,
     private val hostEnvironmentProvider: () -> LinuxHostEnvironment,
 ) : Tool {
     override val id = "terminal_bg_manage"
@@ -311,10 +319,18 @@ private class TerminalBgManageTool(
                 val sid = args["sessionId"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
                     ?: return@runTerminalTool ToolResult("Action 'stop' requires 'sessionId'", isError = true, effect = ToolEffect.NONE)
                 val stopped = bridge.stopSession(sid)
-                ToolResult(if (stopped) "Stopped session $sid" else "Session $sid not found", isError = !stopped, effect = if (stopped) ToolEffect.APPLIED else ToolEffect.NONE)
+                val cancelledWatches = runCatching { cancelWatch?.invoke(env.sessionId, sid) ?: 0 }.getOrDefault(0)
+                val changed = stopped || cancelledWatches > 0
+                val summary = when {
+                    stopped -> "Stopped session $sid"
+                    cancelledWatches > 0 -> "Session $sid already exited; cleared $cancelledWatches pending wakeup(s)"
+                    else -> "Session $sid not found"
+                }
+                ToolResult(summary, isError = !changed, effect = if (changed) ToolEffect.APPLIED else ToolEffect.NONE)
             }
             "stop_all" -> {
                 val count = bridge.stopAllSessions()
+                runCatching { cancelWatch?.invoke(env.sessionId, null) }
                 ToolResult("Stopped $count background terminal session(s)", effect = ToolEffect.APPLIED)
             }
             "linux_status" -> {

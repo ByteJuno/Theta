@@ -1902,11 +1902,22 @@ internal class ChatSessionOwner(
         return if (instructions.isEmpty()) note else instructions + "\n\n" + note
     }
 
+    private val lastWakeBlockReasons = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    internal fun lastWakeBlockReason(sessionId: String): Int? = lastWakeBlockReasons[sessionId]
+
     internal suspend fun wakeFromEvent(sessionId: String, event: SessionWakeupEvent): WakeDeliveryResult = gate.withLock {
         if (sessionId in activeRuns) return@withLock WakeDeliveryResult.DEFERRED_BUSY
+        lastWakeBlockReasons.remove(sessionId)
         val host = tools ?: service().also { tools = it }
-        if (host.submissionsClosed) return@withLock WakeDeliveryResult.BLOCKED
-        val store = host.sessionStore ?: return@withLock WakeDeliveryResult.BLOCKED
+        if (host.submissionsClosed) {
+            lastWakeBlockReasons[sessionId] = R.string.queue_block_restart
+            return@withLock WakeDeliveryResult.BLOCKED
+        }
+        val store = host.sessionStore ?: run {
+            lastWakeBlockReasons[sessionId] = R.string.queue_block_restart
+            return@withLock WakeDeliveryResult.BLOCKED
+        }
         if (store.sessionMetadata.isDelegated(sessionId) || !store.sessionMetadata.isVisibleChat(sessionId)) {
             return@withLock WakeDeliveryResult.MISSING_SESSION
         }
@@ -1915,13 +1926,16 @@ internal class ChatSessionOwner(
         val disk = displayed ?: store.openHistory(sessionId)
         try {
             if (ownsNewHandle) prepareSelectedHistory(disk, host)
-            if (chatControlsBlocked(disk, host)) {
+            val blockReason = chatBlockReason(disk, host)
+            if (blockReason != null) {
+                lastWakeBlockReasons[sessionId] = blockReason
                 if (ownsNewHandle) disk.close()
                 return@withLock WakeDeliveryResult.BLOCKED
             }
             val snapshot = try {
                 resolveConfiguration(sessionId, disk.chatContext()?.modelRoute)
-            } catch (_: ProviderSettingsException) {
+            } catch (error: ProviderSettingsException) {
+                lastWakeBlockReasons[sessionId] = errorLabel(error)
                 if (ownsNewHandle) disk.close()
                 return@withLock WakeDeliveryResult.BLOCKED
             }
@@ -1943,6 +1957,7 @@ internal class ChatSessionOwner(
             if (ownsNewHandle && activeRuns[sessionId]?.history !== disk) {
                 runCatching { disk.close() }
             }
+            lastWakeBlockReasons[sessionId] = errorLabel(error)
             recordDiagnostic(error)
             WakeDeliveryResult.BLOCKED
         }

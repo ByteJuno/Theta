@@ -304,7 +304,7 @@ internal fun ChatState.queueHoldLabel(): Int = queued?.blockedReason ?: when {
 internal fun chatControlsBlocked(disk: SqliteRunHistory, host: HostToolExecutionService,
     allowInterrupted: Boolean = false): Boolean = chatBlockReason(disk, host, allowInterrupted) != null
 
-private fun chatBlockReason(disk: SqliteRunHistory, host: HostToolExecutionService, allowInterrupted: Boolean): Int? {
+internal fun chatBlockReason(disk: SqliteRunHistory, host: HostToolExecutionService, allowInterrupted: Boolean = false): Int? {
     if (host.submissionsClosed) return R.string.queue_block_restart
     if (disk.hasPendingIntent() || disk.pendingStep(host.ledger) != null) return R.string.queue_block_step
     if (disk.retryReconciliation() != null) return R.string.queue_block_unknown

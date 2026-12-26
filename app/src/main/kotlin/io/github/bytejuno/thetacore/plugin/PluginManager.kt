@@ -399,6 +399,11 @@ internal class PluginManager(context: Context,
                         )
                     }
                 },
+                cancelWatch = (app as? io.github.bytejuno.thetacore.ThetaApplication)?.let { host ->
+                    { sessionId, terminalSessionId ->
+                        host.sessionWakeups.cancelTerminalWatches(sessionId, terminalSessionId)
+                    }
+                },
             ),
             browserTools = io.github.bytejuno.thetacore.browser.BrowserRuntime.get(app).tools(),
             scriptTools = io.github.bytejuno.thetacore.plugin.script.ScriptRuntime.get(app).tools(),

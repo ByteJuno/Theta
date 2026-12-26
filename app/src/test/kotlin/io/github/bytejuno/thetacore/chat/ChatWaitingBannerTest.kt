@@ -140,4 +140,40 @@ class ChatWaitingBannerTest {
     @Test fun hyperConditionWatchBannerRendersLiveCheckedAgo() = verifyConditionWatchBanner(UiStyle.HYPER)
 
     @Test fun materialConditionWatchBannerRendersLiveCheckedAgo() = verifyConditionWatchBanner(UiStyle.MATERIAL3)
+
+    @Test fun blockedBannerDisplaysSpecificBlockReasonWhenProvided() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val wakeups = listOf(
+                SessionWakeupSummary(
+                    id = "w-blocked",
+                    kind = SessionWakeupKind.PROCESS_EXIT,
+                    label = "PR #389 CI",
+                    triggerAtMs = null,
+                    terminalSessionId = "term-1",
+                    remainingIterations = 0,
+                    awaitingDelivery = true,
+                    blocked = true,
+                    blockedReasonRes = R.string.queue_block_unknown,
+                ),
+            )
+            val view = ComposeView(activity)
+            activity.setContentView(view)
+            view.setContent {
+                ThetaTheme {
+                    ChatWaitingBanner(
+                        wakeups = wakeups,
+                        limitReached = false,
+                        onCheckNow = {},
+                        onCancel = {},
+                    )
+                }
+            }
+            rule.waitForIdle()
+            rule.onNodeWithText(activity.getString(R.string.queue_block_unknown)).assertIsDisplayed()
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
 }
