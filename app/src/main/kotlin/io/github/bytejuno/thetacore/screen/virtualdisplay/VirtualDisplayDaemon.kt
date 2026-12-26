@@ -148,7 +148,7 @@ private class DaemonDisplay : AutoCloseable {
     fun execute(command: VirtualDisplayCommand): JsonObject {
         val id = requireNotNull(display).display.displayId
         return when (command.operation) {
-            "capture" -> capture()
+            "capture" -> capture(preview = "preview" in command.args)
             "ping" -> buildJsonObject { put("displayId", id) }
             "move_to_main" -> {
                 val pkg = command.args["packageName"]?.jsonPrimitive?.contentOrNull?.trim()
@@ -163,9 +163,9 @@ private class DaemonDisplay : AutoCloseable {
         }
     }
     fun dimensions() = size
-    private fun capture(): JsonObject {
+    private fun capture(preview: Boolean): JsonObject {
         val source = requireNotNull(reader)
-        return frames.capture {
+        return frames.capture(waitForFirst = !preview) {
             source.acquireLatestImage()?.use { frame ->
                 val plane = frame.planes.single()
                 require(plane.pixelStride == 4)
@@ -201,7 +201,7 @@ internal class VirtualDisplayFrames(
     private var latest: CaptureFrame? = null
     private var closed = false
 
-    fun capture(acquire: () -> CaptureFrame?): CaptureFrame {
+    fun capture(waitForFirst: Boolean = true, acquire: () -> CaptureFrame?): CaptureFrame {
         val deadline = now() + 4000
         while (true) {
             synchronized(this) { if (closed) throw VirtualDisplayFailure("SESSION_STOPPED") }
@@ -212,7 +212,7 @@ internal class VirtualDisplayFrames(
                 if (fresh != null) latest = fresh
                 latest?.let { return it }
             }
-            if (now() >= deadline) throw VirtualDisplayFailure("FRAME_UNAVAILABLE")
+            if (!waitForFirst || now() >= deadline) throw VirtualDisplayFailure("FRAME_UNAVAILABLE")
             pause()
         }
     }

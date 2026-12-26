@@ -26,4 +26,8 @@
     <string name="virtual_preview_expand">预览</string>
     <string name="virtual_preview_collapse">收起</string>
     <string name="virtual_preview_touch_hint">可直接在预览画面点按或滑动操控</string>
+    <string name="virtual_preview_wait_app">虚拟屏已就绪，等待应用启动</string>
+    <string name="virtual_preview_stale">上次画面 · 预览恢复前已暂停触控</string>
+    <string name="virtual_preview_refresh">刷新预览</string>
+    <string name="virtual_preview_reconnect">重新连接预览</string>
 </resources>

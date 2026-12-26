@@ -219,4 +219,48 @@ class ShizukuVirtualDisplayTest {
         assertEquals(1, launches)
         assertEquals(1, fake.closes)
     }
+    @Test fun emptyDisplaySkipsCaptureAndLateExecutionBindingDoesNotTransferOwnership() = runTest {
+        var execution: String? = null
+        val fake = Fake()
+        val session = VirtualDisplaySession(fake, scope = backgroundScope, executionId = { execution })
+        session.use("run") { }
+        val generation = session.state.value.generation
+        assertNull(session.preview(generation))
+        assertEquals(0, fake.captures)
+        execution = "first"
+        session.use("run") { session.launched("test.app") }
+        execution = "other"
+        session.use("run") { }
+        assertEquals("first", session.state.value.executionId)
+        assertNotNull(session.preview(generation))
+        session.stop("run")
+    }
+
+    @Test fun transientPreviewOutageRetainsImageAndRecoversWithoutReopening() = runTest {
+        var calls = 0; var failures = 0; var shown: CaptureFrame? = null
+        val first = CaptureFrame(byteArrayOf(1), 64, 64, false)
+        val next = CaptureFrame(byteArrayOf(2), 64, 64, false)
+        val preview = VirtualDisplayPreview(backgroundScope, {
+            when (++calls) {
+                1 -> first
+                in 2..4 -> throw VirtualDisplayFailure("FRAME_UNAVAILABLE", connectionUsable = true)
+                else -> next
+            }
+        }, { shown = it }, { failures++ })
+        preview.update(3, true, true); advanceTimeBy(1700); runCurrent()
+        assertEquals(1, failures); assertSame(first, shown)
+        advanceTimeBy(1200); runCurrent(); assertSame(next, shown)
+        preview.close()
+    }
+
+    @Test fun manualReconnectRestartsStoppedPreviewOnlyWhileVisible() = runTest {
+        var calls = 0
+        val preview = VirtualDisplayPreview(backgroundScope, {
+            calls++; throw VirtualDisplayFailure("CHANNEL_LOST")
+        }, {})
+        preview.update(5, true, true); runCurrent()
+        preview.reconnect(); runCurrent(); assertEquals(2, calls)
+        preview.update(5, false, true); preview.reconnect(); runCurrent()
+        assertEquals(2, calls); preview.close()
+    }
 }
