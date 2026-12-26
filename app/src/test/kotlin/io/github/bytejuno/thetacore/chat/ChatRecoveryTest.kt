@@ -34,6 +34,15 @@ class ChatRecoveryTest {
     private val token = ChatRecoveryToken(identity, 1, checkpoint, null, ChatTaskContext("chain", "goal", 0, null, 4096))
     private fun state(value: ChatRecoveryToken? = token) = ChatState(loading = false, sessionId = "session", recovery = value)
 
+    @Test fun manualBudgetViewAddsDirectRetryWithoutOverridingSafetyGates() {
+        val refreshed = token.copy(checkpoint = checkpoint.copy(manualViewId = "view"))
+        assertTrue(ChatRecoveryAction.CONTINUE in recoveryActions(state(refreshed)))
+        assertTrue(recoveryActions(state(refreshed).copy(compacting = true)).isEmpty())
+        assertTrue(recoveryActions(state(refreshed.copy(identity = identity.copy(unattended = true)))).isEmpty())
+        assertEquals(setOf(ChatRecoveryAction.RETRY), recoveryActions(state(refreshed.copy(
+            reconciliation = RetryReconciliation("receipt", "session", "uncertain")))))
+    }
+
     @Test fun budgetOffersDistinctWindowAndSummaryPaths() {
         assertEquals(setOf(ChatRecoveryAction.READMIT, ChatRecoveryAction.SUMMARIZE), recoveryActions(state()))
         assertFalse(validRecoveryWindow(ChatRecoveryAction.READMIT, 4096, 4096))

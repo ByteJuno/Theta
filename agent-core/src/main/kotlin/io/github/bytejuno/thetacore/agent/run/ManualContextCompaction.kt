@@ -7,6 +7,20 @@ import io.github.bytejuno.thetacore.agent.protocol.*
 import kotlinx.coroutines.CancellationException
 import java.util.UUID
 
+private const val MANUAL_VIEW_REASON = "Manual context compaction"
+
+internal fun ContextCheckpoint.requiresSmallerRequest(): Boolean =
+    reason.contains("CONTEXT_TOO_LONG") || reason == "Truncated response; checkpoint required"
+
+// Bind the derived view to one pause, not just a revision: a failed retry can pause again
+// on exactly the same history. Manual views otherwise have no budget key.
+internal fun ContextCheckpoint.isManualViewFor(pause: ContextCheckpoint): Boolean =
+    version == 1 && kind == "VIEW" && reason == MANUAL_VIEW_REASON && !serverUnresolved && !unattended &&
+        pause.kind == "PAUSED" && pause.pauseClass == "BUDGET" && !pause.serverUnresolved && !pause.unattended &&
+        budgetKey == "manual:${pause.id}" && sessionId == pause.sessionId && taskChainId == pause.taskChainId &&
+        sourceRevision == pause.sourceRevision && sourceCount in 1..pause.sourceCount &&
+        goal == pause.goal.trim() && catalog == pause.catalog && !summary.isNullOrBlank()
+
 data class ManualCompactionResult(
     val compacted: Boolean,
     val summarizedMessages: Int = 0,
@@ -53,8 +67,15 @@ suspend fun compactSessionContext(
         runCatching { disk.saveCompactionStatus(record) }
         onStatus?.invoke(record)
     }
-    if (disk.hasPendingIntent() || disk.loadBarrier() != null || disk.retryReconciliation() != null ||
-        disk.loadCheckpoint()?.serverUnresolved == true) return ManualCompactionResult(false)
+    val checkpoint = disk.loadCheckpoint()
+    if (identity.unattended || disk.hasPendingIntent() || disk.loadBarrier() != null || disk.retryReconciliation() != null ||
+        checkpoint?.serverUnresolved == true) return ManualCompactionResult(false)
+    val pause = checkpoint?.takeUnless { it.kind in setOf("VIEW", "COMPLETE") }
+    if (pause != null && (pause.kind != "PAUSED" || pause.pauseClass != "BUDGET" || pause.unattended ||
+            pause.taskChainId != identity.taskChainId || pause.goal.trim() != goal.trim() ||
+            pause.catalog != definitions.sortedBy { it.modelName } || disk.checkpointInfo()?.id != pause.id)) {
+        return ManualCompactionResult(false)
+    }
     val source = disk.runSnapshot()
     if (source.messages.size < 2) return ManualCompactionResult(false)
     val records = source.messages.flatMap { it.parts.filterIsInstance<ContentPart.ToolCall>() }
@@ -62,8 +83,15 @@ suspend fun compactSessionContext(
     if (records.any { !it.state.terminal || it.pending != null || it.recoveryPending }) {
         return ManualCompactionResult(false)
     }
-    val existing = disk.loadView()?.takeIf {
-        it.version == 1 && it.sourceRevision <= source.revision && it.sourceCount in 0..source.messages.size &&
+    val durableLedger = records.map { it.atLedgerPrecision() }
+    if (pause != null && durableLedger != pause.ledger.map { it.atLedgerPrecision() }) return ManualCompactionResult(false)
+    val key = settingsKey(target.id, request, target.provider.contextConfigurationKey())
+    val previousView = disk.loadView()
+    val existing = previousView?.takeIf {
+        it.kind == "VIEW" && !it.serverUnresolved && it.sessionId == disk.sessionId &&
+            it.version == 1 && it.sourceRevision <= source.revision && it.sourceCount in 0..source.messages.size &&
+            (pause == null || it.settingsKey == key && it.catalog == pause.catalog &&
+                it.ledger.all { old -> old.atLedgerPrecision() in durableLedger }) &&
             it.sourceDigest == disk.verifiedSourceDigest(source, it.sourceCount)
     }
     val baseCount = existing?.sourceCount ?: 0
@@ -135,31 +163,38 @@ suspend fun compactSessionContext(
         sourceRevision = source.revision,
         sourceCount = splitIndex,
         sourceDigest = disk.verifiedSourceDigest(source, splitIndex),
-        settingsKey = settingsKey(target.id, request, target.provider.contextConfigurationKey()),
+        settingsKey = key,
         goal = safeGoal,
         steps = disk.accountingSteps(identity.taskChainId),
         retries = disk.accountingRetries(identity.taskChainId),
         kind = "VIEW",
         summary = summary,
-        reason = "Manual context compaction",
+        reason = MANUAL_VIEW_REASON,
         serverUnresolved = false,
-        ledger = records.map { it.atLedgerPrecision() },
+        ledger = durableLedger,
         catalog = definitions.sortedBy { it.modelName },
         pauseClass = "REVIEW",
-        budgetKey = "",
+        budgetKey = pause?.let { "manual:${it.id}" }.orEmpty(),
     )
     val afterMessages = saved.messages(source.messages)
     val afterTokens = runCatching { budget.tokens(copyRequest(request, afterMessages)) }.getOrNull()
-    if (beforeTokens != null && afterTokens != null && afterTokens >= beforeTokens) {
-        // A media-heavy conversation can still be unblocked by a summary with a similar token count.
-        val limit = summaryModel.memoryLimit
-        if (limit.admits(beforeMessages) || !limit.admits(afterMessages)) {
-            reportStatus(CompactionStatus.FAILED, reason = "No token reduction", beforeTokens = beforeTokens, afterTokens = afterTokens)
-            return ManualCompactionResult(false, beforeEstimatedTokens = beforeTokens,
-                afterEstimatedTokens = afterTokens, noReduction = true)
-        }
+    // Memory pressure can be relieved by dropping media, but a provider rejection needs
+    // a demonstrably smaller request before skipping the loop's forced compaction.
+    val limit = summaryModel.memoryLimit
+    val noReduction = when {
+        beforeTokens == null || afterTokens == null -> pause?.requiresSmallerRequest() == true
+        afterTokens < beforeTokens -> false
+        else -> pause?.requiresSmallerRequest() == true || limit.admits(beforeMessages) || !limit.admits(afterMessages)
     }
-    disk.saveCheckpoint(saved, CompactionEstimates(saved.id, beforeTokens, afterTokens))
+    if (noReduction) {
+        reportStatus(CompactionStatus.FAILED, reason = "No token reduction", beforeTokens = beforeTokens, afterTokens = afterTokens)
+        return ManualCompactionResult(false, beforeEstimatedTokens = beforeTokens,
+            afterEstimatedTokens = afterTokens, noReduction = true)
+    }
+    if (!disk.saveManualView(saved, CompactionEstimates(saved.id, beforeTokens, afterTokens), checkpoint, previousView)) {
+        reportStatus(CompactionStatus.FAILED, reason = "Session changed", beforeTokens = beforeTokens)
+        return ManualCompactionResult(false)
+    }
     reportStatus(
         CompactionStatus.SUCCEEDED,
         beforeTokens = beforeTokens,

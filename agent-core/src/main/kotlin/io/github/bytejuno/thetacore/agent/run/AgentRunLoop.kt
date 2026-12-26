@@ -109,11 +109,20 @@ class AgentRunLoop(
             .asSequence().filter { it.role == Role.USER }.any { (budget.tokens(copyRequest(config, listOf(it))) ?: 0) > capacity }
     }
 
+    // Transient only: durable history and summary input always retain complete tool results.
+    private var toolTrimLevel = 0
+    private fun toolView(messages: List<Message>, level: Int = toolTrimLevel) = when (level) {
+        1 -> trimContextTools(messages, 4096, keepRecent = 2)
+        2 -> trimContextTools(messages, 1024, keepRecent = 1)
+        3 -> trimContextTools(messages, 512, keepRecent = 0)
+        else -> messages
+    }
+
     private fun requestMessages(source: HistorySnapshot): List<Message> {
         val view = contextView
         if (view != null) require(view.matches(source, view.settingsKey)) { "Active context source changed" }
         // Accepted recovery may change output reserve/model; never silently restore omitted raw pairs.
-        return view?.messages(source.messages) ?: source.messages
+        return toolView(view?.messages(source.messages) ?: source.messages)
     }
 
     private fun budgetKey(): String {
@@ -196,13 +205,13 @@ class AgentRunLoop(
             require(saved.taskChainId == identity.taskChainId && saved.goal == policy.goal)
             require(saved.catalog == tools.definitions.sortedBy { it.modelName })
             require(matches(saved, source, saved.settingsKey)) { "Budget readmission requires unchanged durable source" }
-            if (saved.budgetKey == budgetKey()) throw UnchangedBudgetReadmissionException()
             val records = tools.currentCheckpointRecords(sourceRecords)
             require(records.map { it.atLedgerPrecision() } == saved.ledger.map { it.atLedgerPrecision() } && !tools.checkpointBlocked(records))
             val existingView = loadReusableView(disk, source, policy, sourceRecords)
+            val manual = !identity.unattended && existingView?.isManualViewFor(saved) == true
+            if (!manual && saved.budgetKey == budgetKey()) throw UnchangedBudgetReadmissionException()
             val effectiveMessages = existingView?.messages(source.messages) ?: source.messages
-            val rejectedReadmit = saved.reason.contains("CONTEXT_TOO_LONG") ||
-                saved.reason == "Truncated response; checkpoint required"
+            val rejectedReadmit = saved.requiresSmallerRequest()
             if (isDefiniteMediaRejection(source, effectiveMessages, policy, existingView != null, rejectedReadmit)) {
                 localMediaFailure = "Image input disabled for active model"
                 return
@@ -211,7 +220,9 @@ class AgentRunLoop(
             admissionPending = true
             // Both a rejected input and an output that exhausted context require a smaller
             // request view before another generation. Keep recognizing persisted checkpoints.
-            rejectedContextReadmission = rejectedReadmit
+            rejectedContextReadmission = rejectedReadmit && !manual
+            contextView = existingView
+            return
         }
         if (policy.resumeCheckpointId != null) {
             require(saved != null && saved.id == policy.resumeCheckpointId && saved.kind == "CONTINUATION")
@@ -240,12 +251,10 @@ class AgentRunLoop(
             if (view != null) {
                 contextView = view
             }
-            if (policy.readmitBudgetCheckpointId == null) {
-                val effectiveMessages = view?.messages(source.messages) ?: source.messages
-                if (isDefiniteMediaRejection(source, effectiveMessages, policy, view != null, rejectedReadmission = false)) {
-                    localMediaFailure = "Image input disabled for active model"
-                    return
-                }
+            val effectiveMessages = view?.messages(source.messages) ?: source.messages
+            if (isDefiniteMediaRejection(source, effectiveMessages, policy, view != null, rejectedReadmission = false)) {
+                localMediaFailure = "Image input disabled for active model"
+                return
             }
         }
     }
@@ -258,7 +267,9 @@ class AgentRunLoop(
     ): ContextCheckpoint? {
         val saved = disk.loadCheckpoint()
         val view = disk.loadView() ?: saved?.takeIf { it.kind == "VIEW" } ?: return null
-        val maxReusableCount = if (policy.autoCompactActiveRun) source.messages.size else policy.priorMessageCount
+        val manual = saved != null && policy.readmitBudgetCheckpointId == saved.id &&
+            !identity.unattended && view.isManualViewFor(saved)
+        val maxReusableCount = if (policy.autoCompactActiveRun || manual) source.messages.size else policy.priorMessageCount
         if (view.sourceCount > maxReusableCount ||
             view.catalog != tools.definitions.sortedBy { it.modelName } ||
             !matches(view, source, settingsKey(target.id, config, target.provider.contextConfigurationKey()))
@@ -372,13 +383,13 @@ class AgentRunLoop(
             catalog = tools.definitions.sortedBy { it.modelName }, budgetKey = budgetKey())
     }
 
-    private suspend fun proactiveCompact(source: HistorySnapshot): Boolean {
+    private suspend fun proactiveCompact(source: HistorySnapshot, deep: Boolean): Boolean {
         if (proactiveDisabled || summaryFailed || serverLoopOpen || serverUnknown || admissionPending ||
             limits.stepLimitReached(steps + 1) || retries + 2 >= limits.maxRetries) return false
         val priorAttempts = summarySteps
         proactiveAttempt = true
         try {
-            if (compactPrior(source) || compactActiveRun(source, proactive = true)) {
+            if (compactPrior(source) || compactActiveRun(source, proactive = true, deep = deep)) {
                 inputSample = null
                 return true
             }
@@ -413,11 +424,11 @@ class AgentRunLoop(
             "${identity.sessionId}@${source.revision}") ?: return false
         val saved = checkpoint(source, policy.priorMessageCount, summary, "VIEW", "Prior history summary", false,
             tools.currentCheckpointRecords(records))
-        val summarized = saved.messages(source.messages)
+        val summarized = toolView(saved.messages(source.messages))
         if (!requestViewLimit.admits(summarized)) return false
         val after = budget.tokens(copyRequest(config, summarized))
         if (requestViewLimit.admits(source.messages)) {
-            val before = budget.tokens(copyRequest(config, source.messages)) ?: return false
+            val before = budget.tokens(copyRequest(config, requestMessages(source))) ?: return false
             if (after == null || after >= before) return false
         }
         disk.saveCheckpoint(saved)
@@ -437,7 +448,7 @@ class AgentRunLoop(
     }
 
     /** Rolling active-run compaction at complete tool-step boundaries when explicitly enabled. */
-    private suspend fun compactActiveRun(source: HistorySnapshot, proactive: Boolean): Boolean {
+    private suspend fun compactActiveRun(source: HistorySnapshot, proactive: Boolean, deep: Boolean = false): Boolean {
         val policy = contextPolicy ?: return false
         if (!policy.autoCompactActiveRun || (policy.summaryModel == null && !hooks.hasCompactionHook) || summaryFailed) return false
         val disk = history as? SqliteRunHistory ?: return false
@@ -455,9 +466,9 @@ class AgentRunLoop(
             messages = source.messages,
             baseCount = baseCount,
             atomicEnds = ends,
-            minTailTurns = 2,
-            maxTailTurns = 4,
-            fallbackKeep = if (proactive) 1 else 0,
+            minTailTurns = if (deep) 1 else 2,
+            maxTailTurns = if (deep) 1 else 4,
+            fallbackKeep = if (proactive && !deep) 1 else 0,
         ) ?: return false
         if (!proactive && capacity != null) {
             fun fitsTail(split: Int): Boolean {
@@ -502,7 +513,7 @@ class AgentRunLoop(
         }
         val saved = checkpoint(source, splitIndex, summary, "VIEW", "Active run summary", false,
             tools.currentCheckpointRecords(records))
-        val summarized = saved.messages(source.messages)
+        val summarized = toolView(saved.messages(source.messages))
         if (!requestViewLimit.admits(summarized)) {
             recordCompactionStatus(CompactionStatus.FAILED, reason = "Summary exceeds memory limit", beforeTokens = beforeTokens)
             return false
@@ -722,9 +733,21 @@ class AgentRunLoop(
             }
             val estimate = budget.tokens(effectiveRequest)
             val capacity = budget.limit(effectiveRequest.model)
+            val canTrim = contextPolicy?.autoCompactActiveRun == true && !identity.unattended &&
+                !serverLoopOpen && !serverUnknown
+            // Rebuild through provider preparation and hooks, then re-estimate the final request.
+            if (canTrim && toolTrimLevel == 0 && estimate != null && capacity != null &&
+                estimate >= capacity * 0.60 && toolView(rawMessages, 1) !== rawMessages) {
+                toolTrimLevel = 1
+                continue
+            }
             if (estimate != null && capacity != null && estimate > capacity) {
                 pressure = "context"
                 if (!irreducible(view) && compactForBudget(view)) continue
+                if (canTrim && toolTrimLevel < 3 && toolView(rawMessages, 3) !== rawMessages) {
+                    toolTrimLevel = 3
+                    continue
+                }
                 return pauseContext(view, "Request budget exceeded; checkpoint required")
             }
             val proactivePolicy = contextPolicy
@@ -735,10 +758,11 @@ class AgentRunLoop(
             if (proactivePolicy != null && proactivePolicy.autoCompactActiveRun &&
                 (proactivePolicy.summaryModel != null || hooks.hasCompactionHook) &&
                 projected != null && estimate != null && capacity != null && lastProactiveCompactSize != view.messages.size &&
-                projected >= (capacity * proactivePolicy.proactiveCompactPercent.toLong()) / 100L) {
+                projected >= capacity * (if (contextView == null && proactivePolicy.priorMessageCount > 0)
+                    minOf(75, proactivePolicy.proactiveCompactPercent) else proactivePolicy.proactiveCompactPercent) / 100L) {
                 lastProactiveCompactSize = view.messages.size
                 pressure = "proactive"
-                if (!irreducible(view) && proactiveCompact(view)) continue
+                if (!irreducible(view) && proactiveCompact(view, deep = projected >= capacity * 0.95)) continue
             }
             pressure = "other"
             if (!mediaSupported(target, effectiveRequest)) return result(RunState.FAILED, "Image input disabled for active model")
@@ -826,9 +850,22 @@ class AgentRunLoop(
                     continue
                 }
                 if (terminal.error.code == ModelErrorCode.CONTEXT_TOO_LONG) pressure = "context"
-                if (terminal.error.code == ModelErrorCode.CONTEXT_TOO_LONG && n == 0 && !irreducible(view) && compactForBudget(view)) {
-                    causes[key] = n + 1
-                    continue
+                if (terminal.error.code == ModelErrorCode.CONTEXT_TOO_LONG && n < 3 &&
+                    retries < limits.maxRetries && !irreducible(view)) {
+                    // A provider can impose a smaller window than advertised. Each retry must
+                    // advance a checkpoint or actually shorten a tool result, never rerun tools.
+                    val nextLevel = if (n == 0) 2 else 3
+                    if (canTrim && toolTrimLevel < nextLevel && toolView(rawMessages, nextLevel) !== rawMessages) {
+                        toolTrimLevel = nextLevel
+                        retries++
+                        persistAccounting()
+                        causes[key] = n + 1
+                        continue
+                    }
+                    if (compactForBudget(view)) {
+                        causes[key] = n + 1
+                        continue
+                    }
                 }
                 if (recover(decision, terminal.error, effectiveRequest)) {
                     if (transient) transientCauses[endpoint] = n + 1 else causes[key] = n + 1
@@ -987,6 +1024,7 @@ class AgentRunLoop(
                 paused = 0 // The server loop ended; maxPaused bounds one continuation chain, maxSteps the run.
             }
             causes.clear()
+            if (toolTrimLevel > 1) toolTrimLevel = 1
             transientCauses.clear()
         }
         return result(RunState.PAUSED, "Step limit")
