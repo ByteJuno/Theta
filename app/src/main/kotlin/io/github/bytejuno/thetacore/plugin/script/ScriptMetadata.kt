@@ -48,6 +48,8 @@ internal data class ManagedScriptEntry(
     val version: String? = null,
     val versionCode: Long? = null,
     val toolKeys: List<String> = listOf(toolKey),
+    val shadowedBy: String? = null,
+    val rollbackCode: Long? = null,
 )
 
 internal object ScriptMetadataParser {

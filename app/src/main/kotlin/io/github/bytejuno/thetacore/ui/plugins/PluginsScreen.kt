@@ -299,6 +299,7 @@ internal fun PluginsScreen(
                                     else scriptRuntime.manager.setLocalScriptEnabled(entry.path, !entry.enabled)
                                 },
                                 onRefresh = { scriptRuntime.manager.refreshNow() },
+                                onRollbackScript = { entry -> scriptRuntime.manager.rollback(entry) },
                                 onDelete = { entry ->
                                     if (entry.isZipPackage) scriptRuntime.manager.uninstallPackage(entry.id)
                                     else scriptRuntime.manager.deleteLocalScript(entry.path)
