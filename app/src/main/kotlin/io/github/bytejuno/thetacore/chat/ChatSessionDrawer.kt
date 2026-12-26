@@ -133,6 +133,10 @@ internal fun ColumnScope.ChatSessionDrawer(
     var collapsedGroups by remember(drawerPrefs, open) {
         mutableStateOf(drawerPrefs.collapsed())
     }
+    var enabledShortcuts by remember(drawerPrefs, open) {
+        mutableStateOf(drawerPrefs.enabledShortcuts())
+    }
+    var customizingShortcuts by remember(open) { mutableStateOf(false) }
     var tasksSectionCollapsed by rememberSaveable { mutableStateOf(true) }
     var openTimelineTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     var openTimelineTitle by rememberSaveable { mutableStateOf<String?>(null) }
@@ -320,18 +324,66 @@ internal fun ColumnScope.ChatSessionDrawer(
     ) {
         if (!selecting && !searchActive && state.selectedGroup == SessionGroupFilter.All) item(key = DrawerNavKey.SHORTCUTS) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                DrawerNavRow(
-                    icon = R.drawable.ic_settings_automation,
-                    label = strings.get(R.string.drawer_tasks),
-                    onClick = { navigateFromDrawer(actions.automation) },
-                )
-                DrawerNavRow(
-                    icon = R.drawable.ic_drawer_plugins,
-                    label = strings.get(R.string.chat_plugins),
-                    badge = snapshot.enabledPlugins.takeIf { it > 0 },
-                    onClick = { navigateFromDrawer(actions.plugins) },
-                )
-                Spacer(Modifier.height(12.dp))
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        strings.get(R.string.drawer_shortcuts_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.onSurface,
+                        modifier = Modifier.weight(1f).semantics { heading() },
+                    )
+                    val customizeSource = remember { MutableInteractionSource() }
+                    Row(
+                        Modifier
+                            .hyperPressScale(true, customizeSource)
+                            .clip(thetaShape(Corner.CONTROL))
+                            .clickable(
+                                role = SemanticsRole.Button,
+                                interactionSource = customizeSource,
+                                indication = if (tokens.hyper) null else ripple(),
+                                onClick = { customizingShortcuts = true },
+                            )
+                            .heightIn(min = 36.dp)
+                            .padding(horizontal = 8.dp)
+                            .semantics { contentDescription = strings.get(R.string.drawer_shortcuts_dialog_title) },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_chat_edit),
+                            null,
+                            Modifier.size(15.dp),
+                            tint = colors.onSurfaceVariant,
+                        )
+                        Text(
+                            strings.get(R.string.drawer_shortcuts_customize),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                }
+                val activeShortcuts = drawerShortcutActions(actions).filter { it.shortcut.id in enabledShortcuts }
+                if (activeShortcuts.isEmpty()) {
+                    Text(
+                        strings.get(R.string.drawer_shortcuts_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                } else {
+                    activeShortcuts.forEach { entry ->
+                        DrawerNavRow(
+                            icon = entry.shortcut.iconRes,
+                            label = strings.get(entry.shortcut.labelRes),
+                            badge = if (entry.shortcut == DrawerShortcutItem.PLUGINS) snapshot.enabledPlugins.takeIf { it > 0 } else null,
+                            onClick = { navigateFromDrawer(entry.action) },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
             }
         }
         if (!selecting) item(key = DrawerNavKey.HISTORY_HEADING) {
@@ -771,7 +823,81 @@ internal fun ColumnScope.ChatSessionDrawer(
         return
     }
     drawerFooterContent()
+    if (open && customizingShortcuts) {
+        val available = drawerShortcutActions(actions)
+        ThetaDialog(
+            title = strings.get(R.string.drawer_shortcuts_dialog_title),
+            onDismissRequest = { customizingShortcuts = false },
+            confirmLabel = strings.get(R.string.chat_close),
+            onConfirm = { customizingShortcuts = false },
+            dismissLabel = strings.get(R.string.drawer_shortcuts_reset),
+            onDismiss = { enabledShortcuts = drawerPrefs.resetShortcuts() },
+        ) {
+            Text(
+                strings.get(R.string.drawer_shortcuts_dialog_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+            LazyColumn(
+                Modifier.fillMaxWidth().heightIn(max = 320.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                items(available, key = { it.shortcut.id }) { entry ->
+                    val checked = entry.shortcut.id in enabledShortcuts
+                    val rowSource = remember { MutableInteractionSource() }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(thetaShape(Corner.CONTROL))
+                            .clickable(
+                                role = SemanticsRole.Checkbox,
+                                interactionSource = rowSource,
+                                indication = if (tokens.hyper) null else ripple(),
+                            ) {
+                                enabledShortcuts = drawerPrefs.toggleShortcut(entry.shortcut.id)
+                            }
+                            .heightIn(min = 48.dp)
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            painterResource(entry.shortcut.iconRes),
+                            null,
+                            Modifier.size(20.dp),
+                            tint = if (checked) colors.primary else colors.onSurfaceVariant,
+                        )
+                        Text(
+                            strings.get(entry.shortcut.labelRes),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = colors.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Checkbox(checked = checked, onCheckedChange = null)
+                    }
+                }
+            }
+        }
+    }
+}
 
+private data class DrawerShortcutAction(
+    val shortcut: DrawerShortcutItem,
+    val action: () -> Unit,
+)
+
+private fun drawerShortcutActions(actions: ChatUiActions): List<DrawerShortcutAction> = buildList {
+    add(DrawerShortcutAction(DrawerShortcutItem.TASKS, actions.automation))
+    add(DrawerShortcutAction(DrawerShortcutItem.PLUGINS, actions.plugins))
+    add(DrawerShortcutAction(DrawerShortcutItem.MODELS, actions.providers))
+    actions.characters?.let { add(DrawerShortcutAction(DrawerShortcutItem.CHARACTERS, it)) }
+    add(DrawerShortcutAction(DrawerShortcutItem.PERSONAS, actions.personas))
+    add(DrawerShortcutAction(DrawerShortcutItem.WORKSPACE, actions.workspace))
+    add(DrawerShortcutAction(DrawerShortcutItem.MEMORY, actions.memory))
+    actions.generatedGallery?.let { add(DrawerShortcutAction(DrawerShortcutItem.GALLERY, it)) }
 }
 
 @Composable

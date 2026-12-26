@@ -16,6 +16,12 @@
     <string name="drawer_tasks">定时</string>
     <string name="drawer_workspace">工作区</string>
     <string name="drawer_memory">记忆</string>
+    <string name="drawer_shortcuts_title">快捷入口</string>
+    <string name="drawer_shortcuts_customize">自定义</string>
+    <string name="drawer_shortcuts_dialog_title">自定义侧栏快捷入口</string>
+    <string name="drawer_shortcuts_dialog_hint">选择要在侧边栏顶部展示的快捷设置项。</string>
+    <string name="drawer_shortcuts_reset">恢复默认</string>
+    <string name="drawer_shortcuts_empty">未固定快捷入口，点右上角“自定义”添加。</string>
     <string name="drawer_select_multiple">多选会话</string>
     <plurals name="drawer_selection_count">
         <item quantity="other">已选 %1$d 项</item>

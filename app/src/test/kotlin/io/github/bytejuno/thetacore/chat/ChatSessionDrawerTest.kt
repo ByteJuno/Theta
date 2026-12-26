@@ -222,4 +222,68 @@ class ChatSessionDrawerTest {
             rule.onNodeWithText(activity.getString(R.string.chat_delete_session)).assertIsNotEnabled()
         } finally { controller.pause().stop().destroy() }
     }
+
+    @Test fun customizeSidebarShortcutsPersistsAndResetsToDefaults() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val view = ComposeView(activity)
+            activity.setContentView(view)
+            var generation by mutableIntStateOf(0)
+            var modelsOpened = 0
+            val callbacks = actions().copy(
+                providers = { modelsOpened++ },
+                characters = {},
+            )
+            view.setContent {
+                ThetaTheme {
+                    key(generation) {
+                        Md3SessionDrawer {
+                            ChatSessionDrawer(
+                                ChatUiSnapshot(
+                                    ChatState(loading = false, sessions = emptyList()),
+                                    ModelSelectionState(),
+                                    ChatApprovalSettings(),
+                                    ChatPersonaState(busy = false),
+                                    "",
+                                    ChatDraftSnapshot("", emptyList(), null),
+                                    0,
+                                ),
+                                callbacks,
+                                true,
+                                { it() },
+                                {},
+                            )
+                        }
+                    }
+                }
+            }
+            fun text(id: Int) = rule.onNodeWithText(activity.getString(id))
+            // Defaults show Tasks and Plugins only.
+            text(R.string.drawer_tasks).assertIsDisplayed()
+            text(R.string.chat_plugins).assertIsDisplayed()
+            rule.onAllNodesWithText(activity.getString(R.string.drawer_models)).assertCountEquals(0)
+
+            // Open Customize dialog and enable Models shortcut.
+            rule.onNodeWithContentDescription(activity.getString(R.string.drawer_shortcuts_dialog_title)).performClick()
+            rule.onNode(hasText(activity.getString(R.string.drawer_models)) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed()
+                .performClick()
+            rule.onNode(hasText(activity.getString(R.string.chat_close)) and hasAnyAncestor(isDialog())).performClick()
+            text(R.string.drawer_models).assertIsDisplayed().performClick()
+            rule.runOnIdle { assertEquals(1, modelsOpened) }
+
+            // Selection persists across drawer recreation.
+            rule.runOnIdle { generation++ }
+            text(R.string.drawer_models).assertIsDisplayed()
+
+            // Reset restores defaults (Tasks + Plugins only).
+            rule.onNodeWithContentDescription(activity.getString(R.string.drawer_shortcuts_dialog_title)).performClick()
+            rule.onNode(hasText(activity.getString(R.string.drawer_shortcuts_reset)) and hasAnyAncestor(isDialog())).performClick()
+            rule.onNode(hasText(activity.getString(R.string.chat_close)) and hasAnyAncestor(isDialog())).performClick()
+            rule.onAllNodesWithText(activity.getString(R.string.drawer_models)).assertCountEquals(0)
+            text(R.string.drawer_tasks).assertIsDisplayed()
+            text(R.string.chat_plugins).assertIsDisplayed()
+        } finally { controller.pause().stop().destroy() }
+    }
 }

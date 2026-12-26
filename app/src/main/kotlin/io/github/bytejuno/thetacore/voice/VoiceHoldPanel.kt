@@ -87,6 +87,7 @@ import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 // Stay in the chat window: a focusable sheet would steal the microphone's pointer stream.
 private val LocalHoldInput = staticCompositionLocalOf<MutableState<Dictation?>?> { null }
+internal val LocalVoiceListeningState = staticCompositionLocalOf<MutableState<Boolean>?> { null }
 
 @Composable
 internal fun VoiceHoldHost(content: @Composable () -> Unit) {
@@ -109,9 +110,16 @@ internal fun VoiceHoldHost(content: @Composable () -> Unit) {
 @Composable
 internal fun ChatVoiceFeedback(control: Dictation) {
     val active = LocalHoldInput.current
+    val listeningReporter = LocalVoiceListeningState.current
     if (active != null) DisposableEffect(active, control) {
         active.value = control
         onDispose { if (active.value === control) active.value = null }
+    }
+    LaunchedEffect(listeningReporter, control.listening) {
+        listeningReporter?.value = control.listening
+    }
+    DisposableEffect(listeningReporter) {
+        onDispose { listeningReporter?.value = false }
     }
     if (active == null || !control.holding) DictationFeedback(control)
 }
@@ -163,6 +171,33 @@ internal fun GeminiLuminousHaloBar(
             .height(if (active) 3.dp else 2.dp)
             .background(brush),
     )
+}
+
+@Composable
+internal fun GeminiAuraGlow(
+    active: Boolean,
+    alert: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val phase = rememberGeminiShimmerPhase(active)
+    val drift = 0.5f + 0.22f * sin(phase)
+    val primaryGlow = if (alert) colors.error else colors.primary
+    val secondaryGlow = if (alert) colors.error else colors.tertiary
+    val peakAlpha = if (active) 0.34f else 0.16f
+    Canvas(modifier.fillMaxWidth().height(14.dp)) {
+        val center = Offset(size.width * drift, size.height)
+        val radius = size.width * 0.68f
+        drawRect(
+            brush = Brush.radialGradient(
+                0f to primaryGlow.copy(alpha = peakAlpha),
+                0.45f to secondaryGlow.copy(alpha = peakAlpha * 0.55f),
+                1f to Color.Transparent,
+                center = center,
+                radius = radius.coerceAtLeast(1f),
+            ),
+        )
+    }
 }
 
 @Composable

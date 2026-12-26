@@ -326,34 +326,45 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
                 ) {
                     DefaultChatSurface(snapshot, actions, autoStartVoiceToken, drawerDismissToken)
                 }
-                else SettingsScreen(host, page, settings::open, ::backSettings, !locked(), onPluginsData ?: onPlugins,
-                    onOpenPluginPage = onOpenPluginPage,
-                    projectDirectory = settings.navigation.projectDirectory, search = settingsSearch,
-                    onCharacterStarted = { drawerDismissToken++; settings.returnToChat(); persona.load() },
-                    galleryActions = if (page == SettingsDestination.GALLERY && destination == page) {
-                        val currentId = state.sessionId
-                        GalleryActions(currentId, openSession = { source ->
-                            if (!navigationLocked()) {
-                                drawerDismissToken++
-                                settings.returnToChat()
-                                if (source != currentId) actions.selectSession(source)
-                            }
-                        }, attach = actions.attachFromHistory?.let { attach ->
-                            { load ->
-                                if (!draftLocked() && liveComposer()) {
-                                    attach(load)
-                                    drawerDismissToken++
-                                    settings.returnToChat()
-                                }
-                            }
-                        }, reusePrompt = { prompt ->
-                            if (!draftLocked() && liveComposer()) {
-                                composer.appendDraftText(prompt)
-                                drawerDismissToken++
-                                settings.returnToChat()
-                            }
-                        })
-                    } else null)
+                else {
+                    val settingsContent: @Composable () -> Unit = {
+                        SettingsScreen(host, page, settings::open, ::backSettings, !locked(), onPluginsData ?: onPlugins,
+                            onOpenPluginPage = onOpenPluginPage,
+                            projectDirectory = settings.navigation.projectDirectory, search = settingsSearch,
+                            onCharacterStarted = { drawerDismissToken++; settings.returnToChat(); persona.load() },
+                            galleryActions = if (page == SettingsDestination.GALLERY && destination == page) {
+                                val currentId = state.sessionId
+                                GalleryActions(currentId, openSession = { source ->
+                                    if (!navigationLocked()) {
+                                        drawerDismissToken++
+                                        settings.returnToChat()
+                                        if (source != currentId) actions.selectSession(source)
+                                    }
+                                }, attach = actions.attachFromHistory?.let { attach ->
+                                    { load ->
+                                        if (!draftLocked() && liveComposer()) {
+                                            attach(load)
+                                            drawerDismissToken++
+                                            settings.returnToChat()
+                                        }
+                                    }
+                                }, reusePrompt = { prompt ->
+                                    if (!draftLocked() && liveComposer()) {
+                                        composer.appendDraftText(prompt)
+                                        drawerDismissToken++
+                                        settings.returnToChat()
+                                    }
+                                })
+                            } else null)
+                    }
+                    if (quick != null) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 360.dp),
+                            shape = io.github.bytejuno.thetacore.ui.theme.thetaShape(io.github.bytejuno.thetacore.ui.theme.Corner.DOCK),
+                            color = io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens.current.canvas,
+                        ) { settingsContent() }
+                    } else settingsContent()
+                }
             }
         }
     }

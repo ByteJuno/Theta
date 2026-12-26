@@ -7,12 +7,10 @@ import android.view.View
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -21,9 +19,7 @@ import io.github.bytejuno.thetacore.MainActivity
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
 import io.github.bytejuno.thetacore.chat.*
-import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.ThetaTheme
-import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import kotlinx.coroutines.*
 import kotlin.coroutines.resume
 
@@ -98,18 +94,10 @@ class QuickAskActivity : ComponentActivity() {
             ThetaTheme(manager = host.plugins) {
                 val current by host.chat.state.collectAsState()
                 val expandedSheet = quickEntryExpanded(current)
-                Surface(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(if (expandedSheet) Modifier.height(targetHeight) else Modifier.heightIn(max = targetHeight)),
-                    shape = thetaShape(Corner.DOCK),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(
-                        1.dp,
-                        io.github.bytejuno.thetacore.voice.geminiAccentBrush(active = current.active, alpha = 0.42f),
-                    ),
-                    tonalElevation = 4.dp,
-                    shadowElevation = 10.dp,
                 ) {
                     LaunchedEffect(current.sessionId, current.loading, resumed, pendingWakeup) {
                         if (resumed && !current.loading && current.sessionId != null && pendingWakeup == null &&
