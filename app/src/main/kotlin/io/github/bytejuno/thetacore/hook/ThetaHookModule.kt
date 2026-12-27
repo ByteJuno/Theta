@@ -1,7 +1,10 @@
 package io.github.bytejuno.thetacore.hook
 
 import android.app.Application
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Bundle
@@ -9,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.Process
+import android.os.UserManager
 import dalvik.system.InMemoryDexClassLoader
 import io.github.bytejuno.thetacore.sdk.HookEnvironment
 import io.github.bytejuno.thetacore.sdk.HookMethodCallback
@@ -33,6 +37,8 @@ class ThetaHookModule : XposedModule() {
     private class TargetSlotState {
         val attempted = AtomicBoolean(false)
         val allowed = AtomicBoolean(false)
+        val reportDelivered = AtomicBoolean(false)
+        val unlockReceiverRegistered = AtomicBoolean(false)
         @Volatile var preferences: SharedPreferences? = null
         @Volatile var listener: SharedPreferences.OnSharedPreferenceChangeListener? = null
         @Volatile var selectionText: String? = null
@@ -417,8 +423,43 @@ class ThetaHookModule : XposedModule() {
             val handler = Handler(looper)
             if (isSystemServer) {
                 // Retry pushing live status after system boot settles so Theta receives it cleanly.
-                handler.postDelayed({ emitRuntimeReport(state, target, state.lastState, state.lastError) }, 15_000)
-                handler.postDelayed({ emitRuntimeReport(state, target, state.lastState, state.lastError) }, 30_000)
+                handler.postDelayed({ emitRuntimeReport(state, target, state.lastState, state.lastError, isRetry = true) }, 15_000)
+                handler.postDelayed({ emitRuntimeReport(state, target, state.lastState, state.lastError, isRetry = true) }, 30_000)
+            } else {
+                // Early-boot processes such as SystemUI load during Direct Boot before Theta's CE
+                // provider/token are reachable. Re-emit once the user unlocks and retry if undelivered.
+                val appCtx = context?.applicationContext ?: context
+                val unlocked = runCatching {
+                    appCtx?.getSystemService(UserManager::class.java)?.isUserUnlocked
+                }.getOrNull()
+                if (appCtx != null && unlocked == false && state.unlockReceiverRegistered.compareAndSet(false, true)) {
+                    runCatching {
+                        val receiver = object : BroadcastReceiver() {
+                            override fun onReceive(receiverCtx: Context?, intent: Intent?) {
+                                runCatching { appCtx.unregisterReceiver(this) }
+                                handler.postDelayed(
+                                    { emitRuntimeReport(state, target, state.lastState, state.lastError, isRetry = true) },
+                                    3_000,
+                                )
+                            }
+                        }
+                        appCtx.registerReceiver(
+                            receiver,
+                            IntentFilter(Intent.ACTION_USER_UNLOCKED),
+                            Context.RECEIVER_NOT_EXPORTED,
+                        )
+                    }
+                }
+                handler.postDelayed({
+                    if (!state.reportDelivered.get()) {
+                        emitRuntimeReport(state, target, state.lastState, state.lastError, isRetry = true)
+                    }
+                }, 15_000)
+                handler.postDelayed({
+                    if (!state.reportDelivered.get()) {
+                        emitRuntimeReport(state, target, state.lastState, state.lastError, isRetry = true)
+                    }
+                }, 45_000)
             }
             if (startup != null) {
                 handler.postDelayed({
@@ -484,8 +525,12 @@ class ThetaHookModule : XposedModule() {
         target: String,
         runtimeState: HookRuntimeState,
         lastError: String?,
+        isRetry: Boolean = false,
     ) {
         if (state.descriptorId.isBlank()) return
+        if (!isRetry) {
+            state.reportDelivered.set(false)
+        }
         runCatching {
             val report = buildRuntimeReport(state, target, runtimeState, lastError)
             val payload = report.toJson().toString()
@@ -512,12 +557,15 @@ class ThetaHookModule : XposedModule() {
                             putString("token", token)
                             putString("payload", payload)
                         }
-                        ctx.contentResolver.call(
+                        val reply = ctx.contentResolver.call(
                             Uri.parse("content://$HOOK_RUNTIME_AUTHORITY"),
                             HOOK_RUNTIME_METHOD_REPORT,
                             null,
                             extras,
                         )
+                        if (reply?.getBoolean("ok", false) == true) {
+                            state.reportDelivered.set(true)
+                        }
                     }
                 }
                 thread.isDaemon = true

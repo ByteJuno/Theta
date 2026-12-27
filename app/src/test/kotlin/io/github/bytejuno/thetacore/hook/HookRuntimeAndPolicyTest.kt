@@ -11,6 +11,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -548,5 +549,219 @@ class HookRuntimeAndPolicyTest {
         assertEquals(THETA_PACKAGE_NAME, sent.`package`)
         assertEquals("coloros_direct", sent.getStringExtra("source"))
         assertFalse(startThetaIntentFromContext("not-a-context", Intent.ACTION_ASSIST))
+    }
+
+    @Test fun hookRuntimeFilePathResolvesSystemAppSubprocessAndRejectsUnsafeTargets() {
+        assertEquals(
+            "$HOOK_RUNTIME_DIR_SYSTEM/${safeHookRuntimeFileName("system")}",
+            hookRuntimeFilePath("system"),
+        )
+        assertEquals(
+            "$HOOK_RUNTIME_DIR_SYSTEM/${safeHookRuntimeFileName("android")}",
+            hookRuntimeFilePath("android", userId = 10),
+        )
+        assertEquals(
+            "/data/user_de/0/com.android.systemui/files/$HOOK_GROUP/${safeHookRuntimeFileName("com.android.systemui")}",
+            hookRuntimeFilePath("com.android.systemui"),
+        )
+        assertEquals(
+            "/data/user_de/10/com.vendor.app/files/$HOOK_GROUP/${safeHookRuntimeFileName("com.vendor.app:remote")}",
+            hookRuntimeFilePath("com.vendor.app:remote", userId = 10),
+        )
+        assertNull(hookRuntimeFilePath("../etc/passwd"))
+        assertNull(hookRuntimeFilePath("com.example/evil"))
+        assertNull(hookRuntimeFilePath("com.android.systemui", userId = -1))
+    }
+
+    @Test fun rootRuntimeBatchScriptAndParserRoundTripMultipleTargets() {
+        val sysPath = hookRuntimeFilePath("system")!!
+        val sysUiPath = hookRuntimeFilePath("com.android.systemui")!!
+        val script = buildRootRuntimeReportBatchScript(
+            listOf(
+                0 to sysPath,
+                1 to sysUiPath,
+            ),
+        )
+        assertTrue(script.contains("read_one 0 '$sysPath'"))
+        assertTrue(script.contains("read_one 1 '$sysUiPath'"))
+
+        val sysJson = HookRuntimeReport(
+            id = "io.github.bytejuno.theta.plugin.coloros",
+            target = "system",
+            loadedVersion = 7L,
+            state = io.github.bytejuno.thetacore.sdk.HookRuntimeState.ACTIVE,
+            bootCount = 283L,
+            updatedAtMillis = 1_000L,
+        ).toJson().toString()
+        val sysUiJson = HookRuntimeReport(
+            id = "io.github.bytejuno.theta.plugin.coloros",
+            target = "com.android.systemui",
+            loadedVersion = 7L,
+            state = io.github.bytejuno.thetacore.sdk.HookRuntimeState.ACTIVE,
+            pid = 6102,
+            bootCount = 283L,
+            updatedAtMillis = 2_000L,
+            diagnosticLogs = listOf("SystemUiNavAssistHook installed=4"),
+        ).toJson().toString()
+
+        val rawOutput = """
+            $HOOK_RUNTIME_BATCH_BEGIN_PREFIX${0}$HOOK_RUNTIME_BATCH_MARKER_SUFFIX
+            $sysJson
+            $HOOK_RUNTIME_BATCH_END_PREFIX${0}$HOOK_RUNTIME_BATCH_MARKER_SUFFIX
+            $HOOK_RUNTIME_BATCH_BEGIN_PREFIX${1}$HOOK_RUNTIME_BATCH_MARKER_SUFFIX
+            $sysUiJson
+            $HOOK_RUNTIME_BATCH_END_PREFIX${1}$HOOK_RUNTIME_BATCH_MARKER_SUFFIX
+        """.trimIndent()
+
+        val parsed = parseRootRuntimeReportBatch(
+            output = rawOutput,
+            indexToTarget = mapOf(
+                0 to "system",
+                1 to "com.android.systemui",
+                2 to "com.heytap.speechassist",
+            ),
+        )
+        assertEquals(setOf("system", "com.android.systemui"), parsed.keys)
+        assertEquals(sysJson, parsed["system"])
+        assertEquals(sysUiJson, parsed["com.android.systemui"])
+        assertNull(parsed["com.heytap.speechassist"])
+    }
+
+    @Test fun runtimeStorePersistsAndHydratesNewestReportAcrossProcessRestarts() {
+        val prefs = app.getSharedPreferences("hook-runtime-cache-test", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+
+        val older = HookRuntimeReport(
+            id = "io.github.bytejuno.theta.plugin.coloros",
+            target = "com.android.systemui",
+            loadedVersion = 7L,
+            state = io.github.bytejuno.thetacore.sdk.HookRuntimeState.ACTIVE,
+            pid = 6102,
+            bootCount = 283L,
+            updatedAtMillis = 1_000L,
+            diagnosticLogs = listOf("initial"),
+        )
+        val newer = older.copy(updatedAtMillis = 2_000L, diagnosticLogs = listOf("initial", "updated"))
+
+        val firstStore = HookRuntimeStore()
+        firstStore.record(newer, prefs)
+        // Stale older report must not overwrite newer persisted report.
+        firstStore.record(older, prefs)
+        assertEquals(newer, firstStore.get("com.android.systemui"))
+
+        // Simulate Theta process cold start with a fresh in-memory store.
+        val coldStartedStore = HookRuntimeStore()
+        coldStartedStore.hydrateFrom(prefs)
+        assertEquals(newer, coldStartedStore.get("com.android.systemui"))
+
+        coldStartedStore.clearTarget("com.android.systemui", prefs)
+        assertNull(coldStartedStore.get("com.android.systemui"))
+        val afterClearStore = HookRuntimeStore()
+        afterClearStore.hydrateFrom(prefs)
+        assertNull(afterClearStore.get("com.android.systemui"))
+    }
+
+    @Test fun refreshRuntimeStatusReadsNonSystemTargetsAndRestoresFromCache() {
+        val prevBoot = android.provider.Settings.Global.getInt(
+            app.contentResolver,
+            android.provider.Settings.Global.BOOT_COUNT,
+            -1,
+        )
+        try {
+            android.provider.Settings.Global.putInt(
+                app.contentResolver,
+                android.provider.Settings.Global.BOOT_COUNT,
+                283,
+            )
+            HookHost.resetRuntimeStoreForTest(app, clearPersisted = true)
+
+            val descriptor = HookDescriptor(
+                id = "io.github.bytejuno.theta.plugin.coloros",
+                version = 7L,
+                target = "system",
+                entry = "coloros.Suite",
+                targets = listOf("system", "com.android.systemui", "com.heytap.speechassist"),
+            )
+            val localPrefs = app.getSharedPreferences("theta-hook-registry", Context.MODE_PRIVATE)
+            localPrefs.edit().clear().commit()
+            val file = newHookPayloadName()
+            val sha = "d".repeat(64)
+            for (target in descriptor.targets) {
+                assertTrue(
+                    HookSlotPreferences.writePublication(
+                        preferences = localPrefs,
+                        descriptor = descriptor,
+                        fileName = file,
+                        sha256 = sha,
+                        size = 128,
+                        signers = "sig",
+                        slotTarget = target,
+                    ),
+                )
+            }
+
+            val sysReport = HookRuntimeReport(
+                id = descriptor.id,
+                target = "system",
+                loadedVersion = 7L,
+                state = io.github.bytejuno.thetacore.sdk.HookRuntimeState.ACTIVE,
+                pid = 4667,
+                bootCount = 283L,
+                updatedAtMillis = 10_000L,
+            )
+            val sysUiReport = HookRuntimeReport(
+                id = descriptor.id,
+                target = "com.android.systemui",
+                loadedVersion = 7L,
+                state = io.github.bytejuno.thetacore.sdk.HookRuntimeState.ACTIVE,
+                pid = 6102,
+                bootCount = 283L,
+                updatedAtMillis = 11_000L,
+                diagnosticLogs = listOf("SystemUiNavAssistHook installed=4"),
+            )
+            val staleBreenoReport = HookRuntimeReport(
+                id = descriptor.id,
+                target = "com.heytap.speechassist",
+                loadedVersion = 5L,
+                state = io.github.bytejuno.thetacore.sdk.HookRuntimeState.ACTIVE,
+                pid = 11930,
+                bootCount = 282L,
+                updatedAtMillis = 5_000L,
+            )
+            val statuses = HookHost.refreshRuntimeStatusBlocking(app) { target ->
+                when (target) {
+                    "system" -> sysReport.toJson().toString()
+                    "com.android.systemui" -> sysUiReport.toJson().toString()
+                    "com.heytap.speechassist" -> staleBreenoReport.toJson().toString()
+                    else -> null
+                }
+            }.associateBy { it.target }
+
+            assertEquals(io.github.bytejuno.thetacore.sdk.HookRuntimeState.ACTIVE, statuses["system"]?.state)
+            assertEquals(7L, statuses["system"]?.loadedVersionCode)
+            assertEquals(io.github.bytejuno.thetacore.sdk.HookRuntimeState.ACTIVE, statuses["com.android.systemui"]?.state)
+            assertEquals(7L, statuses["com.android.systemui"]?.loadedVersionCode)
+            assertEquals(6102, statuses["com.android.systemui"]?.pid)
+            // Previous boot report must remain UNKNOWN in current boot.
+            assertEquals(io.github.bytejuno.thetacore.sdk.HookRuntimeState.UNKNOWN, statuses["com.heytap.speechassist"]?.state)
+            assertNull(statuses["com.heytap.speechassist"]?.loadedVersionCode)
+
+            // Clear in-memory store only (simulating Theta process restart) and verify loadRegistry restores cache.
+            HookHost.resetRuntimeStoreForTest(app, clearPersisted = false)
+            HookHost.loadRegistry(app)
+            val restored = HookHost.hookStatuses.value.associateBy { it.target }
+            assertEquals(io.github.bytejuno.thetacore.sdk.HookRuntimeState.ACTIVE, restored["com.android.systemui"]?.state)
+            assertEquals(7L, restored["com.android.systemui"]?.loadedVersionCode)
+        } finally {
+            HookHost.resetRuntimeStoreForTest(app, clearPersisted = true)
+            app.getSharedPreferences("theta-hook-registry", Context.MODE_PRIVATE).edit().clear().commit()
+            if (prevBoot >= 0) {
+                android.provider.Settings.Global.putInt(
+                    app.contentResolver,
+                    android.provider.Settings.Global.BOOT_COUNT,
+                    prevBoot,
+                )
+            }
+        }
     }
 }

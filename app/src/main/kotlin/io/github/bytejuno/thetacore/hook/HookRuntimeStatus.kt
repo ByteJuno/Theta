@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.hook
 
+import android.content.SharedPreferences
 import io.github.bytejuno.thetacore.sdk.HookRuntimeState
 import io.github.bytejuno.thetacore.sdk.HookSlotStatus
 import org.json.JSONArray
@@ -11,10 +12,95 @@ internal const val HOOK_RUNTIME_METHOD_REPORT = "report"
 internal const val HOOK_RUNTIME_TOKEN_KEY = "runtime.report.token"
 internal const val HOOK_RUNTIME_TOKEN_PREF = "theta-hook-runtime-token"
 internal const val HOOK_RUNTIME_TOKEN_VALUE_KEY = "token"
+internal const val HOOK_RUNTIME_CACHE_PREFS = "theta-hook-runtime-reports"
+internal const val HOOK_RUNTIME_REPORT_KEY_PREFIX = "report."
 internal const val HOOK_RUNTIME_DIR_SYSTEM = "/data/system/theta-hook-s1"
+internal const val HOOK_RUNTIME_DIR_APP_USER_DE_PREFIX = "/data/user_de"
 internal const val HOOK_RUNTIME_MAX_LOGS = 24
 internal const val HOOK_RUNTIME_MAX_ERROR_CHARS = 512
 internal const val HOOK_RUNTIME_MAX_JSON_BYTES = 16 * 1024
+internal const val HOOK_RUNTIME_BATCH_BEGIN_PREFIX = "<<<THETA_HOOK_REPORT:"
+internal const val HOOK_RUNTIME_BATCH_END_PREFIX = "<<<END_THETA_HOOK_REPORT:"
+internal const val HOOK_RUNTIME_BATCH_MARKER_SUFFIX = ">>>"
+
+internal fun hookRuntimeReportPrefKey(target: String): String = "$HOOK_RUNTIME_REPORT_KEY_PREFIX$target"
+
+/**
+ * Resolves the on-disk runtime status JSON file path written by [ThetaHookModule] for [target].
+ * System framework targets write under `/data/system/theta-hook-s1`; app/SystemUI targets write
+ * under their device-protected storage `/data/user_de/<userId>/<package>/files/theta-hook-s1`.
+ */
+internal fun hookRuntimeFilePath(target: String, userId: Int = 0): String? {
+    if (userId < 0) return null
+    if (runCatching { HookTargetPolicy.checkTarget(target) }.isFailure) return null
+    val fileName = safeHookRuntimeFileName(target)
+    if (HookTargetPolicy.isSystemTarget(target)) {
+        return "$HOOK_RUNTIME_DIR_SYSTEM/$fileName"
+    }
+    val packageName = target.substringBefore(':')
+    if (packageName.isBlank() || ':' in packageName) return null
+    if (runCatching { HookTargetPolicy.checkTarget(packageName) }.isFailure) return null
+    return "$HOOK_RUNTIME_DIR_APP_USER_DE_PREFIX/$userId/$packageName/files/$HOOK_GROUP/$fileName"
+}
+
+/** Builds a POSIX/mksh-safe stdin script that reads all candidate runtime report files in one shot. */
+internal fun buildRootRuntimeReportBatchScript(indexedPaths: List<Pair<Int, String>>): String {
+    val sb = StringBuilder()
+    sb.append(
+        """
+        read_one() {
+          if [ -f "${'$'}2" ]; then
+            printf '${HOOK_RUNTIME_BATCH_BEGIN_PREFIX}%s${HOOK_RUNTIME_BATCH_MARKER_SUFFIX}\n' "${'$'}1"
+            cat "${'$'}2" 2>/dev/null
+            printf '\n${HOOK_RUNTIME_BATCH_END_PREFIX}%s${HOOK_RUNTIME_BATCH_MARKER_SUFFIX}\n' "${'$'}1"
+          fi
+        }
+        """.trimIndent(),
+    )
+    sb.append('\n')
+    for ((index, path) in indexedPaths) {
+        require(index >= 0) { "Negative batch index" }
+        require('\'' !in path && '\n' !in path && '\r' !in path && '\u0000' !in path) {
+            "Unsafe runtime report path"
+        }
+        sb.append("read_one ").append(index).append(" '").append(path).append("'\n")
+    }
+    return sb.toString()
+}
+
+internal fun parseRootRuntimeReportBatch(
+    output: String,
+    indexToTarget: Map<Int, String>,
+): Map<String, String> {
+    if (output.isBlank() || indexToTarget.isEmpty()) return emptyMap()
+    val result = linkedMapOf<String, String>()
+    var cursor = 0
+    while (cursor < output.length) {
+        val beginIdx = output.indexOf(HOOK_RUNTIME_BATCH_BEGIN_PREFIX, cursor)
+        if (beginIdx < 0) break
+        val beginEnd = output.indexOf(HOOK_RUNTIME_BATCH_MARKER_SUFFIX, beginIdx + HOOK_RUNTIME_BATCH_BEGIN_PREFIX.length)
+        if (beginEnd < 0) break
+        val indexText = output.substring(beginIdx + HOOK_RUNTIME_BATCH_BEGIN_PREFIX.length, beginEnd).trim()
+        val index = indexText.toIntOrNull()
+        val bodyStart = beginEnd + HOOK_RUNTIME_BATCH_MARKER_SUFFIX.length
+        if (index == null) {
+            cursor = bodyStart
+            continue
+        }
+        val endMarker = "$HOOK_RUNTIME_BATCH_END_PREFIX$index$HOOK_RUNTIME_BATCH_MARKER_SUFFIX"
+        val endIdx = output.indexOf(endMarker, bodyStart)
+        if (endIdx < 0) break
+        val target = indexToTarget[index]
+        if (target != null) {
+            val payload = output.substring(bodyStart, endIdx).trim()
+            if (payload.isNotEmpty() && payload.length <= HOOK_RUNTIME_MAX_JSON_BYTES) {
+                result[target] = payload
+            }
+        }
+        cursor = endIdx + endMarker.length
+    }
+    return result
+}
 
 /**
  * Allows an already-loaded system-framework Hook to stay active across a same-ID update until
@@ -213,16 +299,34 @@ internal object HookRuntimeResolver {
 internal class HookRuntimeStore {
     private val reports = ConcurrentHashMap<String, HookRuntimeReport>()
 
-    fun record(report: HookRuntimeReport) {
-        reports.compute(report.target) { _, existing ->
-            if (existing == null) {
-                report
-            } else if (existing.bootCount > report.bootCount && report.bootCount >= 0L) {
-                existing
-            } else if (existing.bootCount == report.bootCount && report.updatedAtMillis < existing.updatedAtMillis) {
-                existing
-            } else {
-                report
+    fun record(report: HookRuntimeReport, prefs: SharedPreferences? = null) {
+        val stored = reports.compute(report.target) { _, existing ->
+            when {
+                existing == null -> report
+                existing.bootCount > report.bootCount && report.bootCount >= 0L -> existing
+                existing.bootCount == report.bootCount && report.updatedAtMillis < existing.updatedAtMillis -> existing
+                else -> report
+            }
+        }
+        if (prefs != null && stored != null) {
+            runCatching {
+                prefs.edit()
+                    .putString(hookRuntimeReportPrefKey(stored.target), stored.toJson().toString())
+                    .apply()
+            }
+        }
+    }
+
+    fun hydrateFrom(prefs: SharedPreferences) {
+        runCatching {
+            val all = prefs.all
+            for ((key, value) in all) {
+                if (!key.startsWith(HOOK_RUNTIME_REPORT_KEY_PREFIX)) continue
+                val raw = value as? String ?: continue
+                val report = HookRuntimeReport.fromJson(raw) ?: continue
+                val expectedTarget = key.removePrefix(HOOK_RUNTIME_REPORT_KEY_PREFIX)
+                if (report.target != expectedTarget) continue
+                record(report)
             }
         }
     }
@@ -231,11 +335,21 @@ internal class HookRuntimeStore {
 
     fun all(): Map<String, HookRuntimeReport> = reports.toMap()
 
-    fun clearTarget(target: String) {
+    fun clearTarget(target: String, prefs: SharedPreferences? = null) {
         reports.remove(target)
+        if (prefs != null) {
+            runCatching {
+                prefs.edit().remove(hookRuntimeReportPrefKey(target)).apply()
+            }
+        }
     }
 
-    fun clearAll() {
+    fun clearAll(prefs: SharedPreferences? = null) {
         reports.clear()
+        if (prefs != null) {
+            runCatching {
+                prefs.edit().clear().apply()
+            }
+        }
     }
 }
