@@ -84,6 +84,8 @@ internal fun ChatComposerContent(
     autoStartVoiceToken: Int = 0,
     layered: Boolean = false,
     openModel: (() -> Unit)? = null,
+    quickScreenAction: (@Composable () -> Unit)? = null,
+    quickHint: String? = null,
 ) {
     val strings = uiStrings()
     val tokens = io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens.current
@@ -563,8 +565,9 @@ internal fun ChatComposerContent(
                         decorationBox = { innerTextField ->
                             Box(Modifier.padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 2.dp),
                                 contentAlignment = Alignment.TopStart) {
-                                if (draft.text.isEmpty()) Text(strings.get(
-                                    if (state.active && edit) R.string.chat_running_hint else R.string.chat_message),
+                                if (draft.text.isEmpty()) Text(
+                                    if (state.active && edit) strings.get(R.string.chat_running_hint)
+                                    else quickHint ?: strings.get(R.string.chat_message),
                                     style = inputStyle, color = colors.onSurfaceVariant,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 innerTextField()
@@ -583,6 +586,7 @@ internal fun ChatComposerContent(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         attachmentControl()
+                        quickScreenAction?.invoke()
                         if (layered && snapshot.slashCommands.isNotEmpty()) {
                             val prefix = strings.get(R.string.chat_shell_command_prefix)
                             ThetaAccessoryButton(
