@@ -16,6 +16,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role as SemanticsRole
 import androidx.compose.ui.text.font.FontWeight
@@ -282,6 +285,8 @@ internal fun ChatWelcome(access: ChatModelAccess, actions: ChatUiActions, compac
     val colors = MaterialTheme.colorScheme
     val hyper = LocalThetaThemeTokens.current.hyper
     val dark = colors.surface.luminance() < 0.5f
+    val focus = LocalFocusManager.current
+    val haptic = LocalHapticFeedback.current
     Column(
         Modifier.widthIn(max = 460.dp).fillMaxWidth().padding(horizontal = 4.dp, vertical = if (compact) 8.dp else 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -323,7 +328,11 @@ internal fun ChatWelcome(access: ChatModelAccess, actions: ChatUiActions, compac
                             val panel = if (hyper) modifier.squircleSurface(color = if (dark) colors.surfaceContainerLow else colors.surfaceContainerLowest, cornerRadius = thetaCorner(Corner.TILE))
                                 else modifier.clip(thetaShape(Corner.TILE)).background(colors.surfaceContainerLow)
                             Row(panel.clickable(role = SemanticsRole.Button, interactionSource = source,
-                                indication = if (hyper) null else ripple()) { actions.sendSuggestion(prompt) }
+                                indication = if (hyper) null else ripple()) {
+                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                focus.clearFocus()
+                                actions.sendSuggestion(prompt)
+                            }
                                 .heightIn(min = 60.dp).padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Icon(painterResource(icon), null, Modifier.size(18.dp), tint = colors.primary)
