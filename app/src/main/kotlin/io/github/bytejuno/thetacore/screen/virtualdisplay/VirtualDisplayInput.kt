@@ -11,6 +11,11 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import kotlinx.serialization.json.*
 
+/** Omit --display when targeting Display 0 so main-screen launches match plain am start across ROMs. */
+internal fun buildAmStartCommand(component: String, displayId: Int): List<String> =
+    if (displayId > 0) listOf("/system/bin/am", "start", "-W", "--display", displayId.toString(), "-n", component)
+    else listOf("/system/bin/am", "start", "-W", "-n", component)
+
 /** AOSP 14+ moved static getInstance()/injectInputEvent onto InputManagerGlobal; 13 uses InputManager. */
 internal fun resolveInputManagerTarget(
     loader: (String) -> Class<*> = { Class.forName(it) },
@@ -69,8 +74,8 @@ internal class VirtualDisplayInput {
             "key" -> key(n("keyCode"), displayId)
             "input_text" -> executeVirtualDisplayText(a, clipboard::writeAndRead) { code, meta -> key(code, displayId, meta) }
             "launch_app" -> {
-                val process = ProcessBuilder("/system/bin/am", "start", "-W", "--display", displayId.toString(), "-n",
-                    a.getValue("component").jsonPrimitive.content).redirectErrorStream(true).start()
+                val process = ProcessBuilder(buildAmStartCommand(a.getValue("component").jsonPrimitive.content, displayId))
+                    .redirectErrorStream(true).start()
                 // No user text in argv; bounded/discarded command output. Supervisor owns the child.
                 process.inputStream.use { val b = ByteArray(4096); while (it.read(b) >= 0) Unit }
                 check(process.waitFor() == 0)

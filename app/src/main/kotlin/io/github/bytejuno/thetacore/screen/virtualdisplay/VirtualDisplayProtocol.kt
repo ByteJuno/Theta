@@ -17,7 +17,7 @@ internal class CaptureFrame(val jpeg: ByteArray, val width: Int, val height: Int
 }
 
 internal class VirtualDisplayCommand(val operation: String, val args: JsonObject = buildJsonObject {}) {
-    val writes get() = operation !in setOf("create", "capture", "ping", "close")
+    val writes get() = operation !in setOf("create", "init_main", "capture", "ping", "close")
     override fun toString() = "VirtualDisplayCommand($operation, redacted)"
 }
 
@@ -62,6 +62,14 @@ internal object VirtualDisplayProtocol {
         }
         when (command.operation) {
             "create" -> { fields("width", "height", "dpi"); VirtualDisplaySize(integer("width", 64..4096), integer("height", 64..4096), integer("dpi", 72..960)) }
+            "init_main" -> {
+                fields("width", "height", "dpi")
+                VirtualDisplaySize(
+                    integer("width", 64..4096),
+                    integer("height", 64..4096),
+                    if ("dpi" in a) integer("dpi", 72..960) else 420,
+                )
+            }
             "capture" -> {
                 fields("preview")
                 if ("preview" in a) integer("preview", 1..1)

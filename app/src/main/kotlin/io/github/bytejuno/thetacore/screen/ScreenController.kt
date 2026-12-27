@@ -302,26 +302,7 @@ internal class ScreenController(
             action.optionalNumber("durationMs")?.let { put("durationMs", it) }
         }
         val enriched = action.copy(args = resolvedArgs, targetBounds = targetBounds, displayWidth = dw, displayHeight = dh)
-        // Prefer Accessibility for node-level ACTION_CLICK / ACTION_LONG_CLICK when connected.
-        val before = latestSnapshot.get()
-        if (!accessibility.ready) ensureAccessibilityReady()
-        val result = try {
-            visibility?.beforeCapture()
-            val guard = mainScreenGuardProvider()
-            if (accessibility.ready) {
-                val reply = withSelfInjection(guard) { accessibility.execute(enriched) }
-                if (!reply.unavailableBeforeStart) reply.result
-                else if (rootAvailable(env)) withSelfInjection(guard) { root.execute(enriched).result }
-                else reply.result
-            } else if (rootAvailable(env)) {
-                withSelfInjection(guard) { root.execute(enriched).result }
-            } else {
-                ToolResult(unavailableMessage(), isError = true, effect = ToolEffect.NONE)
-            }
-        } finally {
-            withContext(NonCancellable) { visibility?.afterCapture() }
-        }
-        return maybeAttachAfterAction(action, result, before)
+        return executeStandard(enriched, env)
     }
 
     private suspend fun executeScroll(action: ScreenAction, env: ToolEnv?): ToolResult {
@@ -333,25 +314,7 @@ internal class ScreenController(
             targetBounds = indexed!!.node.scrollBounds ?: indexed.node.bounds
         }
         val enriched = action.copy(targetBounds = targetBounds, displayWidth = dw, displayHeight = dh)
-        val before = latestSnapshot.get()
-        if (!accessibility.ready) ensureAccessibilityReady()
-        val result = try {
-            visibility?.beforeCapture()
-            val guard = mainScreenGuardProvider()
-            if (accessibility.ready) {
-                val reply = withSelfInjection(guard) { accessibility.execute(enriched) }
-                if (!reply.unavailableBeforeStart) reply.result
-                else if (rootAvailable(env)) withSelfInjection(guard) { root.execute(enriched).result }
-                else reply.result
-            } else if (rootAvailable(env)) {
-                withSelfInjection(guard) { root.execute(enriched).result }
-            } else {
-                ToolResult(unavailableMessage(), isError = true, effect = ToolEffect.NONE)
-            }
-        } finally {
-            withContext(NonCancellable) { visibility?.afterCapture() }
-        }
-        return maybeAttachAfterAction(action, result, before)
+        return executeStandard(enriched, env)
     }
 
     private suspend fun executeInputText(action: ScreenAction, env: ToolEnv?): ToolResult {
@@ -367,25 +330,53 @@ internal class ScreenController(
         val enriched = action.copy(targetBounds = targetBounds, displayWidth = dw, displayHeight = dh)
         val before = latestSnapshot.get()
         val guard = mainScreenGuardProvider()
-        // When targeting a specific node or appending via Accessibility, prefer Accessibility directly.
-        val preferAccessibility = targetBounds != null || (action.optionalText("mode") == "append")
+        val mode = action.optionalText("mode") ?: "replace"
+        val submit = action.boolean("submit", false)
+        // Prefer Accessibility ACTION_SET_TEXT when targeting a node or appending so the user's
+        // clipboard stays untouched; fall back cleanly to Root if Accessibility cannot edit it.
+        val preferAccessibility = targetBounds != null || mode == "append"
         if (preferAccessibility) {
             if (!accessibility.ready) ensureAccessibilityReady()
+            var accessReply: ScreenReply? = null
             if (accessibility.ready) {
-                val reply = withSelfInjection(guard) { accessibility.execute(enriched) }
-                if (!reply.unavailableBeforeStart) return maybeAttachAfterAction(action, reply.result, before)
+                accessReply = withSelfInjection(guard) { accessibility.execute(enriched) }
+                if (!accessReply.unavailableBeforeStart) return maybeAttachAfterAction(action, accessReply.result, before)
             }
-            // If only Root is available and an index was provided, tap the field first to focus it before pasting.
-            if (targetCenter != null && rootAvailable(env)) {
-                val tapArgs = buildJsonObject { put("x", targetCenter.first); put("y", targetCenter.second) }
-                withSelfInjection(guard) {
-                    root.execute(ScreenAction("screen_tap", tapArgs, displayWidth = dw, displayHeight = dh))
+            if (rootAvailable(env)) {
+                // Empty append without submit is a true no-op: do not shift focus or touch clipboard.
+                if (action.text("text").isEmpty() && mode == "append" && !submit) {
+                    return ToolResult(text = "", effect = ToolEffect.NONE)
                 }
-                delay(200)
+                if (targetCenter != null) {
+                    val tapArgs = buildJsonObject { put("x", targetCenter.first); put("y", targetCenter.second) }
+                    val tapReply = try {
+                        visibility?.beforeCapture()
+                        withSelfInjection(guard) {
+                            root.execute(ScreenAction("screen_tap", tapArgs, displayWidth = dw, displayHeight = dh))
+                        }
+                    } finally {
+                        withContext(NonCancellable) { visibility?.afterCapture() }
+                    }
+                    if (tapReply.result.isError) {
+                        return if (tapReply.unavailableBeforeStart) {
+                            accessReply?.result ?: ToolResult(unavailableMessage(), isError = true, effect = ToolEffect.NONE)
+                        } else {
+                            tapReply.result
+                        }
+                    }
+                    delay(200)
+                    val pasteReply = withSelfInjection(guard) { root.execute(enriched) }
+                    val finalResult = if (pasteReply.result.isError && pasteReply.result.effect == ToolEffect.NONE) {
+                        pasteReply.result.copy(effect = ToolEffect.APPLIED)
+                    } else {
+                        pasteReply.result
+                    }
+                    return maybeAttachAfterAction(action, finalResult, before)
+                }
                 val pasteReply = withSelfInjection(guard) { root.execute(enriched) }
                 return maybeAttachAfterAction(action, pasteReply.result, before)
             }
-            return ToolResult(unavailableMessage(), isError = true, effect = ToolEffect.NONE)
+            return accessReply?.result ?: ToolResult(unavailableMessage(), isError = true, effect = ToolEffect.NONE)
         }
         return executeStandard(enriched, env)
     }
@@ -629,8 +620,23 @@ internal class ScreenController(
             else -> "Action applied. Use after.observationId and after.nodes to continue without an extra screen_observe call unless you need more nodes or a screenshot."
         }
 
+        val existingStructured = result.structured as? JsonObject
         val merged = buildJsonObject {
-            (result.structured as? JsonObject)?.forEach { (k, v) -> put(k, v) }
+            existingStructured?.forEach { (k, v) -> put(k, v) }
+            if (action.name == "screen_scroll") {
+                if (existingStructured?.containsKey("direction") != true) {
+                    action.optionalText("direction")?.let { put("direction", it) }
+                }
+                if (existingStructured?.containsKey("amount") != true) {
+                    put("amount", action.optionalText("amount") ?: "page")
+                }
+                if (existingStructured?.containsKey("moved") != true) {
+                    diff.screenChanged?.let { put("moved", it) }
+                }
+                if (existingStructured?.containsKey("atBoundary") != true) {
+                    put("atBoundary", diff.screenChanged == false)
+                }
+            }
             launchConfirmed?.let { put("launchStatus", it) }
             putJsonObject("after") {
                 put("observationId", after.observationId)

@@ -17,10 +17,17 @@ internal class RootScreenBackend(
     private val context: Context,
     private val bridge: RootBridge,
     private val authorized: () -> Boolean = { RootRuntime.rootReady },
+    private val persistentInput: RootMainScreenClient? = null,
 ) : ScreenControlBackend {
     override val ready get() = authorized()
     override suspend fun execute(action: ScreenAction): ScreenReply = withContext(Dispatchers.IO) {
         if (!ready) return@withContext unavailableScreenReply(context.getString(R.string.screen_permission_required))
+        persistentInput?.let { client ->
+            when (val outcome = client.tryExecute(action)) {
+                is RootMainInputOutcome.Handled -> return@withContext outcome.reply
+                RootMainInputOutcome.FallbackToShell -> Unit
+            }
+        }
         val parent = File(context.noBackupFilesDir, "screen-calls").apply { mkdirs() }
         val directory = Files.createTempDirectory(parent.toPath(), "call-").toFile()
         val data = File(directory, "data")

@@ -110,7 +110,7 @@ class ScreenUpgradeTest {
         assertEquals(3, root.actions.single().annotateNodes.size)
     }
 
-    @Test fun elementTapValidatesObservationIdPrefersAccessibilityAndAttachesAfterActionDiffAndReflection() = runBlocking {
+    @Test fun elementTapValidatesObservationIdPrefersRootAndAttachesAccessibilityAfterActionDiffAndReflection() = runBlocking {
         val root = RecordingBackend()
         val access = RecordingBackend()
         var currentNodes = sampleNodes("Search")
@@ -139,14 +139,16 @@ class ScreenUpgradeTest {
         val obs = ScreenTool("screen_observe", control).call(buildJsonObject {}, env)
         val obsId1 = obs.structured!!.jsonObject["observationId"]!!.jsonPrimitive.content
 
-        // Tap node #1 ("Go" button): screen does NOT change -> screenChanged=false, stagnantCount=1.
+        // Tap node #1 ("Go" button): unified Root execution + Accessibility after-action diff.
         val tap1 = ScreenTool("screen_tap_element", control).call(
             buildJsonObject { put("index", 1); put("observationId", obsId1) },
             env,
         )
         assertFalse(tap1.isError)
-        assertEquals(listOf("screen_tap_element"), access.actions.map { it.name })
-        assertTrue(root.actions.isEmpty())
+        assertEquals(listOf("screen_tap_element"), root.actions.map { it.name })
+        assertEquals(980, root.actions.single().number("x"))
+        assertEquals(170, root.actions.single().number("y"))
+        assertTrue(access.actions.isEmpty())
         val after1 = tap1.structured!!.jsonObject["after"]!!.jsonObject
         assertFalse(after1["screenChanged"]!!.jsonPrimitive.boolean)
         assertEquals(1, after1["stagnantCount"]!!.jsonPrimitive.int)
@@ -182,6 +184,128 @@ class ScreenUpgradeTest {
         assertTrue(after3["screenChanged"]!!.jsonPrimitive.boolean)
         assertTrue(after3["packageChanged"]!!.jsonPrimitive.boolean)
         assertFalse(after3.containsKey("stagnantCount"))
+        assertEquals(3, root.actions.size)
+        assertTrue(access.actions.isEmpty())
+    }
+
+    @Test fun elementActionsAndScrollUseRootWhenReadyFallbackToAccessibilityAndPopulateBoundary() = runBlocking {
+        val root = RecordingBackend(ready = true)
+        val access = RecordingBackend(ready = true)
+        var currentNodes = sampleNodes("Page1")
+        val zeroSettle = object : ScreenAfterActionPolicy {
+            override fun settleDelayMs(actionName: String) = 0L
+        }
+        val control = ScreenController(
+            root = root,
+            accessibility = access,
+            unavailableMessage = { "missing" },
+            displaySizeProvider = { 1080 to 2400 },
+            afterActionPolicy = zeroSettle,
+            treeCollector = { compactScreenTreeWithNodes(currentNodes) },
+        )
+
+        val obs = ScreenTool("screen_observe", control).call(buildJsonObject {}, env)
+        val obsId = obs.structured!!.jsonObject["observationId"]!!.jsonPrimitive.content
+
+        // Root scroll populates moved=false and atBoundary=true from Accessibility after-action diff.
+        val boundaryScroll = ScreenTool("screen_scroll", control).call(
+            buildJsonObject { put("direction", "down"); put("index", 2); put("observationId", obsId) },
+            env,
+        )
+        assertFalse(boundaryScroll.isError)
+        assertEquals(listOf("screen_scroll"), root.actions.map { it.name })
+        assertTrue(access.actions.isEmpty())
+        val boundaryObj = boundaryScroll.structured!!.jsonObject
+        assertEquals("down", boundaryObj["direction"]!!.jsonPrimitive.content)
+        assertEquals("page", boundaryObj["amount"]!!.jsonPrimitive.content)
+        assertFalse(boundaryObj["moved"]!!.jsonPrimitive.boolean)
+        assertTrue(boundaryObj["atBoundary"]!!.jsonPrimitive.boolean)
+
+        // When Root returns UNKNOWN, never retry on Accessibility.
+        root.handler = { ScreenReply(ToolResult("unknown", isError = true, effect = ToolEffect.UNKNOWN)) }
+        val unknownScroll = ScreenTool("screen_scroll", control).call(
+            buildJsonObject { put("direction", "down") },
+            env,
+        )
+        assertEquals(ToolEffect.UNKNOWN, unknownScroll.effect)
+        assertTrue(access.actions.isEmpty())
+
+        // When Root is unavailable (non-root user), element tap/long-press/scroll seamlessly use Accessibility.
+        root.ready = false
+        val freshObs = ScreenTool("screen_observe", control).call(buildJsonObject {}, env)
+        val freshId = freshObs.structured!!.jsonObject["observationId"]!!.jsonPrimitive.content
+        currentNodes = sampleNodes("Page2")
+        val accessTap = ScreenTool("screen_tap_element", control).call(
+            buildJsonObject { put("index", 1); put("observationId", freshId) },
+            env,
+        )
+        assertFalse(accessTap.isError)
+        val freshId2 = accessTap.structured!!.jsonObject["after"]!!.jsonObject["observationId"]!!.jsonPrimitive.content
+        val accessLongPress = ScreenTool("screen_long_press_element", control).call(
+            buildJsonObject { put("index", 1); put("observationId", freshId2) },
+            env,
+        )
+        assertFalse(accessLongPress.isError)
+        val accessScroll = ScreenTool("screen_scroll", control).call(
+            buildJsonObject { put("direction", "up") },
+            env,
+        )
+        assertFalse(accessScroll.isError)
+        assertEquals(listOf("screen_tap_element", "screen_long_press_element", "screen_scroll"), access.actions.map { it.name })
+    }
+
+    @Test fun inputTextPrefersAccessibilityForTargetedAndAppendAndFallsBackCleanlyToRoot() = runBlocking {
+        val root = RecordingBackend(ready = true)
+        val access = RecordingBackend(ready = true)
+        val zeroSettle = object : ScreenAfterActionPolicy {
+            override fun settleDelayMs(actionName: String) = 0L
+        }
+        val control = ScreenController(
+            root = root,
+            accessibility = access,
+            unavailableMessage = { "missing" },
+            displaySizeProvider = { 1080 to 2400 },
+            afterActionPolicy = zeroSettle,
+            treeCollector = { compactScreenTreeWithNodes(sampleNodes("Search")) },
+        )
+
+        // Append without index prefers Accessibility first, then falls back to Root when Accessibility cannot edit.
+        val accessAppend = ScreenTool("screen_input_text", control).call(
+            buildJsonObject { put("text", "hello"); put("mode", "append") },
+            env,
+        )
+        assertFalse(accessAppend.isError)
+        assertEquals(listOf("screen_input_text"), access.actions.map { it.name })
+        assertTrue(root.actions.isEmpty())
+
+        access.handler = { unavailableScreenReply("focus required") }
+        val rootAppendFallback = ScreenTool("screen_input_text", control).call(
+            buildJsonObject { put("text", " world"); put("mode", "append") },
+            env,
+        )
+        assertFalse(rootAppendFallback.isError)
+        assertEquals(listOf("screen_input_text"), root.actions.map { it.name })
+
+        // Targeted input fallback taps target center first, then pastes; stops without pasting if focus tap is UNKNOWN.
+        val obs = ScreenTool("screen_observe", control).call(buildJsonObject {}, env)
+        val obsId = obs.structured!!.jsonObject["observationId"]!!.jsonPrimitive.content
+        root.actions.clear()
+        val targetedFallback = ScreenTool("screen_input_text", control).call(
+            buildJsonObject { put("text", "query"); put("index", 0); put("observationId", obsId) },
+            env,
+        )
+        assertFalse(targetedFallback.isError)
+        assertEquals(listOf("screen_tap", "screen_input_text"), root.actions.map { it.name })
+
+        val obsId2 = targetedFallback.structured!!.jsonObject["after"]!!.jsonObject["observationId"]!!.jsonPrimitive.content
+        root.actions.clear()
+        root.handler = { ScreenReply(ToolResult("unknown", isError = true, effect = ToolEffect.UNKNOWN)) }
+        val uncertainTap = ScreenTool("screen_input_text", control).call(
+            buildJsonObject { put("text", "query"); put("index", 0); put("observationId", obsId2) },
+            env,
+        )
+        assertEquals(ToolEffect.UNKNOWN, uncertainTap.effect)
+        assertEquals(listOf("screen_tap"), root.actions.map { it.name })
     }
 
     @Test fun scrollSwipeDirectionAndAppendTextPlannerBehaveCorrectly() {
