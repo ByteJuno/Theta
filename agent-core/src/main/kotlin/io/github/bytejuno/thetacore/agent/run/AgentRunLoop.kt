@@ -766,8 +766,9 @@ class AgentRunLoop(
             val projected = if (proactivePolicy?.measuredProactive == true) {
                 inputSample?.takeIf { it.provider == target.id && it.model == request.model }
                     ?.let { sample -> estimate?.let { sample.projected(it) } }
-                    // With no provider window, the first long turn may have no usage sample.
-                    ?: estimate?.takeIf { capacity == null && softLimit != null && it >= softLimit * 0.95 }
+                    // First request, restored chats and providers without usage have no baseline.
+                    // Only attempt optional maintenance near saturation, never override a real sample.
+                    ?: estimate?.takeIf { softLimit != null && it >= softLimit * 0.95 }
             } else estimate
             if (proactivePolicy != null && proactivePolicy.autoCompactActiveRun &&
                 (proactivePolicy.summaryModel != null || hooks.hasCompactionHook) &&
@@ -865,7 +866,7 @@ class AgentRunLoop(
                 }
                 if (terminal.error.code == ModelErrorCode.CONTEXT_TOO_LONG) pressure = "context"
                 if (terminal.error.code == ModelErrorCode.CONTEXT_TOO_LONG && n < 3 &&
-                    retries < limits.maxRetries && !irreducible(view)) {
+                    summaryBudgetSpent() < limits.maxRetries && !irreducible(view)) {
                     // A provider can impose a smaller window than advertised. Each retry must
                     // advance a checkpoint or actually shorten a tool result, never rerun tools.
                     val nextLevel = if (n == 0) 2 else 3
@@ -995,7 +996,11 @@ class AgentRunLoop(
                     if (calls.isNotEmpty() && executionFailure == null && finish.reason == FinishReason.TOOL_CALLS)
                         completedToolBoundary = true
                     inputSample = if (estimate != null && confirmedGenerationResponse && finish.reason == FinishReason.TOOL_CALLS)
-                        reducer.usage?.inputTokens?.takeIf { it > 0 }?.let { InputSample(target.id, request.model, it, estimate) }
+                        reducer.usage?.inputTokens?.takeIf { it > 0 }?.let {
+                            // Provider usage excludes the output space already included in ContextBudget.
+                            val reserve = (budget as? ContextBudget)?.outputReserve(effectiveRequest) ?: 0L
+                            InputSample(target.id, request.model, it.coerceAtMost(Long.MAX_VALUE - reserve) + reserve, estimate)
+                        }
                     else null
                     admissionPending = false
                 }
