@@ -1,5 +1,14 @@
 <resources>
     <string name="goal_title">Conversation goal</string>
+    <string name="goal_round">Turn %1$d of up to 4</string>
+    <string name="goal_edit">Edit / verify</string>
+    <string name="goal_stop">Stop goal run</string>
+    <string name="goal_run_unavailable">Use an ordinary chat with no queued messages or pending watches.</string>
+    <string name="goal_run">Run saved goal</string>
+    <string name="goal_run_confirm">Start up to 4 turns</string>
+    <string name="goal_run_hint">Starts now, with up to 3 extra turns. Each turn may use multiple paid model calls and tools under your existing rules. Stop in chat. Switching chats or restarting will not start another turn. Review the evidence yourself.</string>
+    <string name="goal_review">Awaiting your review</string>
+    <string name="goal_review_note">Model proposal · verify independently before marking complete</string>
     <string name="goal_badge_done">Verified</string>
     <string name="goal_badge_paused">Goal paused</string>
     <string name="goal_badge_blocked">Needs review</string>

@@ -130,4 +130,5 @@ internal data class ChatUiActions(
     val cancelWakeup: (String) -> Unit = {},
     val holdTaskDelivery: ((Boolean) -> Unit)? = null,
     val saveGoal: ((io.github.bytejuno.thetacore.agent.run.ChatGoal?) -> Unit)? = null,
+    val runGoal: ((io.github.bytejuno.thetacore.agent.run.ChatGoal) -> Unit)? = null,
 )

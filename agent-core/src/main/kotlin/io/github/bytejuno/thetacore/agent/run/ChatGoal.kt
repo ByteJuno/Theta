@@ -13,11 +13,14 @@ data class ChatGoal(
     val progress: String = "",
     val evidence: String = "",
     val phase: GoalPhase = GoalPhase.ACTIVE,
+    val reviewCandidate: String = "",
 ) {
     init {
         require(objective.isNotBlank() && acceptance.isNotBlank())
         require(listOf(objective, acceptance, progress, evidence).all { it.length <= 1024 && HistoryCodec.isUtf8(it) })
         require(phase != GoalPhase.COMPLETED || evidence.isNotBlank())
+        require(reviewCandidate.length <= 1024 && HistoryCodec.isUtf8(reviewCandidate))
+        require(reviewCandidate.isEmpty() || phase == GoalPhase.PAUSED)
     }
 
     fun guidance(): String = if (phase != GoalPhase.ACTIVE) "" else buildString {
