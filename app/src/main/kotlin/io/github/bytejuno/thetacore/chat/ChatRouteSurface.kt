@@ -314,6 +314,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         cancelWakeup = { watchId -> state.sessionId?.let { owner.cancelWakeup(it, watchId) } },
         saveGoal = state.sessionId?.let { id -> { goal -> owner.saveGoal(id, state.chatGoal, goal); Unit } },
         runGoal = state.sessionId?.let { id -> { goal -> owner.runGoal(id, goal); Unit } },
+        resolveGoal = state.sessionId?.let { id -> { point, resume -> owner.resolveGoalCheckpoint(id, point, resume); Unit } },
         holdTaskDelivery = { hold -> state.sessionId?.let { owner.holdTaskDelivery(it, hold) } })
     var autoStartVoiceToken by remember { mutableIntStateOf(0) }
     var drawerDismissToken by rememberSaveable { mutableIntStateOf(0) }

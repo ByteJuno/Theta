@@ -274,16 +274,29 @@ internal class ChatSessionOwner(
         check(disk.sessionId == session && session !in activeRuns && !mutable.value.pending && !mutable.value.compacting)
         check(!disk.hasPendingIntent() && mutable.value.recovery == null)
         disk.replaceChatGoal(expected, goal)
-        mutable.update { it.copy(chatGoal = goal) }
+        mutable.update { it.copy(chatGoal = goal, interruptedGoal = null, goalCanResume = false) }
     }
 
     fun runGoal(session: String, expected: ChatGoal) = launchOperation {
         val disk = requireNotNull(history)
-        check(disk.sessionId == session && expected == disk.chatGoal())
+        check(disk.sessionId == session && expected == disk.chatGoal() && disk.goalCheckpoint() == null)
         check(startGoalRound(disk, GoalContinuation(expected))) { "Goal run unavailable" }
     }
 
-    private fun startGoalRound(disk: SqliteRunHistory, loop: GoalContinuation, previous: ChatSessionRun? = null): Boolean {
+    fun resolveGoalCheckpoint(session: String, point: GoalCheckpoint, resume: Boolean) = launchOperation {
+        val disk = requireNotNull(history)
+        check(disk.sessionId == session && session !in activeRuns && disk.goalCheckpoint() == point)
+        if (!resume) {
+            disk.dismissGoalCheckpoint(point)
+            mutable.update { it.copy(interruptedGoal = null, goalCanResume = false) }
+            return@launchOperation
+        }
+        val next = disk.savedGoalDecision(point) as? GoalDecision.Advance ?: error("No confirmed next round")
+        check(startGoalRound(disk, next.next, restored = point)) { "Goal context changed or recovery required" }
+    }
+
+    private fun startGoalRound(disk: SqliteRunHistory, loop: GoalContinuation, previous: ChatSessionRun? = null,
+        restored: GoalCheckpoint? = null): Boolean {
         val sid = disk.sessionId
         val state = mutable.value
         val host = tools ?: return false
@@ -293,14 +306,17 @@ internal class ChatSessionOwner(
             sessionWakeups?.hasPendingWakeupsNow(sid) == true || chatBlockReason(disk, host) != null ||
             host.sessionStore?.sessionMetadata?.isVisibleChat(sid) != true || disk.chatGoal() != loop.goal) return false
         val snapshot = resolveConfiguration(sid, null)
+        val project = projectForSession(sid).guidance()
         if (previous != null && (loop.provider != snapshot.settings.providerId || previous.model != snapshot.settings.model ||
-            previous.projectInstructions != projectForSession(sid).guidance())) return false
+            previous.projectInstructions != project)) return false
+        if (restored != null && (restored.provider != snapshot.settings.providerId || restored.model != snapshot.settings.model ||
+            restored.projectKey != goalProjectKey(project))) return false
         disk.checkChatAdmission(host)
-        val identity = disk.appendGoalRound(loop)
+        val identity = disk.appendGoalRound(loop, snapshot.settings.providerId, snapshot.settings.model, project)
         start(disk, snapshot, null, identity)
         requireNotNull(activeRuns[sid]).goalLoop = loop.copy(provider = snapshot.settings.providerId,
             previousExecutions = loop.previousExecutions + listOfNotNull(previous?.executionId))
-        mutable.update { it.copy(goalRound = 4 - loop.remaining) }
+        mutable.update { it.copy(goalRound = 4 - loop.remaining, interruptedGoal = null, goalCanResume = false) }
         return true
     }
 
@@ -612,6 +628,9 @@ internal class ChatSessionOwner(
         cachedPageSession = null
         val next = try {
             if (running == null) prepareSelectedHistory(disk, host)
+            val interrupted = if (running == null) disk.goalCheckpoint() else null
+            val decision = interrupted?.let { disk.savedGoalDecision(it) }
+            if (decision is GoalDecision.Review) disk.replaceChatGoal(disk.chatGoal(), decision.candidate)
             controls.restore(key)
             val (activeIds, executionIds) = activeSessionSnapshot()
             val initial = ChatState(loading = false, acceptedDraft = mutable.value.acceptedDraft,
@@ -621,6 +640,8 @@ internal class ChatSessionOwner(
                 sessions = mutable.value.sessions,
                 moreSessionsAvailable = mutable.value.moreSessionsAvailable, sessionId = key, chatGoal = disk.chatGoal(),
                 goalRound = running?.goalLoop?.let { 4 - it.remaining },
+                interruptedGoal = interrupted?.takeUnless { decision is GoalDecision.Review },
+                goalCanResume = decision is GoalDecision.Advance,
                 active = running != null, executionId = running?.executionId,
                 activeSessionIds = activeIds, activeExecutionIds = executionIds,
                 timelineTiming = running?.timelineTiming,
@@ -1481,6 +1502,7 @@ internal class ChatSessionOwner(
                     historyRevision = nextRevision ?: it.historyRevision,
                     messages = if (appendNow) it.messages + appendedMessage else it.messages,
                     active = true, error = null, failureDetail = null, notice = null, draft = "", executionId = executionId,
+                    interruptedGoal = null, goalCanResume = false,
                     completedSpeechExecution = null, streamingModel = run.model,
                     activeSessionIds = activeIds, activeExecutionIds = executionIds,
                     timelineTiming = run.timelineTiming,
@@ -1660,18 +1682,23 @@ internal class ChatSessionOwner(
             val waitingWakeup = sessionWakeups?.hasPendingWakeupsNow(run.sessionId) == true
             var continued = false
             val loop = run.goalLoop
-            if (loop != null && completed && isDisplayed && !run.stoppedByUser && !waitingWakeup &&
-                run.sessionId !in activeRuns && mutable.value.error == null && scope.isActive) {
+            if (loop != null && run.sessionId !in activeRuns) {
                 try {
-                    val answer = run.history.page(null, 1).messages.lastOrNull()?.takeIf { it.role == Role.ASSISTANT }
-                        ?.parts?.filterIsInstance<ContentPart.Text>()?.lastOrNull()?.text.orEmpty()
-                    when (val decision = loop.decide(answer)) {
-                        is GoalDecision.Review -> {
-                            run.history.replaceChatGoal(loop.goal, decision.candidate)
-                            mutable.update { it.copy(chatGoal = decision.candidate) }
+                    val point = run.history.goalCheckpoint()?.takeIf { it.runId == run.runId }
+                    if (point != null) {
+                        val decision = if (completed && !run.stoppedByUser) run.history.savedGoalDecision(point) else GoalDecision.Stop
+                        when {
+                            run.stoppedByUser || (completed && decision == GoalDecision.Stop) -> run.history.dismissGoalCheckpoint(point)
+                            decision is GoalDecision.Review -> {
+                                run.history.replaceChatGoal(loop.goal, decision.candidate)
+                                if (isDisplayed) mutable.update { it.copy(chatGoal = decision.candidate) }
+                            }
+                            isDisplayed -> {
+                                if (decision is GoalDecision.Advance && !waitingWakeup && mutable.value.error == null && scope.isActive)
+                                    continued = startGoalRound(run.history, decision.next, run)
+                                if (!continued) mutable.update { it.copy(interruptedGoal = point, goalCanResume = decision is GoalDecision.Advance) }
+                            }
                         }
-                        is GoalDecision.Advance -> continued = startGoalRound(run.history, decision.next, run)
-                        GoalDecision.Stop -> Unit
                     }
                 } catch (error: Exception) { reportRunError(run.sessionId, error) }
             }

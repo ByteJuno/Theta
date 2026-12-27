@@ -137,8 +137,22 @@ open class SqliteRunHistory private constructor(
     @Synchronized fun replaceChatGoal(expected: ChatGoal?, next: ChatGoal?) {
         ready()
         check(!searchOnly && expected == chatGoal()) { "Goal changed; reload before editing" }
-        if (next == null) remove("chat-goal-v1")
-        else write("chat-goal-v1", HistoryCodec.json.encodeToString(next))
+        transaction("chat-goal-v1") {
+            if (next == null) deleteValue("chat-goal-v1")
+            else writeValue("chat-goal-v1", HistoryCodec.json.encodeToString(next))
+            deleteValue("goal-round-v1")
+        }
+    }
+
+    @Synchronized fun goalCheckpoint(): GoalCheckpoint? {
+        ready()
+        return if (hasValue("goal-round-v1")) HistoryCodec.json.decodeFromString<GoalCheckpoint>(read<String>("goal-round-v1")) else null
+    }
+
+    @Synchronized fun dismissGoalCheckpoint(expected: GoalCheckpoint) {
+        ready()
+        check(!searchOnly && goalCheckpoint() == expected)
+        remove("goal-round-v1")
     }
 
     @Synchronized fun chatContext(): ChatTaskContext? {
@@ -849,9 +863,11 @@ open class SqliteRunHistory private constructor(
     }
 
     @Synchronized fun appendChatInput(expectedRevision: Long, input: Message, identity: RunIdentity,
-        draft: ComposerConsumption? = null, modelRoute: ChatModelRoute? = null) {
+        draft: ComposerConsumption? = null, modelRoute: ChatModelRoute? = null, goalRound: GoalCheckpoint? = null) {
         ready()
         require(input.role == Role.USER && identity.sessionId == sessionId && identity.runId.isNotBlank())
+        if (goalRound != null) require(goalRound.runId == identity.runId && input.taskEventId == goalRound.eventId &&
+            !identity.unattended && goalRound.answerRevision == null && chatGoal()?.phase == GoalPhase.ACTIVE)
         require(identity.taskChainId == chatTaskChainId() && !hasPendingIntent())
         val context = requireNotNull(chatContext())
         val previous = chatRecoveryIdentity()
@@ -867,7 +883,7 @@ open class SqliteRunHistory private constructor(
         val acceptedResult = if (admission != null) RunResult(RunState.PAUSED, reason, admission.steps, admission.retries)
             else chatResult()?.copy(state = RunState.PAUSED, reason = reason)
         val changed = if (context.modelRoute == modelRoute) null else context.copy(modelRoute = modelRoute)
-        appendBatch(expectedRevision, listOf(input), null, false, admission, acceptedResult, draft, changed)
+        appendBatch(expectedRevision, listOf(input), null, false, admission, acceptedResult, draft, changed, goalRound = goalRound)
     }
 
     /** Import a read-through prefix with one complete protocol transaction resident at a time.
@@ -948,7 +964,7 @@ open class SqliteRunHistory private constructor(
 
     private fun appendBatch(expectedRevision: Long, messages: List<Message>, completion: RunAccounting?, rotateChain: Boolean,
         admission: RunAccounting? = null, acceptedResult: RunResult? = null, draft: ComposerConsumption? = null,
-        updatedContext: ChatTaskContext? = null, replyModel: String? = null) {
+        updatedContext: ChatTaskContext? = null, replyModel: String? = null, goalRound: GoalCheckpoint? = null) {
         ready(); check(expectedRevision == head.revision) { "History changed during run" }
         val next = freezeMessages(messages)
         require(next.isNotEmpty()); validateHistory(next) // only the new, complete transaction
@@ -976,6 +992,7 @@ open class SqliteRunHistory private constructor(
             messageCount = Math.addExact(head.messageCount, next.size.toLong()), hash = hash)
         val firstText = if (database.sessionPreviewValue(sessionId) == SESSION_PREVIEW_EMPTY)
             next.asSequence().filter { it.role == Role.USER }.mapNotNull(::firstUserText).firstOrNull() else null
+        val completedGoal = completion?.let { finished -> goalCheckpoint()?.takeIf { it.runId == finished.runId } }
         transaction("append") {
             db.prepare("UPDATE sessions SET revision=?, updated_at=? WHERE session_id=? AND revision=?").use {
                 it.bindLong(1, value.revision); it.bindLong(2, System.currentTimeMillis()); it.bindText(3, sessionId); it.bindLong(4, expectedRevision); it.step()
@@ -983,6 +1000,11 @@ open class SqliteRunHistory private constructor(
             require(db.longValue("SELECT changes()") == 1L) { "Revision conflict" }
             writeValue(batchPath(value.revision), value)
             next.singleOrNull()?.taskEventId?.let { writeValue("last-task-event", it) }
+            when {
+                goalRound != null -> writeValue("goal-round-v1", HistoryCodec.json.encodeToString(goalRound))
+                completedGoal != null -> writeValue("goal-round-v1", HistoryCodec.json.encodeToString(completedGoal.copy(answerRevision = value.revision)))
+                acceptedResult != null -> deleteValue("goal-round-v1")
+            }
             if (next.first().role == Role.ASSISTANT && pending == null) recordReplyModel(replyModel)
             for (id in calls) writeValue(callPath(id), CallLocation(id, value.revision, hash))
             writeValue("head", newHead)
