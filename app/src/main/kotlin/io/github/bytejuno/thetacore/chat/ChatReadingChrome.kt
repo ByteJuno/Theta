@@ -107,6 +107,7 @@ internal fun MiuixChatTopBar(
     if (archive) ReplyArchiveSheet(snapshot.chat, actions) { archive = false }
     val archiveVec = rememberThetaSymbolVector(MiuixIcons.Symbol.ListView)
     val board = rememberTaskBoard(snapshot.chat, actions)
+    val goal = rememberGoalSheet(snapshot.chat, actions)
     val moreAnchor = rememberGlassPopupAnchor()
 
     Row(
@@ -247,6 +248,8 @@ internal fun MiuixChatTopBar(
                 icon = modelVec,
                 onClick = { showMenu = false; openModel() },
             )
+            if (goal != null) GlassPopupItem(text = strings.get(R.string.goal_title), icon = archiveVec,
+                onClick = { showMenu = false; goal() })
             if (board != null) GlassPopupItem(
                 text = strings.get(R.string.subagents_board), icon = archiveVec,
                 onClick = { showMenu = false; board() },

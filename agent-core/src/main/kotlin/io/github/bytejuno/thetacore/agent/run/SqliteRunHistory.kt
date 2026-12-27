@@ -129,6 +129,18 @@ open class SqliteRunHistory private constructor(
         }
     }
 
+    @Synchronized fun chatGoal(): ChatGoal? {
+        ready()
+        return if (hasValue("chat-goal-v1")) HistoryCodec.json.decodeFromString<ChatGoal>(read<String>("chat-goal-v1")) else null
+    }
+
+    @Synchronized fun replaceChatGoal(expected: ChatGoal?, next: ChatGoal?) {
+        ready()
+        check(!searchOnly && expected == chatGoal()) { "Goal changed; reload before editing" }
+        if (next == null) remove("chat-goal-v1")
+        else write("chat-goal-v1", HistoryCodec.json.encodeToString(next))
+    }
+
     @Synchronized fun chatContext(): ChatTaskContext? {
         ready()
         return if (hasValue("chat-context")) HistoryCodec.json.decodeFromString<ChatTaskContext>(read<String>("chat-context"))

@@ -1,0 +1,24 @@
+<resources>
+    <string name="goal_title">Conversation goal</string>
+    <string name="goal_badge_done">Verified</string>
+    <string name="goal_badge_paused">Goal paused</string>
+    <string name="goal_badge_blocked">Needs review</string>
+    <string name="goal_badge_running">Chat running</string>
+    <string name="goal_badge_waiting">Waiting for event</string>
+    <string name="goal_new">Set a goal for this chat</string>
+    <string name="goal_active">Active · included with your next message</string>
+    <string name="goal_paused">Paused · not added to new requests</string>
+    <string name="goal_done">Completed · evidence saved</string>
+    <string name="goal_hint">Active goals are sent to your model with this conversation. Each field accepts 1,024 characters. Changes do not start a run or stop separate watches.</string>
+    <string name="goal_locked">Finish the current run or resolve pending recovery before editing.</string>
+    <string name="goal_objective">Goal</string>
+    <string name="goal_criteria">Acceptance criteria</string>
+    <string name="goal_progress">Progress and blockers</string>
+    <string name="goal_evidence">Evidence · required to mark complete</string>
+    <string name="goal_save">Save and activate</string>
+    <string name="goal_resume">Reactivate</string>
+    <string name="goal_pause">Pause goal</string>
+    <string name="goal_finish">Mark complete</string>
+    <string name="goal_clear">Clear goal</string>
+    <string name="goal_clear_hint">Remove this goal, progress and evidence? Chat history and independent watches are unchanged.</string>
+</resources>

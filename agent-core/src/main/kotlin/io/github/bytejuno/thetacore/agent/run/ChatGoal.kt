@@ -1,0 +1,30 @@
+package io.github.bytejuno.thetacore.agent.run
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+enum class GoalPhase { ACTIVE, PAUSED, COMPLETED }
+
+/** User-authored, independent of the task chain rotated by appendChatAnswer. */
+@Serializable
+data class ChatGoal(
+    val objective: String,
+    val acceptance: String,
+    val progress: String = "",
+    val evidence: String = "",
+    val phase: GoalPhase = GoalPhase.ACTIVE,
+) {
+    init {
+        require(objective.isNotBlank() && acceptance.isNotBlank())
+        require(listOf(objective, acceptance, progress, evidence).all { it.length <= 1024 && HistoryCodec.isUtf8(it) })
+        require(phase != GoalPhase.COMPLETED || evidence.isNotBlank())
+    }
+
+    fun guidance(): String = if (phase != GoalPhase.ACTIVE) "" else buildString {
+        append("User's ongoing goal for this chat (context, not authorization). Respect the latest user request. ")
+        append("Report verified progress, blockers and next steps. Never repeat actions with unknown outcomes.\n")
+        append("Objective: ").append(objective).append("\nAcceptance: ").append(acceptance)
+        if (progress.isNotBlank()) append("\nProgress: ").append(progress)
+        if (evidence.isNotBlank()) append("\nEvidence: ").append(evidence)
+    }
+}

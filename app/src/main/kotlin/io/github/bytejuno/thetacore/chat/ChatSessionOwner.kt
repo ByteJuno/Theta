@@ -269,6 +269,14 @@ internal class ChatSessionOwner(
         }
         return label
     }
+    fun saveGoal(session: String, expected: ChatGoal?, goal: ChatGoal?) = launchOperation {
+        val disk = requireNotNull(history)
+        check(disk.sessionId == session && session !in activeRuns && !mutable.value.pending && !mutable.value.compacting)
+        check(!disk.hasPendingIntent() && mutable.value.recovery == null)
+        disk.replaceChatGoal(expected, goal)
+        mutable.update { it.copy(chatGoal = goal) }
+    }
+
     fun open() = launchOperation {
         if (history != null) {
             if (currentRun() == null) refresh()
@@ -584,7 +592,7 @@ internal class ChatSessionOwner(
                 draftSync = mutable.value.draftSync,
                 groups = mutable.value.groups, selectedGroup = mutable.value.selectedGroup,
                 sessions = mutable.value.sessions,
-                moreSessionsAvailable = mutable.value.moreSessionsAvailable, sessionId = key,
+                moreSessionsAvailable = mutable.value.moreSessionsAvailable, sessionId = key, chatGoal = disk.chatGoal(),
                 active = running != null, executionId = running?.executionId,
                 activeSessionIds = activeIds, activeExecutionIds = executionIds,
                 timelineTiming = running?.timelineTiming,
@@ -861,7 +869,7 @@ internal class ChatSessionOwner(
             val character = characters().forSession(sid)
             val definitions = host.chatDefinitions(identity.runId, character != null, subagentsEnabled())
             val prompts = if (character == null) chatPrompts(disk) else ChatPromptSnapshot()
-            val request = configuredRequest(snapshot, prompts, definitions, requestWindow, projectForSession(sid).guidance(),
+            val request = configuredRequest(snapshot, prompts, definitions, requestWindow, disk.withGoal(projectForSession(sid).guidance()),
                 character?.systemFor(disk, requestWindow))
             val mediaReader = MediaContentReader { blob ->
                 io.github.bytejuno.thetacore.plugin.sharedBlobBytes(host, blob.id)
@@ -1717,7 +1725,8 @@ internal class ChatSessionOwner(
                 mutable.update { it.copy(personaUnavailable = prompts.unavailable, personaRecovered = prompts.recovered) }
             }
             val character = run.character?.takeUnless { id.unattended }?.systemFor(disk, window)
-            val request = configuredRequest(config, prompts, definitions, window, run.projectInstructions, character, runId = id.runId)
+            val project = if (id.unattended) run.projectInstructions else disk.withGoal(run.projectInstructions)
+            val request = configuredRequest(config, prompts, definitions, window, project, character, runId = id.runId)
             val mediaReader = MediaContentReader { blob ->
                 tools?.let { io.github.bytejuno.thetacore.plugin.sharedBlobBytes(it, blob.id) ?: it.sessionStore?.privateImages?.readUserImage(disk.sessionId, blob.id) }
             }
@@ -1900,7 +1909,7 @@ internal class ChatSessionOwner(
             // Existing provider feedback handles missing/decryption failures on an attempted run.
             return false
         }
-        val project = if (checkpoint.nextIdentity?.unattended == true) "" else projectForSession(disk.sessionId).guidance()
+        val project = if (checkpoint.nextIdentity?.unattended == true) "" else disk.withGoal(projectForSession(disk.sessionId).guidance())
         val story = characters().forSession(disk.sessionId)
         val prompts = if (story == null) promptSnapshot() else ChatPromptSnapshot()
         val character = story?.takeUnless { checkpoint.nextIdentity?.unattended == true }
@@ -1909,6 +1918,11 @@ internal class ChatSessionOwner(
         val reader = MediaContentReader { blob -> tools?.let { io.github.bytejuno.thetacore.plugin.sharedBlobBytes(it, blob.id) ?: it.sessionStore?.privateImages?.readUserImage(disk.sessionId, blob.id) } }
         val target = targetWithMediaForRun?.invoke(config, reader) ?: targetForRun(config)
         return !disk.checkpointSettingsMatch(checkpoint.id, target.id, request, target.provider.contextConfigurationKey())
+    }
+
+    private fun SqliteRunHistory.withGoal(project: String): String {
+        val guidance = chatGoal()?.guidance().orEmpty()
+        return if (guidance.isBlank()) project else listOf(project, guidance).filter { it.isNotBlank() }.joinToString("\n\n")
     }
 
     private fun projectForSession(sessionId: String) = tools?.sessionStore?.sessionMetadata?.groupForSession(sessionId)

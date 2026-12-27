@@ -1,0 +1,24 @@
+<resources>
+    <string name="goal_title">对话目标</string>
+    <string name="goal_badge_done">已验收</string>
+    <string name="goal_badge_paused">目标已暂停</string>
+    <string name="goal_badge_blocked">待处理</string>
+    <string name="goal_badge_running">对话执行中</string>
+    <string name="goal_badge_waiting">等待事件</string>
+    <string name="goal_new">为当前对话设置长期目标</string>
+    <string name="goal_active">进行中 · 下次对话会带上目标</string>
+    <string name="goal_paused">已暂停 · 新请求不再附加目标</string>
+    <string name="goal_done">已完成 · 已保存验收依据</string>
+    <string name="goal_hint">启用后，目标随本对话发给模型。每项最多 1024 字。调整目标不会自动发起任务，也不会停止独立监听。</string>
+    <string name="goal_locked">请先结束当前任务或处理待恢复的操作，再编辑目标。</string>
+    <string name="goal_objective">最终目标</string>
+    <string name="goal_criteria">验收条件</string>
+    <string name="goal_progress">当前进度与阻塞原因</string>
+    <string name="goal_evidence">验收依据 · 标记完成前必填</string>
+    <string name="goal_save">保存并启用</string>
+    <string name="goal_resume">重新启用</string>
+    <string name="goal_pause">暂停目标</string>
+    <string name="goal_finish">标记完成</string>
+    <string name="goal_clear">清除目标</string>
+    <string name="goal_clear_hint">清除本对话的目标、进度和验收依据？不会删除聊天记录，也不会取消独立监听。</string>
+</resources>
