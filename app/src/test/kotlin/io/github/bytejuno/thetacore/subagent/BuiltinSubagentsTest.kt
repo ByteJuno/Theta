@@ -29,18 +29,18 @@ class BuiltinSubagentsTest {
     private val policy = SubagentPreferences(model = secondary, reasoning = "medium", parallel = 2, steps = 8)
     private fun runtime() = BuiltinSubagents(policy, {}) { sampleCatalog }
 
-    @Test fun userChoiceAppliesToTheActualToolRequestAndPreservesToolScope() = runBlocking {
-        val captured = mutableListOf<SubagentTaskRequest>()
-        val bridge = object : SessionBridge {
-            override suspend fun runSubagent(request: SubagentTaskRequest): SubagentRunResult {
-                captured.add(request)
-                return result(request.prompt)
-            }
+    private fun bridgeFor(execute: suspend (SubagentTaskRequest) -> SubagentRunResult) =
+        object : SessionBridge {
+            override suspend fun runSubagent(request: SubagentTaskRequest) = execute(request)
             override suspend fun runSubagents(requests: List<SubagentTaskRequest>) = error("bypassed scheduler")
             override suspend fun createSession(title: String?) = error("unused")
             override suspend fun listSessions(limit: Int) = error("unused")
             override suspend fun sendMessage(sessionId: String, text: String, blobs: List<BlobRef>) = error("unused")
         }
+
+    @Test fun userChoiceAppliesToTheActualToolRequestAndPreservesToolScope() = runBlocking {
+        val captured = mutableListOf<SubagentTaskRequest>()
+        val bridge = bridgeFor { captured.add(it); result(it.prompt) }
         val tool = HostSubagentRunTool(runtime()) { bridge }
         val env = ToolEnv("run", "home", "call", false, { _, _ -> })
         val response = tool.call(buildJsonObject {
@@ -58,6 +58,97 @@ class BuiltinSubagentsTest {
         assertEquals(8, sent.maxSteps)
         assertEquals(setOf("host/clock"), sent.allowedTools)
         assertEquals("home", sent.parentSessionId)
+    }
+
+    @Test fun singleSlotHandoffSharesOnlyBoundedDirectOutputsWithoutChangingToolScope() = runBlocking {
+        withTimeout(5000) {
+            val runtime = runtime()
+            runtime.save(policy.copy(parallel = 1))
+            val captured = mutableListOf<SubagentTaskRequest>()
+            val bridge = bridgeFor {
+                captured.add(it)
+                result(when (it.prompt) {
+                    "one" -> "a".repeat(2046) + "😀" + "hidden tail"
+                    "two" -> "quoted\"\ntext"
+                    "private" -> "unrelated"
+                    else -> "merged"
+                })
+            }
+            val tool = HostSubagentRunTool(runtime) { bridge }
+            assertTrue(tool.spec.inputSchema.toString().contains("depends_on"))
+            val args = Json.parseToJsonElement("""{"tasks":[{"prompt":"one"},{"prompt":"two"},
+                {"prompt":"private"},{"prompt":"join","depends_on":[1,2],"allowed_tools":["host/clock"]},
+                {"prompt":"review","depends_on":[4]}]}""").jsonObject
+            assertFalse(tool.call(args, ToolEnv("run", "home", "call", false, { _, _ -> })).isError)
+            val join = captured.single { it.prompt.startsWith("join") }
+            assertEquals(setOf("host/clock"), join.allowedTools)
+            assertNull(join.systemPrompt)
+            val data = Json.parseToJsonElement(join.prompt.substringAfterLast('\n')).jsonObject
+            assertEquals(setOf("1", "2"), data.keys)
+            assertEquals("a".repeat(2046) + "…", data.getValue("1").jsonPrimitive.content)
+            assertEquals("quoted\"\ntext", data.getValue("2").jsonPrimitive.content)
+            assertEquals("""{"4":"merged"}""", captured.single { it.prompt.startsWith("review") }.prompt.substringAfterLast('\n'))
+            assertEquals(SubagentActivity(), runtime.activity.value)
+        }
+    }
+
+    @Test fun invalidDependenciesRejectWholeBatchBeforeSubmission() = runBlocking {
+        var calls = 0
+        val bridge = bridgeFor { calls++; result("unexpected") }
+        val runtime = runtime()
+        val tool = HostSubagentRunTool(runtime) { bridge }
+        val legacy = HostSubagentRunTool { bridge }
+        val env = ToolEnv("run", "home", "call", false, { _, _ -> })
+        fun args(value: String) = Json.parseToJsonElement("""{"tasks":[{"prompt":"a"},{"prompt":"b"},
+            {"prompt":"c","depends_on":$value},{"prompt":"d"}]}""").jsonObject
+        for (value in listOf("null", "1", "[0]", "[3]", "[4]", "[1,1]", "[\"1\"]", "[1.5]")) {
+            assertTrue(value, runCatching { tool.call(args(value), env) }.exceptionOrNull() is IllegalArgumentException)
+        }
+        assertFalse(legacy.spec.inputSchema.toString().contains("depends_on"))
+        assertTrue(runCatching { legacy.call(args("[1]"), env) }.exceptionOrNull() is IllegalArgumentException)
+        assertEquals(0, calls)
+        assertTrue(runtime.batches("home").isEmpty())
+    }
+
+    @Test fun waitingForDependencyDoesNotTakeSlotAndCanBeStoppedIndividually() = runBlocking {
+        withTimeout(5000) {
+            val runtime = runtime()
+            val ready = CompletableDeferred<Unit>()
+            val finish = CompletableDeferred<Unit>()
+            val batch = async {
+                runtime.runResumable("chain", "home", List(3) { subagentTask("task$it") },
+                    List(3) { null }, dependencies = listOf(emptyList(), listOf(1), emptyList())) { request, _ ->
+                    if (request.prompt == "task0") finish.await()
+                    if (request.prompt == "task2") ready.complete(Unit)
+                    result("done")
+                }
+            }
+            ready.await()
+            assertTrue(runtime.stop("home", "chain", 1))
+            finish.complete(Unit)
+            assertEquals(listOf(SubagentStatus.COMPLETED, SubagentStatus.CANCELLED, SubagentStatus.COMPLETED),
+                batch.await().map { it.status })
+            assertEquals(SubagentActivity(), runtime.activity.value)
+        }
+    }
+
+    @Test fun nonCompletedUpstreamBlocksDescendantsButNotIndependentSiblings() = runBlocking {
+        withTimeout(5000) {
+            for (status in listOf(SubagentStatus.FAILED, SubagentStatus.CANCELLED, SubagentStatus.PAUSED)) {
+                val runtime = runtime()
+                val started = mutableSetOf<String>()
+                val outcomes = runtime.runResumable("batch", "home", List(4) { subagentTask("task$it") },
+                    List(4) { null }, dependencies = listOf(emptyList(), listOf(1), listOf(2), emptyList())) { request, _ ->
+                    started.add(request.prompt)
+                    if (request.prompt == "task0") subagentRunResult("child", "run", status, "partial") else result("ok")
+                }
+                assertEquals(setOf("task0", "task3"), started)
+                assertEquals(listOf(status, SubagentStatus.FAILED, SubagentStatus.FAILED, SubagentStatus.COMPLETED), outcomes.map { it.status })
+                assertEquals("DEPENDENCY_NOT_COMPLETED #1: $status", outcomes[1].reason)
+                assertTrue(outcomes[2].sessionId.isEmpty())
+                assertEquals(SubagentActivity(), runtime.activity.value)
+            }
+        }
     }
 
     @Test fun stricterBudgetAndTemplateSettingsAreRetained() {

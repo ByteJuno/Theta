@@ -64,10 +64,10 @@ internal class HostSubagentRunTool(
 
     override val spec: ToolSpec = ToolSpec(
         name = "subagent_run",
-        description = "Delegate a focused task with prompt, or batch independent work in one tasks array. " +
+        description = "Delegate a focused task with prompt, or batch work in one tasks array. " +
             "Include necessary context, scope and expected evidence in each prompt. Avoid overlapping edits. " +
             "Keep simple or tightly dependent work local unless asked to delegate. Check results and report gaps." +
-            if (builtin != null) " For follow-ups use resume_session_id with a new prompt. Do not delegate recursively." else "",
+            if (builtin != null) " Use depends_on for ordered handoffs within tasks. For follow-ups use resume_session_id with a new prompt. Do not delegate recursively." else "",
         inputSchema = buildJsonObject {
             put("type", "object")
             putJsonObject("properties") {
@@ -133,7 +133,7 @@ internal class HostSubagentRunTool(
                 }
                 putJsonObject("tasks") {
                     put("type", "array")
-                    put("description", "Multiple subagent tasks to execute concurrently.")
+                    put("description", "Multiple subagent tasks, concurrent by default.")
                     putJsonObject("items") {
                         put("type", "object")
                         putJsonObject("properties") {
@@ -148,6 +148,13 @@ internal class HostSubagentRunTool(
                             }
                             putJsonObject("reasoning_level") { put("type", "string") }
                             putJsonObject("max_steps") { put("type", "integer"); put("minimum", 1) }
+                            if (builtin != null) putJsonObject("depends_on") {
+                                put("type", "array")
+                                put("uniqueItems", true)
+                                putJsonObject("items") { put("type", "integer"); put("minimum", 1); put("maximum", 63) }
+                                put("description", "Earlier task numbers in this batch (1-based, e.g. [1,2] on task 3). " +
+                                    "Runs only if all completed. Receives direct output text only (4096 characters shared, possibly truncated), not blobs or history.")
+                            }
                             if (builtin != null) putJsonObject("resume_session_id") {
                                 put("type", "string")
                                 put("description", "Resume a previous child session owned by this conversation.")
@@ -171,6 +178,17 @@ internal class HostSubagentRunTool(
         }
         val bridge = bridgeProvider()
         val tasksArray = args["tasks"] as? JsonArray
+        require("depends_on" !in args) { "depends_on belongs inside tasks only" }
+        val dependencies = tasksArray?.mapIndexed { index, item ->
+            val raw = item.jsonObject["depends_on"] ?: return@mapIndexed emptyList<Int>()
+            require(builtin != null) { "Dependencies require built-in delegation" }
+            require(raw is JsonArray && raw.size <= index) { "depends_on requires an array of distinct earlier task numbers" }
+            raw.map { value ->
+                val number = (value as? JsonPrimitive)?.takeUnless { it.isString }?.content?.toIntOrNull()
+                require(number != null && number in 1..index) { "Task #${index + 1} requires earlier 1-based integer dependencies" }
+                number
+            }.also { require(it.distinct().size == it.size) { "Duplicate dependency on task #${index + 1}" } }
+        }.orEmpty()
         val resumeIds = if (tasksArray != null && tasksArray.isNotEmpty()) {
             tasksArray.map { (it as? JsonObject)?.get("resume_session_id")?.jsonPrimitive?.contentOrNull?.trim()?.takeIf(String::isNotEmpty) }
         } else {
@@ -189,13 +207,13 @@ internal class HostSubagentRunTool(
             require(!env.unattended && bridge is HostSessionBridge && builtin != null) { "Background delegation requires a live chat" }
             val parentRun = env.runId
             val keys = bridge.delegationKeys(parentRun)
-            return builtin.submit(env.sessionId, env.callId, requests, resumeIds) { task, resumeId ->
+            return builtin.submit(env.sessionId, env.callId, requests, resumeIds, dependencies) { task, resumeId ->
                 bridge.runBuiltinSubagent(parentRun, task, this, resumeId, keys)
             }
         }
         val outcomes = if (builtin != null) {
             withSubagentCapacity {
-                builtin.runResumable(env.callId, env.sessionId, requests, resumeIds, { env.progress(it) }) { task, resumeId ->
+                builtin.runResumable(env.callId, env.sessionId, requests, resumeIds, { env.progress(it) }, dependencies) { task, resumeId ->
                     if (bridge is HostSessionBridge) bridge.runBuiltinSubagent(env.runId, task, this, resumeId)
                     else bridge.runSubagent(task)
                 }
