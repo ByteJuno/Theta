@@ -9,7 +9,7 @@
     <string name="device_root_title">Root permission</string>
     <string name="device_root_confirmed">Confirmed</string>
     <string name="device_root_unconfirmed">Unconfirmed</string>
-    <string name="device_root_explicit">Opening this page does not request Root. Checking may show a prompt from your Root manager.</string>
+    <string name="device_root_explicit">Only requests Root when you tap Check.</string>
     <string name="device_root_check">Check Root permission</string>
     <string name="device_root_checking">Checking Root…</string>
     <string name="device_root_success">Root permission confirmed.</string>
@@ -19,8 +19,8 @@
     <string name="device_root_timeout">Root check timed out. Root permission could not be confirmed.</string>
     <string name="device_root_cancelled">Root check was cancelled.</string>
     <string name="device_root_cleanup_waiting">Waiting for cleanup</string>
-    <string name="device_root_cleanup_blocked">The previous Root process has not confirmed cleanup. Another check is blocked, even if the permission prompt or Root client has closed.</string>
-    <string name="device_root_cleanup_recovery">You can leave this page. The check button becomes available after cleanup is confirmed. Reopening the page or app does not prove cleanup. If this remains blocked, restart the device before checking again.</string>
+    <string name="device_root_cleanup_blocked">Previous Root process is still cleaning up; re-check is paused.</string>
+    <string name="device_root_cleanup_recovery">The check button re-enables once cleanup finishes. Restart the device if it stays blocked.</string>
     <string name="device_root_cleanup_complete">Cleanup is confirmed. You can check again.</string>
     <string name="device_accessibility_title">Accessibility screen control</string>
     <string name="device_accessibility_ready">Connected</string>

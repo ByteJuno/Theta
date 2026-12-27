@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="memory_title">长期记忆</string>
-    <string name="memory_description">开启后，新任务可使用已存记忆。关闭后仍可在此管理。</string>
+    <string name="memory_description">开启后新对话自动引用已存记忆。</string>
     <string name="memory_enabled">启用长期记忆</string>
     <string name="memory_usage">%1$d / %2$d 条记忆 · %3$d / 1024 KiB</string>
     <string name="memory_search">搜索内容或分类</string>

@@ -16,7 +16,7 @@
     <string name="quick_model_title">小窗模型</string>
     <string name="quick_model_choose">选模型</string>
     <string name="quick_model_configured">沿用模型设置</string>
-    <string name="quick_model_hint">适用于快捷提问小窗。展开完整对话后沿用会话模型。</string>
+    <string name="quick_model_hint">仅用于快捷提问小窗。</string>
     <string name="quick_model_queued">小窗 · %1$s</string>
     <string name="quick_assistant_entry">快捷入口</string>
     <string name="quick_open">打开快捷小窗</string>
@@ -33,5 +33,5 @@
     <string name="quick_widget_manual">长按桌面空白处，在小组件中查找 Theta。</string>
     <string name="quick_widget_count">桌面已添加 %1$d 个</string>
     <string name="quick_widget_requested">请在桌面查看，未添加时可点此重试。</string>
-    <string name="quick_selected_hint">在支持选中文本操作的应用中，选中文字后点“问 Theta”即可加入草稿。</string>
+    <string name="quick_selected_hint">在其他应用选中文字后点「问 Theta」即可加入草稿。</string>
 </resources>

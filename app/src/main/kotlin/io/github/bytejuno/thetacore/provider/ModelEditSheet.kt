@@ -27,6 +27,7 @@ internal fun ModelEditSheet(original: EnabledModel, protocol: String, providerNa
     suggestedContextWindow: Int? = null,
     resolvedPrice: io.github.bytejuno.thetacore.usage.ResolvedModelPrice? = null,
     hasCustomPrice: Boolean = false,
+    referencePrices: List<io.github.bytejuno.thetacore.usage.ReferencePriceCandidate> = emptyList(),
     onSavePrice: ((io.github.bytejuno.thetacore.usage.ModelPrice) -> Unit)? = null,
     onClearPrice: (() -> Unit)? = null) {
     val strings = uiStrings()
@@ -255,6 +256,7 @@ internal fun ModelEditSheet(original: EnabledModel, protocol: String, providerNa
             modelId = model.modelId,
             resolved = resolvedPrice,
             hasCustomOverride = hasCustomPrice,
+            referenceCatalog = referencePrices,
             onSave = onSavePrice,
             onReset = { onClearPrice?.invoke() },
             onDismiss = { editingPrice = false },

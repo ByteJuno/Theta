@@ -71,13 +71,20 @@ internal fun DevicePermissionsScreen(back: () -> Unit,
         openAccess = { settingsFailed = !openDeviceAccess(context, it) },
         accessibilityContent = { AccessibilityEnhancementControls() },
         notificationContent = { io.github.bytejuno.thetacore.notification.NotificationPermissionCard() },
-        virtualDisplayContent = { io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayControls() })
+        virtualDisplayContent = { io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayControls() },
+        backgroundContent = { io.github.bytejuno.thetacore.BackgroundDiagnostics() })
 }
 
 @Composable
 private fun DeviceAccessHub(status: DevicePermissionsStatus, back: () -> Unit, open: (DeviceSection) -> Unit) {
     val strings = uiStrings()
-    val common = listOf(DeviceSection.OPTIONAL, DeviceSection.DELIVERY, DeviceSection.ALARMS, DeviceSection.LISTENER)
+    val common = listOf(
+        DeviceSection.OPTIONAL,
+        DeviceSection.BACKGROUND,
+        DeviceSection.DELIVERY,
+        DeviceSection.ALARMS,
+        DeviceSection.LISTENER,
+    )
     val controls = listOf(DeviceSection.CONTROL, DeviceSection.ACCESSIBILITY, DeviceSection.VIRTUAL)
     SettingsPage(strings.get(R.string.device_permissions_title), back) {
         SettingsSectionTitle(strings.get(R.string.access_hub_daily))
@@ -86,6 +93,11 @@ private fun DeviceAccessHub(status: DevicePermissionsStatus, back: () -> Unit, o
             val summary = when (item) {
                 DeviceSection.OPTIONAL -> strings.get(R.string.access_hub_enabled,
                     status.access.values.count { it == true }, DeviceAccess.entries.size)
+                DeviceSection.BACKGROUND -> when (status.access[DeviceAccess.BATTERY]) {
+                    true -> strings.get(R.string.system_settings_background_exempt)
+                    false -> strings.get(R.string.system_settings_background_restricted)
+                    null -> null
+                }
                 DeviceSection.DELIVERY -> deliverySummary(rememberDeliveryStatus(status.access[DeviceAccess.NOTIFICATIONS]))
                 else -> null
             }
@@ -114,6 +126,7 @@ internal fun DevicePermissionsContent(status: DevicePermissionsStatus, checkStat
     notificationContent: @Composable () -> Unit = {},
     accessibilityContent: @Composable () -> Unit = {},
     virtualDisplayContent: @Composable () -> Unit = {},
+    backgroundContent: @Composable () -> Unit = {},
 ) {
     val strings = uiStrings()
     var section by rememberSaveable(initialSection) { mutableStateOf(initialSection) }
@@ -140,6 +153,7 @@ internal fun DevicePermissionsContent(status: DevicePermissionsStatus, checkStat
         }) {
             fun show(group: DeviceSection) = section == DeviceSection.ALL || section == group
             if (show(DeviceSection.OPTIONAL)) DeviceAccessOverview(status.access, openAccess)
+            if (show(DeviceSection.BACKGROUND)) backgroundContent()
             if (section == DeviceSection.DELIVERY || show(DeviceSection.OPTIONAL)) {
                 val delivery = rememberDeliveryStatus(status.access[DeviceAccess.NOTIFICATIONS])
                 if (section == DeviceSection.DELIVERY) NotificationDeliverySettings(delivery)

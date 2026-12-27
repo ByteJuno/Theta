@@ -303,4 +303,68 @@ class UsageLedgerAndPricingTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun referenceCatalogSearchHintsAndScaleWithMultiplierAndFx() = runBlocking {
+        val dir = Files.createTempDirectory("usage-ref-test").toFile()
+        val fakeJson = """
+            {
+              "deepseek": {
+                "models": {
+                  "deepseek-chat": { "id": "deepseek-chat", "cost": { "input": 0.28, "output": 1.12, "cache_read": 0.07 } }
+                }
+              },
+              "anthropic": {
+                "models": {
+                  "claude-sonnet-4": { "id": "claude-sonnet-4", "cost": { "input": 3.0, "output": 15.0, "cache_read": 0.3, "cache_write": 3.75 } }
+                }
+              }
+            }
+        """.trimIndent()
+        try {
+            val catalog = UsagePricingCatalog(dir, fetchModelsDevJson = { fakeJson }, now = { 1_000L })
+            catalog.syncFromModelsDev()
+            val all = catalog.referenceCatalog()
+            // Synced entries override builtin with SYNCED source
+            val ds = all.first { it.modelId == "deepseek-chat" }
+            assertEquals(PriceSource.SYNCED, ds.source)
+            assertEquals(0.28, ds.price.inputPerMillion, 0.0)
+
+            // Chinese relay alias like "国内deepseek4.1flash" surfaces deepseek models first when query is empty
+            val suggested = UsagePricingCatalog.searchReferencePrices(all, "", targetModelId = "国内deepseek4.1flash")
+            assertTrue(suggested.first().modelId.contains("deepseek"))
+
+            // Explicit multi-token search narrows accurately
+            val claudeMatches = UsagePricingCatalog.searchReferencePrices(all, "claude sonnet")
+            assertTrue(claudeMatches.isNotEmpty())
+            assertTrue(claudeMatches.all { it.modelId.contains("claude") && it.modelId.contains("sonnet") })
+
+            // Scale USD -> CNY with 0.5x multiplier and 7.2 FX rate (no floating-point tail noise)
+            val scaledCny = scaleModelPrice(
+                base = ds.price,
+                multiplier = 0.5,
+                targetCurrency = PriceCurrency.CNY,
+                usdToCnyRate = 7.2,
+            )
+            assertEquals(PriceCurrency.CNY, scaledCny.currency)
+            assertEquals(1.008, scaledCny.inputPerMillion, 0.000001)
+            assertEquals(4.032, scaledCny.outputPerMillion, 0.000001)
+            assertEquals(0.252, scaledCny.cacheReadPerMillion!!, 0.000001)
+            assertNull(scaledCny.cacheWritePerMillion)
+
+            // 1:1 RMB relay site (fx = 1.0, multiplier = 2.0)
+            val oneToOne = scaleModelPrice(
+                base = ModelPrice(3.0, 15.0, cacheReadPerMillion = 0.3, cacheWritePerMillion = 3.75),
+                multiplier = 2.0,
+                targetCurrency = PriceCurrency.CNY,
+                usdToCnyRate = 1.0,
+            )
+            assertEquals(6.0, oneToOne.inputPerMillion, 0.0)
+            assertEquals(30.0, oneToOne.outputPerMillion, 0.0)
+            assertEquals(0.6, oneToOne.cacheReadPerMillion!!, 0.0)
+            assertEquals(7.5, oneToOne.cacheWritePerMillion!!, 0.0)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

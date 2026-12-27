@@ -115,7 +115,7 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
         SettingsDestination.APPEARANCE -> AppearanceSettingsScreen(back)
         SettingsDestination.VOICE -> io.github.bytejuno.thetacore.voice.VoiceSettings(back)
         SettingsDestination.LANGUAGE -> SettingsPage(strings.get(R.string.language_title), back) { AppLanguageSetting(showTitle = false) }
-        SettingsDestination.BACKGROUND -> SettingsPage(strings.get(R.string.background_title), back) { BackgroundDiagnostics() }
+        SettingsDestination.BACKGROUND -> DevicePermissionsScreen(back, initialSection = DeviceSection.BACKGROUND)
         SettingsDestination.FLOATING_PROGRESS -> io.github.bytejuno.thetacore.overlay.FloatingProgressSettings(host, back) {
             navigate(SettingsDestination.PROVIDERS)
         }

@@ -7,7 +7,7 @@
     <string name="host_cap_title">运行环境与浏览器</string>
     <string name="host_cap_summary">工作目录、Linux 环境与内置浏览器</string>
     <string name="host_cap_workspace_title">共享工作区与文件直通</string>
-    <string name="host_cap_workspace_desc">默认工作区位于应用 files/workspace 目录；相对路径解析至此目录，绝对路径直通设备可读写文件。</string>
+    <string name="host_cap_workspace_desc">相对路径默认指向 files/workspace，绝对路径直通设备文件。</string>
     <string name="host_cap_workspace_active_path">当前根目录：%1$s</string>
     <string name="host_cap_workspace_custom_label">自定义工作区目录（可选）</string>
     <string name="host_cap_workspace_save">保存路径</string>
@@ -15,7 +15,7 @@
     <string name="host_cap_linux_title">本地终端与按需 Linux 环境</string>
     <string name="host_cap_linux_installed">已安装</string>
     <string name="host_cap_linux_not_installed">未安装</string>
-    <string name="host_cap_linux_desc">按需下载并解压 Linux rootfs/工具链（绝不打进初始 APK），提供 Python、Node 与 Shell 运行环境。</string>
+    <string name="host_cap_linux_desc">按需下载 Linux 环境，提供 Python、Node 与 Shell 工具链。</string>
     <string name="host_cap_runtime_mode_title">运行模式</string>
     <string name="host_cap_runtime_root">Root 模式（原生 chroot 容器）</string>
     <string name="host_cap_runtime_root_ready">已检测到 Root 权限，原生隔离运行</string>
@@ -34,7 +34,7 @@
     <string name="host_cap_proot_download_url">proot 下载地址</string>
     <string name="host_cap_proot_sha256">proot SHA-256</string>
     <string name="host_cap_proot_download">下载 proot</string>
-    <string name="host_cap_proot_wx_note">Android 10+ W^X 可能阻止执行下载到应用数据目录的二进制；必要时请使用外部可执行路径。</string>
+    <string name="host_cap_proot_wx_note">Android 10+ 若因 W^X 无法运行应用内二进制，请改用外部路径。</string>
     <string name="host_cap_linux_profile_title">Linux 发行版</string>
     <string name="host_cap_linux_alpine_license">MIT / GPLv2+ 软件包 · 按需独立下载</string>
     <string name="host_cap_linux_ubuntu_license">GPL / MIT 等软件包许可 · 按需独立下载</string>
@@ -52,7 +52,7 @@
     <string name="host_cap_terminal_stop_all">停止全部会话</string>
     <string name="host_cap_recovery_suspended">当前处于故障恢复模式，已暂停自动加载与后台会话。</string>
     <string name="host_cap_browser_title">内置共享浏览器</string>
-    <string name="host_cap_browser_desc">宿主共享离屏 WebView，持久共享 Cookie 与站点存储；随时可一键前台接管完成扫码或登录。</string>
+    <string name="host_cap_browser_desc">内置共享浏览器，持久保存 Cookie，随时可前台接管扫码登录。</string>
     <string name="host_cap_browser_current">当前页面：%1$s</string>
     <string name="host_cap_browser_idle_url">尚未加载页面</string>
     <string name="host_cap_browser_open_takeover">打开手动接管浏览器</string>

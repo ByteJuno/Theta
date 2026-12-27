@@ -8,6 +8,9 @@ class SettingsIndexTest {
 
     @Test fun permissionKeywordsChooseTheSpecificSectionAndMixedSearchShowsEverything() {
         for ((query, expected) in listOf("shizuku" to DeviceSection.VIRTUAL, "后台屏幕" to DeviceSection.VIRTUAL,
+            "后台" to DeviceSection.BACKGROUND, "电池" to DeviceSection.BACKGROUND,
+            "电池优化" to DeviceSection.BACKGROUND, "battery" to DeviceSection.BACKGROUND,
+            "background" to DeviceSection.BACKGROUND,
             "无障碍 增强" to DeviceSection.ACCESSIBILITY, "digital assistant" to DeviceSection.OPTIONAL,
             "通知使用权" to DeviceSection.LISTENER, "Read Notifications" to DeviceSection.LISTENER,
             "通知渠道" to DeviceSection.DELIVERY, "notification channels" to DeviceSection.DELIVERY,
@@ -27,7 +30,8 @@ class SettingsIndexTest {
         val all = matches("  ")
         assertEquals(all.distinct(), all)
         assertEquals(SettingsDestination.entries.toSet() - setOf(SettingsDestination.CHAT,
-            SettingsDestination.HOME, SettingsDestination.TOOLS, SettingsDestination.PERSONAS), all.toSet())
+            SettingsDestination.HOME, SettingsDestination.TOOLS, SettingsDestination.PERSONAS,
+            SettingsDestination.BACKGROUND), all.toSet())
     }
 
     @Test fun multilingualAliasesMatchAcrossWordsAndFilterOutEmptySections() {

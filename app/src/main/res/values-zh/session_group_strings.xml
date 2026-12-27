@@ -12,4 +12,7 @@
     <string name="session_group_name">分组名称</string>
     <string name="session_group_invalid">请输入 1 至 48 个字符的名称，并避免重名。</string>
     <string name="session_group_limit">最多可创建 50 个分组。</string>
+    <string name="session_group_empty">该分组暂无会话。</string>
+    <string name="session_group_empty_new_chat">在此分组新建对话</string>
+    <string name="drawer_group_running_state">%1$d 个运行中</string>
 </resources>

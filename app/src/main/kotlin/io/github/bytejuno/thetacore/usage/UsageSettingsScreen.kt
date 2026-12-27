@@ -279,10 +279,12 @@ internal fun UsageSettingsContent(
     }
 
     editingModel?.let { row ->
+        val referenceCatalog = remember(pricingState) { pricing.referenceCatalog(pricingState) }
         ModelPriceEditSheet(
             modelId = row.modelId,
             resolved = pricing.resolve(row.providerId, row.modelId),
             hasCustomOverride = pricing.hasCustomOverride(row.providerId, row.modelId),
+            referenceCatalog = referenceCatalog,
             onSave = { price -> pricing.saveCustomPrice(row.providerId, row.modelId, price) },
             onReset = { pricing.clearCustomPrice(row.providerId, row.modelId) },
             onDismiss = { editingModel = null },

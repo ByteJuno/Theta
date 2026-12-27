@@ -6,7 +6,7 @@
     <string name="delivery_new">未创建</string>
     <string name="delivery_blocked">总开关已关</string>
     <string name="delivery_low">低优先级</string>
-    <string name="delivery_hint">点选渠道可调整系统设置。尚未使用的渠道会在首次使用或点选时创建。</string>
+    <string name="delivery_hint">点选渠道可调整系统通知设置。</string>
     <string name="delivery_app">应用通知总开关</string>
     <string name="delivery_note">应用通知关闭时，所有渠道都会暂停提醒。</string>
     <string name="delivery_unavailable">应用通知已关闭</string>

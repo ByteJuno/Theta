@@ -15,10 +15,10 @@
     <string name="settings_future_themes">Theme packs</string>
     <string name="settings_future_themes_detail">Choose classic colors, system colors, or an installed theme.</string>
     <string name="settings_future_chat">Chat interface plugins</string>
-    <string name="settings_future_chat_detail">Custom chat interfaces are planned for a future update. Theta currently uses its built-in chat interface and safety controls.</string>
+    <string name="settings_future_chat_detail">Custom chat UI plugins are planned for a future update.</string>
     <string name="settings_persona_busy">Finish or stop the current task before changing the persona.</string>
     <string name="settings_skills">Available skills</string>
-    <string name="settings_skills_detail">Skills come from enabled data plugins. The agent reads their documents when needed. Manage their packages in Extensions and plugins.</string>
+    <string name="settings_skills_detail">Skills come from enabled plugins and are managed in Extensions.</string>
     <string name="settings_skills_empty">No skills from enabled data plugins.</string>
     <string name="settings_provider_saved">Provider saved.</string>
     <string name="identity_title">Characters &amp; personas</string>

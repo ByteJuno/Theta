@@ -3,9 +3,9 @@
     <string name="task_alarm_title">Alarms and reminders</string>
     <string name="task_alarm_selected">Exact alarms allowed. Precise wakeup selected for this task.</string>
     <string name="task_alarm_option">Precise wakeup</string>
-    <string name="task_alarm_description">Ask Android to wake the app at the scheduled time. Battery and scheduling limits can still delay execution.</string>
-    <string name="task_alarm_supported">Exact alarms allowed. Enable precise wakeup for each task that needs it.</string>
-    <string name="task_alarm_fallback">Exact alarms off. Tasks use regular background scheduling and may start later.</string>
+    <string name="task_alarm_description">Wakes Theta at the scheduled time (still subject to system battery limits).</string>
+    <string name="task_alarm_supported">Exact alarms allowed. Enable per task as needed.</string>
+    <string name="task_alarm_fallback">Exact alarms off; scheduled tasks may start later.</string>
     <string name="task_health_title">Task readiness</string>
     <string name="task_health_count">%1$d enabled tasks. Precise wakeup selected for %2$d.</string>
     <string name="task_health_empty">You can turn on precise wakeup when editing a task.</string>

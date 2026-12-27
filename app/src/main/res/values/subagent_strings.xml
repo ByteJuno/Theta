@@ -16,7 +16,7 @@
     <string name="subagents_parallel">Concurrent tasks</string>
     <string name="subagents_steps">Step limit per task</string>
     <string name="subagents_activity">Running %1$d · Queued %2$d</string>
-    <string name="subagents_note">Chats share the same limit. Running tasks continue when you lower it.</string>
+    <string name="subagents_note">Shared across chats. Lowering the limit lets running tasks finish.</string>
     <string name="subagents_failed">Could not save settings. Try again.</string>
     <string name="subagents_load_failed">Could not load models</string>
     <string name="subagents_reset">Reset</string>

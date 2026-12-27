@@ -1,8 +1,8 @@
 <resources>
     <string name="backup_title">Backup &amp; Migration</string>
     <string name="backup_summary">Export your data or restore a ZIP backup</string>
-    <string name="backup_security">Backups exclude API keys, MCP credentials, remote control keys and device-bound credentials. Enter these again after moving to another device. Keep backups private: conversations and workspace files may contain personal information.</string>
-    <string name="backup_scope">Includes theme, persona selection, language, voice preferences, schedules, tool rules and MCP connection addresses. MCP connections restore disabled without credentials. Provider encrypted settings, installed APK plugins, caches and Linux images are excluded. Script folders belong to the Scripts section.</string>
+    <string name="backup_security">API keys, MCP credentials, and remote keys are excluded and must be re-entered on a new device. Keep backups private.</string>
+    <string name="backup_scope">Covers theme, persona, language, voice, schedules, tool rules, and MCP addresses. Excludes encrypted provider keys, APK plugins, caches, and Linux images.</string>
     <string name="backup_config">Configuration</string>
     <string name="backup_sessions">Sessions &amp; memory</string>
     <string name="backup_workspace">Shared workspace</string>
@@ -15,7 +15,7 @@
     <string name="backup_confirm_title">Restore this backup?</string>
     <string name="backup_preview">Created: %1$s\nFiles: %2$d\nUncompressed bytes: %3$d</string>
     <string name="backup_selected_section">Restore: %1$s</string>
-    <string name="backup_replace_warning">The selected sections will replace their current data. Running tasks will stop and the app will restart to safely reload databases and preferences. Make a backup of current data before continuing.</string>
+    <string name="backup_replace_warning">Selected sections will overwrite current data, stop running tasks, and restart Theta.</string>
     <string name="backup_confirm">Restore and restart</string>
     <string name="backup_cancel">Cancel</string>
     <string name="backup_restoring">Restoring backup. Please keep the app open…</string>
@@ -23,7 +23,7 @@
     <string name="backup_recovery_blocked">Recovery could not finish. Original rollback files were retained. Free storage and restart the app to retry recovery.</string>
     <string name="auto_backup_section">Scheduled auto backup</string>
     <string name="auto_backup_enable">Enable scheduled auto backup</string>
-    <string name="auto_backup_enable_subtitle">Automatically write portable ZIP snapshots to a local folder using the sections selected above.</string>
+    <string name="auto_backup_enable_subtitle">Periodically export selected sections as ZIP snapshots to a local folder.</string>
     <string name="auto_backup_folder">Backup folder</string>
     <string name="auto_backup_folder_unset">Not chosen. Tap to select a folder.</string>
     <string name="auto_backup_interval">Backup frequency</string>
@@ -32,7 +32,7 @@
     <string name="auto_backup_interval_weekly">Weekly</string>
     <string name="auto_backup_retention">Keep latest backups</string>
     <string name="auto_backup_retention_count">%1$d files</string>
-    <string name="auto_backup_retention_hint">Older automatic backups are pruned after each successful snapshot. Manual backups are never removed.</string>
+    <string name="auto_backup_retention_hint">Prunes older automatic snapshots only; manual backups are untouched.</string>
     <string name="auto_backup_run_now">Run auto backup now</string>
     <string name="auto_backup_last_success">Last backup: %1$s (%2$s)</string>
     <string name="auto_backup_last_failed">Last auto backup failed (%1$s). Re-select the folder or check storage.</string>

@@ -65,10 +65,25 @@
     <string name="usage_price_output">Output (per 1M tokens)</string>
     <string name="usage_price_cache_read">Cache read (optional, per 1M)</string>
     <string name="usage_price_cache_write">Cache write (optional, per 1M)</string>
-    <string name="usage_price_per_million_hint">Set 0 for free or subscription models. Cache fields default to input price.</string>
+    <string name="usage_price_per_million_hint">Use 0 for free or subscription models. Empty cache fields use the input rate.</string>
     <string name="usage_price_active_hint">Current source: %1$s (%2$s)</string>
     <string name="usage_price_reset">Reset to default</string>
     <string name="usage_price_invalid">Enter non-negative numbers for input and output prices.</string>
+
+    <string name="usage_price_ref_row_title">Apply from public catalog</string>
+    <string name="usage_price_ref_row_summary">Search models.dev rates with multiplier &amp; FX</string>
+    <string name="usage_price_ref_row_applied">Based on %1$s (%2$s)</string>
+    <string name="usage_price_ref_picker_title">Reference model price</string>
+    <string name="usage_price_ref_search_hint">Search reference model (e.g. deepseek, claude)</string>
+    <string name="usage_price_ref_empty">No matching model in catalog.</string>
+    <string name="usage_price_ref_multiplier_title">Multiplier</string>
+    <string name="usage_price_ref_multiplier_label">Custom multiplier (e.g. 0.5, 1, 2)</string>
+    <string name="usage_price_ref_fx_label">USD to CNY rate (e.g. 7.2, or 1 for 1:1 relay)</string>
+    <string name="usage_price_ref_preview_title">Converted rates (per 1M)</string>
+    <string name="usage_price_ref_preview_cache">Cache read %1$s · write %2$s</string>
+    <string name="usage_price_ref_preview_cache_read">Cache read %1$s</string>
+    <string name="usage_price_ref_apply">Apply rates</string>
+    <string name="usage_price_ref_back">Back</string>
 
     <string name="model_pricing_row_title">Unit price</string>
     <string name="model_pricing_row_unset">Not set</string>

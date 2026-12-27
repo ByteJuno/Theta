@@ -12,4 +12,7 @@
     <string name="session_group_name">Group name</string>
     <string name="session_group_invalid">Use a unique name of 1–48 characters.</string>
     <string name="session_group_limit">You can create up to 50 groups.</string>
+    <string name="session_group_empty">No conversations in this group yet.</string>
+    <string name="session_group_empty_new_chat">New chat in this group</string>
+    <string name="drawer_group_running_state">%1$d running</string>
 </resources>

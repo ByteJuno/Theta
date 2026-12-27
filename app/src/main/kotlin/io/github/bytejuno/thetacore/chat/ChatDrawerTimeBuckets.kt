@@ -5,8 +5,6 @@ import io.github.bytejuno.thetacore.agent.run.SessionPreview
 import java.time.Instant
 import java.time.ZoneId
 
-private enum class ActiveSectionKey { RUNS }
-
 internal enum class DrawerTimeBucket { TODAY, RECENT, EARLIER }
 
 internal fun sessionUpdatedMillis(session: SessionPreview): Long = session.updatedAtMillis
@@ -46,7 +44,7 @@ internal fun filterDrawerSessions(
 internal data class DrawerSessionSection(
     val key: Any, val title: String? = null, val bucket: DrawerTimeBucket? = null,
     val pinned: Boolean = false, val sessions: List<SessionPreview>, val active: Boolean = false,
-    val groupId: String? = null,
+    val groupId: String? = null, val runningCount: Int = 0,
 )
 
 internal fun drawerSessionSections(
@@ -54,21 +52,52 @@ internal fun drawerSessionSections(
     nowMillis: Long, zoneId: ZoneId,
     activeIds: Set<String> = emptySet(),
 ): List<DrawerSessionSection> = buildList {
-    // Only promote matching rows. Their group/pin metadata stays intact when a run ends.
-    val (running, visible) = filterDrawerSessions(sessions, query, groups).partition { it.sessionId in activeIds }
-    if (running.isNotEmpty()) add(DrawerSessionSection(ActiveSectionKey.RUNS,
-        sessions = running.sortedByDescending(::sessionUpdatedMillis), active = true))
+    // Keep every session anchored in its own group or time bucket while running;
+    // active runs float to the top inside their section instead of jumping out of their folder.
+    val visible = filterDrawerSessions(sessions, query, groups)
     val folders = groups.mapTo(mutableSetOf()) { it.id }
     val byGroup = visible.groupBy { it.groupId?.takeIf(folders::contains) }
+    val groupOrder = compareByDescending<SessionPreview> { it.sessionId in activeIds }
+        .thenByDescending { it.pinned }
+        .thenByDescending(::sessionUpdatedMillis)
+    val runningFirstOrder = compareByDescending<SessionPreview> { it.sessionId in activeIds }
+        .thenByDescending(::sessionUpdatedMillis)
+
     groups.forEach { group ->
-        val rows = byGroup[group.id].orEmpty()
-            .sortedByDescending(::sessionUpdatedMillis).sortedByDescending { it.pinned }
-        if (rows.isNotEmpty()) add(DrawerSessionSection("folder:${group.id}", title = group.name, sessions = rows, groupId = group.id))
+        val rows = byGroup[group.id].orEmpty().sortedWith(groupOrder)
+        if (rows.isNotEmpty()) {
+            add(
+                DrawerSessionSection(
+                    key = "folder:${group.id}",
+                    title = group.name,
+                    sessions = rows,
+                    groupId = group.id,
+                    runningCount = rows.count { it.sessionId in activeIds },
+                ),
+            )
+        }
     }
     val loose = byGroup[null].orEmpty()
-    val pinned = loose.filter { it.pinned }.sortedByDescending(::sessionUpdatedMillis)
-    if (pinned.isNotEmpty()) add(DrawerSessionSection(SessionDay.PINNED, pinned = true, sessions = pinned))
+    val pinned = loose.filter { it.pinned }.sortedWith(runningFirstOrder)
+    if (pinned.isNotEmpty()) {
+        add(
+            DrawerSessionSection(
+                key = SessionDay.PINNED,
+                pinned = true,
+                sessions = pinned,
+                runningCount = pinned.count { it.sessionId in activeIds },
+            ),
+        )
+    }
     bucketSessionsByTime(loose.filterNot { it.pinned }, nowMillis, zoneId).forEach { (bucket, rows) ->
-        add(DrawerSessionSection(bucket, bucket = bucket, sessions = rows))
+        val ordered = rows.sortedWith(runningFirstOrder)
+        add(
+            DrawerSessionSection(
+                key = bucket,
+                bucket = bucket,
+                sessions = ordered,
+                runningCount = ordered.count { it.sessionId in activeIds },
+            ),
+        )
     }
 }

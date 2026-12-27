@@ -43,13 +43,14 @@ internal fun formatCurrencyList(costs: List<CurrencyAmount>, locale: Locale = Lo
 }
 
 internal fun formatPriceRateSummary(price: ModelPrice, locale: Locale = Locale.US): String {
-    val sym = price.currency.symbol
-    fun fmt(v: Double): String {
-        val clean = if (v >= 10.0 && v == v.toLong().toDouble()) v.toLong().toString()
-        else String.format(locale, "%.4f", v).trimEnd('0').trimEnd('.')
-        return if (clean.isEmpty()) "0" else clean
-    }
-    return "$sym${fmt(price.inputPerMillion)} / $sym${fmt(price.outputPerMillion)}"
+    return "${formatSingleRate(price.inputPerMillion, price.currency, locale)} / ${formatSingleRate(price.outputPerMillion, price.currency, locale)}"
+}
+
+internal fun formatSingleRate(value: Double, currency: PriceCurrency, locale: Locale = Locale.US): String {
+    val clean = if (value >= 10.0 && value == value.toLong().toDouble()) value.toLong().toString()
+    else String.format(locale, "%.4f", value).trimEnd('0').trimEnd('.')
+    val number = if (clean.isEmpty()) "0" else clean
+    return "${currency.symbol}$number"
 }
 
 internal fun parseOptionalPriceInput(raw: String): Double? {
@@ -93,3 +94,43 @@ internal fun formatSyncTimestamp(epochMs: Long): String =
 
 internal fun formatCurrencyChipLabel(currency: PriceCurrency): String =
     "${currency.code} (${currency.symbol})"
+
+internal const val DEFAULT_USD_TO_CNY_RATE = 7.2
+
+internal val PRICE_MULTIPLIER_PRESETS: List<Double> = listOf(0.2, 0.5, 1.0, 1.5, 2.0)
+
+internal fun parsePositiveDecimalInput(raw: String): Double? {
+    val parsed = parseOptionalPriceInput(raw) ?: return null
+    return parsed.takeIf { it > 0.0 }
+}
+
+internal fun formatMultiplierChipLabel(multiplier: Double): String =
+    "${formatPriceDraft(multiplier)}×"
+
+internal fun scaleModelPrice(
+    base: ModelPrice,
+    multiplier: Double,
+    targetCurrency: PriceCurrency,
+    usdToCnyRate: Double = DEFAULT_USD_TO_CNY_RATE,
+): ModelPrice {
+    require(multiplier.isFinite() && multiplier >= 0.0)
+    require(usdToCnyRate.isFinite() && usdToCnyRate > 0.0)
+    val fx = when {
+        base.currency == targetCurrency -> 1.0
+        base.currency == PriceCurrency.USD && targetCurrency == PriceCurrency.CNY -> usdToCnyRate
+        base.currency == PriceCurrency.CNY && targetCurrency == PriceCurrency.USD -> 1.0 / usdToCnyRate
+        else -> 1.0
+    }
+    val factor = multiplier * fx
+    fun scaled(v: Double): Double {
+        val safe = (v * factor).coerceAtLeast(0.0)
+        return kotlin.math.round(safe * 1_000_000.0) / 1_000_000.0
+    }
+    return ModelPrice(
+        inputPerMillion = scaled(base.inputPerMillion),
+        outputPerMillion = scaled(base.outputPerMillion),
+        cacheReadPerMillion = base.cacheReadPerMillion?.let(::scaled),
+        cacheWritePerMillion = base.cacheWritePerMillion?.let(::scaled),
+        currency = targetCurrency,
+    )
+}
