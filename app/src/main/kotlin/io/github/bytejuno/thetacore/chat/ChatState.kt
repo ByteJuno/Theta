@@ -71,6 +71,7 @@ internal data class ChatState(
     val taskTrail: List<TaskCheckpoint> = emptyList(),
     val wakeupLimitReached: Boolean = false,
     val sessionUsage: io.github.bytejuno.thetacore.usage.SessionUsageRecord? = null,
+    val chatGoal: ChatGoal? = null,
 ) {
     fun replyModel(index: Int) = if (index in messages.indices) replyModels[messageOffset + index] else null
 }
