@@ -277,6 +277,32 @@ internal class ChatSessionOwner(
         mutable.update { it.copy(chatGoal = goal) }
     }
 
+    fun runGoal(session: String, expected: ChatGoal) = launchOperation {
+        val disk = requireNotNull(history)
+        check(disk.sessionId == session && expected == disk.chatGoal())
+        check(startGoalRound(disk, GoalContinuation(expected))) { "Goal run unavailable" }
+    }
+
+    private fun startGoalRound(disk: SqliteRunHistory, loop: GoalContinuation, previous: ChatSessionRun? = null): Boolean {
+        val sid = disk.sessionId
+        val state = mutable.value
+        val host = tools ?: return false
+        if (history !== disk || state.sessionId != sid || sid in activeRuns || state.compacting || state.loading ||
+            state.pending || state.queued != null || state.followUps.isNotEmpty() || state.recovery != null ||
+            state.toolInputs.isNotEmpty() || state.character != null || state.archivedTask != null ||
+            sessionWakeups?.hasPendingWakeupsNow(sid) == true || chatBlockReason(disk, host) != null ||
+            host.sessionStore?.sessionMetadata?.isVisibleChat(sid) != true || disk.chatGoal() != loop.goal) return false
+        val snapshot = resolveConfiguration(sid, null)
+        if (previous != null && (loop.provider != snapshot.settings.providerId || previous.model != snapshot.settings.model ||
+            previous.projectInstructions != projectForSession(sid).guidance())) return false
+        disk.checkChatAdmission(host)
+        val identity = disk.appendGoalRound(loop)
+        start(disk, snapshot, null, identity)
+        requireNotNull(activeRuns[sid]).goalLoop = loop.copy(provider = snapshot.settings.providerId,
+            previousExecutions = loop.previousExecutions + listOfNotNull(previous?.executionId))
+        return true
+    }
+
     fun open() = launchOperation {
         if (history != null) {
             if (currentRun() == null) refresh()
@@ -1300,7 +1326,8 @@ internal class ChatSessionOwner(
             running.job?.cancel()
         }
         if (expectedExecutionId != null) {
-            activeRuns.values.firstOrNull { it.executionId == expectedExecutionId }?.let {
+            activeRuns.values.firstOrNull { it.executionId == expectedExecutionId ||
+                (userAction && it.goalLoop?.previousExecutions?.contains(expectedExecutionId) == true) }?.let {
                 if (userAction) sessionWakeups?.onSessionStoppedByUser(it.sessionId)
                 cancel(it)
             }
@@ -1629,11 +1656,28 @@ internal class ChatSessionOwner(
                 catch (error: Exception) { recordDiagnostic(error) }
             }
             val waitingWakeup = sessionWakeups?.hasPendingWakeupsNow(run.sessionId) == true
+            var continued = false
+            val loop = run.goalLoop
+            if (loop != null && completed && isDisplayed && !run.stoppedByUser && !waitingWakeup &&
+                run.sessionId !in activeRuns && mutable.value.error == null && scope.isActive) {
+                try {
+                    val answer = run.history.page(null, 1).messages.lastOrNull()?.takeIf { it.role == Role.ASSISTANT }
+                        ?.parts?.filterIsInstance<ContentPart.Text>()?.lastOrNull()?.text.orEmpty()
+                    when (val decision = loop.decide(answer)) {
+                        is GoalDecision.Review -> {
+                            run.history.replaceChatGoal(loop.goal, decision.candidate)
+                            mutable.update { it.copy(chatGoal = decision.candidate) }
+                        }
+                        is GoalDecision.Advance -> continued = startGoalRound(run.history, decision.next, run)
+                        GoalDecision.Stop -> Unit
+                    }
+                } catch (error: Exception) { reportRunError(run.sessionId, error) }
+            }
             if (run.sessionId !in activeRuns) {
                 sessionWakeups?.onSessionIdle(run.sessionId)
             }
             return ChatRunPublication(run.presence(presence), run.sessionId, run.executionId,
-                finalSnapshot, notice, waiting != null, suppressResult = completed && waitingWakeup)
+                finalSnapshot, notice, waiting != null, suppressResult = continued || (completed && waitingWakeup))
         } finally {
             // Queue dispatch can transfer this very handle to the successor. Never close
             // that handle, or the selected session's handle, when retiring the old run.

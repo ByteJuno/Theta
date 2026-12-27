@@ -24,6 +24,7 @@ internal fun ChatGoalStrip(state: ChatState, actions: ChatUiActions) {
     val strings = uiStrings()
     val label = when {
         goal.phase == GoalPhase.COMPLETED -> R.string.goal_badge_done
+        goal.reviewCandidate.isNotBlank() -> R.string.goal_review
         goal.phase == GoalPhase.PAUSED -> R.string.goal_badge_paused
         state.pending || state.recovery != null || state.toolInputs.isNotEmpty() -> R.string.goal_badge_blocked
         state.active -> R.string.goal_badge_running
@@ -45,14 +46,14 @@ internal fun rememberGoalSheet(state: ChatState, actions: ChatUiActions): (() ->
     val save = actions.saveGoal ?: return null
     var open by remember(session) { mutableStateOf(false) }
     if (open) key(session, state.chatGoal) {
-        GoalSheet(state, save) { open = false }
+        GoalSheet(state, save, actions.runGoal) { open = false }
     }
     return { open = true }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun GoalSheet(state: ChatState, save: (ChatGoal?) -> Unit, close: () -> Unit) {
+private fun GoalSheet(state: ChatState, save: (ChatGoal?) -> Unit, runGoal: ((ChatGoal) -> Unit)?, close: () -> Unit) {
     val strings = uiStrings()
     val goal = state.chatGoal
     var title by remember { mutableStateOf(goal?.objective.orEmpty()) }
@@ -60,6 +61,7 @@ private fun GoalSheet(state: ChatState, save: (ChatGoal?) -> Unit, close: () -> 
     var progress by remember { mutableStateOf(goal?.progress.orEmpty()) }
     var evidence by remember { mutableStateOf(goal?.evidence.orEmpty()) }
     var confirm by remember { mutableStateOf(false) }
+    var confirmRun by remember { mutableStateOf(false) }
     val editable = !state.active && !state.pending && !state.compacting && state.recovery == null && !state.loading
     val valid = editable && title.isNotBlank() && criteria.isNotBlank()
     fun commit(phase: GoalPhase) {
@@ -77,11 +79,20 @@ private fun GoalSheet(state: ChatState, save: (ChatGoal?) -> Unit, close: () -> 
                 GoalPhase.COMPLETED -> R.string.goal_done
             }), color = MaterialTheme.colorScheme.primary)
             Text(strings.get(if (editable) R.string.goal_hint else R.string.goal_locked), style = MaterialTheme.typography.bodySmall)
+            if (goal != null && goal.reviewCandidate.isNotBlank()) {
+                Text(strings.get(R.string.goal_review_note), style = MaterialTheme.typography.labelLarge)
+                Text(goal.reviewCandidate, style = MaterialTheme.typography.bodyMedium)
+            }
             GoalField(R.string.goal_objective, title, editable) { title = it }
             GoalField(R.string.goal_criteria, criteria, editable) { criteria = it }
             GoalField(R.string.goal_progress, progress, editable) { progress = it }
             GoalField(R.string.goal_evidence, evidence, editable) { evidence = it }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (goal?.phase == GoalPhase.ACTIVE && runGoal != null) ThetaTextButton(
+                    enabled = valid && title == goal.objective && criteria == goal.acceptance && progress == goal.progress &&
+                        evidence == goal.evidence && state.pendingWakeups.isEmpty() && state.queued == null &&
+                        state.followUps.isEmpty() && state.character == null && state.archivedTask == null,
+                    onClick = { confirmRun = true }) { Text(strings.get(R.string.goal_run)) }
                 ThetaPrimaryButton(onClick = { commit(GoalPhase.ACTIVE) }, enabled = valid) {
                     Text(strings.get(if (goal == null || goal.phase == GoalPhase.ACTIVE) R.string.goal_save else R.string.goal_resume))
                 }
@@ -97,6 +108,10 @@ private fun GoalSheet(state: ChatState, save: (ChatGoal?) -> Unit, close: () -> 
             TaskTrailRows(state.taskTrail)
         }
     }
+    if (confirmRun && editable && goal != null && runGoal != null) ThetaConfirmDialog(
+        title = strings.get(R.string.goal_run), message = strings.get(R.string.goal_run_hint),
+        confirmLabel = strings.get(R.string.goal_run_confirm), dismissLabel = strings.get(R.string.cancel),
+        destructive = false, onConfirm = { runGoal(goal); close() }, onDismiss = { confirmRun = false })
     if (confirm && editable) ThetaConfirmDialog(title = strings.get(R.string.goal_clear),
         message = strings.get(R.string.goal_clear_hint), confirmLabel = strings.get(R.string.goal_clear),
         dismissLabel = strings.get(R.string.cancel), destructive = true,

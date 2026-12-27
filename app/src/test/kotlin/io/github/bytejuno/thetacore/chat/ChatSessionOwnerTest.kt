@@ -23,6 +23,60 @@ import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
 
 class ChatSessionOwnerTest {
+    @Test fun goalRoundsAreExplicitBoundedAndNeverSelfCertify() = runBlocking<Unit> {
+        val root = Files.createTempDirectory("goal-rounds").toFile()
+        val requests = AtomicInteger()
+        val provider = object : ModelProvider {
+            override fun executionMode(request: ChatRequest) = ModelExecutionMode.GENERATION_ONLY
+            override fun chat(request: ChatRequest, auth: Credentials): Flow<ModelEvent> = flow {
+                val n = requests.incrementAndGet()
+                emit(Events.started("goal-$n", request.model))
+                emit(Events.text(0, if (n == 3) "GOAL_REVIEW: build #12" else "GOAL_NEXT: step $n"))
+                emit(Events.end(0)); emit(Events.finished(FinishReason.STOP))
+            }
+        }
+        val goal = ChatGoal("Build", "CI passes")
+        val f = fixture(root, AtomicInteger(), provider)
+        try {
+            val owner = f.owner
+            owner.open().join()
+            val session = requireNotNull(owner.state.value.sessionId)
+            owner.saveGoal(session, null, goal).join()
+            owner.send("ordinary question").join()
+            await { !owner.state.value.active }
+            assertEquals(1, requests.get())
+            owner.runGoal(session, goal).join()
+            await { owner.state.value.chatGoal?.reviewCandidate == "build #12" }
+            val review = requireNotNull(owner.state.value.chatGoal)
+            assertEquals(GoalPhase.PAUSED, review.phase)
+            assertEquals("", review.evidence)
+            assertEquals(3, requests.get())
+            owner.saveGoal(session, review, goal).join()
+            owner.runGoal(session, goal).join()
+            await { requests.get() >= 7 && !owner.state.value.active }
+            owner.open().join()
+            assertEquals(7, requests.get())
+            assertEquals(1L, owner.state.value.acceptedMessages)
+            assertEquals(6, owner.state.value.messages.count { it.taskEventId != null })
+        } finally { f.close() }
+        val reopened = fixture(root, AtomicInteger(), provider)
+        try {
+            reopened.owner.open().join()
+            assertEquals(goal, reopened.owner.state.value.chatGoal)
+            assertFalse(reopened.owner.state.value.active)
+            assertEquals(7, requests.get())
+        } finally { reopened.close(); root.deleteRecursively() }
+    }
+
+    @Test fun goalSignalsRejectBlankRepeatedAndEmbeddedMarkers() {
+        val loop = GoalContinuation(ChatGoal("Build", "CI passes"))
+        val next = (loop.decide("GOAL_NEXT: check") as GoalDecision.Advance).next
+        for (text in listOf("GOAL_NEXT: check", "GOAL_NEXT:", "GOAL_REVIEW: ", "GOAL_NEXT: do it\nblocked", "no progress")) {
+            assertEquals(GoalDecision.Stop, next.decide(text))
+        }
+        assertEquals(GoalDecision.Stop, loop.copy(remaining = 0).decide("GOAL_NEXT: more"))
+    }
+
     @Test fun quickWindowAndQueuedMessagesUseTheirOwnModelWithoutChangingTheNextFullChatTurn() = runBlocking {
         val root = Files.createTempDirectory("quick-window-routing").toFile()
         val release = CompletableDeferred<Unit>()
