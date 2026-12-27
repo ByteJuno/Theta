@@ -79,6 +79,8 @@ internal fun toolTimelineArgPreview(toolKey: String?, argsJson: String): String?
             ?.replace(Regex("\\s+"), " ")?.take(56)?.takeIf(String::isNotBlank)
     }
     val keys = when (toolKey) {
+        io.github.bytejuno.thetacore.automation.TASK_PROGRESS_KEY -> listOf("progress")
+        io.github.bytejuno.thetacore.automation.TASK_REPORT_KEY -> listOf("summary")
         io.github.bytejuno.thetacore.agent.execution.CATALOG_SEARCH_TOOL_KEY -> listOf("query", "namespace", "server")
         "host/terminal_exec", "host/root_shell" -> listOf("command", "cmd")
         "host/app_launch" -> listOf("packageName")
@@ -107,17 +109,23 @@ internal fun toolTimelineOutcomeLine(record: InvocationRecord?): String? {
     if (record.state != Status.SUCCEEDED || record.result?.effect == Effect.UNKNOWN) {
         return toolFailureSummary(text)?.take(120)
     }
-    if (text.startsWith("{") || text.startsWith("[") || text.startsWith("[structured JSON]")) {
-        val structured = toolFailureSummary(text)?.take(90) ?: return null
-        if (structured.startsWith("{") || structured.startsWith("[") ||
-            structured.lowercase() in TRIVIAL_SUCCESS_LABELS
-        ) return null
-        return structured
-    }
-    val lastLine = text.lineSequence().map(String::trim)
-        .filter { it.isNotBlank() && it !in setOf("{", "}", "[", "]", "…") }
+    // The ledger may append human-readable diagnostics after a single JSON line. Never
+    // surface arbitrary envelope fields (paths, ids, payloads) as the success summary.
+    val output = if (text.startsWith("{") || text.startsWith("[")) {
+        val raw = text.removePrefix("[structured JSON]").trimStart()
+        val firstLine = raw.lineSequence().first()
+        val obj = runCatching { Json.parseToJsonElement(if (firstLine.endsWith('}')) firstLine else raw) as? JsonObject }.getOrNull()
+            ?: return null
+        val fields = if (isTerminalToolKey(record.input.definition?.toolKey)) listOf("summary", "message", "stdout")
+            else listOf("summary", "message", "detail", "text")
+        fields.firstNotNullOfOrNull { key ->
+            (obj[key] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.content
+        } ?: return null
+    } else text
+    val lastLine = output.lineSequence().map(String::trim)
+        .filter { it.isNotBlank() && it != "}" && it != "]" && it != "…" }
         .lastOrNull() ?: return null
-    if (lastLine.lowercase() in TRIVIAL_SUCCESS_LABELS) return null
+    if (lastLine.startsWith("{") || lastLine.startsWith("[") || lastLine.lowercase() in TRIVIAL_SUCCESS_LABELS) return null
     return lastLine.take(90)
 }
 

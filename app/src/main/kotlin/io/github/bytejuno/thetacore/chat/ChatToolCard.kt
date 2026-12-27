@@ -15,6 +15,11 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
@@ -86,7 +91,6 @@ internal fun ToolCard(
         call.argsJson
     }
     val argPreview = remember(toolKey, effectiveArgsJson) { toolTimelineArgPreview(toolKey, effectiveArgsJson) }
-    val outcomeLine = remember(record?.state, record?.result?.text, record?.result?.effect) { toolTimelineOutcomeLine(record) }
     val onExpandItem = LocalOnChatItemExpand.current
     val elapsed = durationMillis?.takeIf { it > 0 }?.let { strings.get(R.string.timeline_duration, it / 1000.0) }
     if (record != null && record.input.definition?.builtinToolKey == io.github.bytejuno.thetacore.subagent.BUILTIN_SUBAGENT_KEY &&
@@ -103,12 +107,19 @@ internal fun ToolCard(
             if (inTimeline) {
                 val colors = MaterialTheme.colorScheme
                 val running = record?.state == Status.RUNNING
+                val status = strings.get(toolState(record))
+                val outcomeLine = remember(toolKey, argPreview, record?.state, record?.result?.text, record?.result?.effect) {
+                    // Do not start exposing raw content from argument-free reads (e.g. clipboard).
+                    if (argPreview != null || isTerminalToolKey(toolKey)) toolTimelineOutcomeLine(record) else null
+                }
                 val rowSource = remember { MutableInteractionSource() }
                 val hyper = LocalThetaThemeTokens.current.hyper
                 Row(
                     Modifier.fillMaxWidth()
                         .hyperPressScale(true, rowSource)
-                        .clickable(role = Role.Button, interactionSource = rowSource, indication = if (hyper) null else ripple()) {
+                        .semantics { stateDescription = status }
+                        .clickable(role = Role.Button, onClickLabel = strings.get(R.string.chat_tool_details),
+                            interactionSource = rowSource, indication = if (hyper) null else ripple()) {
                             onExpandItem()
                             expanded = true
                         }
@@ -119,14 +130,20 @@ internal fun ToolCard(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            if (argPreview != null) formatTimelineToolTitle(title, argPreview)
-                            else strings.get(R.string.chat_tool_capsule, title, strings.get(toolState(record))),
+                            buildAnnotatedString {
+                                val label = if (argPreview != null) formatTimelineToolTitle(title, argPreview)
+                                    else strings.get(R.string.chat_tool_capsule, title, status)
+                                append(label)
+                                val start = label.indexOf(title)
+                                if (start >= 0) addStyle(SpanStyle(color = if (running) colors.primary else colors.onSurface,
+                                    fontWeight = FontWeight.Medium), start, start + title.length)
+                            },
                             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
-                            color = if (running) colors.onSurface else colors.onSurfaceVariant,
+                            color = colors.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (outcomeLine != null && argPreview != null) {
+                        if (outcomeLine != null && outcomeLine != argPreview) {
                             Text(
                                 outcomeLine,
                                 style = if (isTerminalToolKey(toolKey)) {
@@ -134,12 +151,14 @@ internal fun ToolCard(
                                 } else {
                                     MaterialTheme.typography.labelSmall
                                 },
-                                color = colors.onSurfaceVariant.copy(alpha = 0.78f),
+                                color = colors.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
+                    if (argPreview != null && record?.state != Status.SUCCEEDED) Text(status,
+                        style = MaterialTheme.typography.labelSmall, color = if (running) colors.primary else colors.onSurfaceVariant)
                     if (elapsed != null) Text(elapsed, style = MaterialTheme.typography.labelSmall,
                         color = colors.onSurfaceVariant)
                     ThetaExpandChevron(false, Modifier.padding(end = 4.dp).size(13.dp))
@@ -152,6 +171,8 @@ internal fun ToolCard(
                             strings.get(R.string.mcp_running) else progress.text,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = if (inTimeline) 2 else Int.MAX_VALUE,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 progress.fraction?.let { fraction ->
