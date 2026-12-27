@@ -35,7 +35,7 @@ internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resum
         if (resumed && state.active && session != null && execution != null) {
             while (true) {
                 frame = owner.streamFrame(session, execution)
-                kotlinx.coroutines.delay(32L)
+                kotlinx.coroutines.delay(16L)
             }
         }
     }

@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role as SemanticsRole
@@ -204,6 +205,8 @@ internal fun ChatRunningSendActions(snapshot: ChatUiSnapshot, actions: ChatUiAct
     val hasDraft = draft.text.isNotBlank() || draft.images.isNotEmpty() || draft.documents.isNotEmpty()
     if (!hasDraft) return
     val strings = uiStrings()
+    val focus = LocalFocusManager.current
+    val haptic = LocalHapticFeedback.current
     FlowRow(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -212,7 +215,11 @@ internal fun ChatRunningSendActions(snapshot: ChatUiSnapshot, actions: ChatUiAct
     ) {
         val full = snapshot.chat.followUps.size + 1 >= io.github.bytejuno.thetacore.agent.ledger.MAX_COMPOSER_FOLLOW_UPS
         ThetaTonalButton(
-            onClick = { actions.queue(false) },
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                focus.clearFocus()
+                actions.queue(false)
+            },
             enabled = editable && !full,
             cornerRadius = thetaCorner(Corner.CONTROL),
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
@@ -225,7 +232,11 @@ internal fun ChatRunningSendActions(snapshot: ChatUiSnapshot, actions: ChatUiAct
             )
         }
         if (snapshot.chat.active) ThetaTextButton(
-            onClick = { actions.queue(true) },
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                focus.clearFocus()
+                actions.queue(true)
+            },
             enabled = editable && !full,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         ) {
@@ -314,7 +325,10 @@ internal fun ChatMessageActions(
         if (isAssistant) io.github.bytejuno.thetacore.voice.ReadAloudAction(message)
         if (isAssistant && enabled && point != null) {
             ThetaIconButton(
-                onClick = { actions.fork(point, null) },
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                    actions.fork(point, null)
+                },
                 modifier = Modifier.size(width = 32.dp, height = 40.dp),
             ) {
                 if (hyper) {
@@ -399,6 +413,8 @@ internal fun ChatMessageActions(
 internal fun ChatResendEditor(message: Message, snapshot: ChatUiSnapshot, actions: ChatUiActions, close: () -> Unit) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
+    val focus = LocalFocusManager.current
+    val haptic = LocalHapticFeedback.current
     val point = chatForkPoint(snapshot.chat, message)
     val enabled = snapshot.canFork(point)
     var edited by remember(message) { mutableStateOf(messageCopyText(message)) }
@@ -417,7 +433,12 @@ internal fun ChatResendEditor(message: Message, snapshot: ChatUiSnapshot, action
                 enabled = enabled && (edited.isNotBlank() || message.parts.any { it is ContentPart.Media } ||
                     message.parts.filterIsInstance<ContentPart.Text>().any { documentMessageBlobIds(it.text).isNotEmpty() }),
                 cornerRadius = thetaCorner(Corner.CONTROL),
-                onClick = { close(); actions.fork(requireNotNull(point), edited) },
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                    focus.clearFocus()
+                    close()
+                    actions.fork(requireNotNull(point), edited)
+                },
             ) {
                 Text(strings.get(R.string.chat_controls_fork_send))
             }

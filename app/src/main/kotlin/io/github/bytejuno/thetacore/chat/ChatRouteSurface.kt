@@ -38,6 +38,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
     SideEffect { toolInputDrafts.retain(state.toolInputs.values.map { it.id }.toSet()) }
     var operating by remember { mutableStateOf(false) }
     var submittingReceipt by remember(state.sessionId) { mutableStateOf<ChatDraftReceipt?>(null) }
+    var tailAnchorToken by remember(state.sessionId) { mutableLongStateOf(0L) }
     var conversationJump by remember { mutableStateOf<ConversationJump?>(null) }
     var error by remember { mutableStateOf<Int?>(null) }
     var pluginNotice by remember { mutableStateOf<String?>(null) }
@@ -98,12 +99,14 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         composerActions = activeComposerActions,
         recoveryMode = inRecoveryMode,
         pluginNotice = pluginNotice,
-        liveReasoning = liveReasoning, conversationJump = conversationJump)
+        liveReasoning = liveReasoning, conversationJump = conversationJump,
+        tailAnchorToken = tailAnchorToken)
     fun liveComposer() = state.sessionId == owner.state.value.sessionId && drafts.isLiveDraft(state.sessionId, composer)
     fun sendDirectText(rawText: String) {
         val id = state.sessionId ?: return
         if (!locked() && liveComposer() && rawText.isNotBlank()) {
             if (quick != null && route == null) { settings.open(SettingsDestination.PROVIDERS); return }
+            tailAnchorToken++
             launchTask { owner.sendDirectText(id, rawText, route) }
             requestNotifications()
         }
@@ -149,7 +152,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         pinSessions = { ids, pinned -> navOperation { owner.sessions.pinSessions(ids, pinned).join() } },
         moreSessions = { owner.sessions.more() }, older = { owner.older() }, latest = { owner.latest() },
         deleteReplies = { if (state.sessionId == owner.state.value.sessionId) owner.deleteReplies(it) },
-        olderReplies = { owner.olderReplies() }, continueSavedStep = { launchTask { owner.continueSavedStep() } },
+        olderReplies = { owner.olderReplies() }, continueSavedStep = { tailAnchorToken++; launchTask { owner.continueSavedStep() } },
         edit = { text ->
             if (!composer.transferring && liveComposer()) composer.edit(text)
         }, removeImage = { id -> if (!draftLocked() && liveComposer()) {
@@ -170,6 +173,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
                 val pendingSend = drafts.receiptForSend(state.sessionId)
                 val documents = composer.documents.toList()
                 submittingReceipt = pendingSend.receipt
+                tailAnchorToken++
                 composer.error = null
                 var sendJob: Job? = null
                 launchTask {
@@ -206,7 +210,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         reloadPersona = persona::load,
         decide = { call, request, choice -> launchTask { owner.decide(call, request, choice) } },
         resolve = { call, request, choice -> owner.recover(call, request, choice) },
-        recover = { token, action, window, confirmed -> launchTask { owner.recover(token, action, window, confirmed) } },
+        recover = { token, action, window, confirmed -> tailAnchorToken++; launchTask { owner.recover(token, action, window, confirmed) } },
         input = { call, request, answer -> owner.respondInput(call, request, answer) },
         userImage = owner::userImage, generatedImage = owner::image,
         readWebResult = owner::readWebResult,
@@ -241,7 +245,10 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         },
         queue = { interrupt -> if (!draftLocked() && state.sessionId != null && liveComposer()) {
             if (quick != null && route == null) settings.open(SettingsDestination.PROVIDERS)
-            else launchTask { owner.moveQueueDraft(state, composer, interrupt = interrupt, modelRoute = route) }
+            else {
+                tailAnchorToken++
+                launchTask { owner.moveQueueDraft(state, composer, interrupt = interrupt, modelRoute = route) }
+            }
         } },
         recallEntry = { item, done -> owner.moveQueueDraft(state, composer, recall = item, done = done) },
         appendQueueEdit = { text ->
@@ -253,10 +260,10 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         },
         reviseQueue = { request, done -> owner.controls.revise(request) { ok -> scope.launch { done(ok) } } },
         cancelQueue = { state.queued?.let { owner.controls.cancel(it.sessionId, it.id) } },
-        sendQueue = { state.queued?.let { launchTask { owner.controls.sendHeld(it.sessionId, it.id) } } },
+        sendQueue = { state.queued?.let { tailAnchorToken++; launchTask { owner.controls.sendHeld(it.sessionId, it.id) } } },
         pauseQueue = { state.queued?.let { owner.controls.pause(it.sessionId, it.id) } },
-        resumeQueue = { state.queued?.let { launchTask { owner.controls.sendHeld(it.sessionId, it.id, state.pendingMessages()) } } },
-        steerQueue = { state.queued?.let { launchTask { owner.controls.steer(it.sessionId, it.id, state.executionId) } } },
+        resumeQueue = { state.queued?.let { tailAnchorToken++; launchTask { owner.controls.sendHeld(it.sessionId, it.id, state.pendingMessages()) } } },
+        steerQueue = { state.queued?.let { tailAnchorToken++; launchTask { owner.controls.steer(it.sessionId, it.id, state.executionId) } } },
         recallQueue = {
             state.queued?.let { item ->
                 owner.controls.cancel(item.sessionId, item.id)
@@ -313,7 +320,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         triggerWakeupNow = { watchId -> state.sessionId?.let { owner.triggerWakeupNow(it, watchId) } },
         cancelWakeup = { watchId -> state.sessionId?.let { owner.cancelWakeup(it, watchId) } },
         saveGoal = state.sessionId?.let { id -> { goal -> owner.saveGoal(id, state.chatGoal, goal); Unit } },
-        runGoal = state.sessionId?.let { id -> { goal -> owner.runGoal(id, goal); Unit } },
+        runGoal = state.sessionId?.let { id -> { goal -> tailAnchorToken++; owner.runGoal(id, goal); Unit } },
         holdTaskDelivery = { hold -> state.sessionId?.let { owner.holdTaskDelivery(it, hold) } })
     var autoStartVoiceToken by remember { mutableIntStateOf(0) }
     var drawerDismissToken by rememberSaveable { mutableIntStateOf(0) }
