@@ -1,0 +1,4 @@
+<resources>
+    <string name="context_local_pressure">本地估算超过已设置的窗口，估算包含工具定义和预留输出。请先压缩对话，或调低输出上限后重试。</string>
+    <string name="context_provider_pressure">服务商判定请求过长。请核对实际模型窗口并压缩对话；仅调大本地设置不会提高服务商上限。</string>
+</resources>

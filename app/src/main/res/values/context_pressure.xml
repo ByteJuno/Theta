@@ -1,0 +1,4 @@
+<resources>
+    <string name="context_local_pressure">The local estimate, including tools and reserved output, exceeds the configured window. Compact this chat or reduce the output limit before retrying.</string>
+    <string name="context_provider_pressure">The provider rejected the request as too long. Verify the actual model window and compact the conversation. Raising the local setting alone will not change the provider limit.</string>
+</resources>
