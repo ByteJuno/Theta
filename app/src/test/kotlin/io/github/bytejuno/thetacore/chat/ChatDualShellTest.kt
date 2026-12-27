@@ -21,6 +21,7 @@ import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.agent.run.*
 import io.github.bytejuno.thetacore.chat.markdown.MarkdownText
 import io.github.bytejuno.thetacore.plugin.DataPersona
+import io.github.bytejuno.thetacore.plugin.PluginToolProgress
 import io.github.bytejuno.thetacore.provider.*
 import io.github.bytejuno.thetacore.sdk.SlashCommand
 import io.github.bytejuno.thetacore.sdk.SlashCommandContext
@@ -353,6 +354,55 @@ class ChatDualShellTest {
     }
 
     @Test fun failedToolKeepsSummaryVisibleAndRawDetailsCollapsedInMaterial() = exerciseFailureDetails(UiStyle.MATERIAL3)
+
+    @Test fun liveTraceShowsActualProgressAndOnlyFoldsSafeHistory() = withActivity(UiStyle.HYPER) { activity, view ->
+        val bindings = (1..5).map { callBinding("one", "req$it", "res$it", 0, "wire$it") }
+        val calls = bindings.mapIndexed { i, binding -> toolCallPart(binding, "Step$i", "{}") }
+        val last = bindings.last()
+        val state = ChatState(active = true, sessionId = "s", messages = calls.map { message(Role.ASSISTANT, it) },
+            records = bindings.associate { it.callId to record(it, if (it == last) Status.RUNNING else Status.SUCCEEDED) },
+            toolProgress = mapOf(last.callId to PluginToolProgress("", 0.25f)))
+        var current by mutableStateOf(snapshot(state))
+        view.setContent { ThetaTheme { ChatCompactThinkingCard(calls.indices.toList(), current, actions()) } }
+        val summary = rule.onNodeWithText(activity.getString(R.string.timeline_finished_calls, 4))
+        val earlier = rule.onNodeWithText(activity.getString(R.string.timeline_earlier, 2))
+        val first = rule.onNodeWithText(activity.getString(R.string.chat_tool_capsule, "Step0",
+            activity.getString(R.string.chat_tool_complete)))
+        summary.assertIsDisplayed()
+        first.assertDoesNotExist()
+        earlier.performClick()
+        first.assertIsDisplayed()
+        earlier.performClick()
+        summary.performClick()
+        val title = rule.onNodeWithText(activity.getString(R.string.timeline_task_progress, "Step4", 25))
+        title.assertIsDisplayed()
+        rule.runOnIdle { current = snapshot(state.copy(toolProgress = emptyMap())) }
+        title.assertDoesNotExist()
+        rule.onNodeWithText("Step4").assertIsDisplayed()
+        summary.performClick()
+        rule.runOnIdle { current = snapshot(state.copy(active = false, records = bindings.associate { it.callId to record(it) })) }
+        first.assertDoesNotExist()
+        rule.onNodeWithText(activity.getString(R.string.timeline_task_range, "Step0", "Step4")).performClick()
+        first.assertIsDisplayed()
+    }
+
+    @Test fun liveHistoryStopsBeforeIssuesOrApprovals() {
+        val bindings = (1..6).map { callBinding("one", "req$it", "res$it", 0, "wire$it") }
+        val calls = bindings.mapIndexed { i, binding -> toolCallPart(binding, "Step$i", "{}") }
+        for (status in listOf(Status.FAILED, Status.WAITING_APPROVAL, Status.RUNNING)) {
+            val state = ChatState(records = bindings.associate { it.callId to record(it,
+                if (it == bindings[1]) status else Status.SUCCEEDED) })
+            assertEquals(0, earlierWorkRows(workRows(calls, state), calls, state))
+        }
+    }
+
+    @Test fun structuredSuccessPrefersSummaryAndNeverDumpsUnknownPayload() {
+        val result = record(callBinding("one", "request", "response", 0, "wire"))
+        fun outcome(text: String) = toolTimelineOutcomeLine(result.copy(result = result.result!!.copy(text = text)))
+        assertEquals("Saved note", outcome("[structured JSON]\n{\"summary\":\"Saved note\"}\ntransport metadata"))
+        assertNull(outcome("{\"payload\":\"private\"}"))
+        assertNull(outcome("{\"message\":\"ok\"}"))
+    }
     @Test fun failedToolKeepsSummaryVisibleAndRawDetailsCollapsedInMiuix() = exerciseFailureDetails(UiStyle.HYPER)
 
     @Test fun failureSummaryExtractsJsonBeforeTerminalMetadata() {
@@ -474,6 +524,7 @@ class ChatDualShellTest {
             records = mapOf(binding.callId to record(binding, Status.FAILED)))) }
         val issueSummary = rule.onNodeWithText(activity.getString(R.string.timeline_issues, 1, 1))
         issueSummary.assertIsDisplayed()
+        rule.onNodeWithText(activity.getString(R.string.timeline_issue_preview, "Read", "Tool output")).assertIsDisplayed()
         rule.onNodeWithText(activity.getString(R.string.chat_tool_details)).assertDoesNotExist()
         issueSummary.performClick()
         rule.onNodeWithText(activity.getString(R.string.chat_tool_failed)).assertIsDisplayed()

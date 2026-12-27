@@ -7,8 +7,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
 import io.github.bytejuno.thetacore.agent.ledger.Status
-import io.github.bytejuno.thetacore.agent.ledger.Effect
-import io.github.bytejuno.thetacore.chat.markdown.MarkdownText
+import io.github.bytejuno.thetacore.agent.ledger.InvocationRecord
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -55,7 +54,8 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
         it.isTimelineContent() && (!qaOnly || it !is ContentPart.Reasoning)
     }
     val calls = parts.filterIsInstance<ContentPart.ToolCall>()
-    val current = calls.firstOrNull { state.records[it.binding.callId]?.state?.terminal == false }
+    val current = calls.firstOrNull { state.records[it.binding.callId]?.state == Status.RUNNING }
+        ?: calls.firstOrNull { state.records[it.binding.callId]?.state?.terminal == false }
         ?: calls.firstOrNull { state.records[it.binding.callId] == null }
     val records = calls.mapNotNull { state.records[it.binding.callId] }
     val requiresAction = calls.any { call ->
@@ -64,7 +64,12 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
         record?.pending != null || record?.recoveryPending == true ||
             id in state.toolInputs || id in state.recoveries || record?.state == Status.WAITING_APPROVAL
     }
-    val failures = records.count { it.state.terminal && it.state != Status.SUCCEEDED }
+    val issues = calls.filter { call ->
+        val record = state.records[call.binding.callId]
+        record != null && record.state.terminal && !record.isTimelineSuccess()
+    }
+    val failures = issues.size
+    val completed = records.count(InvocationRecord::isTimelineSuccess)
     val timing = state.timelineTiming?.takeIf { t -> records.any { it.input.runId == t.runId } }
     // A finished call is not the end of the work section. Keep it steady between calls,
     // but yield to incoming answer text, even before the run has finished publishing.
@@ -75,18 +80,42 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
     val colors = MaterialTheme.colorScheme
     val tokens = LocalThetaThemeTokens.current
     val onExpandItem = LocalOnChatItemExpand.current
-    val currentTitle = current?.let { call ->
+    fun name(call: ContentPart.ToolCall) =
         builtinToolTitle(call.name, state.records[call.binding.callId])?.let { strings.get(it) } ?: call.name
-    }
-    // Completed groups (including historical failures) collapse by default so answers stay primary.
-    var manual by rememberSaveable(state.sessionId, state.messageOffset + indices.first(), unresolved) {
+    // A reader's live disclosure choice shouldn't hold the whole history open after the answer.
+    var manual by rememberSaveable(state.sessionId, state.messageOffset + indices.first(), unresolved, working) {
         mutableStateOf<Boolean?>(null)
     }
     val expanded = requiresAction || (manual ?: (working || unresolved))
     val rows = remember(parts, state.records, state.toolInputs, state.recoveries) { workRows(parts, state) }
     val repeated = rows.singleOrNull()?.takeIf { it.size > 1 }
+    val taskTitle = when {
+        requiresAction -> null
+        current != null -> {
+            val fraction = state.toolProgress[current.binding.callId]?.fraction
+                ?.takeIf { state.records[current.binding.callId]?.state == Status.RUNNING && it in 0f..1f }
+            if (fraction == null) name(current)
+            else strings.get(R.string.timeline_task_progress, name(current), (fraction * 100).toInt())
+        }
+        failures > 0 || repeated != null || calls.isEmpty() -> null
+        working -> null
+        else -> {
+            val first = name(calls.first())
+            val last = name(calls.last())
+            if (first == last) first else strings.get(R.string.timeline_task_range, first, last)
+        }
+    }
+    val issuePreview = if (!expanded && issues.isNotEmpty()) {
+        val call = issues.first()
+        val issue = state.records.getValue(call.binding.callId)
+        val cause = remember(issue.result?.text) { issue.result?.text?.let(::toolFailureSummary) }
+        val reason = cause?.let { toolFailureMessageRes(it)?.let { res -> strings.get(res) } ?: it }
+            ?: strings.get(toolState(issue))
+        strings.get(R.string.timeline_issue_preview, name(call), reason)
+    } else null
     val summary = when {
         requiresAction -> strings.get(R.string.timeline_action, calls.size)
+        working && completed > 0 -> strings.get(R.string.timeline_finished_calls, completed)
         working -> strings.get(R.string.chat_shell_working, parts.size)
         failures > 0 -> strings.get(R.string.timeline_issues, failures, calls.size)
         unresolved -> strings.get(R.string.chat_tool_pending)
@@ -133,9 +162,16 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
                     }
                     Spacer(Modifier.width(TimelineGutterGap))
                     Column(Modifier.weight(1f)) {
+                        if (taskTitle != null) Text(
+                            taskTitle,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                         Text(
                             summary,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
+                            style = if (taskTitle == null) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelSmall,
                             color = headerTint,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -149,12 +185,12 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        if (!expanded && currentTitle != null) {
+                        if (issuePreview != null) {
                             Text(
-                                currentTitle,
+                                issuePreview,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = colors.onSurfaceVariant,
-                                maxLines = 1,
+                                color = colors.error,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -188,6 +224,7 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
                         .hyperPressScale(true, source)
                         .clickable(
                             role = Role.Button,
+                            onClickLabel = strings.get(if (expanded) R.string.chat_collapse else R.string.chat_expand),
                             interactionSource = source,
                             indication = if (tokens.hyper) null else ripple(),
                             onClick = toggle,
@@ -196,7 +233,7 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
             }
             ThetaExpandable(expanded) {
                 // A homogeneous batch needs only one disclosure, not another identical header.
-                ChatStepTimeline(parts, snapshot, actions, inlineSummary = true, rows = rows)
+                ChatStepTimeline(parts, snapshot, actions, inlineSummary = true, rows = rows, live = working && !requiresAction)
             }
         }
     }
@@ -218,7 +255,7 @@ private fun rememberPulseAlpha(working: Boolean): Float {
 @Composable
 internal fun ChatStepTimeline(
     parts: List<ContentPart>, snapshot: ChatUiSnapshot, actions: ChatUiActions, inlineSummary: Boolean = false,
-    rows: List<WorkRow>? = null,
+    rows: List<WorkRow>? = null, live: Boolean = false,
 ) {
     val state = snapshot.chat
     val colors = MaterialTheme.colorScheme
@@ -227,16 +264,42 @@ internal fun ChatStepTimeline(
     val steps = if (rows == null) parts.filter(ContentPart::isTimelineContent) else parts
     val groups = rows ?: workRows(steps, state)
     val numbered = groups.singleOrNull()?.let { it.size > 1 } == true
-    val visibleRows = if (numbered) steps.indices.map { WorkRow(it) } else groups
+    val allRows = if (numbered) steps.indices.map { WorkRow(it) } else groups
+    val earlier = if (live) earlierWorkRows(allRows, steps, state) else 0
+    var showEarlier by rememberSaveable(state.sessionId) { mutableStateOf(false) }
+    val skipped = if (showEarlier) 0 else earlier
+    val visibleRows = allRows.subList(skipped, allRows.size)
     Column(Modifier.fillMaxWidth()) {
+        if (earlier > 0) {
+            val strings = uiStrings()
+            val onExpandItem = LocalOnChatItemExpand.current
+            Row(
+                Modifier.fillMaxWidth().clip(thetaShape(Corner.TAG))
+                    .clickable(role = Role.Button, onClickLabel = strings.get(if (showEarlier) R.string.chat_collapse else R.string.chat_expand)) {
+                        if (!showEarlier) onExpandItem()
+                        showEarlier = !showEarlier
+                    }.heightIn(min = TimelineRowHeight),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(TimelineGutterGap),
+            ) {
+                ThetaExpandChevron(showEarlier, Modifier.width(TimelineGutterWidth).height(14.dp))
+                Text(strings.get(R.string.timeline_earlier, allRows[earlier].first),
+                    style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+            }
+        }
         visibleRows.forEachIndexed { index, row ->
             val part = steps[row.first]
             val tool = part as? ContentPart.ToolCall
             val record = tool?.let { state.records[it.binding.callId] }
             val active = tool != null && record?.state?.terminal != true
-            val success = record?.state == Status.SUCCEEDED && record.result?.effect != Effect.UNKNOWN &&
-                !record.recoveryPending && record.pending == null
+            val success = record?.isTimelineSuccess() == true
             val issue = record != null && record.state.terminal && !success
+            val segment = when {
+                issue -> colors.error.copy(alpha = 0.55f)
+                active -> colors.primary.copy(alpha = 0.65f)
+                success -> colors.primary.copy(alpha = 0.28f)
+                else -> railColor
+            }
             val hasHalo = active || issue
             val iconRes = when (part) {
                 is ContentPart.Reasoning -> R.drawable.ic_chat_thinking
@@ -253,10 +316,10 @@ internal fun ChatStepTimeline(
                     val nodeTop = (TimelineRowHeight.toPx() - visualSize) / 2f
                     val nodeBottom = nodeTop + visualSize
                     if (index > 0 && nodeTop - gap > 0f) {
-                        drawLine(railColor, Offset(x, 0f), Offset(x, nodeTop - gap), stroke, cap = StrokeCap.Round)
+                        drawLine(segment, Offset(x, 0f), Offset(x, nodeTop - gap), stroke, cap = StrokeCap.Round)
                     }
                     if (index < visibleRows.lastIndex && size.height > nodeBottom + gap) {
-                        drawLine(railColor, Offset(x, nodeBottom + gap), Offset(x, size.height), stroke, cap = StrokeCap.Round)
+                        drawLine(segment, Offset(x, nodeBottom + gap), Offset(x, size.height), stroke, cap = StrokeCap.Round)
                     }
                 },
             ) {
@@ -300,7 +363,7 @@ internal fun ChatStepTimeline(
                         is ContentPart.Reasoning -> if (inlineSummary) InlineThought(part.summary.orEmpty())
                             else ChatReasoning(part.summary.orEmpty())
                         is ContentPart.ToolCall -> key(part.binding.callId) {
-                            if (row.size == 1) TimelineCall(part, snapshot, actions, if (numbered) index + 1 else null)
+                            if (row.size == 1) TimelineCall(part, snapshot, actions, if (numbered) row.first + 1 else null)
                             else RepeatedCalls(steps.subList(row.first, row.first + row.size)
                                 .filterIsInstance<ContentPart.ToolCall>(), snapshot, actions)
                         }

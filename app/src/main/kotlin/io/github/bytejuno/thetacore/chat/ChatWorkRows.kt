@@ -1,10 +1,27 @@
 package io.github.bytejuno.thetacore.chat
 
 import io.github.bytejuno.thetacore.agent.ledger.Status
+import io.github.bytejuno.thetacore.agent.ledger.Effect
+import io.github.bytejuno.thetacore.agent.ledger.InvocationRecord
 import io.github.bytejuno.thetacore.agent.protocol.ContentPart
 
 /** A range in the visible parts, never a replacement for the original messages or ledger records. */
 internal data class WorkRow(val first: Int, val size: Int = 1)
+
+internal fun InvocationRecord.isTimelineSuccess(): Boolean = state == Status.SUCCEEDED &&
+    result?.effect != Effect.UNKNOWN && !recoveryPending && pending == null
+
+/** Keep at least the last three rows and stop before anything needing inspection. */
+internal fun earlierWorkRows(rows: List<WorkRow>, parts: List<ContentPart>, state: ChatState): Int {
+    val count = rows.dropLast(3).takeWhile { row ->
+        when (val part = parts[row.first]) {
+            is ContentPart.Reasoning, is ContentPart.Text -> true
+            is ContentPart.ToolCall -> completedOperation(part, state) != null
+            else -> false
+        }
+    }.size
+    return if (count >= 2) count else 0
+}
 
 private data class CompletedOperation(val runId: String, val name: String, val toolKey: String?, val owner: String?)
 
