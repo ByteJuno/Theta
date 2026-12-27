@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -33,6 +32,10 @@ import io.github.bytejuno.thetacore.chat.MAX_USER_IMAGES_PER_MESSAGE
 import io.github.bytejuno.thetacore.chat.chatComposerAvailability
 import io.github.bytejuno.thetacore.provider.availableChatModel
 import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
+import io.github.bytejuno.thetacore.ui.theme.Corner
+import io.github.bytejuno.thetacore.ui.theme.thetaShape
+import io.github.bytejuno.thetacore.ui.theme.ThetaCircularProgress
+import io.github.bytejuno.thetacore.ui.theme.ThetaDivider
 import io.github.bytejuno.thetacore.ui.theme.ThetaMascot
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.uiStrings
@@ -90,7 +93,7 @@ internal fun QuickEntrySurface(
         Surface(
             modifier = Modifier.fillMaxWidth().imePadding().navigationBarsPadding()
                 .then(if (expanded) Modifier.fillMaxHeight() else Modifier),
-            shape = RoundedCornerShape(28.dp),
+            shape = thetaShape(Corner.DOCK),
             color = if (dark) colors.surfaceContainer else colors.surfaceContainerLowest,
             border = BorderStroke(if (active) 1.5.dp else 1.dp, edge),
             shadowElevation = 8.dp,
@@ -131,7 +134,7 @@ internal fun QuickEntrySurface(
                         entryFeedback = controls.retry?.let { retry -> { QuickRetry(retry, controls.close) } },
                         compact = true,
                     )
-                    HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = colors.outlineVariant.copy(alpha = 0.5f))
+                    ThetaDivider(Modifier.padding(horizontal = 14.dp), color = colors.outlineVariant.copy(alpha = 0.5f))
                 } else if (controls.message != null || controls.retry != null) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
                         controls.message?.let { Text(strings.get(it), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
@@ -160,7 +163,7 @@ private fun QuickScreenAction(controls: QuickEntryControls, enabled: Boolean) {
         .semantics { contentDescription = label }.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
         Row(Modifier.background(colors.secondaryContainer, CircleShape).padding(horizontal = 10.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            if (controls.capturing) CircularProgressIndicator(Modifier.size(16.dp), color = foreground, strokeWidth = 2.dp)
+            if (controls.capturing) ThetaCircularProgress(size = 16.dp, color = foreground)
             else Icon(painterResource(R.drawable.ic_quick_capture), null, Modifier.size(16.dp), tint = foreground)
             Text(strings.get(R.string.quick_dock_screen), style = MaterialTheme.typography.labelMedium, color = foreground, maxLines = 1)
         }
