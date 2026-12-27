@@ -73,6 +73,8 @@ internal data class ChatState(
     val sessionUsage: io.github.bytejuno.thetacore.usage.SessionUsageRecord? = null,
     val chatGoal: ChatGoal? = null,
     val goalRound: Int? = null,
+    val interruptedGoal: GoalCheckpoint? = null,
+    val goalCanResume: Boolean = false,
 ) {
     fun replyModel(index: Int) = if (index in messages.indices) replyModels[messageOffset + index] else null
 }

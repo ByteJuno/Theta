@@ -1,0 +1,11 @@
+<resources>
+    <string name="goal_interrupted">目标待恢复</string>
+    <string name="goal_checkpoint_time">上轮开始于 %1$s</string>
+    <string name="goal_checkpoint_ready">已保存上轮回答。请核对对话后再继续，续接不会重置轮次额度。</string>
+    <string name="goal_checkpoint_uncertain">未确认上轮交接。请先在聊天中核对结果并处理待恢复操作，这里不会重放上一条命令。</string>
+    <string name="goal_next_round">从第 %1$d 轮继续</string>
+    <string name="goal_continue_checkpoint">继续目标</string>
+    <string name="goal_resume_cost">最多还可执行 %1$d 轮，可能调用付费模型和当前规则允许的工具。确认上轮结果明确后再继续。</string>
+    <string name="goal_dismiss_checkpoint">结束本次目标执行</string>
+    <string name="goal_dismiss_warning">仅放弃本次续接进度？目标、对话和待核实操作将保留，不会撤销已执行的操作。</string>
+</resources>

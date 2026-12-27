@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.run.ChatGoal
+import io.github.bytejuno.thetacore.agent.run.GoalCheckpoint
 import io.github.bytejuno.thetacore.agent.run.GoalPhase
 import io.github.bytejuno.thetacore.ui.theme.*
 import io.github.bytejuno.thetacore.uiStrings
@@ -27,6 +28,7 @@ internal fun ChatGoalStrip(state: ChatState, actions: ChatUiActions) {
     val open = rememberGoalSheet(state, actions) ?: return
     val strings = uiStrings()
     val label = when {
+        state.interruptedGoal != null -> R.string.goal_interrupted
         goal.phase == GoalPhase.COMPLETED -> R.string.goal_badge_done
         goal.reviewCandidate.isNotBlank() -> R.string.goal_review
         goal.phase == GoalPhase.PAUSED -> R.string.goal_badge_paused
@@ -55,15 +57,16 @@ internal fun rememberGoalSheet(state: ChatState, actions: ChatUiActions): (() ->
     val session = state.sessionId ?: return null
     val save = actions.saveGoal ?: return null
     var open by remember(session) { mutableStateOf(false) }
-    if (open) key(session, state.chatGoal) {
-        GoalSheet(state, save, actions.runGoal, actions.stop) { open = false }
+    if (open) key(session, state.chatGoal, state.interruptedGoal) {
+        GoalSheet(state, save, actions.runGoal, actions.stop, actions.resolveGoal) { open = false }
     }
     return { open = true }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun GoalSheet(state: ChatState, save: (ChatGoal?) -> Unit, runGoal: ((ChatGoal) -> Unit)?, stop: () -> Unit, close: () -> Unit) {
+internal fun GoalSheet(state: ChatState, save: (ChatGoal?) -> Unit, runGoal: ((ChatGoal) -> Unit)?, stop: () -> Unit,
+    resolve: ((GoalCheckpoint, Boolean) -> Unit)? = null, close: () -> Unit) {
     val strings = uiStrings()
     val goal = state.chatGoal
     var title by remember { mutableStateOf(goal?.objective.orEmpty()) }
@@ -77,6 +80,7 @@ internal fun GoalSheet(state: ChatState, save: (ChatGoal?) -> Unit, runGoal: ((C
     val colors = MaterialTheme.colorScheme
     val review = goal?.reviewCandidate?.isNotBlank() == true
     val round = state.goalRound
+    val interrupted = state.interruptedGoal
     val editable = !state.active && !state.pending && !state.compacting && state.recovery == null && !state.loading
     val valid = editable && title.isNotBlank() && criteria.isNotBlank()
     fun commit(phase: GoalPhase) {
@@ -93,6 +97,7 @@ internal fun GoalSheet(state: ChatState, save: (ChatGoal?) -> Unit, runGoal: ((C
             Column(Modifier.fillMaxWidth().background(colors.primaryContainer.copy(alpha = 0.42f), thetaShape(Corner.CARD))
                 .padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(when {
+                    interrupted != null -> strings.get(R.string.goal_interrupted)
                     round != null -> strings.get(R.string.goal_round, round)
                     review -> strings.get(R.string.goal_review)
                     else -> strings.get(when (goal?.phase) {
@@ -113,6 +118,20 @@ internal fun GoalSheet(state: ChatState, save: (ChatGoal?) -> Unit, runGoal: ((C
                     GoalField(R.string.goal_criteria, criteria, false) {}
                 } else Text(strings.get(R.string.goal_hint), style = MaterialTheme.typography.bodySmall)
             }
+            if (interrupted != null) {
+                Column(Modifier.fillMaxWidth().background(colors.surfaceContainerHigh, thetaShape(Corner.TILE)).padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(strings.get(R.string.goal_round, interrupted.round), style = MaterialTheme.typography.titleSmall)
+                    Text(strings.get(R.string.goal_checkpoint_time, strings.dateTime(interrupted.startedAt)), style = MaterialTheme.typography.labelMedium)
+                    Text(strings.get(if (state.goalCanResume) R.string.goal_checkpoint_ready else R.string.goal_checkpoint_uncertain))
+                    if (state.goalCanResume && resolve != null) ThetaPrimaryButton(onClick = { confirmRun = true },
+                        enabled = editable && state.pendingWakeups.isEmpty() && state.queued == null && state.followUps.isEmpty(),
+                        modifier = Modifier.fillMaxWidth()) { Text(strings.get(R.string.goal_next_round, interrupted.round + 1)) }
+                    if (resolve != null) ThetaTextButton(onClick = { confirm = true }, enabled = !state.active) {
+                        Text(strings.get(R.string.goal_dismiss_checkpoint))
+                    }
+                }
+            }
             if (round != null) ThetaPrimaryButton(onClick = { stop(); close() }, modifier = Modifier.fillMaxWidth(),
                 containerColor = colors.errorContainer, contentColor = colors.onErrorContainer) { Text(strings.get(R.string.goal_stop)) }
             if (review && goal != null) {
@@ -129,7 +148,7 @@ internal fun GoalSheet(state: ChatState, save: (ChatGoal?) -> Unit, runGoal: ((C
                 GoalField(R.string.goal_progress, progress, editable) { progress = it }
             } else if (progress.isNotBlank()) GoalField(R.string.goal_progress, progress, false) {}
             if (editing || review || evidence.isNotBlank()) GoalField(R.string.goal_evidence, evidence, editable && (editing || review)) { evidence = it }
-            if (editable) {
+            if (editable && interrupted == null) {
                 val canRun = state.pendingWakeups.isEmpty() && state.queued == null && state.followUps.isEmpty() &&
                     state.character == null && state.archivedTask == null && runGoal != null
                 when {
@@ -172,11 +191,18 @@ internal fun GoalSheet(state: ChatState, save: (ChatGoal?) -> Unit, runGoal: ((C
             }
         }
     }
-    if (confirmRun && editable && goal != null && runGoal != null) ThetaConfirmDialog(
+    if (interrupted != null && resolve != null && !state.active && (confirm || confirmRun)) {
+        val resume = confirmRun && state.goalCanResume && editable
+        val label = strings.get(if (resume) R.string.goal_continue_checkpoint else R.string.goal_dismiss_checkpoint)
+        ThetaConfirmDialog(title = label, message = if (resume) strings.get(R.string.goal_resume_cost, interrupted.remaining)
+            else strings.get(R.string.goal_dismiss_warning), confirmLabel = label, dismissLabel = strings.get(R.string.cancel),
+            destructive = !resume, onConfirm = { resolve(interrupted, resume); close() },
+            onDismiss = { confirm = false; confirmRun = false })
+    } else if (confirmRun && editable && goal != null && runGoal != null && interrupted == null) ThetaConfirmDialog(
         title = strings.get(R.string.goal_run), message = strings.get(R.string.goal_run_hint),
         confirmLabel = strings.get(R.string.goal_run_confirm), dismissLabel = strings.get(R.string.cancel),
         destructive = false, onConfirm = { runGoal(goal); close() }, onDismiss = { confirmRun = false })
-    if (confirm && editable) ThetaConfirmDialog(title = strings.get(R.string.goal_clear),
+    if (confirm && editable && interrupted == null) ThetaConfirmDialog(title = strings.get(R.string.goal_clear),
         message = strings.get(R.string.goal_clear_hint), confirmLabel = strings.get(R.string.goal_clear),
         dismissLabel = strings.get(R.string.cancel), destructive = true,
         onConfirm = { save(null); close() }, onDismiss = { confirm = false })

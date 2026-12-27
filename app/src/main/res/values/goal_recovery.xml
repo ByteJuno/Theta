@@ -1,0 +1,11 @@
+<resources>
+    <string name="goal_interrupted">Goal paused for review</string>
+    <string name="goal_checkpoint_time">Last round started %1$s</string>
+    <string name="goal_checkpoint_ready">The previous answer was saved. Review the chat before continuing. Its turn budget will not reset.</string>
+    <string name="goal_checkpoint_uncertain">No confirmed handoff. Check the last response and resolve pending actions in chat. This panel will not replay the last command.</string>
+    <string name="goal_next_round">Continue with turn %1$d</string>
+    <string name="goal_continue_checkpoint">Continue goal</string>
+    <string name="goal_resume_cost">Up to %1$d more turns may use paid model calls and tools under your current rules. Continue only if the last result is clear.</string>
+    <string name="goal_dismiss_checkpoint">End this goal run</string>
+    <string name="goal_dismiss_warning">Discard only this continuation checkpoint? The goal, chat, and unresolved actions are retained. This cannot undo completed work.</string>
+</resources>
