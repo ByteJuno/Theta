@@ -40,7 +40,7 @@ internal class HookStatusTool(private val appContext: Context) : Tool {
                 }
                 putJsonObject("refresh") {
                     put("type", "boolean")
-                    put("description", "Refresh runtime reports (including root fallback for system targets)")
+                    put("description", "Refresh runtime reports (including root fallback for system and app targets)")
                 }
             }
             put("additionalProperties", false)

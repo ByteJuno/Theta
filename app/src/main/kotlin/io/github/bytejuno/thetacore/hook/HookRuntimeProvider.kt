@@ -31,7 +31,7 @@ class HookRuntimeProvider : ContentProvider() {
                 return null
             }
             val report = HookRuntimeReport.fromJson(payload) ?: return null
-            HookHost.onRuntimeReportReceived(report)
+            HookHost.onRuntimeReportReceived(report, ctx.applicationContext)
             Bundle().apply { putBoolean("ok", true) }
         }.getOrNull()
     }

@@ -136,6 +136,9 @@ internal object HookHost {
     private fun localRegistryPrefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(LOCAL_HOOK_REGISTRY_PREFS, Context.MODE_PRIVATE)
 
+    private fun runtimeCachePrefs(context: Context): SharedPreferences =
+        context.applicationContext.getSharedPreferences(HOOK_RUNTIME_CACHE_PREFS, Context.MODE_PRIVATE)
+
     private fun runtimeToken(context: Context): String {
         val prefs = context.applicationContext.getSharedPreferences(HOOK_RUNTIME_TOKEN_PREF, Context.MODE_PRIVATE)
         val existing = prefs.getString(HOOK_RUNTIME_TOKEN_VALUE_KEY, null)
@@ -168,8 +171,12 @@ internal object HookHost {
         }
     }
 
-    fun onRuntimeReportReceived(report: HookRuntimeReport) {
-        runtimeStore.record(report)
+    fun onRuntimeReportReceived(report: HookRuntimeReport, context: Context? = appContext) {
+        if (context != null && appContext == null) {
+            appContext = context.applicationContext
+        }
+        val prefs = context?.let(::runtimeCachePrefs)
+        runtimeStore.record(report, prefs)
         rebuildStatuses()
     }
 
@@ -212,54 +219,96 @@ internal object HookHost {
     }
 
     fun loadRegistry(context: Context) {
-        appContext = context.applicationContext
+        val app = context.applicationContext
+        appContext = app
+        runtimeStore.hydrateFrom(runtimeCachePrefs(app))
         val current = service
         val hooks = if (current != null) {
             runCatching {
                 mutableGrantedScopes.value = runCatching { current.scope.toSet() }.getOrNull()
                 val remote = current.getRemotePreferences(HOOK_GROUP)
-                syncRuntimeToken(context.applicationContext, remote)
-                syncRemoteWithLocal(context.applicationContext, remote)
-            }.getOrElse { readPublishedHooksFromPrefs(localRegistryPrefs(context)) }
+                syncRuntimeToken(app, remote)
+                syncRemoteWithLocal(app, remote)
+            }.getOrElse { readPublishedHooksFromPrefs(localRegistryPrefs(app)) }
         } else {
-            readPublishedHooksFromPrefs(localRegistryPrefs(context))
+            readPublishedHooksFromPrefs(localRegistryPrefs(app))
         }
         mutablePublishedHooks.value = hooks
         rebuildStatuses()
     }
 
-    private fun readSystemRuntimeFileViaRoot(target: String): String? {
-        val fileName = safeHookRuntimeFileName(target)
-        val fullPath = "$HOOK_RUNTIME_DIR_SYSTEM/$fileName"
+    private fun readRuntimeFilesViaRoot(targets: List<String>): Map<String, String> {
+        val userId = (android.os.Process.myUid() / 100_000).coerceAtLeast(0)
+        val indexedTargets = mutableListOf<Pair<Int, String>>()
+        val indexedPaths = mutableListOf<Pair<Int, String>>()
+        for (target in targets.distinct()) {
+            val path = hookRuntimeFilePath(target, userId) ?: continue
+            val index = indexedTargets.size
+            indexedTargets += index to target
+            indexedPaths += index to path
+        }
+        if (indexedPaths.isEmpty()) return emptyMap()
+        val script = buildRootRuntimeReportBatchScript(indexedPaths)
+        val maxOutputBytes = (indexedPaths.size * (HOOK_RUNTIME_MAX_JSON_BYTES + 256))
+            .coerceIn(HOOK_RUNTIME_MAX_JSON_BYTES, 512 * 1024)
         return runCatching {
-            val proc = ProcessBuilder("su", "-c", "cat '$fullPath' 2>/dev/null")
+            val shell = "if command -v nsenter >/dev/null 2>&1 && nsenter -t 1 -m -- true 2>/dev/null; then " +
+                "exec nsenter -t 1 -m -- sh -s; else exec sh -s; fi"
+            val proc = ProcessBuilder("su", "-c", shell)
                 .redirectErrorStream(false)
                 .start()
-            val finished = proc.waitFor(3, TimeUnit.SECONDS)
+            proc.outputStream.use { out ->
+                out.write(script.toByteArray(Charsets.UTF_8))
+                out.flush()
+            }
+            val captured = java.util.concurrent.atomic.AtomicReference("")
+            val readerThread = Thread {
+                runCatching {
+                    proc.inputStream.use { input ->
+                        captured.set(input.bounded(maxOutputBytes).decodeToString())
+                    }
+                }
+            }.apply {
+                isDaemon = true
+                name = "theta-hook-root-read"
+                start()
+            }
+            val finished = proc.waitFor(5, TimeUnit.SECONDS)
             if (!finished) {
                 proc.destroyForcibly()
-                return null
+                readerThread.join(500)
+                return emptyMap()
             }
-            if (proc.exitValue() != 0) return null
-            proc.inputStream.use { input ->
-                val bytes = input.bounded(HOOK_RUNTIME_MAX_JSON_BYTES)
-                bytes.decodeToString().takeIf { it.isNotBlank() }
-            }
-        }.getOrNull()
+            readerThread.join(1_000)
+            val output = captured.get()
+            if (proc.exitValue() != 0 || output.isBlank()) return emptyMap()
+            parseRootRuntimeReportBatch(output, indexedTargets.toMap())
+        }.getOrDefault(emptyMap())
     }
 
     fun refreshRuntimeStatusBlocking(
         context: Context,
-        rootFileReader: (String) -> String? = ::readSystemRuntimeFileViaRoot,
+        rootFileReader: ((String) -> String?)? = null,
     ): List<HookSlotStatus> {
         loadRegistry(context)
+        val app = context.applicationContext
+        val cachePrefs = runtimeCachePrefs(app)
         val hooks = mutablePublishedHooks.value
-        for (hook in hooks) {
-            if (HookTargetPolicy.isSystemTarget(hook.target)) {
-                val raw = runCatching { rootFileReader(hook.target) }.getOrNull() ?: continue
-                val report = HookRuntimeReport.fromJson(raw) ?: continue
-                runtimeStore.record(report)
+        val rawByTarget = if (rootFileReader != null) {
+            buildMap {
+                for (hook in hooks) {
+                    val raw = runCatching { rootFileReader(hook.target) }.getOrNull()
+                    if (!raw.isNullOrBlank()) put(hook.target, raw)
+                }
             }
+        } else {
+            readRuntimeFilesViaRoot(hooks.map { it.target })
+        }
+        for (hook in hooks) {
+            val raw = rawByTarget[hook.target] ?: continue
+            val report = HookRuntimeReport.fromJson(raw) ?: continue
+            if (report.target != hook.target) continue
+            runtimeStore.record(report, cachePrefs)
         }
         rebuildStatuses()
         return mutableHookStatuses.value
@@ -267,7 +316,7 @@ internal object HookHost {
 
     suspend fun refreshRuntimeStatus(
         context: Context,
-        rootFileReader: (String) -> String? = ::readSystemRuntimeFileViaRoot,
+        rootFileReader: ((String) -> String?)? = null,
     ): List<HookSlotStatus> = withContext(Dispatchers.IO) {
         refreshRuntimeStatusBlocking(context, rootFileReader)
     }
@@ -676,7 +725,7 @@ internal object HookHost {
     fun resetQuarantine(context: Context, target: String, action: Long) = order.exclusive {
         appContext = context.applicationContext
         HookTargetPolicy.checkTarget(target)
-        runtimeStore.clearTarget(target)
+        runtimeStore.clearTarget(target, runtimeCachePrefs(context))
         val current = service
         val resetAt = System.currentTimeMillis()
         if (current != null) {
@@ -758,7 +807,8 @@ internal object HookHost {
         check(HookSlotPreferences.removeTargets(local, targets)) {
             "Local hook slot removal failed"
         }
-        targets.forEach { runtimeStore.clearTarget(it) }
+        val cachePrefs = runtimeCachePrefs(context)
+        targets.forEach { runtimeStore.clearTarget(it, cachePrefs) }
         val updated = if (remote != null) {
             readPublishedHooksFromPrefs(remote).also { mirrorToLocal(local, it) }
         } else {
@@ -808,6 +858,11 @@ internal object HookHost {
         val local = localRegistryPrefs(context)
         HookSlotPreferences.writePublication(local, descriptor, fileName, sha256, 1, signers)
         mutablePublishedHooks.value = readPublishedHooksFromPrefs(local)
+        rebuildStatuses()
+    }
+
+    internal fun resetRuntimeStoreForTest(context: Context? = null, clearPersisted: Boolean = false) {
+        runtimeStore.clearAll(if (clearPersisted && context != null) runtimeCachePrefs(context) else null)
         rebuildStatuses()
     }
 
