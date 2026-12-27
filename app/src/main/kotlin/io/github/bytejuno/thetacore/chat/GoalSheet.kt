@@ -1,6 +1,9 @@
 package io.github.bytejuno.thetacore.chat
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -13,6 +16,28 @@ import io.github.bytejuno.thetacore.agent.run.ChatGoal
 import io.github.bytejuno.thetacore.agent.run.GoalPhase
 import io.github.bytejuno.thetacore.ui.theme.*
 import io.github.bytejuno.thetacore.uiStrings
+
+@Composable
+internal fun ChatGoalStrip(state: ChatState, actions: ChatUiActions) {
+    val goal = state.chatGoal ?: return
+    val open = rememberGoalSheet(state, actions) ?: return
+    val strings = uiStrings()
+    val label = when {
+        goal.phase == GoalPhase.COMPLETED -> R.string.goal_badge_done
+        goal.phase == GoalPhase.PAUSED -> R.string.goal_badge_paused
+        state.pending || state.recovery != null || state.toolInputs.isNotEmpty() -> R.string.goal_badge_blocked
+        state.active -> R.string.goal_badge_running
+        state.pendingWakeups.isNotEmpty() -> R.string.goal_badge_waiting
+        else -> R.string.goal_title
+    }
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = open).padding(horizontal = 8.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Text(strings.get(label), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+        Text(goal.objective, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodySmall)
+        ThetaExpandChevron(false)
+    }
+}
 
 @Composable
 internal fun rememberGoalSheet(state: ChatState, actions: ChatUiActions): (() -> Unit)? {

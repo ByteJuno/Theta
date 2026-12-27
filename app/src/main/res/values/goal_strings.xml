@@ -1,5 +1,10 @@
 <resources>
     <string name="goal_title">Conversation goal</string>
+    <string name="goal_badge_done">Verified</string>
+    <string name="goal_badge_paused">Goal paused</string>
+    <string name="goal_badge_blocked">Needs review</string>
+    <string name="goal_badge_running">Chat running</string>
+    <string name="goal_badge_waiting">Waiting for event</string>
     <string name="goal_new">Set a goal for this chat</string>
     <string name="goal_active">Active · included with your next message</string>
     <string name="goal_paused">Paused · not added to new requests</string>

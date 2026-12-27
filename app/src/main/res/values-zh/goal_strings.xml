@@ -1,5 +1,10 @@
 <resources>
     <string name="goal_title">对话目标</string>
+    <string name="goal_badge_done">已验收</string>
+    <string name="goal_badge_paused">目标已暂停</string>
+    <string name="goal_badge_blocked">待处理</string>
+    <string name="goal_badge_running">对话执行中</string>
+    <string name="goal_badge_waiting">等待事件</string>
     <string name="goal_new">为当前对话设置长期目标</string>
     <string name="goal_active">进行中 · 下次对话会带上目标</string>
     <string name="goal_paused">已暂停 · 新请求不再附加目标</string>
