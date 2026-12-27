@@ -37,13 +37,13 @@ class OpenAiChatTest {
 
     private class Fake(private val bytes: ByteArray, private val segment: Int = 8192,
                        private val status: Int = 200, private val fail: Boolean = false,
-                       private val hang: Boolean = false) : ModelTransport {
+                       private val hang: Boolean = false, private val retryAfter: String = "2") : ModelTransport {
         var requests = 0
         var closed = 0
         override fun exchange(url: String, body: String, token: String): Flow<TransportEvent> = flow {
             requests++
             try {
-                emit(TransportEvent.Headers(status, "text/event-stream", "2"))
+                emit(TransportEvent.Headers(status, "text/event-stream", retryAfter))
                 var offset = 0
                 while (offset < bytes.size) {
                     val end = minOf(bytes.size, offset + segment)
@@ -347,6 +347,15 @@ class OpenAiChatTest {
             val events = OpenAiChatProvider(config, fake).chat(request(), auth).toList()
             assertFailure(events, code)
             assertEquals(2000L, assertIs<ModelEvent.Failed>(events.last()).error.retryAfterMs)
+            assertEquals(1, fake.requests)
+        }
+    }
+    @Test fun `oversized retry after cannot become a short default retry`() = runTest {
+        for (header in listOf("9223372036854776", "99999999999999999999999999999")) {
+            val fake = Fake("{}".toByteArray(), status = 429, retryAfter = header)
+            val events = OpenAiChatProvider(config, fake).chat(request(), auth).toList()
+            assertFailure(events, ModelErrorCode.RATE_LIMIT)
+            assertEquals(Long.MAX_VALUE, assertIs<ModelEvent.Failed>(events.last()).error.retryAfterMs)
             assertEquals(1, fake.requests)
         }
     }

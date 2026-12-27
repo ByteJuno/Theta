@@ -22,6 +22,7 @@ data class RunLimits(
     val maxPaused: Int = 3,
     /** Deprecated repeat-call cap; `null` or `<= 0` means disabled (default). */
     val repeatedCalls: Int? = null,
+    /** Cumulative scheduled retry delays in this loop, not a timeout on model I/O. */
     val maxRetryWaitMs: Long = 120_000,
 ) {
     init { require(maxRetries >= 0 && maxPaused >= 0 && maxRetryWaitMs >= 0) }
@@ -72,6 +73,7 @@ class AgentRunLoop(
     private val started = AtomicBoolean()
     private var steps = initialSteps
     private var retries = initialRetries
+    private var retryWaitRemainingMs = limits.maxRetryWaitMs
     private var paused = 0
     private var checkpointRequired = false
     private var contextView: ContextCheckpoint? = null
@@ -672,6 +674,7 @@ class AgentRunLoop(
         // Transient failures share one budget per selected endpoint/model, regardless of error code.
         // Credentials are deliberately excluded: rotating a key must not reset this budget.
         val transientCauses = mutableMapOf<Pair<String, String>, Int>()
+        var consecutiveNetworkFailures = 0
         var lastProactiveCompactSize = -1
         while (!limits.stepLimitReached(steps)) {
             currentCoroutineContext().ensureActive()
@@ -835,6 +838,9 @@ class AgentRunLoop(
             confirmedGenerationResponse = evidence.confirms(terminal)
             if (admissionPending && !confirmedGenerationResponse && terminal is ModelEvent.Failed)
                 return result(RunState.PAUSED, "Admitted response uncertain; host reconciliation required")
+            consecutiveNetworkFailures = if (mode == ModelExecutionMode.GENERATION_ONLY &&
+                terminal is ModelEvent.Failed && terminal.error.code == ModelErrorCode.NETWORK)
+                consecutiveNetworkFailures + 1 else 0
             if (terminal is ModelEvent.Failed) {
                 val transient = terminal.error.code in setOf(ModelErrorCode.OVERLOADED, ModelErrorCode.SERVER,
                     ModelErrorCode.NETWORK, ModelErrorCode.TIMEOUT)
@@ -843,7 +849,7 @@ class AgentRunLoop(
                 val key = if (terminal.error.code == ModelErrorCode.UNSUPPORTED_PARAMETER)
                     "${terminal.error.code}:${terminal.error.param}" else terminal.error.code.name
                 val n = if (transient) transientCauses.getOrDefault(endpoint, 0) else causes.getOrDefault(key, 0)
-                val decision = recoveryDecision(terminal.error, mode, n)
+                val decision = recoveryDecision(terminal.error, mode, n, consecutiveNetworkFailures)
                 if (decision.serverUnknown) {
                     serverUnknown = true
                     return pauseContext(view, "Server execution state unknown")
@@ -883,6 +889,7 @@ class AgentRunLoop(
                     }
                 }
                 if (recover(decision, terminal.error, effectiveRequest)) {
+                    if (decision.action == RecoveryAction.FALLBACK) consecutiveNetworkFailures = 0
                     if (transient) transientCauses[endpoint] = n + 1 else causes[key] = n + 1
                     continue
                 }
@@ -1114,7 +1121,9 @@ class AgentRunLoop(
         if (action == RecoveryAction.REMOVE_PARAMETER && isReasoningParameter(error?.param)) return false
         // A durable rolling summary is not a failed model request. Keep the original
         // per-cause caps, wait ceiling, and uncertainty checks for every actual retry.
-        if (summaryBudgetSpent() >= limits.maxRetries || decision.delayMs > limits.maxRetryWaitMs) return false
+        // Never truncate Retry-After to fit the remaining budget and send early.
+        if (summaryBudgetSpent() >= limits.maxRetries || decision.delayMs > retryWaitRemainingMs ||
+            decision.delayMs == Long.MAX_VALUE) return false
         val proposal = try {
             when (action) {
                 RecoveryAction.RETRY -> RecoveryProposal(target, request)
@@ -1157,6 +1166,7 @@ class AgentRunLoop(
         if (!compatible(proposal.target, next)) { checkpointRequired = true; return false }
         if (!mediaSupported(proposal.target, next)) return false
         retries++
+        retryWaitRemainingMs -= decision.delayMs
         persistAccounting()
         delay(decision.delayMs)
         target = proposal.target.copy()
