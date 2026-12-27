@@ -81,7 +81,7 @@ class AutoContextCompactionTest {
     }
 
     @Test fun measuredPressureAndFailedOptionalSummaryDoNotReplayTools() = runTest {
-        for (input in listOf(null, 392660L, 860000L)) {
+        for (input in listOf(null, 392660L, 849950L, 860000L)) {
             val fixture = RunFixture(definitions = listOf(testDefinition("read_info")))
             var submitted = 0
             fixture.onSubmit = { ticket ->
@@ -103,7 +103,7 @@ class AutoContextCompactionTest {
                     contextPolicy = ContextPolicy("task", 2, summaryModel(summaries), autoCompactActiveRun = true,
                         measuredProactive = true)).run()
                 assertEquals(RunState.COMPLETED, result.state, result.reason)
-                assertEquals(if (input == 860000L) 1 else 0, summaries.requests.size)
+                assertEquals(if (input != null && input + 100 >= 850000L) 1 else 0, summaries.requests.size)
                 assertEquals(2, submitted)
                 assertEquals(3, main.requests.size)
                 assertEquals(7, main.requests.last().messages.size)
@@ -172,7 +172,10 @@ class AutoContextCompactionTest {
             fixture.ledger.complete(ticket.callId, ticket.attemptId, Status.SUCCEEDED, "r".repeat(600))
         }
         val steps = 48
-        val main = ScriptProvider(List(steps) { toolCallStep(it + 1, "q$it") } + listOf(finalAnswer()))
+        val main = ScriptProvider(List(steps) { toolCallStep(it + 1, "q$it") } + listOf(
+            listOf(Events.failed(modelError(ModelErrorCode.CONTEXT_TOO_LONG, "smaller provider window"))),
+            finalAnswer(),
+        ))
         val summaries = ScriptProvider(List(steps) { finalAnswer("compact summary $it") })
         TestRunHistory.create(root.resolve("sustained"), "session", durability).use { history ->
             history.append(0, listOf(user("solve multi-step task")))
@@ -186,9 +189,31 @@ class AutoContextCompactionTest {
             ).run()
             assertEquals(RunState.COMPLETED, result.state, result.reason)
             assertTrue(summaries.requests.size > 12)
+            assertEquals(steps + 2, main.requests.size)
             assertEquals(steps, submitted.size)
             assertEquals(2 * steps + 2, history.snapshot().messages.size)
             main.requests.forEach { validateHistory(it.messages) }
+        }
+    }
+
+    @Test fun knownWindowWithoutUsageCompactsNearCapacityButNotForShortRequests() = runTest {
+        for (length in listOf(100, 4700)) {
+            val fixture = RunFixture()
+            val main = ScriptProvider(listOf(finalAnswer()))
+            val summaries = ScriptProvider(listOf(finalAnswer("short history")))
+            TestRunHistory.create(root.resolve("known-$length"), "session", durability).use { history ->
+                history.append(0, listOf(user("prior"), message(Role.ASSISTANT, textPart("x".repeat(length))), user("now")))
+                val result = AgentRunLoop(identity, ModelTarget("provider", main, Credentials { "test" }),
+                    chatRequest("m") { maxOutputTokens = 100 }, history,
+                    LedgerToolExecutor(fixture.ledger, fixture.gate, fixture.definitions, fixture.bridge,
+                        RunApprovals { Decision.ALLOW_ONCE }), fixture.journal, budget = budget(5000L),
+                    contextPolicy = ContextPolicy("now", 2, summaryModel(summaries), autoCompactActiveRun = true,
+                        measuredProactive = true)).run()
+                assertEquals(RunState.COMPLETED, result.state, result.reason)
+                assertEquals(if (length == 100) 0 else 1, summaries.requests.size)
+                assertEquals(1, main.requests.size)
+                assertEquals(4, history.snapshot().messages.size)
+            }
         }
     }
 

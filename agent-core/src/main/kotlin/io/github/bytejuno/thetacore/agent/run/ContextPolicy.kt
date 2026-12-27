@@ -23,10 +23,11 @@ class ContextBudget(
     private val defaultOutputReserve: Long? = null,
 ) : RequestBudget {
     init { require(defaultOutputReserve == null || defaultOutputReserve > 0) }
+    internal fun outputReserve(request: ChatRequest): Long? = request.maxOutputTokens?.toLong() ?: defaultOutputReserve
     override fun tokens(request: ChatRequest): Long? {
         val input = inputTokens(request) ?: return null
         require(input >= 0)
-        val reserve = request.maxOutputTokens?.toLong() ?: defaultOutputReserve ?: return null
+        val reserve = outputReserve(request) ?: return null
         return Math.addExact(input, reserve)
     }
     override fun limit(model: String): Long? = contextWindow(model)?.also { require(it > 0) }
