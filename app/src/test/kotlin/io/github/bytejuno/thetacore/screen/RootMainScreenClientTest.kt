@@ -129,13 +129,17 @@ class RootMainScreenClientTest {
         assertEquals(listOf("init_main", "tap", "ping", "key", "init_main", "tap"), commands.map { it.first })
         assertEquals(2000, commands.last().second["x"]!!.jsonPrimitive.int)
 
-        // App launch + text input with submit flow over the same daemon.
+        // App launch + empty replace/submit flow over the same UID 0 daemon; non-empty text falls back to ScreenClipboardMain.
         val launch = client.tryExecute(ScreenAction("app_launch", buildJsonObject { put("packageName", "com.example.app") }, displayWidth = 2400, displayHeight = 1080))
         assertEquals(ToolEffect.APPLIED, (launch as RootMainInputOutcome.Handled).reply.result.effect)
-        val input = client.tryExecute(ScreenAction("screen_input_text", buildJsonObject { put("text", "中文"); put("submit", true) }, displayWidth = 2400, displayHeight = 1080))
-        val inputResult = (input as RootMainInputOutcome.Handled).reply.result
-        assertEquals(ToolEffect.APPLIED, inputResult.effect)
-        assertTrue(inputResult.structured!!.jsonObject["submitted"]!!.jsonPrimitive.boolean)
+        val clearInput = client.tryExecute(ScreenAction("screen_input_text", buildJsonObject { put("text", ""); put("mode", "replace"); put("submit", true) }, displayWidth = 2400, displayHeight = 1080))
+        val clearResult = (clearInput as RootMainInputOutcome.Handled).reply.result
+        assertEquals(ToolEffect.APPLIED, clearResult.effect)
+        assertTrue(clearResult.structured!!.jsonObject["submitted"]!!.jsonPrimitive.boolean)
+        val noopAppend = client.tryExecute(ScreenAction("screen_input_text", buildJsonObject { put("text", ""); put("mode", "append"); put("submit", false) }, displayWidth = 2400, displayHeight = 1080))
+        assertEquals(ToolEffect.NONE, (noopAppend as RootMainInputOutcome.Handled).reply.result.effect)
+        val nonEmptyText = client.tryExecute(ScreenAction("screen_input_text", buildJsonObject { put("text", "中文"); put("submit", true) }, displayWidth = 2400, displayHeight = 1080))
+        assertSame(RootMainInputOutcome.FallbackToShell, nonEmptyText)
         assertEquals(1, transport.opens)
 
         // Idle timeout closes the daemon cleanly.
@@ -238,6 +242,63 @@ class RootMainScreenClientTest {
         assertFalse(lost.unavailableBeforeStart)
         assertEquals(ToolEffect.UNKNOWN, lost.result.effect)
         assertTrue(shellCommands.isEmpty())
+
+        // Case 3: First-event rejection on tap (started=false, UNSUPPORTED_INPUT_SIGNATURE) caches fallback to shell.
+        shellCommands.clear()
+        val firstEventRejectedTransport = FakeTransport {
+            FakeConnection({ cmd, _ ->
+                if (cmd.operation == "init_main") buildJsonObject { put("ok", true); put("displayId", 0) }
+                else buildJsonObject { put("ok", false); put("started", false); put("code", "UNSUPPORTED_INPUT_SIGNATURE") }
+            })
+        }
+        val firstEventClient = RootMainScreenClient(
+            transport = firstEventRejectedTransport,
+            resolveLaunchComponent = { null },
+            actionSentText = { "sent" },
+            appMissingText = { "missing" },
+            actionUnknownText = { "unknown" },
+            scope = backgroundScope,
+        )
+        val backend3 = RootScreenBackend(
+            context = context,
+            bridge = RootBridge(RootBackend { cmd -> shellCommands += cmd; FinishedProcess() }),
+            authorized = { true },
+            persistentInput = firstEventClient,
+        )
+        assertEquals(ToolEffect.APPLIED, backend3.execute(ScreenAction("screen_tap", buildJsonObject { put("x", 7); put("y", 8) })).result.effect)
+        assertEquals(ToolEffect.APPLIED, backend3.execute(ScreenAction("screen_tap", buildJsonObject { put("x", 9); put("y", 10) })).result.effect)
+        assertEquals(1, firstEventRejectedTransport.opens)
+        assertEquals(listOf("input tap 7 8", "input tap 9 10"), shellCommands)
+    }
+
+    @Test fun firstEventGuardDistinguishesPreStartRejectionFromMidGestureFailure() {
+        val directSec = assertThrows(VirtualDisplayFailure::class.java) {
+            injectWithFirstEventGuard(isFirst = true) { throw SecurityException("denied") }
+        }
+        assertEquals("UNSUPPORTED_INPUT_SIGNATURE", directSec.code)
+        assertFalse(directSec.mayHaveExecuted)
+
+        val wrappedSec = assertThrows(VirtualDisplayFailure::class.java) {
+            injectWithFirstEventGuard(isFirst = true) {
+                throw java.lang.reflect.InvocationTargetException(SecurityException("miui blocked"))
+            }
+        }
+        assertEquals("UNSUPPORTED_INPUT_SIGNATURE", wrappedSec.code)
+        assertFalse(wrappedSec.mayHaveExecuted)
+
+        val returnedFalse = assertThrows(VirtualDisplayFailure::class.java) {
+            injectWithFirstEventGuard(isFirst = true) { false }
+        }
+        assertEquals("UNSUPPORTED_INPUT_SIGNATURE", returnedFalse.code)
+        assertFalse(returnedFalse.mayHaveExecuted)
+
+        // Once ACTION_DOWN has been accepted (isFirst=false), subsequent errors must NOT claim mayHaveExecuted=false.
+        assertThrows(SecurityException::class.java) {
+            injectWithFirstEventGuard(isFirst = false) { throw SecurityException("mid-gesture") }
+        }
+        assertThrows(IllegalStateException::class.java) {
+            injectWithFirstEventGuard(isFirst = false) { false }
+        }
     }
 
     @Test fun readActionsBypassPersistentInputAndCancellationJoinsClose() = runTest {

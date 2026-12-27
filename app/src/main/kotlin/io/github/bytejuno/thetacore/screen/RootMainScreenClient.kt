@@ -251,6 +251,12 @@ internal class RootMainScreenClient(
                         RootMainInputOutcome.Handled(ScreenReply(ToolResult(actionSentText(), effect = ToolEffect.NONE))),
                     )
                 }
+                // Display 0 daemon stays UID 0 to bypass shell-UID INJECT_EVENTS blocks on HyperOS/ColorOS,
+                // so non-empty clipboard paste uses RootScreenBackend's ScreenClipboardMain (UID 2000) +
+                // UID 0 keyevent. Empty replace/submit needs no clipboard and stays on the fast UID 0 pipe.
+                if (text.isNotEmpty()) {
+                    return PreparedCommand.Immediate(RootMainInputOutcome.FallbackToShell)
+                }
                 PreparedCommand.Send(
                     VirtualDisplayCommand(
                         "input_text",

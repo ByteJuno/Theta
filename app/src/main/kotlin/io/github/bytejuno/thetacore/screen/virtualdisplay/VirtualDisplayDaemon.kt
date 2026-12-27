@@ -76,9 +76,11 @@ internal object VirtualDisplayDaemon {
                     }
                     buildJsonObject { put("ok", true); data.forEach { (k, v) -> put(k, v) } }
                 } catch (error: Throwable) {
+                    val failure = error as? VirtualDisplayFailure
+                    val reportStarted = if (failure != null && !failure.mayHaveExecuted) false else started
                     buildJsonObject {
-                        put("ok", false); put("started", started)
-                        put("code", (error as? VirtualDisplayFailure)?.code ?: if (started) "ACTION_UNKNOWN" else "ROM_OR_PROTOCOL_REJECTED")
+                        put("ok", false); put("started", reportStarted)
+                        put("code", failure?.code ?: if (reportStarted) "ACTION_UNKNOWN" else "ROM_OR_PROTOCOL_REJECTED")
                     }
                 }
                 val bytes = (response.toString() + "\n").toByteArray()
@@ -117,10 +119,12 @@ private class DaemonDisplay : AutoCloseable {
         }
         if (android.os.Build.VERSION.SDK_INT !in 33..37) throw VirtualDisplayFailure("UNSUPPORTED_ANDROID")
         if (Looper.myLooper() == null) Looper.prepare()
-        check(android.system.Os.getuid() in setOf(0, 2000))
-        // Package/UID ownership is checked by clipboard and input Binder services.
-        if (android.system.Os.getuid() == 0) { android.system.Os.setgid(2000); android.system.Os.setuid(2000) }
-        val inputs = VirtualDisplayInput() // Validate all injection/clipboard signatures before accepting actions.
+        val uid = android.system.Os.getuid()
+        check(uid in setOf(0, 2000))
+        // Keep UID 0 on Display 0 so InputManager.injectInputEvent bypasses HyperOS/MIUI/ColorOS
+        // shell-UID INJECT_EVENTS blocks (no USB debugging security toggle needed).
+        // IClipboard requires UID 2000 (com.android.shell), so skip it when staying UID 0.
+        val inputs = VirtualDisplayInput(requireClipboard = uid != 0)
         if (closed.get()) throw VirtualDisplayFailure("SESSION_STOPPED")
         size = config; input = inputs; mainDisplay = true
         return buildJsonObject { put("displayId", 0) }
