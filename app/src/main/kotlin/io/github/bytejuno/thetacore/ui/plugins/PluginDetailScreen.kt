@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +31,8 @@ import io.github.bytejuno.thetacore.HostEntryState
 import io.github.bytejuno.thetacore.HostToolSelection
 import io.github.bytejuno.thetacore.HostUpdateObservation
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.ThetaApplication
+import io.github.bytejuno.thetacore.chat.AssistantPromptLimits
 import io.github.bytejuno.thetacore.hook.HookHost
 import io.github.bytejuno.thetacore.hook.hookStatusBadgeLabel
 import io.github.bytejuno.thetacore.plugin.HostEnvironmentStatus
@@ -58,9 +61,11 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaRowArrow
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
 import io.github.bytejuno.thetacore.ui.theme.UiStyle
 import io.github.bytejuno.thetacore.uiStrings
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 
@@ -163,6 +168,103 @@ internal fun PluginDetailScreen(
                             onClick = { onUninstall(plugin) },
                         ) {
                             Text(strings.get(R.string.uninstall_plugin_named, plugin.manifest.name))
+                        }
+                    }
+                }
+
+                // 1.5 Assistant routing note
+                val assistantSettings = remember(context) { (context as? ThetaApplication)?.assistantSettings }
+                if (assistantSettings != null) {
+                    val assistantConfig by assistantSettings.state.collectAsState()
+                    val savedHint = assistantConfig.routingHint(plugin.manifest.id)
+                    var hintDraft by remember(plugin.manifest.id, savedHint) { mutableStateOf(savedHint) }
+                    var hintBusy by remember(plugin.manifest.id) { mutableStateOf(false) }
+                    var hintSaved by remember(plugin.manifest.id) { mutableStateOf(false) }
+                    var hintError by remember(plugin.manifest.id) { mutableStateOf(false) }
+                    val hintDirty = hintDraft.trim() != savedHint.trim()
+                    SettingsSectionTitle(strings.get(R.string.assistant_routing_hint_section))
+                    PluginCard {
+                        Text(
+                            strings.get(R.string.assistant_routing_hint_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        ThetaTextField(
+                            value = hintDraft,
+                            onValueChange = { next ->
+                                if (next.length <= AssistantPromptLimits.MAX_ROUTING_HINT_CHARS) {
+                                    hintDraft = next
+                                    hintSaved = false
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !hintBusy && !plugin.pendingDelete,
+                            minLines = 2,
+                            maxLines = 4,
+                            label = { Text(strings.get(R.string.assistant_routing_hint_label)) },
+                            placeholder = { Text(strings.get(R.string.assistant_routing_hint_plugin_placeholder)) },
+                        )
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                strings.get(
+                                    R.string.assistant_default_prompt_count,
+                                    hintDraft.length,
+                                    AssistantPromptLimits.MAX_ROUTING_HINT_CHARS,
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (hintDraft.isNotEmpty() || savedHint.isNotEmpty()) {
+                                    ThetaTextButton(
+                                        enabled = !hintBusy && !plugin.pendingDelete,
+                                        onClick = {
+                                            hintDraft = String()
+                                            scope.launch {
+                                                hintBusy = true; hintError = false; hintSaved = false
+                                                try {
+                                                    assistantSettings.removeRoutingHint(plugin.manifest.id)
+                                                    hintSaved = true
+                                                } catch (c: CancellationException) { throw c }
+                                                catch (_: Exception) { hintError = true }
+                                                finally { hintBusy = false }
+                                            }
+                                        },
+                                    ) { Text(strings.get(R.string.assistant_routing_hint_clear)) }
+                                }
+                                ThetaTonalButton(
+                                    enabled = !hintBusy && hintDirty && !plugin.pendingDelete,
+                                    onClick = {
+                                        scope.launch {
+                                            hintBusy = true; hintError = false; hintSaved = false
+                                            try {
+                                                assistantSettings.setRoutingHint(plugin.manifest.id, hintDraft)
+                                                hintSaved = true
+                                            } catch (c: CancellationException) { throw c }
+                                            catch (_: Exception) { hintError = true }
+                                            finally { hintBusy = false }
+                                        }
+                                    },
+                                ) { Text(strings.get(R.string.assistant_routing_hint_save)) }
+                            }
+                        }
+                        if (hintSaved && !hintDirty) {
+                            Text(
+                                strings.get(R.string.assistant_routing_hint_saved),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        if (hintError) {
+                            Text(
+                                strings.get(R.string.assistant_default_prompt_save_failed),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
                         }
                     }
                 }

@@ -74,6 +74,8 @@ internal class ChatSessionOwner(
     private val usageLedger: io.github.bytejuno.thetacore.usage.UsageLedger? = null,
     private val ownerDisplayNamesProvider: () -> Map<String, String> = { emptyMap() },
     private val onGroupDeleted: suspend (String) -> Unit = {},
+    private val assistantGuidanceEnabled: Boolean = false,
+    private val assistantSettingsProvider: () -> AssistantPromptConfig = { AssistantPromptConfig() },
 ) {
     private fun resolveConfiguration(session: String, route: ChatModelRoute?) =
         if (route == null) sessionConfiguration(session) else routedConfiguration(route)
@@ -2006,12 +2008,37 @@ internal class ChatSessionOwner(
         definitions: List<FrozenDefinition>, window: Long?, project: String, character: String?,
         runId: String? = null): ChatRequest {
         val reader = definitions.firstOrNull { it.toolKey == "host/skill_read" }?.modelName
+        val resolvedOwnerNames = runId?.let { tools?.catalog?.ownerDisplayNames(it) }?.takeIf { it.isNotEmpty() }
+            ?: ownerDisplayNamesProvider()
         val projection = io.github.bytejuno.thetacore.agent.execution.CatalogProjection.project(
             definitions,
-            runId?.let { tools?.catalog?.ownerDisplayNames(it) }?.takeIf { it.isNotEmpty() } ?: ownerDisplayNamesProvider(),
+            resolvedOwnerNames,
         )
+        val assistantConfig = if (assistantGuidanceEnabled && character == null) {
+            assistantSettingsProvider()
+        } else null
         val configured = config.request {
-            val baseSystem = io.github.bytejuno.thetacore.memory.systemWithMemory(prompts, system, reader)
+            val baseSystem = if (assistantConfig == null) {
+                io.github.bytejuno.thetacore.memory.systemWithMemory(prompts, system, reader)
+            } else {
+                val withSkillsAndPersona = prompts.data.system(null, prompts.persona, reader)
+                val assistantSection = AssistantCapabilityPrompt.build(
+                    assistantConfig,
+                    definitions,
+                    projection,
+                    resolvedOwnerNames,
+                )
+                val combinedInstructions = listOfNotNull(
+                    withSkillsAndPersona?.takeIf { it.isNotBlank() },
+                    assistantSection?.takeIf { it.isNotBlank() },
+                    assistantConfig.defaultSystemPrompt.takeIf { it.isNotBlank() },
+                    system?.takeIf { it.isNotBlank() },
+                ).joinToString("\n\n").ifBlank { null }
+                io.github.bytejuno.thetacore.agent.memory.MemoryPrompt.append(
+                    combinedInstructions,
+                    prompts.memorySection,
+                )
+            }
             val scoped = if (project.isEmpty()) baseSystem else buildString {
                 if (!baseSystem.isNullOrBlank()) append(baseSystem).append("\n\n")
                 append("User preferences for this project:\n").append(project)

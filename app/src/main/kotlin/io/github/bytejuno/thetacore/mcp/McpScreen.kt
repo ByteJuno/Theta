@@ -35,6 +35,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.*
+import io.github.bytejuno.thetacore.chat.AssistantPromptLimits
+import io.github.bytejuno.thetacore.chat.mcpRoutingOwnerKey
 import io.github.bytejuno.thetacore.settings.SettingsPage
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.plugin.McpPreset
@@ -47,6 +49,7 @@ internal fun McpScreen(host: ThetaApplication, close: () -> Unit) {
     val strings = uiStrings()
     val scope = rememberCoroutineScope()
     val connections by host.mcp.connections.collectAsState()
+    val assistantConfig by host.assistantSettings.state.collectAsState()
     val loadFailed by host.mcp.loadFailed.collectAsState()
     val recoveryBlocked by host.mcp.recoveryBlocked.collectAsState()
     val replacementAllowed by host.mcp.replacementAllowed.collectAsState()
@@ -141,13 +144,26 @@ internal fun McpScreen(host: ThetaApplication, close: () -> Unit) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(c.name, style = MaterialTheme.typography.titleMedium)
                                 Text(URI(c.url).host, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                val routingHint = assistantConfig.routingHint(mcpRoutingOwnerKey(c.id))
+                                if (routingHint.isNotBlank()) {
+                                    Text(
+                                        strings.get(R.string.assistant_routing_hint_preview, routingHint),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.primary,
+                                    )
+                                }
                             }
                             ItemMenu(strings.get(R.string.item_actions, c.name), listOf(
                                 ItemAction(R.string.mcp_edit, !busy && !recoveryBlocked) { selected = c; preset = null; editing = true },
                                 ItemAction(R.string.mcp_refresh, !busy && !recoveryBlocked && c.enabled && (c.oauthClient == null || c.authorized)) {
                                     action { host.mcp.refresh(c.id) }
                                 },
-                                ItemAction(R.string.mcp_delete, !busy) { action { host.mcp.delete(c.id) } },
+                                ItemAction(R.string.mcp_delete, !busy) {
+                                    action {
+                                        host.mcp.delete(c.id)
+                                        host.assistantSettings.removeRoutingHint(mcpRoutingOwnerKey(c.id))
+                                    }
+                                },
                             ))
                         }
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -201,6 +217,11 @@ private fun McpEditor(host: ThetaApplication, selected: McpConnectionView?, pres
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf(selected?.name ?: preset?.name.orEmpty()) }
     var url by remember { mutableStateOf(selected?.url ?: preset?.url.orEmpty()) }
+    var routingHint by remember(selected?.id) {
+        mutableStateOf(
+            selected?.let { host.assistantSettings.current().routingHint(mcpRoutingOwnerKey(it.id)) }.orEmpty(),
+        )
+    }
     var token by remember { mutableStateOf("") }
     var tokenVisible by remember { mutableStateOf(false) }
     var oauth by remember { mutableStateOf(selected?.usesOAuth() == true || preset?.requiresOAuth() == true) }
@@ -242,6 +263,19 @@ private fun McpEditor(host: ThetaApplication, selected: McpConnectionView?, pres
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }
+                    ThetaTextField(
+                        value = routingHint,
+                        onValueChange = { next ->
+                            if (next.length <= AssistantPromptLimits.MAX_ROUTING_HINT_CHARS) routingHint = next
+                        },
+                        enabled = !busy,
+                        minLines = 2,
+                        maxLines = 4,
+                        label = { Text(strings.get(R.string.assistant_routing_hint_label)) },
+                        placeholder = { Text(strings.get(R.string.assistant_routing_hint_mcp_placeholder)) },
+                        supportingText = { Text(strings.get(R.string.assistant_routing_hint_desc)) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
             SettingsSectionTitle(strings.get(R.string.mcp_auth_section))
@@ -315,10 +349,22 @@ private fun McpEditor(host: ThetaApplication, selected: McpConnectionView?, pres
                 busy = true; error = false
                 scope.launch {
                     try {
-                        if (oauth) context.openMcpLogin(host.mcp.beginLogin(selected?.id, name, url, clientId))
-                        else if (replacing) host.mcp.replaceUnreadable(name, url, if (noAuth) "" else token, mcpHeader(apiKey))
-                        else host.mcp.save(selected?.id, name, url, selected?.enabled ?: false,
-                            if (noAuth) "" else token.takeIf { it.isNotEmpty() }, mcpHeader(apiKey))
+                        if (oauth) {
+                            val browserUrl = host.mcp.beginLogin(selected?.id, name, url, clientId)
+                            val savedId = selected?.id
+                                ?: host.mcp.connections.value.lastOrNull { it.name == name.trim() }?.id
+                            if (savedId != null) {
+                                host.assistantSettings.setRoutingHint(mcpRoutingOwnerKey(savedId), routingHint)
+                            }
+                            context.openMcpLogin(browserUrl)
+                        } else if (replacing) {
+                            val savedId = host.mcp.replaceUnreadable(name, url, if (noAuth) "" else token, mcpHeader(apiKey))
+                            host.assistantSettings.setRoutingHint(mcpRoutingOwnerKey(savedId), routingHint)
+                        } else {
+                            val savedId = host.mcp.save(selected?.id, name, url, selected?.enabled ?: false,
+                                if (noAuth) "" else token.takeIf { it.isNotEmpty() }, mcpHeader(apiKey))
+                            host.assistantSettings.setRoutingHint(mcpRoutingOwnerKey(savedId), routingHint)
+                        }
                         close()
                     } catch (c: CancellationException) { throw c }
                     catch (_: Exception) { error = true } finally { busy = false }
