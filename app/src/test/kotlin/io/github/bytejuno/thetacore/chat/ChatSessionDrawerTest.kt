@@ -213,13 +213,70 @@ class ChatSessionDrawerTest {
             rule.runOnIdle { assertEquals("running", selected) }
             val menus = rule.onAllNodesWithContentDescription(activity.getString(R.string.session_more))
             menus.assertCountEquals(2)
-            rule.onNodeWithText(activity.getString(R.string.drawer_active_section, 1)).assertIsDisplayed()
             assertTrue(rule.onNodeWithText("Busy").fetchSemanticsNode().boundsInRoot.top <
                 rule.onNodeWithText("Idle").fetchSemanticsNode().boundsInRoot.top)
             menus[0].performClick()
             rule.onNodeWithText(activity.getString(R.string.session_rename)).assertIsEnabled()
             rule.onNodeWithText(activity.getString(R.string.session_export)).assertIsNotEnabled()
             rule.onNodeWithText(activity.getString(R.string.chat_delete_session)).assertIsNotEnabled()
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun runningSessionStaysInsideItsGroupAndHeaderShowsRunningStateWhenCollapsed() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val view = ComposeView(activity)
+            activity.setContentView(view)
+            val groups = listOf(SessionGroup("work", "Work", 0, 0))
+            val rows = listOf(
+                SessionPreview("g-idle", "Idle note", "Idle note", groupId = "work"),
+                SessionPreview("g-run", "Active task", "Active task", groupId = "work"),
+                SessionPreview("loose", "Loose chat", "Loose chat"),
+            )
+            view.setContent {
+                ThetaTheme {
+                    Md3SessionDrawer {
+                        ChatSessionDrawer(
+                            ChatUiSnapshot(
+                                ChatState(
+                                    loading = false,
+                                    sessionId = "loose",
+                                    active = false,
+                                    activeSessionIds = setOf("g-run"),
+                                    sessions = rows,
+                                    groups = groups,
+                                ),
+                                ModelSelectionState(),
+                                ChatApprovalSettings(),
+                                ChatPersonaState(busy = false),
+                                "",
+                                ChatDraftSnapshot("", emptyList(), null),
+                                0,
+                            ),
+                            actions(),
+                            true,
+                            { it() },
+                            {},
+                        )
+                    }
+                }
+            }
+            val workHeader = rule.onNodeWithText("Work")
+            val activeTask = rule.onNodeWithText("Active task")
+            val idleNote = rule.onNodeWithText("Idle note")
+            workHeader.assertIsDisplayed()
+            activeTask.assertIsDisplayed()
+            idleNote.assertIsDisplayed()
+            // Running session stays below its group header and floats above idle siblings in the same group.
+            assertTrue(workHeader.fetchSemanticsNode().boundsInRoot.bottom <= activeTask.fetchSemanticsNode().boundsInRoot.top)
+            assertTrue(activeTask.fetchSemanticsNode().boundsInRoot.top < idleNote.fetchSemanticsNode().boundsInRoot.top)
+            // Collapsing the group hides the running row while keeping the group header's running state indicator.
+            workHeader.performClick()
+            activeTask.assertDoesNotExist()
+            rule.onNode(
+                hasText("Work") and hasStateDescription(activity.getString(R.string.drawer_group_running_state, 1)),
+            ).assertIsDisplayed()
         } finally { controller.pause().stop().destroy() }
     }
 

@@ -3,12 +3,12 @@
     <string name="accessibility_enhancer_granted">Enhancement permission granted</string>
     <string name="accessibility_enhancer_not_granted">Enhancement permission not granted</string>
     <string name="accessibility_enhancer_restart">Enable / restart accessibility</string>
-    <string name="accessibility_enhancer_grant_help">Optional: grant once using Root or ADB. Automatic recovery uses Android settings, never a background Root request.</string>
+    <string name="accessibility_enhancer_grant_help">Optional one-time Root or ADB grant; recovery uses system settings only.</string>
     <string name="accessibility_enhancer_grant_root">Grant enhancement via Root (once)</string>
     <string name="accessibility_enhancer_copy">Copy ADB command</string>
     <string name="accessibility_enhancer_copied">ADB command copied</string>
     <string name="accessibility_enhancer_keep_alive">Keep accessibility ready</string>
-    <string name="accessibility_enhancer_keep_alive_help">Off by default. When enabled, restore only Theta accessibility on startup, reboot, update or screen control. Other services stay unchanged. Turning this off stops automatic recovery, not an already connected service.</string>
+    <string name="accessibility_enhancer_keep_alive_help">Off by default. Restores only Theta’s accessibility service when needed without affecting other apps.</string>
     <string name="accessibility_enhancer_ready">Accessibility is connected</string>
     <string name="accessibility_enhancer_timeout">Android did not confirm a new connection. Try the system accessibility settings.</string>
     <string name="accessibility_enhancer_write_failed">Could not update accessibility settings. Use system settings instead.</string>

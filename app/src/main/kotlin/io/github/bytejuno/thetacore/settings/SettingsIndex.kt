@@ -52,8 +52,6 @@ internal val hubSections = listOf(
             "远程控制 remote control"),
         SettingsEntry(R.string.floating_progress_title, SettingsDestination.FLOATING_PROGRESS, R.drawable.ic_settings_overlay,
             "悬浮窗 悬浮球 悬浮助手 透明度 单击操作 贴边 小窗模型 桌面小组件 快捷设置磁贴 控制中心 选中文字 划词 快捷提问 进度条 实时通知 流体云 floating ball opacity tap action assistant quick settings tile home screen widget selection model overlay live update capsule"),
-        SettingsEntry(R.string.background_title, SettingsDestination.BACKGROUND, R.drawable.ic_settings_background,
-            "后台 电池 省电 保活 battery background diagnostics"),
     )),
     HubSection(R.string.settings_preferences_group, listOf(
         SettingsEntry(R.string.settings_appearance, SettingsDestination.APPEARANCE, R.drawable.ic_settings_appearance,
@@ -75,7 +73,8 @@ internal val hubSections = listOf(
 
 internal enum class DeviceSection(val label: Int, val terms: String) {
     ALL(R.string.access_all, ""),
-    OPTIONAL(R.string.access_common, "麦克风 发送通知 电池优化 悬浮窗 数字助理 microphone digital assistant battery notifications overlay"),
+    OPTIONAL(R.string.access_common, "麦克风 发送通知 悬浮窗 数字助理 microphone digital assistant notifications overlay"),
+    BACKGROUND(R.string.background_title, "后台 后台运行 电池 电池优化 省电 保活 battery background diagnostics keepalive"),
     DELIVERY(R.string.delivery_title, "通知渠道 通知类别 通知分类 任务通知 聊天结果 进度通知 定时通知 实时更新 notification channels task alerts promoted"),
     ALARMS(R.string.task_alarm_title, "精确闹钟 准时唤醒 闹钟和提醒 定时唤醒 exact alarms reminders task wakeup"),
     CONTROL(R.string.access_control, "屏幕控制 控屏 Root screen control"),
@@ -87,10 +86,19 @@ internal enum class DeviceSection(val label: Int, val terms: String) {
 /** A broad or mixed search keeps the complete page available. A specific query opens its group directly. */
 internal fun deviceSectionFor(query: String): DeviceSection {
     val words = query.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+    if (words.isEmpty()) return DeviceSection.ALL
     val scores = DeviceSection.entries.associateWith { section ->
-        words.count { section.terms.contains(it, ignoreCase = true) }
+        val tokens = section.terms.split(' ').filter { it.isNotBlank() }
+        words.sumOf { word ->
+            when {
+                tokens.any { it.equals(word, ignoreCase = true) } -> 2
+                section.terms.contains(word, ignoreCase = true) -> 1
+                else -> 0
+            }
+        }
     }
     val best = scores.values.max()
+    if (best <= 0) return DeviceSection.ALL
     return scores.filterValues { it == best }.keys.singleOrNull() ?: DeviceSection.ALL
 }
 

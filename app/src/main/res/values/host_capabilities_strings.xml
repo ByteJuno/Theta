@@ -7,7 +7,7 @@
     <string name="host_cap_title">Environment and browser</string>
     <string name="host_cap_summary">Working directory, Linux and built-in browser</string>
     <string name="host_cap_workspace_title">Shared workspace &amp; files</string>
-    <string name="host_cap_workspace_desc">Default workspace is stored under app files/workspace. Relative paths resolve here; absolute device paths are accessed directly.</string>
+    <string name="host_cap_workspace_desc">Relative paths use files/workspace; absolute paths access device files directly.</string>
     <string name="host_cap_workspace_active_path">Active root: %1$s</string>
     <string name="host_cap_workspace_custom_label">Custom workspace directory (optional)</string>
     <string name="host_cap_workspace_save">Save path</string>
@@ -15,7 +15,7 @@
     <string name="host_cap_linux_title">Local terminal &amp; Linux environment</string>
     <string name="host_cap_linux_installed">Installed</string>
     <string name="host_cap_linux_not_installed">Not installed</string>
-    <string name="host_cap_linux_desc">Download a Linux rootfs/toolchain archive on demand (never bundled in APK) for Python, Node, and shell tools.</string>
+    <string name="host_cap_linux_desc">Download Linux rootfs on demand for Python, Node, and shell tools.</string>
     <string name="host_cap_runtime_mode_title">Runtime mode</string>
     <string name="host_cap_runtime_root">Root mode (native chroot)</string>
     <string name="host_cap_runtime_root_ready">Root access detected; native isolation is ready</string>
@@ -34,7 +34,7 @@
     <string name="host_cap_proot_download_url">proot download URL</string>
     <string name="host_cap_proot_sha256">proot SHA-256</string>
     <string name="host_cap_proot_download">Download proot</string>
-    <string name="host_cap_proot_wx_note">Android 10+ W^X may prevent executing binaries downloaded into app data; use an executable external path when needed.</string>
+    <string name="host_cap_proot_wx_note">Android 10+ W^X may block app-data binaries; use an external executable path if needed.</string>
     <string name="host_cap_linux_profile_title">Linux distribution</string>
     <string name="host_cap_linux_alpine_license">MIT / GPLv2+ packages · independent on-demand download</string>
     <string name="host_cap_linux_ubuntu_license">GPL / MIT and other package licenses · independent on-demand download</string>
@@ -52,7 +52,7 @@
     <string name="host_cap_terminal_stop_all">Stop all sessions</string>
     <string name="host_cap_recovery_suspended">Suspended while crash recovery mode is active.</string>
     <string name="host_cap_browser_title">Built-in shared browser</string>
-    <string name="host_cap_browser_desc">Shared offscreen WebView with persistent cookies and storage. Open manual takeover anytime to scan QR codes or sign in.</string>
+    <string name="host_cap_browser_desc">Shared offscreen WebView with persistent cookies; take over manually to sign in.</string>
     <string name="host_cap_browser_current">Current page: %1$s</string>
     <string name="host_cap_browser_idle_url">No page loaded</string>
     <string name="host_cap_browser_open_takeover">Open manual takeover</string>

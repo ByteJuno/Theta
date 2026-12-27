@@ -65,10 +65,25 @@
     <string name="usage_price_output">输出单价（每百万 token）</string>
     <string name="usage_price_cache_read">缓存读取（可选，每百万）</string>
     <string name="usage_price_cache_write">缓存写入（可选，每百万）</string>
-    <string name="usage_price_per_million_hint">免费或包月模型可填 0；缓存单价留空时默认按输入单价计算。</string>
+    <string name="usage_price_per_million_hint">免费或包月填 0；缓存单价留空按输入单价计算。</string>
     <string name="usage_price_active_hint">当前来源：%1$s（%2$s）</string>
     <string name="usage_price_reset">恢复默认</string>
     <string name="usage_price_invalid">请输入非负的输入与输出单价。</string>
+
+    <string name="usage_price_ref_row_title">套用公开价目表</string>
+    <string name="usage_price_ref_row_summary">搜索 models.dev 参考模型，支持倍率与汇率换算</string>
+    <string name="usage_price_ref_row_applied">已套用 %1$s（%2$s）</string>
+    <string name="usage_price_ref_picker_title">选择参考模型</string>
+    <string name="usage_price_ref_search_hint">搜索模型名（如 deepseek、claude）</string>
+    <string name="usage_price_ref_empty">未找到匹配的公开模型单价。</string>
+    <string name="usage_price_ref_multiplier_title">价格倍率</string>
+    <string name="usage_price_ref_multiplier_label">自定义倍率（如 0.5、1、2）</string>
+    <string name="usage_price_ref_fx_label">美元兑人民币汇率（如 7.2，1:1 中转可填 1）</string>
+    <string name="usage_price_ref_preview_title">换算后单价（每百万 token）</string>
+    <string name="usage_price_ref_preview_cache">缓存读取 %1$s · 写入 %2$s</string>
+    <string name="usage_price_ref_preview_cache_read">缓存读取 %1$s</string>
+    <string name="usage_price_ref_apply">套用此单价</string>
+    <string name="usage_price_ref_back">返回</string>
 
     <string name="model_pricing_row_title">单价设置</string>
     <string name="model_pricing_row_unset">未设置</string>

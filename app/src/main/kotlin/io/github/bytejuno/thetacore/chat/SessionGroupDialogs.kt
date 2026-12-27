@@ -2,7 +2,11 @@ package io.github.bytejuno.thetacore.chat
 
 import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.ThetaBottomSheet
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -10,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
@@ -21,13 +26,24 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
+import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
+import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.tabularNums
+import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import io.github.bytejuno.thetacore.uiStrings
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 @Composable
-internal fun SessionGroupFilters(state: ChatState, enabled: Boolean, select: (SessionGroupFilter) -> Unit) {
+internal fun SessionGroupFilters(
+    state: ChatState,
+    enabled: Boolean,
+    select: (SessionGroupFilter) -> Unit,
+    runningIds: Set<String> = emptySet(),
+) {
     if (state.groups.isEmpty()) return
     val strings = uiStrings()
+    val tokens = LocalThetaThemeTokens.current
     var expanded by rememberSaveable { mutableStateOf(false) }
     val selected = state.selectedGroup
     val all = strings.get(R.string.session_group_all)
@@ -38,22 +54,66 @@ internal fun SessionGroupFilters(state: ChatState, enabled: Boolean, select: (Se
         SessionGroupFilter.Ungrouped -> loose
         is SessionGroupFilter.Group -> state.groups.firstOrNull { it.id == selected.groupId }?.name ?: all
     }
+    val showLoadedCounts = selected == SessionGroupFilter.All && !state.moreSessionsAvailable
+    val groupCounts = remember(state.sessions, showLoadedCounts) {
+        if (showLoadedCounts) state.sessions.groupingBy { it.groupId }.eachCount() else emptyMap()
+    }
+    val runningGroups = remember(state.sessions, runningIds) {
+        if (runningIds.isEmpty()) emptySet()
+        else state.sessions.filter { it.sessionId in runningIds }.mapNotNullTo(mutableSetOf()) { it.groupId }
+    }
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Surface(
-            modifier = Modifier.weight(1f), enabled = enabled, onClick = { expanded = true },
-            color = colors.surfaceContainerLow, shape = thetaShape(Corner.TILE),
+    val pillContent: @Composable () -> Unit = {
+        Row(
+            Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(painterResource(R.drawable.ic_project_closed), strings.get(R.string.group_switch), Modifier.size(19.dp),
-                    tint = colors.primary)
-                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (selected == SessionGroupFilter.All) Text(count,
-                    style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                Icon(painterResource(R.drawable.ic_chat_chevron_down), null, Modifier.size(16.dp))
+            Icon(
+                painterResource(R.drawable.ic_project_closed),
+                strings.get(R.string.group_switch),
+                Modifier.size(19.dp),
+                tint = colors.primary,
+            )
+            Text(
+                label,
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (selected == SessionGroupFilter.All) {
+                Text(count, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             }
+            Icon(painterResource(R.drawable.ic_chat_chevron_down), null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
+        }
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (tokens.hyper) {
+            val source = remember { MutableInteractionSource() }
+            WithSafeSquircle {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .hyperPressScale(enabled, source)
+                        .squircleSurface(color = colors.surfaceContainerLow, cornerRadius = thetaCorner(Corner.TILE))
+                        .clickable(
+                            enabled = enabled,
+                            role = Role.Button,
+                            interactionSource = source,
+                            indication = null,
+                            onClick = { expanded = true },
+                        ),
+                ) { pillContent() }
+            }
+        } else {
+            Surface(
+                modifier = Modifier.weight(1f),
+                enabled = enabled,
+                onClick = { expanded = true },
+                color = colors.surfaceContainerLow,
+                shape = thetaShape(Corner.TILE),
+            ) { pillContent() }
         }
         if (selected != SessionGroupFilter.All) {
             ThetaTextButton(enabled = enabled, onClick = { select(SessionGroupFilter.All) }) { Text(all) }
@@ -65,7 +125,7 @@ internal fun SessionGroupFilters(state: ChatState, enabled: Boolean, select: (Se
             if (filter != selected) select(filter)
         }
         Column(Modifier.fillMaxWidth().navigationBarsPadding()
-            .padding(horizontal = if (LocalThetaThemeTokens.current.hyper) 0.dp else 16.dp)) {
+            .padding(horizontal = if (tokens.hyper) 0.dp else 16.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.get(R.string.group_switch), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 Text(count, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
@@ -76,7 +136,32 @@ internal fun SessionGroupFilters(state: ChatState, enabled: Boolean, select: (Se
                 io.github.bytejuno.thetacore.ui.theme.ThetaDivider(color = colors.outlineVariant)
             }) { group ->
                 val filter = SessionGroupFilter.Group(group.id)
-                ChatChoiceRow(group.name, selected == filter, enabled) { choose(filter) }
+                val itemCount = groupCounts[group.id] ?: 0
+                val hasRunning = group.id in runningGroups
+                ChatChoiceRow(
+                    name = group.name,
+                    selected = selected == filter,
+                    enabled = enabled,
+                    trailing = if (hasRunning || itemCount > 0) {
+                        {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                if (hasRunning) {
+                                    Box(Modifier.size(6.dp).background(colors.primary, CircleShape))
+                                }
+                                if (itemCount > 0) {
+                                    Text(
+                                        itemCount.toString(),
+                                        style = MaterialTheme.typography.labelSmall.tabularNums(),
+                                        color = if (hasRunning) colors.primary else colors.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    } else null,
+                ) { choose(filter) }
             }
         }
     }

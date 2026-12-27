@@ -16,7 +16,7 @@
     <string name="subagents_parallel">同时运行</string>
     <string name="subagents_steps">每个任务的步数上限</string>
     <string name="subagents_activity">运行中 %1$d · 等待中 %2$d</string>
-    <string name="subagents_note">多个会话共用并发名额。降低上限时，已开始的任务会继续运行。</string>
+    <string name="subagents_note">多会话共享名额，调低上限不影响运行中任务。</string>
     <string name="subagents_failed">设置未能保存，请重试。</string>
     <string name="subagents_load_failed">模型列表读取失败</string>
     <string name="subagents_reset">恢复默认</string>

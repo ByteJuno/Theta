@@ -49,7 +49,13 @@ internal fun <T> ColumnScope.ChatChoiceDirectory(
 }
 
 @Composable
-internal fun ChatChoiceRow(name: String, selected: Boolean, enabled: Boolean, choose: () -> Unit) {
+internal fun ChatChoiceRow(
+    name: String,
+    selected: Boolean,
+    enabled: Boolean,
+    trailing: (@Composable () -> Unit)? = null,
+    choose: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     val hyper = LocalThetaThemeTokens.current.hyper
     val source = remember { MutableInteractionSource() }
@@ -61,6 +67,7 @@ internal fun ChatChoiceRow(name: String, selected: Boolean, enabled: Boolean, ch
         if (!hyper) ThetaChoiceIndicator(selected, enabled = enabled)
         Text(name, Modifier.weight(1f), fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = if (selected) colors.primary else colors.onSurface)
+        trailing?.invoke()
         if (hyper) ThetaChoiceIndicator(selected, enabled = enabled)
     }
 }

@@ -4,9 +4,15 @@ internal object UsageUiKeys {
     const val SCREEN = "usage_settings_screen"
     const val CLEAR_BUTTON = "usage_clear_data"
     const val PRICE_SHEET = "usage_price_sheet"
+    const val PRICE_REFERENCE_BUTTON = "usage_price_reference_button"
+    const val PRICE_REFERENCE_SEARCH = "usage_price_reference_search"
+    const val PRICE_REFERENCE_MULTIPLIER = "usage_price_reference_multiplier"
+    const val PRICE_REFERENCE_FX = "usage_price_reference_fx"
+    const val PRICE_REFERENCE_APPLY = "usage_price_reference_apply"
     const val COST_SUMMARY = "usage_cost_summary"
     const val TREND_DETAIL = "usage_trend_detail"
     fun trendBar(day: String): String = "usage_trend_bar_$day"
+    fun priceReferenceRow(modelId: String): String = "usage_price_ref_$modelId"
 }
 
 internal enum class UsageSource {
@@ -51,6 +57,12 @@ internal data class ModelPrice(
 }
 
 internal data class ResolvedModelPrice(
+    val price: ModelPrice,
+    val source: PriceSource,
+)
+
+internal data class ReferencePriceCandidate(
+    val modelId: String,
     val price: ModelPrice,
     val source: PriceSource,
 )

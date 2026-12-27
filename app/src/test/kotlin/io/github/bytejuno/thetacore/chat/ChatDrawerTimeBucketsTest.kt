@@ -59,21 +59,40 @@ class ChatDrawerTimeBucketsTest {
         assertTrue(filterDrawerSessions(listOf(row), "missing", groups).isEmpty())
     }
 
-    @Test fun parallelChatsMoveAboveFoldersWithoutDuplicatesAndReturnAfterCompletion() {
+    @Test fun parallelChatsStayInsideTheirGroupsAndSortRunningFirstWithoutDuplicates() {
         val groups = listOf(SessionGroup("folder", "Work", 0, 0))
-        val first = row("a", time(3)).copy(groupId = "folder", pinned = true)
+        val first = row("a", time(3)).copy(groupId = "folder", pinned = false)
+        val groupPinned = row("a-pinned", time(1)).copy(groupId = "folder", pinned = true)
         val second = row("b", time(1)).copy(pinned = true)
-        val rows = listOf(first, row("idle", time(0)), second)
+        val rows = listOf(first, groupPinned, row("idle", time(0)), second)
         fun sections(ids: Set<String>, query: String = "") =
             drawerSessionSections(rows, groups, query, time(0), zone, ids)
+
         val both = sections(setOf("a", "b", "not-loaded"))
-        assertTrue(both.first().active)
-        assertEquals(listOf(second, first), both.first().sessions)
-        assertEquals(3, both.flatMap { it.sessions }.size)
-        assertEquals(listOf(first), sections(setOf("a", "b"), "work").single().sessions)
-        assertTrue(sections(setOf("a"), "idle").none { it.active })
+        // Running grouped chat stays inside its "Work" folder and floats above pinned idle peers.
+        val work = both.first()
+        assertEquals("Work", work.title)
+        assertEquals("folder", work.groupId)
+        assertEquals(1, work.runningCount)
+        assertEquals(listOf(first, groupPinned), work.sessions)
+        // Running pinned ungrouped chat stays in Pinned with runningCount = 1.
+        val pinned = both.single { it.pinned }
+        assertEquals(1, pinned.runningCount)
+        assertEquals(listOf(second), pinned.sessions)
+        assertEquals(4, both.flatMap { it.sessions }.size)
+
+        // Query filtering keeps group ownership and running counts accurate.
+        val workSearch = sections(setOf("a", "b"), "work").single()
+        assertEquals("Work", workSearch.title)
+        assertEquals(1, workSearch.runningCount)
+        assertEquals(listOf(first, groupPinned), workSearch.sessions)
+        assertTrue(sections(setOf("a"), "idle").all { it.runningCount == 0 })
+
+        // After completion, pinned sorts back ahead of unpinned inside Work.
         val finished = sections(emptySet())
         assertEquals("Work", finished.first().title)
+        assertEquals(0, finished.first().runningCount)
+        assertEquals(listOf(groupPinned, first), finished.first().sessions)
         assertEquals(listOf(second), finished.single { it.pinned }.sessions)
     }
 

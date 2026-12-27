@@ -6,7 +6,7 @@
     <string name="remote_ctrl_http_title">HTTP + SSE API &amp; built-in MCP Server</string>
     <string name="remote_ctrl_status_running">Running</string>
     <string name="remote_ctrl_status_stopped">Stopped</string>
-    <string name="remote_ctrl_http_desc">Expose REST + SSE session APIs and a standard /mcp Server so desktop IDEs or scripts can invoke phone tools directly.</string>
+    <string name="remote_ctrl_http_desc">Exposes REST + SSE APIs and a /mcp Server for desktop IDEs or agents.</string>
     <string name="remote_ctrl_http_enable">Enable HTTP &amp; MCP Server</string>
     <string name="remote_ctrl_bind_lan_label">Allow LAN / Tailscale connections (0.0.0.0)</string>
     <string name="remote_ctrl_bind_lan_on">Listening on all interfaces (0.0.0.0)</string>
@@ -20,7 +20,7 @@
     <string name="remote_ctrl_token_placeholder">Leave blank for direct open access</string>
     <string name="remote_ctrl_save_http">Apply HTTP &amp; MCP settings</string>
     <string name="remote_ctrl_intent_title">Android Intent &amp; broadcast control</string>
-    <string name="remote_ctrl_intent_desc">Allow Tasker, MacroDroid, ADB am broadcast, or Hook plugins to send prompts, run subagents, call tools, or stop active runs.</string>
+    <string name="remote_ctrl_intent_desc">Lets Tasker, MacroDroid, ADB, or Hook plugins trigger prompts, tools, or stop runs.</string>
     <string name="remote_ctrl_intent_enable">Allow Intent / broadcast triggers</string>
     <string name="remote_ctrl_passphrase_label">Optional Intent passphrase</string>
     <string name="remote_ctrl_passphrase_placeholder">Leave blank for default open execution</string>

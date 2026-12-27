@@ -9,7 +9,7 @@
     <string name="device_root_title">Root 权限</string>
     <string name="device_root_confirmed">已确认</string>
     <string name="device_root_unconfirmed">未确认</string>
-    <string name="device_root_explicit">打开此页不会请求 Root。点击检测后，Root 管理器可能弹出授权提示。</string>
+    <string name="device_root_explicit">仅点击检测时请求 Root 授权。</string>
     <string name="device_root_check">检测 Root 权限</string>
     <string name="device_root_checking">正在检测 Root…</string>
     <string name="device_root_success">已确认 Root 权限。</string>
@@ -19,8 +19,8 @@
     <string name="device_root_timeout">Root 检测已超时，未能确认 Root 权限。</string>
     <string name="device_root_cancelled">Root 检测已取消。</string>
     <string name="device_root_cleanup_waiting">等待清理确认</string>
-    <string name="device_root_cleanup_blocked">上次 Root 进程尚未确认清理，暂时不能再次检测。授权弹窗或 Root 客户端关闭不代表清理完成。</string>
-    <string name="device_root_cleanup_recovery">可以离开此页，确认清理完成后检测按钮会恢复。重新打开页面或应用不能证明清理完成。若持续无法检测，请先重启设备，再重新检测。</string>
+    <string name="device_root_cleanup_blocked">上次 Root 进程尚未清理完成，暂时无法再次检测。</string>
+    <string name="device_root_cleanup_recovery">清理完成后按钮将恢复；若持续阻塞请重启设备。</string>
     <string name="device_root_cleanup_complete">已确认清理完成，可以重新检测。</string>
     <string name="device_accessibility_title">无障碍屏幕控制</string>
     <string name="device_accessibility_ready">已连接</string>

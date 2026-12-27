@@ -94,6 +94,19 @@ internal class UsagePricingCatalog(
             customKey(null, modelId.trim()) in custom
     }
 
+    fun referenceCatalog(snapshot: PricingCatalogState = mutableState.value): List<ReferencePriceCandidate> {
+        val merged = linkedMapOf<String, ReferencePriceCandidate>()
+        snapshot.synced.entries.forEach { (id, price) ->
+            merged[id] = ReferencePriceCandidate(id, price, PriceSource.SYNCED)
+        }
+        BUILTIN_REFERENCE_PRICES.entries.forEach { (id, price) ->
+            if (id !in merged) {
+                merged[id] = ReferencePriceCandidate(id, price, PriceSource.BUILTIN)
+            }
+        }
+        return merged.values.sortedBy { it.modelId }
+    }
+
     fun saveCustomPrice(providerId: String?, modelId: String, price: ModelPrice) = synchronized(lock) {
         val next = mutableState.value.custom.toMutableMap()
         next[customKey(providerId, modelId)] = price
@@ -351,6 +364,74 @@ internal class UsagePricingCatalog(
                 .filter { (prefix, _) -> normalized.startsWith("$prefix-") || normalized.startsWith("$prefix.") }
                 .maxByOrNull { it.key.length }
                 ?.value
+        }
+
+        internal fun extractModelHints(modelId: String): List<String> {
+            val lowered = modelId.trim().lowercase(Locale.ROOT)
+            if (lowered.isEmpty()) return emptyList()
+            val rawParts = Regex("[a-z]+|\\d+").findAll(lowered).map { it.value }.toList()
+            val hints = linkedSetOf<String>()
+            rawParts.forEachIndexed { index, part ->
+                if (part.length >= 2 && part[0].isLetter()) {
+                    hints += part
+                } else if (part.length == 1 && part[0].isLetter()) {
+                    val next = rawParts.getOrNull(index + 1)
+                    if (next != null && next[0].isDigit()) {
+                        hints += "$part$next"
+                    }
+                }
+            }
+            return hints.toList()
+        }
+
+        internal fun searchReferencePrices(
+            catalog: List<ReferencePriceCandidate>,
+            query: String,
+            targetModelId: String = "",
+            limit: Int = 40,
+        ): List<ReferencePriceCandidate> {
+            if (catalog.isEmpty() || limit <= 0) return emptyList()
+            val trimmed = query.trim().lowercase(Locale.ROOT)
+            if (trimmed.isEmpty()) {
+                val hints = extractModelHints(targetModelId)
+                val normalizedTarget = normalizeModelId(targetModelId)
+                return catalog.sortedWith(
+                    compareByDescending<ReferencePriceCandidate> { cand ->
+                        val id = cand.modelId
+                        var score = 0
+                        if (normalizedTarget.isNotEmpty() && (id == normalizedTarget || normalizedTarget.startsWith(id) || id.startsWith(normalizedTarget))) {
+                            score += 100
+                        }
+                        hints.forEach { hint ->
+                            if (id.contains(hint)) {
+                                score += if (hint.length >= 4) 20 else 8
+                            }
+                        }
+                        score
+                    }
+                        .thenBy { if (it.source == PriceSource.SYNCED) 0 else 1 }
+                        .thenBy { it.modelId.length }
+                        .thenBy { it.modelId },
+                ).take(limit)
+            }
+            val tokens = trimmed.split(Regex("\\s+")).filter { it.isNotBlank() }
+            val matched = catalog.filter { cand ->
+                tokens.all { token -> cand.modelId.contains(token, ignoreCase = true) }
+            }
+            return matched.sortedWith(
+                compareBy<ReferencePriceCandidate> { cand ->
+                    val id = cand.modelId
+                    when {
+                        id == trimmed -> 0
+                        id.startsWith(trimmed) -> 1
+                        tokens.all { token -> id.contains("-$token") || id.startsWith(token) || id.contains(".$token") } -> 2
+                        else -> 3
+                    }
+                }
+                    .thenBy { if (it.source == PriceSource.SYNCED) 0 else 1 }
+                    .thenBy { it.modelId.length }
+                    .thenBy { it.modelId },
+            ).take(limit)
         }
 
         internal fun parseModelsDevCatalog(rawJson: String): Map<String, ModelPrice> {

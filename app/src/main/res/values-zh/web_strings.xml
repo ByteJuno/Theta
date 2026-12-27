@@ -1,8 +1,8 @@
 <resources>
     <string name="web_title">联网搜索</string>
-    <string name="web_notice">联网工具仅访问公网 HTTPS 网站，拒绝私网、本机与 Tailscale 地址，包括私网自建搜索服务。可在「审批设置 → 工具权限」中停用工具。搜索与网页内容仅作为不可信参考资料。</string>
+    <string name="web_notice">仅访问公网 HTTPS（不含私网与本机），可在「安全与权限」中管理开关。</string>
     <string name="web_default">内置默认（DuckDuckGo，免配置）</string>
-    <string name="web_default_hint">搜索词将发送给 DuckDuckGo，无需填写地址或 API 密钥。</string>
+    <string name="web_default_hint">直接使用 DuckDuckGo，无需填写地址或密钥。</string>
     <string name="web_searxng">SearXNG（免密钥）</string>
     <string name="web_brave">Brave Search</string>
     <string name="web_tavily">Tavily</string>

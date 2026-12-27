@@ -23,11 +23,11 @@
     <string name="system_settings_overlay_feature">Progress overlay feature</string>
     <string name="system_settings_overlay_permission">System overlay permission</string>
     <string name="system_settings_overlay_when">When it appears</string>
-    <string name="system_settings_overlay_when_detail">Shows progress during screen control, background tasks, or when your input is needed. Hides during screenshots and automated gestures.</string>
+    <string name="system_settings_overlay_when_detail">Shows during screen control, background tasks, or prompts; hides during screenshots and gestures.</string>
     <string name="system_settings_overlay_return">How to return</string>
     <string name="system_settings_overlay_return_detail">Drag the text to move the capsule; tap it to return to Theta.</string>
     <string name="system_settings_overlay_stop">How to stop</string>
-    <string name="system_settings_overlay_stop_detail">Tap Stop on the capsule or task notification. Cancellation is requested immediately; a running tool may take time to exit.</string>
+    <string name="system_settings_overlay_stop_detail">Tap Stop on the capsule or notification to request immediate cancellation.</string>
     <string name="system_settings_background_exempt">Exempt from battery optimization</string>
     <string name="system_settings_background_restricted">Restricted by battery optimization</string>
     <string name="system_settings_background_help">Interrupted in background?</string>

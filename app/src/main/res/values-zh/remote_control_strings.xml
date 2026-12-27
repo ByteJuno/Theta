@@ -6,7 +6,7 @@
     <string name="remote_ctrl_http_title">HTTP + SSE API 与宿主内置 MCP Server</string>
     <string name="remote_ctrl_status_running">运行中</string>
     <string name="remote_ctrl_status_stopped">已停止</string>
-    <string name="remote_ctrl_http_desc">提供 REST + SSE 会话控制与标准 /mcp 服务端，电脑端 IDE/Agent 可直接将手机上的 Theta 添加为远程 MCP Server 调用。</string>
+    <string name="remote_ctrl_http_desc">提供 REST + SSE 与 /mcp 服务，供电脑端 IDE 或 Agent 远程调用。</string>
     <string name="remote_ctrl_http_enable">启用 HTTP 与 MCP 服务</string>
     <string name="remote_ctrl_bind_lan_label">允许局域网 / Tailscale 直连（0.0.0.0）</string>
     <string name="remote_ctrl_bind_lan_on">监听全部网卡（0.0.0.0）</string>
@@ -20,7 +20,7 @@
     <string name="remote_ctrl_token_placeholder">留空则默认免密直连</string>
     <string name="remote_ctrl_save_http">应用 HTTP 与 MCP 配置</string>
     <string name="remote_ctrl_intent_title">Android Intent / 广播直通控制</string>
-    <string name="remote_ctrl_intent_desc">支持 Tasker、MacroDroid、ADB 广播与 Hook 插件直接发送指令、触发子 Agent、调用工具或停止运行。</string>
+    <string name="remote_ctrl_intent_desc">允许 Tasker、ADB 广播与 Hook 插件触发指令、工具或停止任务。</string>
     <string name="remote_ctrl_intent_enable">允许 Intent / 广播触发</string>
     <string name="remote_ctrl_passphrase_label">可选 Intent 口令</string>
     <string name="remote_ctrl_passphrase_placeholder">留空则默认免鉴权直通执行</string>

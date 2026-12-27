@@ -5,9 +5,9 @@
     <string name="notification_access_off">Not granted</string>
     <string name="notification_open_settings">Open notification access settings</string>
     <string name="notification_history_toggle">Notification history reading</string>
-    <string name="notification_privacy">Off by default. Requires Android notification access and this switch. When both are enabled, the assistant can read new notifications in balanced and unattended modes unless restricted in Tool Rules. Recent notifications stay in memory (up to 100); read results may enter chat history and be sent to your chosen model. Sensitive notifications are filtered where detectable, but filtering cannot recognize every secret.</string>
-    <string name="notification_reading_enabled">Reading is enabled for new notifications. Restarting, clearing the cache or disabling access removes cached entries.</string>
-    <string name="notification_reading_disabled">Reading is off. Both permissions are required; no notifications are cached or exposed.</string>
+    <string name="notification_privacy">Off by default. Requires Android notification access and this switch. Recent notifications stay in memory (max 100); read results may be sent to the model.</string>
+    <string name="notification_reading_enabled">Active for new notifications. Restarting or disabling clears the cache.</string>
+    <string name="notification_reading_disabled">Off. No notifications are cached or exposed.</string>
     <string name="notification_clear">Clear cached notifications</string>
     <string name="notification_cleared">Notification cache cleared. Existing chat messages are unchanged.</string>
     <string name="notification_save_failed">Could not turn on notification reading. Try again.</string>

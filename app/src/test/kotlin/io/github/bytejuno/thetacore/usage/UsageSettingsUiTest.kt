@@ -158,4 +158,83 @@ class UsageSettingsUiTest {
     @Test fun hyperUsageScreenSupportsRangesPriceOverrideAndClear() = verifyUsageScreen(UiStyle.HYPER)
 
     @Test fun materialUsageScreenSupportsRangesPriceOverrideAndClear() = verifyUsageScreen(UiStyle.MATERIAL3)
+
+    @Test fun priceSheetAppliesReferenceModelWithMultiplierAndCnyConversion() {
+        val dir = Files.createTempDirectory("usage-ref-ui-test").toFile()
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val today = LocalDate.of(2026, 12, 25)
+            val nowMs = today.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() + 3_600_000L
+            val fakeModelsDev = """
+                {
+                  "deepseek": {
+                    "models": {
+                      "deepseek-chat": { "id": "deepseek-chat", "cost": { "input": 0.5, "output": 2.0, "cache_read": 0.1 } }
+                    }
+                  }
+                }
+            """.trimIndent()
+            val pricing = UsagePricingCatalog(dir, fetchModelsDevJson = { fakeModelsDev }, now = { nowMs })
+            val ledger = UsageLedger(dir, now = { nowMs }, zoneId = { ZoneOffset.UTC })
+            ledger.record(
+                providerId = "relay",
+                modelId = "国内deepseek4.1flash",
+                protocol = "openai-chat",
+                source = UsageSource.CHAT,
+                sessionId = "s1",
+                usage = tokenUsage(inputTokens = 1_000_000, outputTokens = 1_000_000),
+                timestampMs = nowMs,
+            )
+            val view = ComposeView(activity)
+            activity.setContentView(view)
+            view.setContent {
+                ThetaTheme {
+                    UsageSettingsContent(ledger = ledger, pricing = pricing, back = {})
+                }
+            }
+            rule.waitUntil(timeoutMillis = 5_000) { pricing.state.value.syncedAtMs != null }
+            rule.waitForIdle()
+
+            // Unpriced relay model appears; tap to edit price
+            rule.onNodeWithText("国内deepseek4.1flash").performScrollTo().performClick()
+            rule.waitForIdle()
+            rule.onNodeWithText(activity.getString(R.string.usage_price_ref_row_title)).performClick()
+            rule.waitForIdle()
+
+            // Search for deepseek-chat, select it, set 0.5x multiplier and CNY with FX 7.2
+            rule.onNode(
+                hasSetTextAction() and (
+                    hasTestTag(UsageUiKeys.PRICE_REFERENCE_SEARCH) or
+                        hasAnyAncestor(hasTestTag(UsageUiKeys.PRICE_REFERENCE_SEARCH))
+                    ),
+            ).performTextReplacement("deepseek-chat")
+            rule.waitForIdle()
+            rule.onNodeWithTag(UsageUiKeys.priceReferenceRow("deepseek-chat"))
+                .performScrollTo()
+                .performClick()
+            rule.waitForIdle()
+            rule.onNodeWithText("0.5×").performScrollTo().performClick()
+            rule.onNodeWithText("CNY (¥)").performScrollTo().performClick()
+            rule.waitForIdle()
+
+            // Apply converted rates -> returns to edit form -> Save
+            rule.onNodeWithTag(UsageUiKeys.PRICE_REFERENCE_APPLY).performClick()
+            rule.waitForIdle()
+            rule.onNodeWithText(activity.getString(R.string.chat_save)).performClick()
+            rule.waitForIdle()
+
+            val saved = pricing.resolve("relay", "国内deepseek4.1flash")
+            assertNotNull(saved)
+            assertEquals(PriceSource.CUSTOM, saved!!.source)
+            assertEquals(PriceCurrency.CNY, saved.price.currency)
+            // 0.5 * 0.5 * 7.2 = 1.8; 2.0 * 0.5 * 7.2 = 7.2; 0.1 * 0.5 * 7.2 = 0.36
+            assertEquals(1.8, saved.price.inputPerMillion, 0.0001)
+            assertEquals(7.2, saved.price.outputPerMillion, 0.0001)
+            assertEquals(0.36, saved.price.cacheReadPerMillion!!, 0.0001)
+        } finally {
+            controller.pause().stop().destroy()
+            dir.deleteRecursively()
+        }
+    }
 }
