@@ -36,6 +36,7 @@ internal class AndroidAgentStore private constructor(
             messages.flatMap { it.parts.filterIsInstance<io.github.bytejuno.thetacore.agent.protocol.ContentPart.Text>() }
                 .flatMap { io.github.bytejuno.thetacore.chat.documentMessageBlobIds(it.text) }.toSet())
     fun sessionIds(before: String? = null) = database.sessionIds(before)
+    fun initialChatId(): String? = sessionMetadata.selectedChat() ?: database.sessionIds(limit = 1).firstOrNull()
     fun sessionPreviews(before: String? = null) = database.sessionPreviews(before)
     fun sessionPreview(sessionId: String) = database.sessionPreview(sessionId)
     fun recentSessionPreviews(limit: Int = 5) = database.recentSessionPreviews(limit)

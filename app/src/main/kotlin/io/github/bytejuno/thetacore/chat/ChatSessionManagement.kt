@@ -53,7 +53,7 @@ internal class ChatSessionManagement(
         val metadata = store().sessionMetadata
         val selected = state.value.sessionId?.takeIf {
             query.isBlank() && selectedGroup == SessionGroupFilter.All && metadata.isVisibleChat(it)
-        }?.let { store().sessionPreview(it) }
+        }?.let { id -> page.firstOrNull { it.sessionId == id } ?: store().sessionPreview(id) }
         return (listOfNotNull(selected) + page).distinctBy { it.sessionId }.sortedByDescending { it.pinned }
     }
     fun reloadChannels() {

@@ -7,10 +7,11 @@ import java.security.MessageDigest
 // Each result row is <= 8 KiB of payload plus ordinal/column/row overhead. Metadata
 // has only a UUID, revision, size and SHA-256; no unbounded record field is a SQL column.
 internal const val RECORD_CHUNK_SIZE = 8192
+private val recordHashPattern = Regex("[0-9a-f]{64}")
 
 internal fun SQLiteConnection.readRecordChunks(id: String, size: Long, hash: String): ByteArray {
-    require(size > 0 && hash.matches(Regex("[0-9a-f]{64}"))) { "Invalid record metadata" }
-    val output = ByteArrayOutputStream()
+    require(size > 0 && hash.matches(recordHashPattern)) { "Invalid record metadata" }
+    val output = ByteArrayOutputStream(minOf(size, RECORD_CHUNK_SIZE.toLong()).toInt())
     val digest = MessageDigest.getInstance("SHA-256")
     var count = 0L
     var ordinal = 0L
@@ -28,7 +29,7 @@ internal fun SQLiteConnection.readRecordChunks(id: String, size: Long, hash: Str
         }
     }
     require(count == size) { "Incomplete record" }
-    require(digest.digest().joinToString("") { "%02x".format(it) } == hash) { "Record checksum mismatch" }
+    require(digest.digest().toHexString() == hash) { "Record checksum mismatch" }
     return output.toByteArray()
 }
 

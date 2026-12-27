@@ -1191,7 +1191,7 @@ open class SqliteRunHistory private constructor(
 
         private const val EMPTY_HASH = "ROOT"
         private fun digest(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
-            .joinToString("") { "%02x".format(it) }
+            .toHexString()
         private fun hash(batch: HistoryBatch): String {
             val digest = MessageDigest.getInstance("SHA-256")
             val sink = object : OutputStream() {
@@ -1199,7 +1199,7 @@ open class SqliteRunHistory private constructor(
                 override fun write(b: ByteArray, off: Int, len: Int) { digest.update(b, off, len) }
             }
             HistoryCodec.writeValue(batch, sink)
-            return digest.digest().joinToString("") { "%02x".format(it) }
+            return digest.digest().toHexString()
         }
         /** Idempotent creation: a crash before COMMIT leaves no session; after it, retry opens
          * the existing session without resetting its revision, pending work, or checkpoints. */

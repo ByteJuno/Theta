@@ -70,7 +70,7 @@ internal fun canonical(value: JsonElement): String = when (value) {
     else -> value.toString()
 }
 internal fun sha256(value: String) = MessageDigest.getInstance("SHA-256")
-    .digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+    .digest(value.toByteArray(Charsets.UTF_8)).toHexString()
 
 @Serializable enum class NonExecutionReason(val message: String) {
     REPEATED_CALL_LIMIT("Repeated tool call limit: not executed"),

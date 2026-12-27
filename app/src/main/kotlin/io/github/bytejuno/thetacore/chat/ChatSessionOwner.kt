@@ -172,7 +172,7 @@ internal class ChatSessionOwner(
         { requireNotNull(tools) },
         ::sendOnHistory,
         { sid -> activeRuns[sid]?.job?.cancel() },
-        { id -> selectInternal(id, requireNotNull(tools!!.sessionStore).sessionPreviews()) },
+        { id -> selectInternal(id) },
         { disk, snapshot, identity, draft -> startAccepted(disk, snapshot, identity, draft) },
         configuration,
         { sid -> activeRuns[sid]?.executionId },
@@ -274,14 +274,14 @@ internal class ChatSessionOwner(
         }
         tools = service()
         val store = requireNotNull(tools!!.sessionStore)
-        val sessions = store.sessionPreviews()
-        selectInternal(store.sessionMetadata.selectedChat() ?: sessions.firstOrNull()?.sessionId, sessions)
+        // Publish the selected conversation before building the drawer page in sessions.reload().
+        selectInternal(store.initialChatId())
     }
     fun newSession() = launchOperation {
-        selectInternal(null, requireNotNull(tools!!.sessionStore).sessionPreviews(), admit = sessions::admitNewSession)
+        selectInternal(null, admit = sessions::admitNewSession)
     }
     fun select(id: String) = launchOperation {
-        selectInternal(id, requireNotNull(tools!!.sessionStore).sessionPreviews())
+        selectInternal(id)
     }
     fun moreSessions() = sessions.more()
     fun searchConversations(scope: SessionGroupFilter, query: String) = conversationSearch(scope, query) {
@@ -297,7 +297,7 @@ internal class ChatSessionOwner(
                 currentCoroutineContext().ensureActive()
                 var page: HistoryPage? = null
                 // Validate the cursor before committing the selection, including for an active chat.
-                selectInternal(hit.sessionId, store.sessionPreviews()) { page = it.readMatch(hit) }
+                selectInternal(hit.sessionId) { page = it.readMatch(hit) }
                 selectedHistory(hit.sessionId, hit.revision)
                 readingWindow(hit.sessionId, hit.revision, requireNotNull(page))
             }
@@ -337,7 +337,7 @@ internal class ChatSessionOwner(
         withContext(Dispatchers.IO) {
             gate.withLock {
                 val store = requireNotNull(tools?.sessionStore)
-                selectInternal(null, store.sessionPreviews()) { disk ->
+                selectInternal(null) { disk ->
                     val chat = characters().bindNew(disk.sessionId, profile, name, description, greeting)
                     sessions.admitNewSession(disk)
                     store.sessionMetadata.rename(disk.sessionId, chat.card.name)
@@ -550,12 +550,11 @@ internal class ChatSessionOwner(
             onSessionDeleted(id)
         }
         if (selected != null) {
-            val remaining = store.sessionPreviews()
-            selectInternal(remaining.firstOrNull()?.sessionId, remaining)
+            selectInternal(store.sessionIds().firstOrNull())
         } else sessions.reload()
         mutable.update { it.copy(draftSync = it.draftSync + 1) }
     }
-    private suspend fun selectInternal(id: String?, sessions: List<SessionPreview>, rememberSelection: Boolean = true,
+    private suspend fun selectInternal(id: String?, rememberSelection: Boolean = true,
         admit: (SqliteRunHistory) -> Unit = {}) {
         val host = requireNotNull(tools)
         val store = requireNotNull(host.sessionStore)
@@ -583,7 +582,7 @@ internal class ChatSessionOwner(
                 draftSync = mutable.value.draftSync,
                 groups = mutable.value.groups, selectedGroup = mutable.value.selectedGroup,
                 sessions = mutable.value.sessions,
-                moreSessionsAvailable = sessions.size == 50, sessionId = key,
+                moreSessionsAvailable = mutable.value.moreSessionsAvailable, sessionId = key,
                 active = running != null, executionId = running?.executionId,
                 activeSessionIds = activeIds, activeExecutionIds = executionIds,
                 timelineTiming = running?.timelineTiming,
@@ -952,7 +951,7 @@ internal class ChatSessionOwner(
             else -> configuration()
         }
         var identity: RunIdentity? = null
-        selectInternal(id, requireNotNull(host.sessionStore).sessionPreviews(), rememberSelection = !unattended) { disk ->
+        selectInternal(id, rememberSelection = !unattended) { disk ->
             admit(disk.sessionId)
             if (snapshot != null) {
                 disk.checkChatAdmission(host)
@@ -999,7 +998,7 @@ internal class ChatSessionOwner(
     fun followUpArchivedSession(sessionId: String) = launchOperation {
         val store = requireNotNull(tools?.sessionStore)
         store.sessionMetadata.promoteArchivedChat(sessionId)
-        selectInternal(sessionId, store.sessionPreviews())
+        selectInternal(sessionId)
     }
 
     fun deleteArchivedSession(sessionId: String) = launchOperation {

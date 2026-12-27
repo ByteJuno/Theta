@@ -26,6 +26,30 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 class AndroidAgentStoreTest {
+    @Test fun startupFindsSelectedChatOutsideDrawerAndRestoresVisibleFallback() = temporary { root ->
+        val driver = androidx.sqlite.driver.bundled.BundledSQLiteDriver()
+        AndroidAgentStore.open(context(root), driver).use { store ->
+            assertNull(store.initialChatId())
+            repeat(55) { n ->
+                store.createHistory("chat-${100 + n}").use { h ->
+                    h.append(0, listOf(message(Role.USER, textPart("问题 $n"))))
+                }
+            }
+            assertEquals("chat-154", store.initialChatId())
+            store.sessionMetadata.selectChat("chat-100")
+        }
+        AndroidAgentStore.open(context(root), driver).use { store ->
+            assertEquals("chat-100", store.initialChatId())
+            val first = store.sessionMetadata.page()
+            assertTrue(first.hasMore)
+            assertEquals(store.sessionPreviews(), first.sessions)
+            val next = store.sessionMetadata.page(before = first.cursor)
+            assertEquals(5, next.sessions.size)
+            assertEquals("问题 0", next.sessions.last().text)
+            assertEquals("chat-100", store.sessionMetadata.page(query = "问题 0").sessions.single().sessionId)
+        }
+    }
+
     private fun context(root: File) = object : ContextWrapper(null) {
         override fun getNoBackupFilesDir() = root
         override fun getFilesDir(): File = error("Agent data must not use backup-eligible filesDir")
