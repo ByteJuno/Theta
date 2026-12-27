@@ -1,5 +1,9 @@
 <resources>
     <string name="goal_title">对话目标</string>
+    <string name="goal_round">第 %1$d 轮 · 最多 4 轮</string>
+    <string name="goal_edit">编辑与验收</string>
+    <string name="goal_stop">停止执行目标</string>
+    <string name="goal_run_unavailable">请在普通对话中使用，并先处理排队消息和待唤醒任务。</string>
     <string name="goal_run">执行已保存目标</string>
     <string name="goal_run_confirm">开始，最多 4 轮</string>
     <string name="goal_run_hint">立即执行，最多再续接 3 轮。每轮可能多次调用付费模型，并按现有权限使用工具。可在聊天中停止。切到其他会话或重启后不会主动启动下一轮。完成前需你核实依据。</string>

@@ -300,6 +300,7 @@ internal class ChatSessionOwner(
         start(disk, snapshot, null, identity)
         requireNotNull(activeRuns[sid]).goalLoop = loop.copy(provider = snapshot.settings.providerId,
             previousExecutions = loop.previousExecutions + listOfNotNull(previous?.executionId))
+        mutable.update { it.copy(goalRound = 4 - loop.remaining) }
         return true
     }
 
@@ -619,6 +620,7 @@ internal class ChatSessionOwner(
                 groups = mutable.value.groups, selectedGroup = mutable.value.selectedGroup,
                 sessions = mutable.value.sessions,
                 moreSessionsAvailable = mutable.value.moreSessionsAvailable, sessionId = key, chatGoal = disk.chatGoal(),
+                goalRound = running?.goalLoop?.let { 4 - it.remaining },
                 active = running != null, executionId = running?.executionId,
                 activeSessionIds = activeIds, activeExecutionIds = executionIds,
                 timelineTiming = running?.timelineTiming,
@@ -1620,7 +1622,7 @@ internal class ChatSessionOwner(
             // Publish idle before completing SDK/scheduled/entry listeners; clients may
             // immediately send their next turn after observing terminal completion.
             mutable.update {
-                if (isDisplayed && it.sessionId == run.sessionId) it.copy(active = false, draft = "", notice = notice, executionId = null,
+                if (isDisplayed && it.sessionId == run.sessionId) it.copy(active = false, goalRound = null, draft = "", notice = notice, executionId = null,
                     completedSpeechExecution = run.executionId.takeIf { completed }, streamingModel = null,
                     error = finalSnapshot.error, failureDetail = failureDetail, usageStats = usageStats,
                     activeSessionIds = activeIds, activeExecutionIds = executionIds,
