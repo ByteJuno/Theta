@@ -50,45 +50,73 @@ internal fun SubagentBoard(session: String, records: Map<String, InvocationRecor
     val rows = current.values.flatten()
     val busy = rows.filter { it.active }
     val running = busy.count { it.stage == TaskStage.RUNNING }
-    val resume: ((String) -> Boolean)? = appendDraft?.let { append ->
-        { text -> append(text).also { if (it) close() } }
+    val enabled = reports.preferences?.collectAsState()?.value?.enabled != false
+    val resume: ((String) -> Boolean)? = appendDraft?.takeIf { enabled }?.let { append ->
+        { text -> (reports.preferences?.value?.enabled != false && append(text)).also { if (it) close() } }
     }
-    ThetaBottomSheet(close, skipPartiallyExpanded = true) {
+    var composing by remember { mutableStateOf(false) }
+    var child by remember { mutableStateOf<String?>(null) }
+    val boardList = rememberLazyListState()
+    fun back() {
+        if (composing) composing = false else if (child != null) child = null else close()
+    }
+    val inspect: ((String) -> Unit)? = if (child == null) ({ id -> child = id }) else null
+    LaunchedEffect(enabled) { if (!enabled) composing = false }
+    ThetaBottomSheet(::back, skipPartiallyExpanded = true) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = if (hyper) 0.dp else 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(strings.get(R.string.subagents_board), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                ThetaTextButton(close) { Text(strings.get(R.string.chat_close)) }
+            if (composing && resume != null) {
+                DelegationDraft(resume, ::back)
+                return@Column
             }
-            if (rows.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(strings.get(if (child == null) R.string.subagents_board else R.string.subagents_child_tasks),
+                    Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                ThetaTextButton(::back) { Text(strings.get(if (child == null) R.string.chat_close else R.string.back)) }
+            }
+            if (child == null && rows.isNotEmpty()) {
                 Text(strings.get(R.string.subagents_activity, running, busy.size - running),
                     style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 ThetaLinearProgress(progress = { (rows.size - busy.size).toFloat() / rows.size }, modifier = Modifier.fillMaxWidth())
             }
-            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false),
+            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), state = if (child == null) boardList else rememberLazyListState(),
                 verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 14.dp)) {
-                if (current.isEmpty() && older.isEmpty()) item {
+                if (child == null) item {
+                    if (resume != null) ThetaTextButton({ composing = true }) { Text(strings.get(R.string.subagents_delegate)) }
+                    if (!enabled) {
+                        Text(strings.get(R.string.subagents_off_hint))
+                        reports.settings?.let { open -> ThetaTextButton({ close(); open() }) { Text(strings.get(R.string.subagents_settings)) } }
+                    }
+                }
+                if (child != null && (rows + history.orEmpty()).none { it.childId == child }) item {
+                    Text(strings.get(R.string.subagents_unavailable))
+                }
+                if (child == null && current.isEmpty() && older.isEmpty()) item {
                     Text(strings.get(if (receipts == null) R.string.subagents_pending else R.string.subagents_board_empty))
                 }
                 current.entries.toList().asReversed().sortedByDescending { batch -> batch.value.any { it.active } }
                     .forEach { (call, tasks) ->
+                        if (child != null && tasks.none { it.childId == child }) return@forEach
                         item(key = BoardItemKey.BATCH to call) {
-                            Text(strings.get(R.string.subagents_group, call.take(8), tasks.count { !it.active }, tasks.size),
+                            Text(if (child != null) strings.get(R.string.subagents_receipt, call.take(8)) else
+                                strings.get(R.string.subagents_group, call.take(8), tasks.count { !it.active }, tasks.size),
                                 style = MaterialTheme.typography.titleSmall)
                         }
-                        itemsIndexed(tasks, key = { index, _ -> Triple(BoardItemKey.TASK, call, index) }) { index, row ->
+                        items(tasks.indices.filter { child == null || tasks[it].childId == child },
+                            key = { Triple(BoardItemKey.TASK, call, it) }) { index ->
+                            val row = tasks[index]
                             var stopFailed by remember { mutableStateOf(false) }
                             SubagentTaskRow(index + 1, row, reports.stop?.let { cancel ->
                                 { stopFailed = !cancel(session, call, index) }
-                            }, resume?.takeUnless { busy.any { it.childId == row.childId } })
+                            }, resume?.takeUnless { busy.any { it.childId == row.childId } }, inspect)
                             if (row.active && stopFailed) Text(strings.get(R.string.subagents_stop_failed),
                                 style = MaterialTheme.typography.bodySmall, color = colors.error)
                         }
                     }
-                if (older.isNotEmpty()) item { Text(strings.get(R.string.subagents_history), style = MaterialTheme.typography.titleMedium) }
+                if (child == null && older.isNotEmpty()) item { Text(strings.get(R.string.subagents_history), style = MaterialTheme.typography.titleMedium) }
                 older.forEach { receipt ->
                     val call = receipt.callId
-                    item(key = BoardItemKey.RECEIPT to call) {
+                    if (child == null) item(key = BoardItemKey.RECEIPT to call) {
                         ThetaTextButton({ selected = if (selected == call) null else call }) {
                             Text(strings.get(R.string.subagents_receipt, call.take(8)))
                             ThetaExpandChevron(selected == call)
@@ -97,8 +125,10 @@ internal fun SubagentBoard(session: String, records: Map<String, InvocationRecor
                     if (record?.callId == call) {
                         if (history.isNullOrEmpty()) item {
                             Text(strings.get(if (history == null) R.string.subagents_pending else R.string.subagents_unavailable))
-                        } else itemsIndexed(history, key = { index, _ -> Triple(BoardItemKey.SAVED, call, index) }) { index, row ->
-                            SubagentTaskRow(index + 1, row, null, resume?.takeUnless { busy.any { it.childId == row.childId } })
+                        } else items(history.indices.filter { child == null || history[it].childId == child },
+                            key = { Triple(BoardItemKey.SAVED, call, it) }) { index ->
+                            val row = history[index]
+                            SubagentTaskRow(index + 1, row, null, resume?.takeUnless { busy.any { it.childId == row.childId } }, inspect)
                         }
                     }
                 }

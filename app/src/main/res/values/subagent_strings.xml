@@ -56,13 +56,28 @@
     <string name="subagents_child_id">Child session · %1$s</string>
     <string name="subagents_elapsed_seconds">%1$ds</string>
     <string name="subagents_board">Agent task board</string>
-    <string name="subagents_board_empty">No tasks in the loaded chat. Ask the assistant to delegate work to subagents.</string>
+    <string name="subagents_board_empty">No tasks in the loaded chat.</string>
+    <string name="subagents_board_count">Agent task board · %1$d recent tasks, %2$d running or queued</string>
+    <string name="subagents_many">99+</string>
+    <string name="subagents_child_tasks">Loaded tasks for this child</string>
+    <string name="subagents_delegate">Delegate a task</string>
+    <string name="subagents_single">One subagent</string>
+    <string name="subagents_split">Parallel tasks</string>
+    <string name="subagents_single_hint">Describe the task, constraints and expected result.</string>
+    <string name="subagents_split_hint">Describe the goal or list independent tasks, one per line.</string>
+    <string name="subagents_review">Review and send from the parent chat. Adding a draft does not start a task or grant permissions.</string>
+    <string name="subagents_add">Add to draft</string>
+    <string name="subagents_single_prompt">Use host_subagent_run to assign the following task to one subagent. Verify the result and report back here:\n%1$s</string>
+    <string name="subagents_split_prompt">Use the tasks array of host_subagent_run to delegate independent parts in parallel. Avoid overlapping edits, verify the results and summarize here:\n%1$s</string>
+    <string name="subagents_off_hint">Delegation is off. You can still check past tasks.</string>
+    <string name="subagents_settings">Subagent settings</string>
     <string name="subagents_group">Batch %1$s · Finished %2$d of %3$d</string>
     <string name="subagents_history">Earlier results in this chat</string>
     <string name="subagents_receipt">Batch %1$s</string>
     <string name="subagents_unavailable">No task results available for this batch.</string>
     <string name="subagents_stop_failed">Could not stop this task. Check its latest status.</string>
     <string name="subagents_resume_draft">Add follow-up to draft</string>
+    <string name="subagents_follow_up">Follow-up for this child (optional)</string>
     <string name="subagents_resume_prompt">Continue with this subagent using host_subagent_run (resume_session_id=%1$s). Follow-up:</string>
     <string name="subagents_draft_failed">Cannot append to this draft. Check its length or try again later.</string>
 </resources>

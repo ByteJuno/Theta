@@ -121,6 +121,7 @@ private fun Md3ChatTopBar(
             }
         }
         val board = rememberTaskBoard(snapshot.chat, actions)
+        if (board != null) SubagentBoardButton(snapshot.chat.sessionId, actions.subagentReports, board)
         if (board != null || snapshot.chat.hasReplyArchive || snapshot.chat.taskTrail.isNotEmpty()) {
             var trail by remember(snapshot.chat.sessionId) { mutableStateOf(false) }
             if (trail) TaskTrailSheet(snapshot.chat.taskTrail) { trail = false }

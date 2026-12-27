@@ -157,6 +157,55 @@ class SubagentCardTest {
         }
     }
 
+    @Test fun boardButtonScopesCountsAndDelegationRequiresExplicitDraftAction() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val session = mutableStateOf("s")
+            val current = MutableStateFlow(mapOf("call" to tasks.take(3)))
+            val empty = MutableStateFlow(emptyMap<String, List<Subtask>>())
+            val preferences = MutableStateFlow(SubagentPreferences(enabled = false))
+            val reports = SubagentReports({ _, _ -> error("not a card") }, { _, _ -> null },
+                board = { if (it == "s") current else empty }, preferences = preferences)
+            val drafts = mutableListOf<String>()
+            var accept = false
+            val activity = controller.get()
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                ThetaTheme {
+                    var open by remember { mutableStateOf(false) }
+                    SubagentBoardButton(session.value, reports) { open = true }
+                    if (open) SubagentBoard(session.value, emptyMap(), reports, {
+                        if (accept) drafts.add(it)
+                        accept
+                    }) { open = false }
+                }
+            } })
+            settle()
+            val label = "多智能体工作台 · 最近 3 个任务，运行或等待中 1 个"
+            rule.onNodeWithContentDescription(label).assertIsDisplayed()
+            session.value = "other"
+            settle()
+            rule.onNodeWithContentDescription(label).assertDoesNotExist()
+            rule.onNodeWithContentDescription("多智能体工作台").performClick()
+            settle()
+            text("派发任务").assertDoesNotExist()
+            preferences.value = SubagentPreferences(enabled = true)
+            settle()
+            text("派发任务").performClick()
+            settle()
+            text("加入草稿").assertIsDisplayed()
+            text("并行分工").performClick()
+            rule.onNode(hasSetTextAction()).performTextReplacement("查证 100%\n检查摘要")
+            assertTrue(drafts.isEmpty())
+            text("加入草稿").performScrollTo().performClick()
+            settle()
+            text("无法追加到草稿，请检查草稿长度或稍后再试。").performScrollTo().assertIsDisplayed()
+            accept = true
+            text("加入草稿").performScrollTo().performClick()
+            assertTrue(drafts.single().contains("tasks"))
+            assertTrue(drafts.single().endsWith("查证 100%\n检查摘要"))
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun boardTargetsOriginalIndexAndAppendsOnlyAnExplicitFollowUp() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {
@@ -176,6 +225,11 @@ class SubagentCardTest {
             settle()
             text("多智能体工作台").assertIsDisplayed()
             text("整理完成").assertIsDisplayed()
+            text("子会话已加载任务").performScrollTo().performClick()
+            settle()
+            text("核查").assertDoesNotExist()
+            text("返回").performClick()
+            settle()
             rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("停止此任务"))
             text("停止此任务").performClick()
             assertEquals(Triple("s", "batch", 1), stopped)
@@ -188,9 +242,13 @@ class SubagentCardTest {
             current.value = mapOf(id to listOf(completed))
             settle()
             text("山间月").assertDoesNotExist()
+            text("子会话已加载任务").performScrollTo().performClick()
+            settle()
+            rule.onNode(hasSetTextAction()).performTextReplacement("补上来源")
             text("将续接请求加入草稿").performScrollTo().performClick()
             assertTrue(closed)
             assertTrue(draft.contains("resume_session_id=child-1"))
+            assertTrue(draft.endsWith("补上来源"))
             assertFalse(draft.contains(completed.output))
         } finally { controller.pause().stop().destroy() }
     }
