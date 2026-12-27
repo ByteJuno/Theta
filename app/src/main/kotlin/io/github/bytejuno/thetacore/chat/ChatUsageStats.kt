@@ -219,16 +219,40 @@ internal fun formatReasoningEffortLabel(level: String): String = when (level.low
     else -> level
 }
 
+private val CANONICAL_REASONING_RANK = listOf("none", "minimal", "low", "medium", "high", "xhigh", "max")
+
+internal fun canonicalSortReasoningLevels(levels: Collection<String>): List<String> {
+    val distinct = levels.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    val known = CANONICAL_REASONING_RANK.filter { rank -> distinct.any { it.equals(rank, ignoreCase = true) } }
+    val custom = distinct.filter { item -> CANONICAL_REASONING_RANK.none { it.equals(item, ignoreCase = true) } }
+    return known + custom
+}
+
 internal fun defaultReasoningLevelsForProtocol(protocol: String, modelId: String, configured: List<String>?): List<String> {
-    if (!configured.isNullOrEmpty()) return configured
-    val lower = modelId.lowercase(Locale.ROOT)
+    if (configured != null) return canonicalSortReasoningLevels(configured)
+    val lower = modelId.substringAfterLast('/').lowercase(Locale.ROOT)
     return when {
-        protocol == "openai-responses" && (lower.startsWith("o1") || lower.startsWith("o3") || lower.startsWith("o4") || lower.startsWith("gpt-5")) ->
-            listOf("low", "medium", "high")
-        protocol == "anthropic" && (lower.contains("claude-3-7") || lower.contains("claude-4") || lower.contains("sonnet-4") || lower.contains("opus-4")) ->
-            listOf("low", "medium", "high")
-        protocol == "gemini" && (lower.contains("2.5") || lower.contains("gemini-3")) ->
-            listOf("low", "medium", "high")
+        protocol == "anthropic" && (lower.contains("claude-3-7") || lower.contains("claude-3.7") ||
+            lower.contains("claude-4") || lower.contains("sonnet-4") || lower.contains("opus-4") || lower.contains("haiku-4")) ->
+            listOf("low", "medium", "high", "max")
+        protocol == "gemini" && (lower.contains("2.5") || lower.contains("gemini-3") || lower.contains("gemini-4")) ->
+            listOf("minimal", "low", "medium", "high")
+        protocol in setOf("openai-responses", "openai-chat", PLUGIN_PROTOCOL_TAG) && (
+            lower.startsWith("o1") || lower.startsWith("o3") || lower.startsWith("o4") ||
+                lower.contains("gpt-5") || lower.contains("gpt-6") || lower.contains("codex")
+            ) -> listOf("low", "medium", "high", "xhigh")
+        protocol in setOf("openai-responses", "openai-chat", PLUGIN_PROTOCOL_TAG) && (
+            lower.contains("claude-3-7") || lower.contains("claude-3.7") ||
+                lower.contains("claude-4") || lower.contains("sonnet-4") || lower.contains("opus-4") ||
+                lower.contains("gemini-2.5") || lower.contains("gemini-3") || lower.contains("gemini-4") ||
+                lower.contains("deepseek-r1") || lower.contains("deepseek-reasoner") ||
+                lower.contains("qwq") || lower.contains("qwen3") || lower.contains("qwen-3") ||
+                lower.contains("grok-3") || lower.contains("grok-4") ||
+                lower.contains("kimi-k2") || lower.contains("kimi-k3") ||
+                lower.contains("glm-4.5") || lower.contains("glm-4.6") || lower.contains("glm-4.7") || lower.contains("glm-5") ||
+                lower.contains("minimax-m1") || lower.contains("minimax-m2") ||
+                lower.contains("mimo-v2") || lower.contains("doubao-seed")
+            ) -> listOf("low", "medium", "high")
         else -> emptyList()
     }
 }
@@ -243,10 +267,18 @@ internal fun availableReasoningChoices(
 ): List<String?> {
     val levels = defaultReasoningLevelsForProtocol(protocol, modelId, configured)
     if (levels.isEmpty() && currentLevel == null) return emptyList()
+    val ordered = canonicalSortReasoningLevels(
+        if (currentLevel != null && currentLevel !in levels) levels + currentLevel else levels,
+    )
+    val hasExplicitOff = ordered.any { it.equals("none", ignoreCase = true) }
     val merged = buildList<String?> {
-        add(null) // off / model default
-        levels.forEach { if (it !in this) add(it) }
-        if (currentLevel != null && currentLevel !in this) add(currentLevel)
+        if (hasExplicitOff) {
+            add("none")
+            add(null) // model default
+        } else {
+            add(null) // off / model default
+        }
+        ordered.forEach { if (!it.equals("none", ignoreCase = true) && it !in this) add(it) }
     }
     return if (merged.size > 1) merged else emptyList()
 }

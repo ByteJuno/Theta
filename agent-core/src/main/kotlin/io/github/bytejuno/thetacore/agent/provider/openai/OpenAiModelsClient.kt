@@ -25,6 +25,7 @@ data class DiscoveredModel(
     val contextWindow: Int? = null,
     val maxOutputTokens: Int? = null,
     val supportsImageInput: Boolean? = null,
+    val reasoningLevels: List<String>? = null,
 )
 
 /** Only fixed categories escape this boundary; no response, URL, key or cause is retained. */
@@ -158,6 +159,7 @@ class OpenAiModelsClient internal constructor(client: OkHttpClient, private val 
                 contextWindow = extractContextWindow(obj),
                 maxOutputTokens = extractMaxOutputTokens(obj),
                 supportsImageInput = extractSupportsImageInput(obj),
+                reasoningLevels = extractReasoningLevels(obj),
             )
             val existing = result[value]
             result[value] = if (existing == null) discovered else mergeModel(existing, discovered)
@@ -188,6 +190,7 @@ class OpenAiModelsClient internal constructor(client: OkHttpClient, private val 
         contextWindow = first.contextWindow ?: second.contextWindow,
         maxOutputTokens = first.maxOutputTokens ?: second.maxOutputTokens,
         supportsImageInput = first.supportsImageInput ?: second.supportsImageInput,
+        reasoningLevels = first.reasoningLevels ?: second.reasoningLevels,
     )
 
     private fun JsonObject.boundedInt(range: LongRange, vararg names: String): Int? {
@@ -263,6 +266,27 @@ class OpenAiModelsClient internal constructor(client: OkHttpClient, private val 
         for (key in arrayOf("vision", "supports_image_in", "supports_vision", "attachment")) {
             val primitive = obj[key] as? JsonPrimitive ?: continue
             if (!primitive.isString) primitive.booleanOrNull?.let { return it }
+        }
+        return null
+    }
+
+    private fun extractReasoningLevels(obj: JsonObject): List<String>? {
+        val candidates = sequenceOf(
+            obj["reasoning_efforts"] as? JsonArray,
+            obj["reasoningEfforts"] as? JsonArray,
+            obj["reasoning_levels"] as? JsonArray,
+            obj["reasoningLevels"] as? JsonArray,
+            (obj["capabilities"] as? JsonObject)?.get("reasoning_efforts") as? JsonArray,
+            (obj["capabilities"] as? JsonObject)?.get("reasoning_levels") as? JsonArray,
+        )
+        val validRegex = Regex("[A-Za-z0-9_-]{1,64}")
+        for (array in candidates) {
+            if (array.isNullOrEmpty()) continue
+            val parsed = array.mapNotNull { item ->
+                (item as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.lowercase()
+                    ?.takeIf { validRegex.matches(it) }
+            }.distinct().take(16)
+            if (parsed.isNotEmpty()) return parsed
         }
         return null
     }

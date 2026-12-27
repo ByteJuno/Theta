@@ -25,12 +25,15 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.plugin.market.*
 import io.github.bytejuno.thetacore.sdk.THETA_API_LEVEL
+import io.github.bytejuno.thetacore.ui.theme.Corner
+import io.github.bytejuno.thetacore.ui.theme.EditorialLineHeightStyle
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
+import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import kotlinx.coroutines.delay
@@ -151,13 +154,34 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
                 ThetaTonalButton(onClick = configure) { Text(stringResource(R.string.market_configure)) }
             }
         } else item {
-            Column(Modifier.fillMaxWidth()) {
-                Text(stringResource(if (isCustomSource) R.string.market_custom else R.string.market_official),
-                    Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    ThetaTextButton(onClick = configure, enabled = !staging) { Text(stringResource(R.string.market_configure)) }
-                    ThetaTextButton(onClick = refresh, enabled = !loading && !staging) { Text(stringResource(R.string.market_refresh)) }
+            FlowRow(
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(if (isCustomSource) R.string.market_custom else R.string.market_official),
+                    Modifier.padding(end = 8.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    ThetaTextButton(
+                        onClick = configure,
+                        enabled = !staging,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    ) { Text(stringResource(R.string.market_configure), maxLines = 1, softWrap = false) }
+                    ThetaTextButton(
+                        onClick = refresh,
+                        enabled = !loading && !staging,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    ) { Text(stringResource(R.string.market_refresh), maxLines = 1, softWrap = false) }
                 }
             }
         }
@@ -276,31 +300,79 @@ private fun MarketListing(entry: MarketPluginEntry, model: MarketReviewModel, in
         else -> R.string.market_update
     }
     var linkFailed by remember(entry) { mutableStateOf(false) }
+    val actionable = available && action in listOf(R.string.install, R.string.market_update)
+    val actionPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
     PluginCard {
-        PluginPackageHeading(entry.name, null, PluginIconSpec(entry.id, entry.type, preview = pluginStats?.iconBase64))
-        Text(entry.summary, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-            PluginBadge(stringResource(entry.type.label()))
-            Text(stringResource(R.string.market_by, entry.author), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (version != null) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(R.string.market_version, version.version), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (isHybridUpgrade) {
-                    Text(stringResource(R.string.market_version_hybrid_upgrade, version.version),
-                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                } else if (installed != null && installed.type == entry.type && version.versionCode > installed.version) {
-                    Text(stringResource(R.string.market_version_upgrade, installed.version, version.version),
-                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+        PluginPackageHeading(
+            title = entry.name,
+            subtitle = stringResource(R.string.market_by, entry.author),
+            icon = PluginIconSpec(entry.id, entry.type, preview = pluginStats?.iconBase64),
+            trailing = {
+                if (actionable) {
+                    ThetaPrimaryButton(
+                        onClick = { version?.let { stage(entry.id, it.versionCode) } },
+                        enabled = true,
+                        cornerRadius = thetaCorner(Corner.CONTROL),
+                        contentPadding = actionPadding,
+                    ) {
+                        Text(
+                            stringResource(action),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                } else {
+                    ThetaTonalButton(
+                        onClick = {},
+                        enabled = false,
+                        cornerRadius = thetaCorner(Corner.CONTROL),
+                        contentPadding = actionPadding,
+                    ) {
+                        Text(
+                            stringResource(action),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
                 }
-                Text(stringResource(R.string.market_reviewed), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                val single = model == MarketReviewModel.SINGLE_MAINTAINER || entry.type == MarketPluginType.DATA
-                Text(stringResource(if (single) R.string.market_single else R.string.market_dual), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            },
+        )
+        Text(
+            entry.summary,
+            style = MaterialTheme.typography.bodySmall.copy(lineHeightStyle = EditorialLineHeightStyle),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            PluginBadge(stringResource(entry.type.label()))
+            if (version != null) {
+                Text(
+                    stringResource(R.string.market_version, version.version),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (isHybridUpgrade) {
+                    Text(
+                        stringResource(R.string.market_version_hybrid_upgrade, version.version),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                } else if (installed != null && installed.type == entry.type && version.versionCode > installed.version) {
+                    Text(
+                        stringResource(R.string.market_version_upgrade, installed.version, version.version),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
             }
-        }
-        if (pluginStats != null) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (pluginStats != null) {
                 Text(
                     stringResource(R.string.market_stats_downloads, formatCompactCount(pluginStats.downloads)),
                     style = MaterialTheme.typography.labelSmall,
@@ -322,14 +394,46 @@ private fun MarketListing(entry: MarketPluginEntry, model: MarketReviewModel, in
                 }
             }
         }
-        withdrawal?.reason?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        ThetaPrimaryButton(onClick = { version?.let { stage(entry.id, it.versionCode) } },
-            enabled = available && action in listOf(R.string.install, R.string.market_update)) { Text(stringResource(action)) }
-        FlowRow {
-            ThetaTextButton(onClick = { linkFailed = !open(version?.repositoryUrl ?: entry.repositoryUrl) }) { Text(stringResource(R.string.market_source)) }
-            ThetaTextButton(onClick = { linkFailed = !open(entry.reportUrl) }) { Text(stringResource(R.string.market_report)) }
+        withdrawal?.reason?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
-        if (linkFailed) Text(stringResource(R.string.market_link_failed), color = MaterialTheme.colorScheme.error)
+        SettingsCardDivider(insetStart = 0.dp)
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            FlowRow(
+                Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                if (version != null) {
+                    Text(
+                        stringResource(R.string.market_reviewed),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    val single = model == MarketReviewModel.SINGLE_MAINTAINER || entry.type == MarketPluginType.DATA
+                    Text(
+                        stringResource(if (single) R.string.market_single else R.string.market_dual),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ThetaTextButton(
+                    onClick = { linkFailed = !open(version?.repositoryUrl ?: entry.repositoryUrl) },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                ) { Text(stringResource(R.string.market_source), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false) }
+                ThetaTextButton(
+                    onClick = { linkFailed = !open(entry.reportUrl) },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                ) { Text(stringResource(R.string.market_report), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false) }
+            }
+        }
+        if (linkFailed) Text(stringResource(R.string.market_link_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
     }
 }
 

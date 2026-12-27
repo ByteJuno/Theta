@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.chat
 
+import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
@@ -115,7 +116,7 @@ internal fun ChatComposerContent(
         ?: activeModel?.contextWindow?.toLong()
         ?: activeModel?.modelId?.let { io.github.bytejuno.thetacore.provider.inferKnownContextWindow(it) }?.toLong()
     val reasoningChoices = remember(activeProvider?.connection?.protocol, activeModel?.modelId, activeModel?.reasoningLevels, activeModel?.parameters?.reasoningLevel) {
-        if (activeProvider == null || activeModel == null || activeProvider.connection.protocol == io.github.bytejuno.thetacore.chat.PLUGIN_PROTOCOL_TAG) {
+        if (activeProvider == null || activeModel == null) {
             emptyList()
         } else {
             availableReasoningChoices(
@@ -366,60 +367,45 @@ internal fun ChatComposerContent(
             }
             ChatRunningSendActions(snapshot, actions, available.edit)
             if (showPendingBar) {
-                ComposerPanel(
-                    corner = 14.dp,
-                    color = colors.secondaryContainer.copy(alpha = 0.72f),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
+                ComposerBannerCard(
+                    accent = colors.primary,
+                    message = strings.get(
+                        if (state.pendingUnattended) R.string.chat_unattended_banner
+                        else R.string.chat_pending_step_banner,
+                    ),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = strings.get(
-                                if (state.pendingUnattended) R.string.chat_unattended_banner
-                                else R.string.chat_pending_step_banner,
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSecondaryContainer,
-                            modifier = Modifier.weight(1f),
+                    if (state.pendingUnattended) {
+                        ComposerBannerPillButton(
+                            label = strings.get(R.string.chat_unattended_new_chat),
+                            primary = true,
+                            onClick = actions.newSession,
                         )
-                        if (state.pendingUnattended) {
-                            ThetaTonalButton(onClick = actions.newSession) {
-                                Text(strings.get(R.string.chat_unattended_new_chat))
-                            }
-                        } else {
-                            ThetaTonalButton(onClick = actions.continueSavedStep) {
-                                Text(strings.get(R.string.chat_finish_saved))
-                            }
-                            ThetaTextButton(onClick = actions.stop) {
-                                Text(strings.get(R.string.chat_pending_step_stop))
-                            }
-                        }
+                    } else {
+                        ComposerBannerPillButton(
+                            label = strings.get(R.string.chat_finish_saved),
+                            primary = true,
+                            onClick = actions.continueSavedStep,
+                        )
+                        ComposerBannerPillButton(
+                            label = strings.get(R.string.chat_pending_step_stop),
+                            primary = false,
+                            destructive = true,
+                            onClick = actions.stop,
+                        )
                     }
                 }
             } else if (showUnattendedBar) {
-                ComposerPanel(
-                    corner = 14.dp,
-                    color = colors.surfaceContainerHighest.copy(alpha = 0.72f),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
+                ComposerBannerCard(
+                    accent = colors.onSurfaceVariant,
+                    message = strings.get(R.string.chat_unattended_banner),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = strings.get(R.string.chat_unattended_banner),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant,
-                            modifier = Modifier.weight(1f),
-                        )
-                        ThetaTonalButton(onClick = actions.newSession) {
-                            Text(strings.get(R.string.chat_unattended_new_chat))
-                        }
-                    }
+                    ComposerBannerPillButton(
+                        label = strings.get(R.string.chat_unattended_new_chat),
+                        primary = true,
+                        onClick = actions.newSession,
+                    )
                 }
             }
             val dictation = key(state.sessionId) {
@@ -633,6 +619,136 @@ internal fun ChatComposerContent(
                 }
             }
         }
+}
+
+@Composable
+private fun ComposerBannerCard(
+    accent: Color,
+    message: String,
+    modifier: Modifier = Modifier,
+    actions: @Composable FlowRowScope.() -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val tokens = LocalThetaThemeTokens.current
+    val isDark = colors.surface.luminance() < 0.5f
+    val corner = thetaCorner(Corner.TILE)
+    val bg = if (isDark) colors.surfaceContainerHigh.copy(alpha = 0.78f) else colors.surfaceContainerHighest.copy(alpha = 0.55f)
+    val rim = colors.outlineVariant.copy(alpha = if (isDark) 0.20f else 0.24f)
+    val inner: @Composable () -> Unit = {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                Box(Modifier.size(7.dp).background(accent, CircleShape))
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                        lineHeightStyle = EditorialLineHeightStyle,
+                    ),
+                    color = colors.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+                content = actions,
+            )
+        }
+    }
+    if (tokens.hyper) {
+        WithSafeSquircle {
+            Box(
+                modifier
+                    .squircleSurface(color = bg, cornerRadius = corner)
+                    .squircleBorder(0.5.dp, rim, cornerRadius = corner),
+            ) { inner() }
+        }
+    } else {
+        Surface(
+            modifier = modifier,
+            shape = thetaShape(Corner.TILE),
+            color = bg,
+            border = androidx.compose.foundation.BorderStroke(0.5.dp, rim),
+        ) { inner() }
+    }
+}
+
+@Composable
+private fun ComposerBannerPillButton(
+    label: String,
+    primary: Boolean,
+    destructive: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val tokens = LocalThetaThemeTokens.current
+    val isDark = colors.surface.luminance() < 0.5f
+    val corner = thetaCorner(Corner.CONTROL)
+    val bg = when {
+        primary -> colors.primary.copy(alpha = if (isDark) 0.22f else 0.12f)
+        destructive -> colors.error.copy(alpha = if (isDark) 0.16f else 0.08f)
+        else -> if (isDark) colors.surfaceContainerHighest else colors.surfaceContainerLowest
+    }
+    val fg = when {
+        primary -> colors.primary
+        destructive -> colors.error
+        else -> colors.onSurface
+    }
+    val rim = when {
+        primary -> colors.primary.copy(alpha = if (isDark) 0.30f else 0.20f)
+        destructive -> colors.error.copy(alpha = if (isDark) 0.28f else 0.18f)
+        else -> colors.outlineVariant.copy(alpha = if (isDark) 0.22f else 0.28f)
+    }
+    val labelContent: @Composable () -> Unit = {
+        Text(
+            text = label,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                lineHeightStyle = EditorialLineHeightStyle,
+            ),
+            color = fg,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+    if (tokens.hyper) {
+        val source = remember { MutableInteractionSource() }
+        WithSafeSquircle {
+            Box(
+                modifier = Modifier
+                    .heightIn(min = 34.dp)
+                    .hyperPressScale(true, source)
+                    .squircleSurface(color = bg, cornerRadius = corner)
+                    .squircleBorder(0.5.dp, rim, cornerRadius = corner)
+                    .clickable(
+                        role = Role.Button,
+                        interactionSource = source,
+                        indication = null,
+                        onClick = onClick,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) { labelContent() }
+        }
+    } else {
+        Surface(
+            onClick = onClick,
+            modifier = Modifier.heightIn(min = 34.dp),
+            shape = thetaShape(Corner.CONTROL),
+            color = bg,
+            contentColor = fg,
+            border = androidx.compose.foundation.BorderStroke(0.5.dp, rim),
+        ) { Box(contentAlignment = Alignment.Center) { labelContent() } }
+    }
 }
 
 @Composable

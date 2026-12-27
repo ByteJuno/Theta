@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.provider.isExplicitOffReasoningLevel
 import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaAbovePopupMenu
@@ -85,19 +86,39 @@ internal fun ChatThinkingEffortChip(
     val tokens = LocalThetaThemeTokens.current
     val isDark = colors.surface.luminance() < 0.5f
     var expanded by remember { mutableStateOf(false) }
-    val active = !currentLevel.isNullOrBlank()
-    val binaryTarget = remember(choices, currentLevel) {
-        if (choices.size == 2 && null in choices) choices.firstOrNull { it != currentLevel } else null
+    val hasExplicitOff = remember(choices) {
+        choices.any { isExplicitOffReasoningLevel(it) }
     }
-    val displayLevel = currentLevel?.let(::formatReasoningEffortLabel)
-    val labelText = if (displayLevel == null) {
-        strings.get(R.string.chat_reasoning_chip_off)
+    val isCurrentOff = isExplicitOffReasoningLevel(currentLevel)
+    val active = if (hasExplicitOff) {
+        !isCurrentOff
     } else {
-        strings.get(R.string.chat_reasoning_chip_level, displayLevel)
+        !currentLevel.isNullOrBlank()
+    }
+    val binaryTarget = remember(choices, currentLevel) {
+        if (choices.size == 2 && null in choices && !hasExplicitOff) choices.firstOrNull { it != currentLevel } else null
+    }
+    val optionLabel: (String?) -> String = { option ->
+        when {
+            option == null -> if (hasExplicitOff) strings.get(R.string.reasoning_level_default)
+            else strings.get(R.string.chat_reasoning_option_off)
+            isExplicitOffReasoningLevel(option) -> strings.get(R.string.reasoning_level_none)
+            else -> formatReasoningEffortLabel(option)
+        }
+    }
+    val displayLevel = currentLevel?.let {
+        if (isExplicitOffReasoningLevel(it)) null
+        else formatReasoningEffortLabel(it)
+    }
+    val labelText = when {
+        isCurrentOff -> strings.get(R.string.chat_reasoning_chip_off)
+        currentLevel == null && hasExplicitOff -> strings.get(R.string.chat_reasoning_chip_level, strings.get(R.string.reasoning_level_default))
+        displayLevel == null -> strings.get(R.string.chat_reasoning_chip_off)
+        else -> strings.get(R.string.chat_reasoning_chip_level, displayLevel)
     }
     val accessibility = strings.get(
         R.string.chat_reasoning_chip_cd,
-        displayLevel ?: strings.get(R.string.chat_reasoning_option_off),
+        optionLabel(currentLevel),
     )
     val bgColor = if (active) {
         colors.primary.copy(alpha = if (isDark) 0.20f else 0.12f)
@@ -134,6 +155,7 @@ internal fun ChatThinkingEffortChip(
                 fontWeight = FontWeight.Medium,
                 color = fgColor,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -201,8 +223,7 @@ internal fun ChatThinkingEffortChip(
                 ) {
                     choices.forEach { option ->
                         val selected = option == currentLevel
-                        val optionText = option?.let(::formatReasoningEffortLabel)
-                            ?: strings.get(R.string.chat_reasoning_option_off)
+                        val optionText = optionLabel(option)
                         GlassPopupItem(
                             text = optionText,
                             selected = selected,
@@ -222,8 +243,7 @@ internal fun ChatThinkingEffortChip(
             ) {
                 choices.forEach { option ->
                     val selected = option == currentLevel
-                    val optionText = option?.let(::formatReasoningEffortLabel)
-                        ?: strings.get(R.string.chat_reasoning_option_off)
+                    val optionText = optionLabel(option)
                     ThetaMenuItem(
                         text = {
                             Text(
@@ -257,8 +277,7 @@ internal fun ChatThinkingEffortChip(
             ) {
                 choices.forEach { option ->
                     val selected = option == currentLevel
-                    val optionText = option?.let(::formatReasoningEffortLabel)
-                        ?: strings.get(R.string.chat_reasoning_option_off)
+                    val optionText = optionLabel(option)
                     ThetaMenuItem(
                         text = {
                             Text(

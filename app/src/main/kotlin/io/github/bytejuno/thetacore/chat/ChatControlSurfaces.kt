@@ -205,17 +205,38 @@ internal fun ChatRunningSendActions(snapshot: ChatUiSnapshot, actions: ChatUiAct
     if (!hasDraft) return
     val strings = uiStrings()
     FlowRow(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         val full = snapshot.chat.followUps.size + 1 >= io.github.bytejuno.thetacore.agent.ledger.MAX_COMPOSER_FOLLOW_UPS
-        ThetaTonalButton(onClick = { actions.queue(false) }, enabled = editable && !full) {
-            Text(strings.get(if (full) R.string.queue_full else R.string.chat_controls_queue))
+        ThetaTonalButton(
+            onClick = { actions.queue(false) },
+            enabled = editable && !full,
+            cornerRadius = thetaCorner(Corner.CONTROL),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+        ) {
+            Text(
+                strings.get(if (full) R.string.queue_full else R.string.chat_controls_queue),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-        if (snapshot.chat.active) ThetaTextButton(onClick = { actions.queue(true) }, enabled = editable && !full) {
+        if (snapshot.chat.active) ThetaTextButton(
+            onClick = { actions.queue(true) },
+            enabled = editable && !full,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        ) {
             Icon(painterResource(R.drawable.ic_chat_bolt), null, Modifier.size(15.dp))
             Spacer(Modifier.width(4.dp))
-            Text(strings.get(R.string.chat_controls_interrupt))
+            Text(
+                strings.get(R.string.chat_controls_interrupt),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

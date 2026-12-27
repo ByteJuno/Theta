@@ -105,11 +105,102 @@ internal fun ModelEditSheet(original: EnabledModel, protocol: String, providerNa
                                     else strings.get(R.string.model_max_output_override_blank_hint),
                                 )
                             })
-                        Text(strings.get(R.string.anthropic_effort), style = MaterialTheme.typography.titleSmall)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            AnthropicEffort.entries.forEach { effort ->
-                                ThetaFilterChip(model.parameters.reasoningLevel == effort.wire, { model = model.withSelectedReasoningLevel(effort.wire) },
-                                    strings.get(effort.label), enabled = editable)
+                    }
+                }
+                run {
+                    val protocolOptions = remember(protocol) { protocolReasoningLevelOptions(protocol) }
+                    val autoDetectedLevels = remember(protocol, model.modelId) {
+                        io.github.bytejuno.thetacore.chat.defaultReasoningLevelsForProtocol(protocol, model.modelId, null)
+                    }
+                    val parsedDraftLevels = remember(generation.levels, model.reasoningLevels) {
+                        if (generation.levels == levelsDraft(model.reasoningLevels)) model.reasoningLevels
+                        else parseLevels(generation.levels)
+                    }
+                    val isExplicitlyDisabled = parsedDraftLevels != null && parsedDraftLevels.isEmpty()
+                    val isManualOverride = parsedDraftLevels != null
+                    val reasoningEnabled = !isExplicitlyDisabled && (
+                        !parsedDraftLevels.isNullOrEmpty() || autoDetectedLevels.isNotEmpty() || model.parameters.reasoningLevel != null
+                    )
+                    val activeLevels = parsedDraftLevels ?: autoDetectedLevels
+                    fun applyReasoningLevels(next: List<String>?) {
+                        val normalized = next?.let {
+                            if (it.isEmpty()) emptyList()
+                            else io.github.bytejuno.thetacore.chat.canonicalSortReasoningLevels(it)
+                        }
+                        val nextDefault = when {
+                            normalized != null && normalized.isEmpty() -> null
+                            normalized != null && model.parameters.reasoningLevel != null &&
+                                normalized.none { it.equals(model.parameters.reasoningLevel, ignoreCase = true) } -> null
+                            else -> model.parameters.reasoningLevel
+                        }
+                        model = model.copy(
+                            parameters = anthropicParameters(model.parameters, effort = nextDefault),
+                            reasoningLevels = normalized,
+                        )
+                        generation = generation.copy(levels = levelsDraft(normalized))
+                    }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Box(Modifier.weight(1f)) {
+                            ProviderCheck(
+                                label = strings.get(R.string.model_reasoning_support_title),
+                                checked = reasoningEnabled,
+                                enabled = editable,
+                            ) { checked ->
+                                if (!checked) {
+                                    applyReasoningLevels(emptyList())
+                                } else {
+                                    val seed = autoDetectedLevels.ifEmpty { DEFAULT_SEED_REASONING_LEVELS }
+                                    applyReasoningLevels(seed)
+                                }
+                            }
+                        }
+                        if (isManualOverride) {
+                            ThetaTextButton(
+                                enabled = editable,
+                                onClick = { applyReasoningLevels(null) },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            ) {
+                                Text(strings.get(R.string.model_reasoning_restore_auto), style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                    if (reasoningEnabled) {
+                        Text(strings.get(R.string.model_reasoning_levels_select_title), style = MaterialTheme.typography.titleSmall)
+                        ReasoningEffortMultiSelectChips(
+                            options = protocolOptions,
+                            selected = activeLevels,
+                            enabled = editable,
+                            onToggleLevel = { level ->
+                                val next = toggleReasoningLevelSelection(activeLevels, level)
+                                applyReasoningLevels(next)
+                            },
+                        )
+                        Text(
+                            strings.get(R.string.model_reasoning_levels_select_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (protocol != ProviderTemplateProtocol.ANTHROPIC.wire && protocol != ProviderTemplateProtocol.GEMINI.wire) {
+                            Text(strings.get(R.string.model_reasoning_default_title), style = MaterialTheme.typography.titleSmall)
+                            val defaultChoices: List<String?> = buildList {
+                                add(null)
+                                activeLevels.forEach { if (it !in this) add(it) }
+                                model.parameters.reasoningLevel?.let { if (it !in this) add(it) }
+                            }
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                defaultChoices.forEach { level ->
+                                    val label = reasoningLevelLabelRes(level)?.let(strings::get) ?: level.orEmpty()
+                                    ThetaFilterChip(
+                                        selected = model.parameters.reasoningLevel == level,
+                                        onClick = { model = model.withSelectedReasoningLevel(level) },
+                                        label = label,
+                                        enabled = editable,
+                                    )
+                                }
                             }
                         }
                     }

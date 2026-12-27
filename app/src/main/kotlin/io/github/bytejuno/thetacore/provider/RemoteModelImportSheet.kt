@@ -43,6 +43,7 @@ internal fun RemoteModelImportSheet(
     close: () -> Unit,
     discovered: Map<String, DiscoveredModel>,
     add: (List<String>) -> Unit,
+    onAddWithReasoning: ((List<String>, List<String>?) -> Unit)? = null,
 ) {
     val strings = uiStrings()
     val hyper = LocalThetaThemeTokens.current.hyper
@@ -52,6 +53,9 @@ internal fun RemoteModelImportSheet(
     var hideNonChat by remember { mutableStateOf(true) }
     var reviewing by remember(candidates) { mutableStateOf(false) }
     var selected by remember(candidates) { mutableStateOf(emptySet<String>()) }
+    var reasoningExpanded by remember { mutableStateOf(false) }
+    var selectedReasoningLevels by remember(protocol) { mutableStateOf<List<String>>(emptyList()) }
+    val protocolLevels = remember(protocol) { protocolReasoningLevelOptions(protocol) }
     val chosen = remember(candidates, selected) { candidates.chosen(selected) }
     val results = remember(candidates, query, hideAdded, hideNonChat) { candidates.results(query, hideAdded, hideNonChat) }
     val visible = if (reviewing) chosen else results
@@ -101,19 +105,95 @@ internal fun RemoteModelImportSheet(
                         Column(Modifier.weight(1f)) {
                             Text(id, style = MaterialTheme.typography.bodyMedium)
                             val autoWindow = remember(id, discovered) { resolveAutoContextWindow(id, discovered[id]) }
+                            val hasReasoning = remember(id, discovered, protocol) {
+                                !discovered[id]?.reasoningLevels.isNullOrEmpty() ||
+                                    io.github.bytejuno.thetacore.chat.defaultReasoningLevelsForProtocol(protocol, id, null).isNotEmpty()
+                            }
                             val metaLabel = when {
                                 id in added && autoWindow != null -> strings.get(R.string.model_directory_added_context, formatContextWindowShort(autoWindow))
                                 id in added -> strings.get(R.string.model_directory_added)
                                 autoWindow != null -> strings.get(R.string.batch_d_context_window, formatContextWindowShort(autoWindow))
                                 else -> null
                             }
-                            if (metaLabel != null) Text(metaLabel,
-                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (metaLabel != null || hasReasoning) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    if (metaLabel != null) {
+                                        Text(
+                                            metaLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    if (hasReasoning) {
+                                        Text(
+                                            strings.get(R.string.model_remote_reasoning_badge),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
-            ThetaPrimaryButton(enabled = enabled && chosen.isNotEmpty(), onClick = { add(chosen) }, modifier = Modifier.fillMaxWidth()) {
+            if (onAddWithReasoning != null) {
+                ThetaDivider()
+                val summaryText = if (selectedReasoningLevels.isEmpty()) {
+                    strings.get(R.string.model_remote_reasoning_auto)
+                } else {
+                    strings.get(R.string.model_remote_reasoning_selected, selectedReasoningLevels.size)
+                }
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 40.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        strings.get(R.string.model_remote_reasoning_title),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    ThetaTextButton(
+                        onClick = { reasoningExpanded = !reasoningExpanded },
+                        enabled = enabled,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        Text(summaryText, style = MaterialTheme.typography.labelMedium)
+                        Spacer(Modifier.width(4.dp))
+                        ThetaExpandChevron(reasoningExpanded)
+                    }
+                }
+                ThetaExpandable(reasoningExpanded, spacing = 6.dp) {
+                    ReasoningEffortMultiSelectChips(
+                        options = protocolLevels,
+                        selected = selectedReasoningLevels,
+                        enabled = enabled,
+                        showAutoChip = true,
+                        autoSelected = selectedReasoningLevels.isEmpty(),
+                        onSelectAuto = { selectedReasoningLevels = emptyList() },
+                        onToggleLevel = { level ->
+                            selectedReasoningLevels = toggleReasoningLevelSelection(selectedReasoningLevels, level)
+                        },
+                    )
+                    Text(
+                        strings.get(R.string.model_remote_reasoning_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            ThetaPrimaryButton(
+                enabled = enabled && chosen.isNotEmpty(),
+                onClick = {
+                    val levels = selectedReasoningLevels.takeIf { it.isNotEmpty() }
+                    if (onAddWithReasoning != null) onAddWithReasoning(chosen, levels) else add(chosen)
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 Text(strings.get(R.string.model_remote_add_count, chosen.size))
             }
         }

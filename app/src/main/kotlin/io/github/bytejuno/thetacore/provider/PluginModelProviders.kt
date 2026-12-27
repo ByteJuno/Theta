@@ -42,7 +42,11 @@ internal data class ResolvedPluginProvider(
     val bound: BoundModelProvider,
     val models: List<ModelInfo>,
     val displayName: String,
+    val reasoningOverrides: Map<String, String?> = emptyMap(),
 ) {
+    private fun effectiveReasoning(info: ModelInfo): String? =
+        if (info.id in reasoningOverrides) reasoningOverrides[info.id] else info.defaultReasoningLevel
+
     // Built from host-owned metadata before entering the publication lock.
     val configured: ConfiguredProvider = run {
         val connection = ProviderConnection(
@@ -58,6 +62,10 @@ internal data class ResolvedPluginProvider(
                 alias = info.displayName.takeIf { it.isNotBlank() && it != info.id }?.take(MAX_PROFILE_NAME_CHARS),
                 chat = true,
                 image = false,
+                parameters = OpenAiParameters(
+                    maxOutputTokens = info.maxOutputTokens,
+                    reasoningLevel = effectiveReasoning(info),
+                ),
                 reasoningLevels = info.reasoningLevels,
             )
         }
@@ -66,6 +74,9 @@ internal data class ResolvedPluginProvider(
 
     private val modelsById = models.associateBy { it.id }
     private val snapshots = models.associate { it.id to buildSnapshot(it) }
+
+    fun withReasoningOverride(modelId: String, level: String?): ResolvedPluginProvider =
+        copy(reasoningOverrides = reasoningOverrides + (modelId to level?.takeIf { it.isNotBlank() }))
 
     fun snapshot(modelId: String): OpenAiRunSnapshot = snapshots[modelId]
         ?: throw ProviderSettingsException(ProviderSettingsException.Failure.NOT_CONFIGURED)
@@ -77,7 +88,7 @@ internal data class ResolvedPluginProvider(
             model = info.id,
             parameters = OpenAiParameters(
                 maxOutputTokens = info.maxOutputTokens,
-                reasoningLevel = info.defaultReasoningLevel,
+                reasoningLevel = effectiveReasoning(info),
             ),
             compat = OpenAiChatConfig.Compat(
                 supportsImageInput = info.inputKinds == null || SdkMediaKind.IMAGE in info.inputKinds!!,
@@ -108,12 +119,25 @@ internal fun pluginModelProviderId(pluginId: String, extensionId: String): Strin
 internal interface PluginModelSelectionStore {
     fun read(): ModelRef?
     fun write(ref: ModelRef?)
+    fun readReasoningOverrides(providerId: String): Map<String, String?> = emptyMap()
+    fun writeReasoningOverride(ref: ModelRef, level: String?) {}
 }
 
 internal class MemoryPluginModelSelectionStore : PluginModelSelectionStore {
     @Volatile private var selected: ModelRef? = null
+    private val reasoning = java.util.concurrent.ConcurrentHashMap<ModelRef, String>()
     override fun read(): ModelRef? = selected
     override fun write(ref: ModelRef?) { selected = ref }
+    override fun readReasoningOverrides(providerId: String): Map<String, String?> =
+        reasoning.entries
+            .filter { it.key.providerId == providerId }
+            .associate { it.key.modelId to it.value.takeUnless { v -> v == NULL_SENTINEL } }
+    override fun writeReasoningOverride(ref: ModelRef, level: String?) {
+        reasoning[ref] = level?.takeIf { it.isNotBlank() } ?: NULL_SENTINEL
+    }
+    private companion object {
+        const val NULL_SENTINEL = "\u0000"
+    }
 }
 
 internal class AndroidPluginModelSelectionStore(context: Context) : PluginModelSelectionStore {
@@ -134,6 +158,28 @@ internal class AndroidPluginModelSelectionStore(context: Context) : PluginModelS
                 putString("model_id", ref.modelId)
             }
         }.apply()
+    }
+
+    override fun readReasoningOverrides(providerId: String): Map<String, String?> {
+        val prefix = "$REASONING_PREFIX$providerId|"
+        return buildMap {
+            prefs.all.forEach { (k, v) ->
+                if (k.startsWith(prefix) && v is String) {
+                    val modelId = k.removePrefix(prefix)
+                    if (modelId.isNotEmpty()) put(modelId, v.takeUnless { it == NULL_SENTINEL })
+                }
+            }
+        }
+    }
+
+    override fun writeReasoningOverride(ref: ModelRef, level: String?) {
+        val key = "$REASONING_PREFIX${ref.providerId}|${ref.modelId}"
+        prefs.edit().putString(key, level?.takeIf { it.isNotBlank() } ?: NULL_SENTINEL).apply()
+    }
+
+    private companion object {
+        const val REASONING_PREFIX = "reasoning|"
+        const val NULL_SENTINEL = "__default__"
     }
 }
 
@@ -225,7 +271,8 @@ internal class PluginModelProviderRegistry(
             val display = bound.provider.displayName.trim().take(MAX_PROFILE_NAME_CHARS).ifEmpty { bound.extensionId }
             val models = bound.provider.listModels(sdkCredentials("${bound.pluginId}/${bound.extensionId}") { "" })
             val frozen = freezePluginModels(models)
-            ResolvedPluginProvider(bound, frozen, display)
+            val overrides = selectionStore.readReasoningOverrides(bound.providerId)
+            ResolvedPluginProvider(bound, frozen, display, overrides)
         }
         var finished = false
         try {
@@ -240,6 +287,19 @@ internal class PluginModelProviderRegistry(
     fun isPluginProvider(providerId: String): Boolean = synchronized(lock) {
         pruneLocked()
         providerId in resolved
+    }
+
+    fun updateReasoningLevel(ref: ModelRef, level: String?) {
+        val normalized = level?.takeIf { it.isNotBlank() }
+        synchronized(lock) {
+            pruneLocked()
+            val current = resolved[ref.providerId] ?: return
+            if (current.models.none { it.id == ref.modelId }) return
+            selectionStore.writeReasoningOverride(ref, normalized)
+            resolved[ref.providerId] = current.withReasoningOverride(ref.modelId, normalized)
+            mutableProviders.value = resolved.values.map { it.configured }
+            mutableRevision.value++
+        }
     }
 
     fun selectPluginModel(ref: ModelRef?) {

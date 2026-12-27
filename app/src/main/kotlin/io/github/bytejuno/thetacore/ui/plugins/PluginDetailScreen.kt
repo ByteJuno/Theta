@@ -49,6 +49,7 @@ import io.github.bytejuno.thetacore.settings.Md3SettingsShell
 import io.github.bytejuno.thetacore.settings.MiuixSettingsShell
 import io.github.bytejuno.thetacore.settings.SettingsBackSurface
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
+import io.github.bytejuno.thetacore.settings.SettingsCodeBlock
 import io.github.bytejuno.thetacore.settings.SettingsReadingWidth
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
@@ -116,20 +117,21 @@ internal fun PluginDetailScreen(
                 SettingsSectionTitle(strings.get(R.string.plugin_detail_overview))
                 PluginCard {
                     PluginPackageHeading(
-                        strings.get(R.string.package_name_version, plugin.manifest.name, plugin.manifest.version),
-                        plugin.manifest.id, PluginIconSpec.code(plugin),
-                    )
-                    Text(
-                        strings.get(
+                        title = strings.get(R.string.package_name_version, plugin.manifest.name, plugin.manifest.version),
+                        subtitle = strings.get(
                             R.string.plugin_detail_meta,
                             plugin.manifest.version,
                             plugin.manifest.versionCode,
                             plugin.manifest.apiLevel,
                         ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        icon = PluginIconSpec.code(plugin),
+                        trailing = {
+                            SettingsStatusBadge(
+                                label = strings.get(plugin.status),
+                                positive = plugin.enabled && !plugin.pendingDelete,
+                            )
+                        },
                     )
-                    PluginBadge(strings.get(plugin.status))
                     plugin.updateObservation?.let { HostUpdateObservation(it) }
                     if (availableUpdate != null) {
                         ThetaPrimaryButton(
@@ -374,13 +376,7 @@ internal fun PluginDetailScreen(
                                     }
                                 }
                                 if (logsOpen) {
-                                    logs.forEach { line ->
-                                        Text(
-                                            line,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
+                                    SettingsCodeBlock(text = io.github.bytejuno.thetacore.plugin.joinDiagnosticsLines(logs))
                                 }
                             }
                         }

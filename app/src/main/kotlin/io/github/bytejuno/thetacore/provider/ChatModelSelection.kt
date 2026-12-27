@@ -103,6 +103,7 @@ internal fun rememberChatModelSelection(
                         }.catalog(chat)
                     }
                     val base = if (pluginProviders.isPluginProvider(ref.providerId)) {
+                        pluginProviders.updateReasoningLevel(ref, level)
                         store.readProviderCatalog()
                     } else {
                         store.updateChatModelReasoningLevel(ref, level)
