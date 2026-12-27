@@ -4,11 +4,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -26,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -42,6 +48,7 @@ import io.github.bytejuno.thetacore.settings.Md3SettingsShell
 import io.github.bytejuno.thetacore.settings.MiuixLink
 import io.github.bytejuno.thetacore.settings.MiuixSettingsCard
 import io.github.bytejuno.thetacore.settings.LocalHostBackSurfaceRegistry
+import io.github.bytejuno.thetacore.settings.LocalSettingsOverscrollCallback
 import io.github.bytejuno.thetacore.settings.LocalSettingsSidePadding
 import io.github.bytejuno.thetacore.settings.LocalSettingsTopBarPadding
 import io.github.bytejuno.thetacore.settings.MiuixSettingsShell
@@ -133,7 +140,7 @@ internal object HostThetaUiKit : ThetaUiKit {
         MaterialText(
             text = text,
             modifier = modifier,
-            style = base,
+            style = base.copy(lineHeightStyle = EditorialLineHeightStyle),
             color = color,
             maxLines = maxLines,
             overflow = overflow,
@@ -179,11 +186,21 @@ internal object HostThetaUiKit : ThetaUiKit {
                 ) {
                     val topPadding = LocalSettingsTopBarPadding.current.calculateTopPadding()
                     val sidePadding = LocalSettingsSidePadding.current
-                    Box(Modifier.fillMaxSize().scrollEndHaptic().overScrollVertical()) {
+                    val onOverscroll = LocalSettingsOverscrollCallback.current
+                    Box(
+                        Modifier.fillMaxSize()
+                            .scrollEndHaptic()
+                            .overScrollVertical(onOffsetChanged = { onOverscroll?.invoke(it) }),
+                    ) {
                         UnclippedVerticalScroll(Modifier.fillMaxSize().padding(top = topPadding)) {
                             Column(
-                                Modifier.fillMaxWidth().padding(start = sidePadding + 12.dp, end = sidePadding + 12.dp, top = 6.dp, bottom = 28.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                Modifier.fillMaxWidth().padding(
+                                    start = sidePadding + 12.dp,
+                                    end = sidePadding + 12.dp,
+                                    top = 8.dp,
+                                    bottom = 32.dp,
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 content()
                                 actions()
@@ -259,6 +276,42 @@ internal object HostThetaUiKit : ThetaUiKit {
     ) {
         val colors = MaterialTheme.colorScheme
         val hyper = LocalThetaThemeTokens.current.hyper
+        if (hyper) {
+            Column(
+                modifier.fillMaxWidth().wrapContentWidth().widthIn(max = 440.dp).padding(horizontal = 24.dp, vertical = 36.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (icon != null) {
+                    WithSafeSquircle {
+                        Box(
+                            Modifier.size(48.dp).squircleSurface(color = colors.surfaceContainerHigh, cornerRadius = thetaCorner(Corner.TILE)),
+                            contentAlignment = Alignment.Center,
+                        ) { icon() }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                }
+                MaterialText(
+                    title,
+                    style = MaterialTheme.typography.titleMedium.copy(lineHeightStyle = EditorialLineHeightStyle),
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                )
+                MaterialText(
+                    message,
+                    style = MaterialTheme.typography.bodyMedium.copy(lineHeightStyle = EditorialLineHeightStyle),
+                    color = colors.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                if (actionLabel != null && onAction != null) {
+                    Spacer(Modifier.height(8.dp))
+                    ThetaTonalButton(onClick = onAction, enabled = actionEnabled) {
+                        MaterialText(actionLabel)
+                    }
+                }
+            }
+            return
+        }
         Card(modifier = modifier) {
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp),
@@ -266,21 +319,12 @@ internal object HostThetaUiKit : ThetaUiKit {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (icon != null) {
-                    if (hyper) {
-                        WithSafeSquircle {
-                            Box(
-                                Modifier.size(48.dp).squircleSurface(color = colors.primaryContainer, cornerRadius = thetaCorner(Corner.TILE)),
-                                contentAlignment = Alignment.Center,
-                            ) { icon() }
-                        }
-                    } else {
-                        Surface(
-                            shape = CircleShape,
-                            color = colors.primaryContainer,
-                            modifier = Modifier.size(48.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) { icon() }
-                        }
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.primaryContainer,
+                        modifier = Modifier.size(48.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) { icon() }
                     }
                 }
                 MaterialText(title, style = MaterialTheme.typography.titleMedium)
@@ -481,6 +525,7 @@ internal object HostThetaUiKit : ThetaUiKit {
             onSelect = onSelect,
             modifier = modifier,
             enabled = enabled,
+            contentPadding = PaddingValues(0.dp),
             compact = compact,
         )
     }

@@ -26,12 +26,15 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role as SemanticsRole
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.protocol.ModelErrorCode
 import io.github.bytejuno.thetacore.agent.run.RunState
 import io.github.bytejuno.thetacore.ui.theme.Corner
+import io.github.bytejuno.thetacore.ui.theme.EditorialLineHeightStyle
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
@@ -114,19 +117,24 @@ private fun RecoveryCompactButton(
     val cornerRadius = thetaCorner(Corner.CONTROL)
     val containerColor = when (style) {
         RecoveryButtonStyle.PRIMARY -> colors.primary
-        RecoveryButtonStyle.TONAL_PRIMARY -> colors.primary.copy(alpha = if (isDark) 0.22f else 0.11f)
-        RecoveryButtonStyle.SECONDARY -> if (isDark) colors.surfaceContainerHigh else colors.surfaceContainerHighest.copy(alpha = 0.72f)
+        RecoveryButtonStyle.TONAL_PRIMARY -> colors.primary.copy(alpha = if (isDark) 0.20f else 0.11f)
+        RecoveryButtonStyle.SECONDARY -> if (isDark) colors.surfaceContainerHigh else colors.surfaceContainerLowest
     }
     val contentColor = when (style) {
         RecoveryButtonStyle.PRIMARY -> colors.onPrimary
         RecoveryButtonStyle.TONAL_PRIMARY -> colors.primary
         RecoveryButtonStyle.SECONDARY -> colors.onSurface
     }
+    val borderColor = when (style) {
+        RecoveryButtonStyle.PRIMARY -> null
+        RecoveryButtonStyle.TONAL_PRIMARY -> colors.primary.copy(alpha = if (isDark) 0.28f else 0.18f)
+        RecoveryButtonStyle.SECONDARY -> colors.outlineVariant.copy(alpha = if (isDark) 0.24f else 0.32f)
+    }
     val buttonRow: @Composable () -> Unit = {
         Row(
             modifier = Modifier
                 .heightIn(min = 36.dp)
-                .padding(horizontal = 12.dp, vertical = 7.dp)
+                .padding(horizontal = 13.dp, vertical = 7.dp)
                 .alpha(if (enabled) 1f else 0.42f),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -141,28 +149,41 @@ private fun RecoveryCompactButton(
             }
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.Medium,
+                    lineHeightStyle = EditorialLineHeightStyle,
+                ),
                 color = contentColor,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
     if (tokens.hyper) {
         val source = remember { MutableInteractionSource() }
         WithSafeSquircle {
-            Box(
-                modifier = Modifier
-                    .hyperPressScale(enabled, source)
-                    .squircleSurface(
-                        color = containerColor.copy(alpha = if (enabled) containerColor.alpha else containerColor.alpha * 0.6f),
+            val surfaceMod = Modifier
+                .hyperPressScale(enabled, source)
+                .squircleSurface(
+                    color = containerColor.copy(alpha = if (enabled) containerColor.alpha else containerColor.alpha * 0.6f),
+                    cornerRadius = cornerRadius,
+                )
+                .let { mod ->
+                    if (borderColor != null) mod.squircleBorder(
+                        0.5.dp,
+                        if (enabled) borderColor else borderColor.copy(alpha = 0.5f),
                         cornerRadius = cornerRadius,
-                    )
-                    .clickable(
-                        enabled = enabled,
-                        role = SemanticsRole.Button,
-                        interactionSource = source,
-                        indication = null,
-                        onClick = onClick,
-                    ),
+                    ) else mod
+                }
+            Box(
+                modifier = surfaceMod.clickable(
+                    enabled = enabled,
+                    role = SemanticsRole.Button,
+                    interactionSource = source,
+                    indication = null,
+                    onClick = onClick,
+                ),
                 contentAlignment = Alignment.Center,
             ) { buttonRow() }
         }
@@ -170,9 +191,10 @@ private fun RecoveryCompactButton(
         Surface(
             onClick = onClick,
             enabled = enabled,
-            shape = RoundedCornerShape(cornerRadius),
+            shape = thetaShape(Corner.CONTROL),
             color = if (enabled) containerColor else containerColor.copy(alpha = containerColor.alpha * 0.6f),
             contentColor = contentColor,
+            border = borderColor?.let { BorderStroke(0.5.dp, if (enabled) it else it.copy(alpha = 0.5f)) },
         ) { buttonRow() }
     }
 }

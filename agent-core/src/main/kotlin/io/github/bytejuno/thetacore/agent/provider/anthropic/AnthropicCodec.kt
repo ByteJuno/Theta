@@ -73,9 +73,10 @@ class AnthropicCodec(private val config: AnthropicConfig, private val mediaReade
                 if (choice is ToolChoice.Named) put("name", choice.name)
                 if (choice != ToolChoice.None) request.parallelToolCalls?.let { put("disable_parallel_tool_use", !it) }
             }
-            request.reasoningLevel?.let { putJsonObject("thinking") { put("type", "adaptive") } }
-            if (request.reasoningLevel != null || request.responseSchema != null) putJsonObject("output_config") {
-                request.reasoningLevel?.let { put("effort", it) }
+            val activeEffort = request.reasoningLevel?.takeUnless { it.equals("none", ignoreCase = true) }
+            activeEffort?.let { putJsonObject("thinking") { put("type", "adaptive") } }
+            if (activeEffort != null || request.responseSchema != null) putJsonObject("output_config") {
+                activeEffort?.let { put("effort", it) }
                 request.responseSchema?.let { schema -> putJsonObject("format") { put("type", "json_schema"); put("schema", schema) } }
             }
             request.temperature?.let { put("temperature", it) }; request.topP?.let { put("top_p", it) }

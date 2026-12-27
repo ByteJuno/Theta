@@ -170,12 +170,19 @@ internal fun buildImportedModel(
     id: String,
     discovered: DiscoveredModel? = null,
     template: ProviderTemplate? = null,
+    overrideReasoningLevels: List<String>? = null,
 ): EnabledModel {
     val base = anthropicTemplateModel(template, id)
     val alias = base.alias ?: discovered?.displayName?.takeIf(::validProfileDisplayName)
     val contextWindow = resolveAutoContextWindow(id, discovered, base.contextWindow)
     val catalogMaxOutput = base.catalogMaxOutputTokens ?: discovered?.maxOutputTokens?.takeIf { it > 0 }
-    return base.copy(alias = alias, contextWindow = contextWindow, catalogMaxOutputTokens = catalogMaxOutput)
+    val reasoningLevels = overrideReasoningLevels ?: base.reasoningLevels ?: discovered?.reasoningLevels
+    return base.copy(
+        alias = alias,
+        contextWindow = contextWindow,
+        catalogMaxOutputTokens = catalogMaxOutput,
+        reasoningLevels = reasoningLevels,
+    )
 }
 
 /** Backfill missing metadata from remote discovery without overwriting explicit user values. */
@@ -186,10 +193,18 @@ internal fun backfillDiscoveredModelMetadata(
     val remote = discoveredById[model.modelId]
     val nextContext = model.contextWindow ?: resolveAutoContextWindow(model.modelId, remote)
     val nextCatalogOutput = model.catalogMaxOutputTokens ?: remote?.maxOutputTokens?.takeIf { it > 0 }
-    if (nextContext == model.contextWindow && nextCatalogOutput == model.catalogMaxOutputTokens) {
+    val nextReasoning = model.reasoningLevels ?: remote?.reasoningLevels
+    if (nextContext == model.contextWindow &&
+        nextCatalogOutput == model.catalogMaxOutputTokens &&
+        nextReasoning == model.reasoningLevels
+    ) {
         model
     } else {
-        model.copy(contextWindow = nextContext, catalogMaxOutputTokens = nextCatalogOutput)
+        model.copy(
+            contextWindow = nextContext,
+            catalogMaxOutputTokens = nextCatalogOutput,
+            reasoningLevels = nextReasoning,
+        )
     }
 }
 

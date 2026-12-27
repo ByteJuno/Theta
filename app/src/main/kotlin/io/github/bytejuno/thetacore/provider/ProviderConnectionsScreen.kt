@@ -509,6 +509,11 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                     .map { buildImportedModel(it, discoveredById[it], templateSource) }
                 remoteSheet = false
             },
+            onAddWithReasoning = { ids, reasoningLevels ->
+                models = models + ids.filter { id -> models.none { it.modelId == id } }
+                    .map { buildImportedModel(it, discoveredById[it], templateSource, overrideReasoningLevels = reasoningLevels) }
+                remoteSheet = false
+            },
         )
     }
     selectedModel?.let { id -> models.firstOrNull { it.modelId == id }?.let { model -> key(id) {

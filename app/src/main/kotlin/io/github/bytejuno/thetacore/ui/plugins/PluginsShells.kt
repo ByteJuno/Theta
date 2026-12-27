@@ -30,7 +30,6 @@ internal fun MiuixPluginsShell(
             title = strings.get(R.string.plugins_title),
             onBack = onBack,
             backDescription = strings.get(R.string.chat_back),
-            subtitle = strings.get(R.string.api_level, THETA_API_LEVEL),
             headerAction = actions,
             headerContent = tabs,
             contentUnderTopBar = true,
@@ -50,7 +49,6 @@ internal fun Md3PluginsShell(
             onBack = onBack,
             scroll = scroll,
             backDescription = strings.get(R.string.chat_back),
-            subtitle = strings.get(R.string.api_level, THETA_API_LEVEL),
             headerAction = actions,
             headerContent = tabs,
         ) { content(Modifier) }

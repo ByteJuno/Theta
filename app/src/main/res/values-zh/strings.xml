@@ -647,4 +647,22 @@
     <string name="access_hub_daily">日常使用与通知</string>
     <string name="access_hub_control">设备控制</string>
     <string name="access_hub_enabled">已开启 %1$d / %2$d 项</string>
+    <string name="reasoning_level_none">关闭</string>
+    <string name="reasoning_level_default">默认</string>
+    <string name="reasoning_level_minimal">极低</string>
+    <string name="reasoning_level_low">低</string>
+    <string name="reasoning_level_medium">中</string>
+    <string name="reasoning_level_high">高</string>
+    <string name="reasoning_level_xhigh">超高</string>
+    <string name="reasoning_level_max">最大</string>
+    <string name="model_reasoning_support_title">支持深度思考</string>
+    <string name="model_reasoning_levels_select_title">可选思考强度（多选）</string>
+    <string name="model_reasoning_levels_select_hint">多选该模型或网关支持的思考强度；开启思考时默认档位始终可用，可在聊天页随时切换。</string>
+    <string name="model_reasoning_default_title">默认思考强度</string>
+    <string name="model_reasoning_restore_auto">恢复自动</string>
+    <string name="model_remote_reasoning_title">思考强度设置</string>
+    <string name="model_remote_reasoning_auto">自动检测</string>
+    <string name="model_remote_reasoning_selected">已选 %1$d 项</string>
+    <string name="model_remote_reasoning_hint">批量应用于本次导入的全部模型；未选择时将按模型元数据和家族自动检测。</string>
+    <string name="model_remote_reasoning_badge">思考</string>
 </resources>

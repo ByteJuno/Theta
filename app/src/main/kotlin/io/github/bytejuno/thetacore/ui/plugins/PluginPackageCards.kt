@@ -26,6 +26,9 @@ import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsEmptyStateCard
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.font.FontWeight
+import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
+import io.github.bytejuno.thetacore.ui.theme.EditorialLineHeightStyle
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaDropdownMenu
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
@@ -56,22 +59,29 @@ internal fun DataPackages(
         PluginCard {
             val manifest = plugin.record.selection?.manifest
             PluginPackageHeading(
-                manifest?.let { strings.get(R.string.package_name_version, it.name, it.version) }
+                title = manifest?.let { strings.get(R.string.package_name_version, it.name, it.version) }
                     ?: strings.get(R.string.recorded_version, plugin.id, plugin.state.version),
-                plugin.id, PluginIconSpec.data(plugin.id, plugin.record.selection),
+                subtitle = manifest?.let {
+                    strings.get(
+                        R.string.package_capabilities,
+                        it.provides.takeIf { p -> p.isNotEmpty() }?.joinToString() ?: strings.get(R.string.none),
+                        it.declares.takeIf { d -> d.isNotEmpty() }?.joinToString() ?: strings.get(R.string.none),
+                    )
+                },
+                icon = PluginIconSpec.data(plugin.id, plugin.record.selection),
+                trailing = {
+                    SettingsStatusBadge(strings.get(plugin.status), positive = plugin.state.enabled && !plugin.state.pendingDelete)
+                },
             )
             if (manifest != null) {
-                Text(strings.get(
-                    R.string.package_capabilities,
-                    manifest.provides.takeIf { it.isNotEmpty() }?.joinToString() ?: strings.get(R.string.none),
-                    manifest.declares.takeIf { it.isNotEmpty() }?.joinToString() ?: strings.get(R.string.none),
-                ), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 PluginBadge(strings.get(R.string.plugin_env_none_required))
             }
-            PluginBadge(strings.get(plugin.status))
             availableUpdates[plugin.id]?.let { upd ->
-                ThetaSecondaryButton(onClick = { onUpdatePlugin(plugin.id, upd.versionCode) }) {
-                    Text(strings.get(R.string.plugin_update_to_version, upd.version))
+                ThetaSecondaryButton(
+                    onClick = { onUpdatePlugin(plugin.id, upd.versionCode) },
+                    cornerRadius = thetaCorner(Corner.CONTROL),
+                ) {
+                    Text(strings.get(R.string.plugin_update_to_version, upd.version), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (manifest == null) Text(strings.get(R.string.recorded_digest, plugin.state.sha256),
@@ -115,8 +125,27 @@ internal fun CodePackages(
     }
     plugins.forEach { plugin ->
         PluginCard {
-            PluginPackageHeading(strings.get(R.string.package_name_version, plugin.manifest.name, plugin.manifest.version),
-                plugin.manifest.id, PluginIconSpec.code(plugin))
+            val summaryParts = listOfNotNull(
+                plugin.tools.size.takeIf { it > 0 }?.let { strings.get(R.string.plugin_capabilities_summary_tools, it) },
+                plugin.agentHooks.size.takeIf { it > 0 }?.let { strings.get(R.string.plugin_capabilities_summary_hooks, it) },
+                plugin.slashCommands.size.takeIf { it > 0 }?.let { strings.get(R.string.plugin_capabilities_summary_commands, it) },
+                plugin.chatSurfaces.size.takeIf { it > 0 }?.let { strings.get(R.string.plugin_capabilities_summary_surfaces, it) },
+                plugin.externalSessionGroups.size.takeIf { it > 0 }?.let { strings.get(R.string.plugin_capabilities_summary_sessions, it) },
+                plugin.modelProviders.size.takeIf { it > 0 }?.let { strings.get(R.string.plugin_capabilities_summary_providers, it) },
+            )
+            val summarySubtitle = summaryParts.takeIf { it.isNotEmpty() }
+                ?.let { io.github.bytejuno.thetacore.plugin.formatCapabilitySummary(it) }
+            PluginPackageHeading(
+                title = strings.get(R.string.package_name_version, plugin.manifest.name, plugin.manifest.version),
+                subtitle = summarySubtitle,
+                icon = PluginIconSpec.code(plugin),
+                trailing = {
+                    SettingsStatusBadge(
+                        label = strings.get(plugin.status),
+                        positive = plugin.enabled && !plugin.pendingDelete,
+                    )
+                },
+            )
             val unhealthyStates = setOf(
                 io.github.bytejuno.thetacore.sdk.HookRuntimeState.QUARANTINED,
                 io.github.bytejuno.thetacore.sdk.HookRuntimeState.CIRCUIT_OPEN,
@@ -128,29 +157,24 @@ internal fun CodePackages(
                 ?: hookStatusesForPlugin.firstOrNull { it.state == io.github.bytejuno.thetacore.sdk.HookRuntimeState.PENDING_RESTART }
                 ?: hookStatusesForPlugin.firstOrNull { it.state == io.github.bytejuno.thetacore.sdk.HookRuntimeState.ACTIVE }
                 ?: hookStatusesForPlugin.firstOrNull()
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                PluginBadge(strings.get(plugin.status))
-                plugin.embeddedHook?.let { hook ->
-                    PluginBadge(
-                        io.github.bytejuno.thetacore.hook.hookStatusBadgeLabel(
-                            strings = strings,
-                            status = representativeHook,
-                            enabled = representativeHook?.enabled ?: false,
-                            publishedVersion = representativeHook?.publishedVersionCode ?: hook.version,
-                        ),
-                    )
-                }
+            plugin.embeddedHook?.let { hook ->
+                SettingsStatusBadge(
+                    label = io.github.bytejuno.thetacore.hook.hookStatusBadgeLabel(
+                        strings = strings,
+                        status = representativeHook,
+                        enabled = representativeHook?.enabled ?: false,
+                        publishedVersion = representativeHook?.publishedVersionCode ?: hook.version,
+                    ),
+                    positive = representativeHook?.state == io.github.bytejuno.thetacore.sdk.HookRuntimeState.ACTIVE,
+                )
             }
             availableUpdates[plugin.manifest.id]?.let { upd ->
                 ThetaSecondaryButton(
                     enabled = !plugin.busy && !plugin.pendingDelete,
                     onClick = { onUpdatePlugin(plugin.manifest.id, upd.versionCode) },
+                    cornerRadius = thetaCorner(Corner.CONTROL),
                 ) {
-                    Text(strings.get(R.string.plugin_update_to_version, upd.version))
+                    Text(strings.get(R.string.plugin_update_to_version, upd.version), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
             }
             // Promote primary settings entry right below the status so it is one tap away.
@@ -162,15 +186,25 @@ internal fun CodePackages(
                     Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         .hyperPressScale(true, source)
                         .clickable(interactionSource = source, indication = if (tokens.hyper) null else LocalIndication.current) { onOpen(page) }
-                        .padding(vertical = tokens.smallGap),
+                        .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(page.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            page.title,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium, lineHeightStyle = EditorialLineHeightStyle),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                         page.summary?.takeIf { it.isNotBlank() }?.let { summary ->
-                            Text(summary, style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                summary,
+                                style = MaterialTheme.typography.bodySmall.copy(lineHeightStyle = EditorialLineHeightStyle),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                     ThetaRowArrow()
@@ -186,41 +220,29 @@ internal fun CodePackages(
                         ThetaSecondaryButton(
                             enabled = !plugin.busy && !plugin.pendingDelete,
                             onClick = { onPublishEmbeddedHook(plugin) },
+                            cornerRadius = thetaCorner(Corner.CONTROL),
                         ) {
                             Text(
                                 strings.get(
                                     if (hookStatusesForPlugin.isEmpty()) R.string.plugin_embedded_hook_publish_action
                                     else R.string.plugin_embedded_hook_update_action,
                                 ),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                         if (representativeHook != null && representativeHook.state in unhealthyStates) {
                             ThetaSecondaryButton(
                                 enabled = !plugin.busy && !plugin.pendingDelete,
                                 onClick = { onResetHookQuarantine(representativeHook.target) },
+                                cornerRadius = thetaCorner(Corner.CONTROL),
                             ) {
-                                Text(strings.get(R.string.hook_reset_quarantine))
+                                Text(strings.get(R.string.hook_reset_quarantine), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
                 }
-            }
-            val summaryParts = listOfNotNull(
-                plugin.tools.size.takeIf { it > 0 }?.let { strings.get(R.string.plugin_capabilities_summary_tools, it) },
-                plugin.agentHooks.size.takeIf { it > 0 }?.let { strings.get(R.string.plugin_capabilities_summary_hooks, it) },
-                plugin.slashCommands.size.takeIf { it > 0 }?.let { strings.get(R.string.plugin_capabilities_summary_commands, it) },
-                plugin.chatSurfaces.size.takeIf { it > 0 }?.let { strings.get(R.string.plugin_capabilities_summary_surfaces, it) },
-                plugin.externalSessionGroups.size.takeIf { it > 0 }?.let { strings.get(R.string.plugin_capabilities_summary_sessions, it) },
-                plugin.modelProviders.size.takeIf { it > 0 }?.let { strings.get(R.string.plugin_capabilities_summary_providers, it) },
-            )
-            if (summaryParts.isNotEmpty()) {
-                Text(
-                    io.github.bytejuno.thetacore.plugin.formatCapabilitySummary(summaryParts),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
             SettingsCardDivider(insetStart = 0.dp)
             var moreMenu by remember(plugin.manifest.id) { mutableStateOf(false) }
@@ -233,7 +255,14 @@ internal fun CodePackages(
                     onClick = { onToggle(plugin) },
                     modifier = Modifier.weight(1f, fill = false),
                     enabled = !plugin.busy && !plugin.pendingDelete,
-                ) { Text(strings.get(R.string.toggle_plugin, if (plugin.enabled) strings.get(R.string.disable) else strings.get(R.string.enable), plugin.manifest.name), maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                    contentColor = if (plugin.enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                ) {
+                    Text(
+                        strings.get(R.string.toggle_plugin, if (plugin.enabled) strings.get(R.string.disable) else strings.get(R.string.enable), plugin.manifest.name),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (onOpenDetail != null) {
                         ThetaTextButton(onClick = { onOpenDetail(plugin) }) {
@@ -280,15 +309,39 @@ internal fun CodePackages(
 }
 
 @Composable
-internal fun PluginPackageHeading(title: String, subtitle: String?, icon: PluginIconSpec) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        PluginIcon(icon)
+internal fun PluginPackageHeading(
+    title: String,
+    subtitle: String?,
+    icon: PluginIconSpec,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PluginIcon(icon, framed = true)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeightStyle = EditorialLineHeightStyle,
+                ),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.labelSmall.copy(lineHeightStyle = EditorialLineHeightStyle),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
+        trailing?.invoke()
     }
 }
 
