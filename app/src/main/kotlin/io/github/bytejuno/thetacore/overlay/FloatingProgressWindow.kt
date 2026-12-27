@@ -104,11 +104,6 @@ internal class FloatingProgressWindow(
     }
 
     private var snapAnimator: ValueAnimator? = null
-    private var entryStartDelayMs: Long = 0L
-
-    fun prepareMinimizeLanding(delayMs: Long = 120L) {
-        entryStartDelayMs = delayMs.coerceAtLeast(0L)
-    }
 
     fun refreshTheme() {
         val current = view ?: return
@@ -131,10 +126,8 @@ internal class FloatingProgressWindow(
                 configuration = Configuration(context.resources.configuration)
                 params.type = resolved.windowType
                 params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                val landingDelay = entryStartDelayMs
-                entryStartDelayMs = 0L
                 resolved.manager.addView(created, params)
-                animateDockIn(created, landingDelay)
+                animateDockIn(created)
                 host = resolved
                 view = created
             }
@@ -147,20 +140,17 @@ internal class FloatingProgressWindow(
         }
     }
 
-    private fun animateDockIn(target: View, startDelayMs: Long) {
+    private fun animateDockIn(target: View) {
         if (!ValueAnimator.areAnimatorsEnabled()) return
         target.alpha = 0f
-        target.scaleX = 0.88f
-        target.scaleY = 0.88f
-        target.translationY = context.dp(18).toFloat()
+        target.scaleX = 0.96f
+        target.scaleY = 0.96f
         target.animate()
             .alpha(1f)
             .scaleX(1f)
             .scaleY(1f)
-            .translationY(0f)
-            .setStartDelay(startDelayMs)
-            .setDuration(240L)
-            .setInterpolator(android.view.animation.PathInterpolator(0.18f, 0.92f, 0.24f, 1.0f))
+            .setDuration(160L)
+            .setInterpolator(android.view.animation.PathInterpolator(0.2f, 0.9f, 0.3f, 1.0f))
             .start()
     }
 
@@ -181,7 +171,6 @@ internal class FloatingProgressWindow(
     private fun remove() {
         snapAnimator?.cancel()
         snapAnimator = null
-        entryStartDelayMs = 0L
         val previous = view ?: return
         previous.animate().cancel()
         val manager = host?.manager
