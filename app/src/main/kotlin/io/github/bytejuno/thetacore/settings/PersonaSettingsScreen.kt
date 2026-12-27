@@ -8,10 +8,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
+import io.github.bytejuno.thetacore.chat.AssistantPromptConfig
+import io.github.bytejuno.thetacore.chat.AssistantPromptLimits
 import io.github.bytejuno.thetacore.chat.CharacterEditor
 import io.github.bytejuno.thetacore.chat.CharacterLibraryActions
 import io.github.bytejuno.thetacore.chat.CharacterLibraryHeaderActions
@@ -22,7 +25,13 @@ import io.github.bytejuno.thetacore.chat.rememberCharacterLibraryState
 import io.github.bytejuno.thetacore.chat.rememberChatPersonaSelection
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
+import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.uiStrings
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun IdentityTabs(personas: Boolean, enabled: Boolean, switch: () -> Unit) {
@@ -44,6 +53,11 @@ internal fun IdentitiesScreen(
     onCharacterStarted: () -> Unit,
 ) {
     val persona = rememberChatPersonaSelection(host)
+    val assistantConfig by host.assistantSettings.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    var assistantBusy by remember { mutableStateOf(false) }
+    var assistantSaved by remember { mutableStateOf(false) }
+    var assistantError by remember { mutableStateOf(false) }
     val charActions = remember(host) { CharacterLibraryActions(host.chat) }
     val characters = rememberCharacterLibraryState(charActions)
     var personas by rememberSaveable(initialPersonas) { mutableStateOf(initialPersonas) }
@@ -66,6 +80,30 @@ internal fun IdentitiesScreen(
         back = back,
         onPlugins = onPlugins,
         onCharacterStarted = onCharacterStarted,
+        assistantConfig = assistantConfig,
+        assistantBusy = assistantBusy,
+        assistantSaved = assistantSaved,
+        assistantError = assistantError,
+        onToggleSmartRouting = { enabled ->
+            scope.launch {
+                assistantBusy = true; assistantError = false; assistantSaved = false
+                try { host.assistantSettings.setSmartRoutingEnabled(enabled) }
+                catch (c: CancellationException) { throw c }
+                catch (_: Exception) { assistantError = true }
+                finally { assistantBusy = false }
+            }
+        },
+        onSaveDefaultPrompt = { prompt ->
+            scope.launch {
+                assistantBusy = true; assistantError = false; assistantSaved = false
+                try {
+                    host.assistantSettings.setDefaultSystemPrompt(prompt)
+                    assistantSaved = true
+                } catch (c: CancellationException) { throw c }
+                catch (_: Exception) { assistantError = true }
+                finally { assistantBusy = false }
+            }
+        },
     )
 }
 
@@ -82,6 +120,12 @@ internal fun IdentitiesContent(
     back: () -> Unit,
     onPlugins: (() -> Unit)?,
     onCharacterStarted: () -> Unit,
+    assistantConfig: AssistantPromptConfig? = null,
+    assistantBusy: Boolean = false,
+    assistantSaved: Boolean = false,
+    assistantError: Boolean = false,
+    onToggleSmartRouting: ((Boolean) -> Unit)? = null,
+    onSaveDefaultPrompt: ((String) -> Unit)? = null,
 ) {
     val strings = uiStrings()
     val tokens = LocalThetaThemeTokens.current
@@ -124,6 +168,12 @@ internal fun IdentitiesContent(
                     enabled = personaEnabled,
                     onPlugins = onPlugins,
                     select = onSelectPersona,
+                    assistantConfig = assistantConfig,
+                    assistantBusy = assistantBusy,
+                    assistantSaved = assistantSaved,
+                    assistantError = assistantError,
+                    onToggleSmartRouting = onToggleSmartRouting,
+                    onSaveDefaultPrompt = onSaveDefaultPrompt,
                 )
             } else {
                 CharacterLibraryTabContent(
@@ -140,18 +190,61 @@ internal fun IdentitiesContent(
 internal fun PersonaSettingsScreen(host: ThetaApplication, enabled: Boolean, back: () -> Unit,
     onPlugins: (() -> Unit)?, onCharacters: () -> Unit) {
     val persona = rememberChatPersonaSelection(host)
-    PersonaSettingsContent(persona.state, enabled, back, onPlugins, persona::load, persona::select, onCharacters)
+    val assistantConfig by host.assistantSettings.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    var assistantBusy by remember { mutableStateOf(false) }
+    var assistantSaved by remember { mutableStateOf(false) }
+    var assistantError by remember { mutableStateOf(false) }
+    PersonaSettingsContent(
+        state = persona.state,
+        enabled = enabled,
+        back = back,
+        onPlugins = onPlugins,
+        reload = persona::load,
+        select = persona::select,
+        onCharacters = onCharacters,
+        assistantConfig = assistantConfig,
+        assistantBusy = assistantBusy,
+        assistantSaved = assistantSaved,
+        assistantError = assistantError,
+        onToggleSmartRouting = { smart ->
+            scope.launch {
+                assistantBusy = true; assistantError = false; assistantSaved = false
+                try { host.assistantSettings.setSmartRoutingEnabled(smart) }
+                catch (c: CancellationException) { throw c }
+                catch (_: Exception) { assistantError = true }
+                finally { assistantBusy = false }
+            }
+        },
+        onSaveDefaultPrompt = { prompt ->
+            scope.launch {
+                assistantBusy = true; assistantError = false; assistantSaved = false
+                try {
+                    host.assistantSettings.setDefaultSystemPrompt(prompt)
+                    assistantSaved = true
+                } catch (c: CancellationException) { throw c }
+                catch (_: Exception) { assistantError = true }
+                finally { assistantBusy = false }
+            }
+        },
+    )
 }
 
 @Composable
 internal fun PersonaSettingsContent(state: ChatPersonaState,
     enabled: Boolean, back: () -> Unit, onPlugins: (() -> Unit)?, reload: () -> Unit,
-    select: (String?) -> Unit, onCharacters: () -> Unit) {
+    select: (String?) -> Unit, onCharacters: () -> Unit,
+    assistantConfig: AssistantPromptConfig? = null,
+    assistantBusy: Boolean = false,
+    assistantSaved: Boolean = false,
+    assistantError: Boolean = false,
+    onToggleSmartRouting: ((Boolean) -> Unit)? = null,
+    onSaveDefaultPrompt: ((String) -> Unit)? = null) {
     val strings = uiStrings()
     SettingsPage(
         strings.get(R.string.identity_title),
         back,
-        canGoBack = !state.busy,
+        canGoBack = !state.busy && !assistantBusy,
         headerAction = {
             SettingsHeaderTextAction(
                 label = strings.get(R.string.settings_persona_refresh),
@@ -161,7 +254,18 @@ internal fun PersonaSettingsContent(state: ChatPersonaState,
         },
     ) {
         IdentityTabs(true, !state.busy, onCharacters)
-        PersonaSettingsBody(state, enabled, onPlugins, select)
+        PersonaSettingsBody(
+            state = state,
+            enabled = enabled,
+            onPlugins = onPlugins,
+            select = select,
+            assistantConfig = assistantConfig,
+            assistantBusy = assistantBusy,
+            assistantSaved = assistantSaved,
+            assistantError = assistantError,
+            onToggleSmartRouting = onToggleSmartRouting,
+            onSaveDefaultPrompt = onSaveDefaultPrompt,
+        )
     }
 }
 
@@ -171,6 +275,12 @@ internal fun PersonaSettingsTabContent(
     enabled: Boolean,
     onPlugins: (() -> Unit)?,
     select: (String?) -> Unit,
+    assistantConfig: AssistantPromptConfig? = null,
+    assistantBusy: Boolean = false,
+    assistantSaved: Boolean = false,
+    assistantError: Boolean = false,
+    onToggleSmartRouting: ((Boolean) -> Unit)? = null,
+    onSaveDefaultPrompt: ((String) -> Unit)? = null,
 ) {
     val tokens = LocalThetaThemeTokens.current
     val sidePadding = LocalSettingsSidePadding.current
@@ -186,7 +296,18 @@ internal fun PersonaSettingsTabContent(
             ),
         verticalArrangement = Arrangement.spacedBy(tokens.contentGap),
     ) {
-        PersonaSettingsBody(state, enabled, onPlugins, select)
+        PersonaSettingsBody(
+            state = state,
+            enabled = enabled,
+            onPlugins = onPlugins,
+            select = select,
+            assistantConfig = assistantConfig,
+            assistantBusy = assistantBusy,
+            assistantSaved = assistantSaved,
+            assistantError = assistantError,
+            onToggleSmartRouting = onToggleSmartRouting,
+            onSaveDefaultPrompt = onSaveDefaultPrompt,
+        )
         Spacer(Modifier.height(16.dp))
     }
 }
@@ -197,10 +318,113 @@ private fun ColumnScope.PersonaSettingsBody(
     enabled: Boolean,
     onPlugins: (() -> Unit)?,
     select: (String?) -> Unit,
+    assistantConfig: AssistantPromptConfig? = null,
+    assistantBusy: Boolean = false,
+    assistantSaved: Boolean = false,
+    assistantError: Boolean = false,
+    onToggleSmartRouting: ((Boolean) -> Unit)? = null,
+    onSaveDefaultPrompt: ((String) -> Unit)? = null,
 ) {
     val strings = uiStrings()
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
+
+    if (assistantConfig != null) {
+        var promptDraft by remember(assistantConfig.defaultSystemPrompt) {
+            mutableStateOf(assistantConfig.defaultSystemPrompt)
+        }
+        val dirty = promptDraft.trim() != assistantConfig.defaultSystemPrompt.trim()
+        val overLimit = promptDraft.length > AssistantPromptLimits.MAX_DEFAULT_PROMPT_CHARS
+        SettingsSectionTitle(strings.get(R.string.assistant_settings_section))
+        SettingsCard {
+            Column(
+                Modifier.fillMaxWidth().padding(tokens.pageInset),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            strings.get(R.string.assistant_smart_routing_title),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            strings.get(R.string.assistant_smart_routing_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                    ThetaSwitch(
+                        checked = assistantConfig.smartRoutingEnabled,
+                        enabled = !assistantBusy && onToggleSmartRouting != null,
+                        onCheckedChange = { onToggleSmartRouting?.invoke(it) },
+                    )
+                }
+                SettingsCardDivider(insetStart = 0.dp)
+                ThetaTextField(
+                    value = promptDraft,
+                    onValueChange = { next ->
+                        if (next.length <= AssistantPromptLimits.MAX_DEFAULT_PROMPT_CHARS) promptDraft = next
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !assistantBusy && onSaveDefaultPrompt != null,
+                    minLines = 4,
+                    maxLines = 10,
+                    isError = overLimit,
+                    label = { Text(strings.get(R.string.assistant_default_prompt_label)) },
+                    placeholder = { Text(strings.get(R.string.assistant_default_prompt_placeholder)) },
+                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        strings.get(
+                            R.string.assistant_default_prompt_count,
+                            promptDraft.length,
+                            AssistantPromptLimits.MAX_DEFAULT_PROMPT_CHARS,
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (overLimit) colors.error else colors.onSurfaceVariant,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (promptDraft.isNotEmpty() || assistantConfig.defaultSystemPrompt.isNotEmpty()) {
+                            ThetaTextButton(
+                                enabled = !assistantBusy && onSaveDefaultPrompt != null,
+                                onClick = {
+                                    promptDraft = String()
+                                    onSaveDefaultPrompt?.invoke(String())
+                                },
+                            ) { Text(strings.get(R.string.assistant_default_prompt_clear)) }
+                        }
+                        ThetaPrimaryButton(
+                            enabled = !assistantBusy && dirty && !overLimit && onSaveDefaultPrompt != null,
+                            onClick = { onSaveDefaultPrompt?.invoke(promptDraft) },
+                        ) { Text(strings.get(R.string.assistant_default_prompt_save)) }
+                    }
+                }
+                if (assistantSaved && !dirty) {
+                    Text(
+                        strings.get(R.string.assistant_default_prompt_saved),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.primary,
+                    )
+                }
+                if (assistantError) {
+                    Text(
+                        strings.get(R.string.assistant_default_prompt_save_failed),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.error,
+                    )
+                }
+            }
+        }
+    }
+
     if (state.busy) ThetaLinearProgress(Modifier.fillMaxWidth())
     val isEmptyState = !state.busy && !state.error &&
         state.personas.isEmpty() && state.selection.id == null && !state.selection.unavailable
@@ -224,16 +448,41 @@ private fun ColumnScope.PersonaSettingsBody(
         SettingsHintText(strings.get(R.string.chat_persona_recovered))
     }
     if (isEmptyState) {
-        SettingsEmptyStateCard(
-            R.drawable.ic_settings_persona,
-            strings.get(R.string.settings_personas_empty_title),
-            strings.get(R.string.settings_personas_empty_hint),
-            strings.get(R.string.settings_open_extensions),
-            onAction = onPlugins,
-        )
+        if (assistantConfig != null) {
+            SettingsSectionTitle(strings.get(R.string.assistant_persona_packages_section))
+            SettingsCard {
+                Column(
+                    Modifier.fillMaxWidth().padding(tokens.pageInset),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        strings.get(R.string.assistant_persona_packages_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                    if (onPlugins != null) {
+                        ThetaTextButton(onClick = onPlugins) {
+                            Text(strings.get(R.string.settings_open_extensions))
+                        }
+                    }
+                }
+            }
+        } else {
+            SettingsEmptyStateCard(
+                R.drawable.ic_settings_persona,
+                strings.get(R.string.settings_personas_empty_title),
+                strings.get(R.string.settings_personas_empty_hint),
+                strings.get(R.string.settings_open_extensions),
+                onAction = onPlugins,
+            )
+        }
         return
     }
-    SettingsSectionTitle(strings.get(R.string.chat_persona))
+    SettingsSectionTitle(
+        strings.get(
+            if (assistantConfig != null) R.string.assistant_persona_packages_section else R.string.chat_persona,
+        ),
+    )
     SettingsCard {
         SettingsRadioRow(
             label = strings.get(R.string.chat_persona_none),

@@ -1,0 +1,24 @@
+<resources>
+    <string name="assistant_settings_section">智能助理</string>
+    <string name="assistant_smart_routing_title">智能助理与插件路由</string>
+    <string name="assistant_smart_routing_desc">自动向模型注入 Theta 助理基础指令与已启用插件、MCP 和脚本的能力地图，让模型优先选对工具。</string>
+    <string name="assistant_default_prompt_label">全局默认助手提示词</string>
+    <string name="assistant_default_prompt_placeholder">可选的全局指令，切换任意模型自动生效（例如回复风格、插件偏好、日常办事习惯）…</string>
+    <string name="assistant_default_prompt_count">%1$d / %2$d</string>
+    <string name="assistant_default_prompt_save">保存提示词</string>
+    <string name="assistant_default_prompt_clear">清空</string>
+    <string name="assistant_default_prompt_saved">已保存，下一轮对话在所有模型生效。</string>
+    <string name="assistant_default_prompt_save_failed">保存助手设置失败。</string>
+    <string name="assistant_persona_packages_section">人设数据包</string>
+    <string name="assistant_persona_packages_empty">尚未安装人设数据包。你可以直接使用上方的全局默认提示词，或前往「扩展与插件」安装人设包。</string>
+
+    <string name="assistant_routing_hint_section">助理调用备注</string>
+    <string name="assistant_routing_hint_desc">可选的一句话备注，告诉 Theta 什么场景优先调用该扩展，会自动加入已启用插件能力地图。</string>
+    <string name="assistant_routing_hint_label">告诉助理何时优先调用</string>
+    <string name="assistant_routing_hint_plugin_placeholder">例如：查快递、控制智能家居时优先调用这个插件</string>
+    <string name="assistant_routing_hint_mcp_placeholder">例如：查 GitHub PR、Issue 或文档时优先调用此服务</string>
+    <string name="assistant_routing_hint_save">保存备注</string>
+    <string name="assistant_routing_hint_clear">清空</string>
+    <string name="assistant_routing_hint_saved">调用备注已保存。</string>
+    <string name="assistant_routing_hint_preview">助理备注：%1$s</string>
+</resources>

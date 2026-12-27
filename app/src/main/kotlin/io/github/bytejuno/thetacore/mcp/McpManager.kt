@@ -74,7 +74,7 @@ internal class McpManager(private val store: McpConnectionStore, private val sco
             }
         }
     }
-    suspend fun save(id: String?, name: String, url: String, enabled: Boolean, token: String?, header: String) =
+    suspend fun save(id: String?, name: String, url: String, enabled: Boolean, token: String?, header: String): String =
         withContext(Dispatchers.IO) { mutex.withLock {
             if (!admissionAllowedLocked() && enabled) throw McpSettingsException()
             val old = credentials { store.read() }.firstOrNull { it.id == id }
@@ -88,8 +88,9 @@ internal class McpManager(private val store: McpConnectionStore, private val sco
             if (old != null && old.url != value.url) calls.disconnect(value.id, forget = true)
             states.value = (states.value.filterNot { it.id == value.id } + view(value, if (enabled) "refreshing" else "disabled"))
             if (enabled) startLocked(value)
+            value.id
         } }
-    suspend fun replaceUnreadable(name: String, url: String, token: String, header: String) =
+    suspend fun replaceUnreadable(name: String, url: String, token: String, header: String): String =
         withContext(Dispatchers.IO) { mutex.withLock {
             val value = McpConnection(UUID.randomUUID().toString(), name.trim(), validateMcpUrl(url.trim()),
                 false, token, header)
@@ -99,6 +100,7 @@ internal class McpManager(private val store: McpConnectionStore, private val sco
             calls.clear()
             states.value = listOf(view(value, "disabled"))
             errors.value = false; recovery.value = false
+            value.id
         } }
     suspend fun enable(id: String, enabled: Boolean) = withContext(Dispatchers.IO) { mutex.withLock {
         if (!admissionAllowedLocked() && enabled) throw McpSettingsException()

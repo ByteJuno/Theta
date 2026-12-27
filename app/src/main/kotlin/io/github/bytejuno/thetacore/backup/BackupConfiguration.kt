@@ -31,6 +31,9 @@ internal fun backupConfiguration(context: Context): List<BackupTarget> {
         config("chat-persona.json", { output -> runBlocking {
             output.outputStream().use { PersonaSerializer.writeTo(PersonaSettings(ownerRoot).current(), it) }
         } }, { file -> runBlocking { file.inputStream().use { PersonaSerializer.readFrom(it) } }; Unit }),
+        config(AssistantPromptSettings.FILE_NAME, { output ->
+            output.writeBytes(AssistantPromptCodec.encode(AssistantPromptSettings(ownerRoot).current()))
+        }, { file -> AssistantPromptCodec.decode(file.readBytes()); Unit }),
         config("voice-preferences", { output -> runBlocking {
             val buffer = Buffer()
             VoiceSerializer.writeTo(VoicePreferences.inDirectory(ownerRoot).data.first(), buffer)

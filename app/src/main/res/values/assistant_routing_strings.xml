@@ -1,0 +1,24 @@
+<resources>
+    <string name="assistant_settings_section">Smart Assistant</string>
+    <string name="assistant_smart_routing_title">Smart assistant &amp; plugin routing</string>
+    <string name="assistant_smart_routing_desc">Include Theta\'s assistant instructions and a live map of enabled plugins, MCP servers, and scripts so the model prefers the right tool first.</string>
+    <string name="assistant_default_prompt_label">Global default assistant prompt</string>
+    <string name="assistant_default_prompt_placeholder">Optional instructions applied across all models (reply style, tool preferences, daily habits)…</string>
+    <string name="assistant_default_prompt_count">%1$d / %2$d</string>
+    <string name="assistant_default_prompt_save">Save prompt</string>
+    <string name="assistant_default_prompt_clear">Clear</string>
+    <string name="assistant_default_prompt_saved">Saved. Applies to the next turn across all models.</string>
+    <string name="assistant_default_prompt_save_failed">Could not save assistant settings.</string>
+    <string name="assistant_persona_packages_section">Persona packages</string>
+    <string name="assistant_persona_packages_empty">No persona packages installed. You can use the global prompt above or install persona packages from Extensions.</string>
+
+    <string name="assistant_routing_hint_section">Assistant routing note</string>
+    <string name="assistant_routing_hint_desc">Optional one-line note telling Theta when to prefer this extension. Included automatically in the enabled extensions map.</string>
+    <string name="assistant_routing_hint_label">When should Theta use this?</string>
+    <string name="assistant_routing_hint_plugin_placeholder">e.g. Prefer this plugin for package tracking or smart-home control</string>
+    <string name="assistant_routing_hint_mcp_placeholder">e.g. Prefer this server for GitHub PRs, issues, or docs</string>
+    <string name="assistant_routing_hint_save">Save note</string>
+    <string name="assistant_routing_hint_clear">Clear</string>
+    <string name="assistant_routing_hint_saved">Routing note saved.</string>
+    <string name="assistant_routing_hint_preview">Assistant note: %1$s</string>
+</resources>

@@ -51,6 +51,7 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
                 "theta.mcp.credentials.v1", "theta-mcp-credentials-v1", allowKeyRecovery = true)), hostToolsOwner) { crashRecovery.dataAdmissionAllowed }
     }
     internal val personaSettings by lazy { io.github.bytejuno.thetacore.chat.PersonaSettings(noBackupFilesDir) }
+    internal val assistantSettings by lazy { io.github.bytejuno.thetacore.chat.AssistantPromptSettings(noBackupFilesDir) }
     /** Process-wide shared HTTP transport so chat runs reuse one OkHttp connection pool. */
     internal val modelTransport by lazy {
         io.github.bytejuno.thetacore.agent.transport.OkHttpModelTransport()
@@ -155,9 +156,15 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
                 buildMap {
                     mcp.connections.value.forEach { put("mcp/${it.id}", it.name) }
                     plugins.plugins.forEach { put(it.manifest.id, it.manifest.name) }
+                    io.github.bytejuno.thetacore.plugin.script.ScriptRuntime.get(this@ThetaApplication)
+                        .manager.entries.value.forEach { entry ->
+                            if (entry.isZipPackage) put("script/${entry.namespace}", entry.name)
+                        }
                 }
             },
             onGroupDeleted = { gid -> automation.tasks.clearGroupReferences(gid) },
+            assistantGuidanceEnabled = true,
+            assistantSettingsProvider = { assistantSettings.current() },
         )
     }
     private val hostToolsOwner = CoroutineScope(SupervisorJob() + Dispatchers.IO)
