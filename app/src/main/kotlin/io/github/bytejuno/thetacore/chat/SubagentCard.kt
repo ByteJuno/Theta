@@ -234,7 +234,7 @@ internal fun SubagentTaskRow(number: Int, row: Subtask, stop: (() -> Unit)?,
                     Modifier.fillMaxWidth(), maxLines = 5, placeholder = { Text(strings.get(R.string.subagents_follow_up)) })
                 ThetaTextButton({
                     val prompt = strings.get(R.string.subagents_resume_prompt, row.childId)
-                    failed = !appendDraft(if (inspect != null || followUp.isBlank()) prompt else prompt + "\n" + followUp.trim())
+                    failed = !appendDraft(if (inspect != null || followUp.isBlank()) prompt else prompt + '\n' + followUp.trim())
                 }) {
                     Text(strings.get(R.string.subagents_resume_draft))
                 }
