@@ -97,7 +97,8 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
             if (fraction == null) name(current)
             else strings.get(R.string.timeline_task_progress, name(current), (fraction * 100).toInt())
         }
-        failures > 0 || repeated != null || calls.isEmpty() -> null
+        // Keep short completed traces fully folded. Long ranges are useful only while collapsed.
+        failures > 0 || repeated != null || calls.size <= 2 || expanded -> null
         working -> null
         else -> {
             val first = name(calls.first())
