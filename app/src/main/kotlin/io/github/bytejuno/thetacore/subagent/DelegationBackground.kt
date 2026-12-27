@@ -36,7 +36,7 @@ internal class DelegationBackground(
         try {
             val watch = wake.registerTimerWatch(session, minutes * 60 + 60,
                 "Check host_subagent_run action=result batch_id=${JsonPrimitive(call)}. If unavailable, verify effects before retrying.",
-                cancelCondition = WakeupCancelCondition.NEVER, exactWakeup = false)
+                cancelCondition = WakeupCancelCondition.NEVER, exactWakeup = false, originCallId = call)
             job.invokeOnCompletion { cause ->
                 jobs.remove(key, job)
                 scope.launch {

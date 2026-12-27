@@ -213,6 +213,7 @@ internal class SessionWatchTool(
             intervalSeconds = intervalSeconds,
             spec = probeSpec.copy(baselineHash = canonicalWatchHash(initial.outputText)),
             cancelCondition = cancelCondition,
+            originCallId = env.callId,
         )
         return buildRegisteredWatchResult(watch, intervalSeconds, timeoutSeconds)
     }
@@ -273,6 +274,7 @@ internal class SessionWatchTool(
             intervalSeconds = intervalSeconds,
             spec = probeSpec.copy(baselineHash = canonicalWatchHash(initial.outputText)),
             cancelCondition = cancelCondition,
+            originCallId = env.callId,
         )
         return buildRegisteredWatchResult(watch, intervalSeconds, timeoutSeconds)
     }

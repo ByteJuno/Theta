@@ -2481,6 +2481,138 @@ class ChatSessionOwnerTest {
         } finally { f.close(); root.deleteRecursively() }
     }
 
+    @Test fun wakeupRegisteredInLaterStepSupersedesEarlierStepUnknownInSameCompletedRun() = runBlocking {
+        val root = Files.createTempDirectory("chat-wake-causal").toFile()
+        val count = AtomicInteger()
+        val callIds = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val twoStepTool = object : Tool {
+            override val id = "write"
+            override val spec = ToolSpec("write", "test write", schema, risk = ToolRisk.WRITE, timeoutMs = 5_000)
+            override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult {
+                callIds += env.callId
+                return if (count.incrementAndGet() == 1) {
+                    ToolResult("timed out", effect = ToolEffect.UNKNOWN)
+                } else {
+                    ToolResult("watch registered", effect = ToolEffect.APPLIED)
+                }
+            }
+        }
+        val twoStepProvider = object : ModelProvider {
+            var requests = 0
+            override fun executionMode(request: ChatRequest) = ModelExecutionMode.GENERATION_ONLY
+            override fun chat(request: ChatRequest, auth: Credentials): Flow<ModelEvent> = flow {
+                emit(Events.started("resp-${++requests}", "model"))
+                when (requests) {
+                    1 -> {
+                        emit(Events.toolStart(0, "wire-1", "host_clock")); emit(Events.toolDelta(0, "{}")); emit(Events.end(0))
+                        emit(Events.finished(FinishReason.TOOL_CALLS))
+                    }
+                    2 -> {
+                        emit(Events.toolStart(0, "wire-2", "host_clock")); emit(Events.toolDelta(0, "{}")); emit(Events.end(0))
+                        emit(Events.finished(FinishReason.TOOL_CALLS))
+                    }
+                    else -> {
+                        emit(Events.text(0, "Watching background job.")); emit(Events.end(0))
+                        emit(Events.finished(FinishReason.STOP))
+                    }
+                }
+            }
+        }
+        val f = fixture(root, count, twoStepProvider, twoStepTool)
+        try {
+            f.owner.open().join(); f.owner.send("merge and watch").join()
+            // Step 1: UNKNOWN tool call.
+            await { f.owner.state.value.records.values.any { it.pending != null } }
+            val step1 = f.owner.state.value.records.values.single { it.pending != null }
+            f.owner.decide(step1.callId, step1.pending!!.id, Decision.ALLOW_ONCE).join()
+            // Step 2: model observes step 1 UNKNOWN and registers wakeup in a strictly later step.
+            await { f.owner.state.value.records.values.any { it.pending != null && it.callId != step1.callId } }
+            val step2 = f.owner.state.value.records.values.single { it.pending != null }
+            f.owner.decide(step2.callId, step2.pending!!.id, Decision.ALLOW_ONCE).join()
+            await { !f.owner.state.value.active }
+
+            val id = requireNotNull(f.owner.state.value.sessionId)
+            assertEquals(2, callIds.size)
+            val unknownCallId = callIds[0]
+            val wakeupOriginCallId = callIds[1]
+            f.owner.newSession().join()
+            f.store.openHistory(id).use { disk ->
+                // Without originCallId (or with the UNKNOWN call itself), wakeup stays conservatively blocked.
+                assertEquals(R.string.queue_block_unknown, chatBlockReason(disk, f.host, ignoreSupersededUnknown = true))
+                assertEquals(
+                    R.string.queue_block_unknown,
+                    chatBlockReason(disk, f.host, ignoreSupersededUnknown = true, wakeupOriginCallId = unknownCallId),
+                )
+                // With the strictly later succeeded originCallId in the same completed run, wakeup is allowed.
+                assertNull(
+                    chatBlockReason(disk, f.host, ignoreSupersededUnknown = true, wakeupOriginCallId = wakeupOriginCallId),
+                )
+                // Ordinary user queue / fork safety check without ignoreSupersededUnknown remains blocked.
+                assertEquals(R.string.queue_block_unknown, chatBlockReason(disk, f.host))
+            }
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
+    @Test fun wakeupRegisteredBeforeLaterUnknownRemainsBlocked() = runBlocking {
+        val root = Files.createTempDirectory("chat-wake-later-unknown").toFile()
+        val count = AtomicInteger()
+        val callIds = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val twoStepTool = object : Tool {
+            override val id = "write"
+            override val spec = ToolSpec("write", "test write", schema, risk = ToolRisk.WRITE, timeoutMs = 5_000)
+            override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult {
+                callIds += env.callId
+                return if (count.incrementAndGet() == 1) {
+                    ToolResult("watch registered", effect = ToolEffect.APPLIED)
+                } else {
+                    ToolResult("timed out after watch", effect = ToolEffect.UNKNOWN)
+                }
+            }
+        }
+        val twoStepProvider = object : ModelProvider {
+            var requests = 0
+            override fun executionMode(request: ChatRequest) = ModelExecutionMode.GENERATION_ONLY
+            override fun chat(request: ChatRequest, auth: Credentials): Flow<ModelEvent> = flow {
+                emit(Events.started("resp-${++requests}", "model"))
+                when (requests) {
+                    1 -> {
+                        emit(Events.toolStart(0, "wire-1", "host_clock")); emit(Events.toolDelta(0, "{}")); emit(Events.end(0))
+                        emit(Events.finished(FinishReason.TOOL_CALLS))
+                    }
+                    2 -> {
+                        emit(Events.toolStart(0, "wire-2", "host_clock")); emit(Events.toolDelta(0, "{}")); emit(Events.end(0))
+                        emit(Events.finished(FinishReason.TOOL_CALLS))
+                    }
+                    else -> {
+                        emit(Events.text(0, "Done.")); emit(Events.end(0))
+                        emit(Events.finished(FinishReason.STOP))
+                    }
+                }
+            }
+        }
+        val f = fixture(root, count, twoStepProvider, twoStepTool)
+        try {
+            f.owner.open().join(); f.owner.send("watch then unknown").join()
+            await { f.owner.state.value.records.values.any { it.pending != null } }
+            val step1 = f.owner.state.value.records.values.single { it.pending != null }
+            f.owner.decide(step1.callId, step1.pending!!.id, Decision.ALLOW_ONCE).join()
+            await { f.owner.state.value.records.values.any { it.pending != null && it.callId != step1.callId } }
+            val step2 = f.owner.state.value.records.values.single { it.pending != null }
+            f.owner.decide(step2.callId, step2.pending!!.id, Decision.ALLOW_ONCE).join()
+            await { !f.owner.state.value.active }
+
+            val id = requireNotNull(f.owner.state.value.sessionId)
+            val earlierWatchCallId = callIds[0]
+            f.owner.newSession().join()
+            f.store.openHistory(id).use { disk ->
+                assertEquals(
+                    R.string.queue_block_unknown,
+                    chatBlockReason(disk, f.host, ignoreSupersededUnknown = true, wakeupOriginCallId = earlierWatchCallId),
+                )
+            }
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
     @Test fun unknownEffectsBlockForkAndAutomaticQueueDespiteCompletedAnswer() = runBlocking {
         val root = Files.createTempDirectory("chat-fork-unknown").toFile()
         val count = AtomicInteger(); val f = fixture(root, count, provider(), tool(count, ToolResult("unknown", effect = ToolEffect.UNKNOWN)))

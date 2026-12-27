@@ -720,6 +720,7 @@ class SessionWakeupCoordinatorTest {
                 notifyOnExit = true,
                 notifyAfterSeconds = null,
                 wakeupPrompt = null,
+                originCallId = "call-origin-1",
             )
             listeners["term-new"]?.invoke(
                 TerminalSessionExitEvent(
@@ -738,6 +739,8 @@ class SessionWakeupCoordinatorTest {
             val blockedSummary = coordinator.watchesBySession.value["s1"]?.single()
             assertEquals(true, blockedSummary?.blocked)
             assertEquals(io.github.bytejuno.thetacore.R.string.queue_block_unknown, blockedSummary?.blockedReasonRes)
+            val persistedEvent = SessionWakeupStore(dir).read().pendingEvents.single()
+            assertEquals("call-origin-1", persistedEvent.originCallId)
         } finally {
             scope.cancel()
             dir.deleteRecursively()

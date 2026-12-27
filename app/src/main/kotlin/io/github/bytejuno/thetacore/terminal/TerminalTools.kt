@@ -39,6 +39,7 @@ internal typealias TerminalBgWatchRegistrar = suspend (
     notifyOnExit: Boolean,
     notifyAfterSeconds: Int?,
     wakeupPrompt: String?,
+    originCallId: String?,
 ) -> String?
 
 /** Host callback cancelling reactive wakeup watches and pending exit events for stopped terminals. */
@@ -246,7 +247,7 @@ private class TerminalBgManageTool(
                 }
                 val shouldWatch = !env.unattended && !isDaemon && (notifyOnExit || notifyAfterSeconds != null)
                 val watchNote = if (shouldWatch) {
-                    registerWatch?.invoke(env.sessionId, info.sessionId, info.label, notifyOnExit, notifyAfterSeconds, wakeupPrompt)
+                    registerWatch?.invoke(env.sessionId, info.sessionId, info.label, notifyOnExit, notifyAfterSeconds, wakeupPrompt, env.callId)
                 } else null
                 val structured = buildJsonObject {
                     put("sessionId", info.sessionId)

@@ -309,22 +309,51 @@ internal fun chatBlockReason(
     host: HostToolExecutionService,
     allowInterrupted: Boolean = false,
     ignoreSupersededUnknown: Boolean = false,
+    wakeupOriginCallId: String? = null,
 ): Int? {
     if (host.submissionsClosed) return R.string.queue_block_restart
     if (disk.hasPendingIntent() || disk.pendingStep(host.ledger) != null) return R.string.queue_block_step
     if (disk.retryReconciliation() != null) return R.string.queue_block_unknown
     val records = requireNotNull(host.sessionStore).records().filter { it.input.sessionId == disk.sessionId }
     if (records.any { it.restartRequired }) return R.string.queue_block_restart
+    val result = disk.chatResult()
     val relevantChains = if (ignoreSupersededUnknown) disk.wakeupEffectChains() else null
     val unknownScope = if (relevantChains != null) {
         records.filter { it.input.taskChainId in relevantChains }
     } else records
+    val supersededOrigin = if (
+        ignoreSupersededUnknown &&
+        !wakeupOriginCallId.isNullOrBlank() &&
+        result?.state == RunState.COMPLETED
+    ) {
+        val originRecord = records.firstOrNull { it.input.binding.callId == wakeupOriginCallId }
+        val originRevision = disk.callRevision(wakeupOriginCallId)
+        if (originRecord != null &&
+            originRevision != null &&
+            originRecord.state == Status.SUCCEEDED &&
+            (relevantChains == null || originRecord.input.taskChainId in relevantChains)
+        ) {
+            originRecord to originRevision
+        } else null
+    } else null
     if (unknownScope.any { record ->
-            (record.result?.effect == Effect.UNKNOWN || record.evidence.any { it.outcome?.effect == Effect.UNKNOWN }) &&
+            val hasUnknown = (record.result?.effect == Effect.UNKNOWN || record.evidence.any { it.outcome?.effect == Effect.UNKNOWN }) &&
                 record.isolation?.resolution != RecoveryResolution.VERIFIED_CLEAR
+            if (!hasUnknown) {
+                false
+            } else if (supersededOrigin != null) {
+                val (originRecord, originRevision) = supersededOrigin
+                val sameRun = record.input.taskChainId == originRecord.input.taskChainId &&
+                    record.input.runId == originRecord.input.runId
+                val unknownRevision = disk.callRevision(record.input.binding.callId)
+                // Only exempt an earlier-step UNKNOWN in the exact same completed run that the
+                // model already observed before registering this wakeup in a strictly later step.
+                !(sameRun && unknownRevision != null && unknownRevision < originRevision)
+            } else {
+                true
+            }
         }) return R.string.queue_block_unknown
     if (host.ledger.sessionDeletionBlocked(disk.sessionId)) return R.string.queue_block_tool
-    val result = disk.chatResult()
     if (result?.serverExecutionUnknown == true) return R.string.queue_block_unknown
     if (disk.chatRecoveryIdentity()?.unattended == true) return R.string.queue_block_run
     if (disk.checkpointInfo()?.kind?.let { it !in setOf("VIEW", "COMPLETE") } == true) return R.string.queue_block_run
