@@ -174,6 +174,7 @@ class AutoContextCompactionTest {
         val steps = 48
         val main = ScriptProvider(List(steps) { toolCallStep(it + 1, "q$it") } + listOf(
             listOf(Events.failed(modelError(ModelErrorCode.CONTEXT_TOO_LONG, "smaller provider window"))),
+            listOf(Events.failed(modelError(ModelErrorCode.OVERLOADED, "temporary overload"))),
             finalAnswer(),
         ))
         val summaries = ScriptProvider(List(steps) { finalAnswer("compact summary $it") })
@@ -189,7 +190,7 @@ class AutoContextCompactionTest {
             ).run()
             assertEquals(RunState.COMPLETED, result.state, result.reason)
             assertTrue(summaries.requests.size > 12)
-            assertEquals(steps + 2, main.requests.size)
+            assertEquals(steps + 3, main.requests.size)
             assertEquals(steps, submitted.size)
             assertEquals(2 * steps + 2, history.snapshot().messages.size)
             main.requests.forEach { validateHistory(it.messages) }

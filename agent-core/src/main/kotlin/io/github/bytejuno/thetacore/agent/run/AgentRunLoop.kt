@@ -851,7 +851,7 @@ class AgentRunLoop(
                 // Summary reservations consume the task budget, but are not new assistant turns.
                 // Inherited steps remain conservative evidence of a previously started run.
                 if (canRemoveReasoning(effectiveRequest, terminal.error, mode, steps - summarySteps, reducer.assistantMessage(),
-                        confirmedGenerationResponse, reasoningRemoved || reasoningOutputObserved) && retries < limits.maxRetries) {
+                        confirmedGenerationResponse, reasoningRemoved || reasoningOutputObserved) && summaryBudgetSpent() < limits.maxRetries) {
                     reasoningCapabilities.unsupported(target, effectiveRequest)
                     config = copyRequest(object : ChatRequest by config { override val reasoningLevel: String? = null }, emptyList())
                     reasoningRemoved = true; retries++; causes[key] = n + 1
@@ -859,7 +859,7 @@ class AgentRunLoop(
                     continue
                 }
                 if (terminal.error.code == ModelErrorCode.UNSUPPORTED_PARAMETER && terminal.error.param == "cache_control" &&
-                    !cacheDisabled && effectiveRequest.messages.any { it.cacheBreakpoint } && retries < limits.maxRetries) {
+                    !cacheDisabled && effectiveRequest.messages.any { it.cacheBreakpoint } && summaryBudgetSpent() < limits.maxRetries) {
                     cacheDisabled = true; retries++
                     persistAccounting()
                     continue
@@ -1112,7 +1112,9 @@ class AgentRunLoop(
     private suspend fun recover(decision: RecoveryDecision, error: ModelError?, request: ChatRequest): Boolean {
         val action = decision.action ?: return false
         if (action == RecoveryAction.REMOVE_PARAMETER && isReasoningParameter(error?.param)) return false
-        if (retries >= limits.maxRetries || decision.delayMs > limits.maxRetryWaitMs) return false
+        // A durable rolling summary is not a failed model request. Keep the original
+        // per-cause caps, wait ceiling, and uncertainty checks for every actual retry.
+        if (summaryBudgetSpent() >= limits.maxRetries || decision.delayMs > limits.maxRetryWaitMs) return false
         val proposal = try {
             when (action) {
                 RecoveryAction.RETRY -> RecoveryProposal(target, request)

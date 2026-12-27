@@ -9,6 +9,13 @@ import io.github.bytejuno.thetacore.agent.run.RunState
 // Reasons can originate in tool exceptions or old persisted records. Never echo arbitrary text,
 // even after token-pattern replacement: keys do not have a universal recognizable format.
 internal const val MAX_DIAGNOSTIC_REASON_INPUT = 512
+internal fun contextPressureHint(reason: String?, code: ModelErrorCode?): Int? = when {
+    reason?.startsWith("Request budget exceeded") == true -> R.string.context_local_pressure
+    code == ModelErrorCode.CONTEXT_TOO_LONG || reason?.startsWith("Model error: CONTEXT_TOO_LONG") == true ->
+        R.string.context_provider_pressure
+    else -> null
+}
+
 internal fun diagnosticReason(reason: String): UiText {
     if (reason.length > MAX_DIAGNOSTIC_REASON_INPUT) return uiText(R.string.chat_diagnostic_omitted)
     if (reason == "Model error: PROTOCOL:END" || reason == "Model error: PROTOCOL:CALL")
@@ -56,4 +63,3 @@ internal fun chatDiagnostic(state: ChatState): UiText? {
         diagnosticReason(result.reason), result.steps.coerceAtLeast(0), result.retries.coerceAtLeast(0),
         uiText(if (result.serverExecutionUnknown) R.string.chat_diagnostic_unknown else R.string.chat_diagnostic_not_reported))
 }
-

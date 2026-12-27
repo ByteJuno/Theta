@@ -508,6 +508,9 @@ internal fun ChatRecoveryCard(
                             color = colors.onSurfaceVariant,
                         )
                     }
+                    if (!memoryBudgetPause) contextPressureHint(state.result?.reason, state.failureDetail?.code)?.let { hint ->
+                        Text(strings.get(hint), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    }
                     if (memoryBudgetPause) {
                         Text(
                             strings.get(R.string.chat_err_memory_budget_hint),
