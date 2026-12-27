@@ -29,13 +29,23 @@ class SqliteInvocationStore private constructor(
     private var bound = false
     /** Test-only fatal failure seam before publishing the confirmed record projection. */
     internal var afterCacheUpdate: () -> Unit = {}
-    private val recordsById = loadRecords().associateByTo(linkedMapOf()) { it.callId }
-    private var roots = BlobReferenceIndex(recordsById.values.filterNot { isSessionDeleted(it.input.sessionId) })
+    private val recordsById: LinkedHashMap<String, InvocationRecord>
+    private var roots: BlobReferenceIndex
     private val manifests = mutableMapOf<String, ByteArray>()
     internal var blobBytesRead = 0L
         private set
 
     init {
+        // Scope deletion lookups to this open only. Later mutations must consult the live database.
+        val records = loadRecords()
+        recordsById = records.associateByTo(linkedMapOf()) { it.callId }
+        val deleted = mutableMapOf<String, Boolean>()
+        val live = records.filterNot { record ->
+            val session = record.input.sessionId
+            deleted.getOrPut(session) { isSessionDeleted(session) }
+        }
+        verifyOwners(live)
+        roots = BlobReferenceIndex(live)
         roots.liveReferences().forEach(::verifyOwnedContent)
     }
 
@@ -77,6 +87,11 @@ class SqliteInvocationStore private constructor(
         require(db.longValue("SELECT count(*) FROM record_chunks c WHERE NOT EXISTS(SELECT 1 FROM invocations i WHERE i.call_id=c.call_id)") == 0L) { "Orphan record chunks" }
         val leases = records.filter { it.instance?.state == InstanceState.UNCONFIRMED }.mapNotNull { it.input.definition?.exclusiveResource }
         require(leases.distinct().size == leases.size) { "Contradictory active resource leases" }
+        records
+    } catch (error: StoreException) { throw error }
+    catch (error: Exception) { throw StoreException("Cannot read invocation ledger", cause = error) }
+
+    private fun verifyOwners(live: List<InvocationRecord>) = try {
         val owners = db.prepare("SELECT ${textColumn("call_id", 36)}, ${textColumn("hash", 64)} FROM invocation_contents").use { statement ->
             buildSet {
                 while (statement.step()) {
@@ -85,10 +100,9 @@ class SqliteInvocationStore private constructor(
                 }
             }
         }
-        require(owners == records.filterNot { isSessionDeleted(it.input.sessionId) }.flatMap { record -> record.blobReferences().map { record.callId to it.contentHash } }.toSet()) {
+        require(owners == live.flatMap { record -> record.blobReferences().map { record.callId to it.contentHash } }.toSet()) {
             "Corrupt content ownership index"
         }
-        records
     } catch (error: StoreException) { throw error }
     catch (error: Exception) { throw StoreException("Cannot read invocation ledger", cause = error) }
 
@@ -139,7 +153,7 @@ class SqliteInvocationStore private constructor(
             }
             require(count == ref.sizeBytes) { "Result content is incomplete" }
         }
-        require(digest.digest().joinToString("") { "%02x".format(it) } == ref.contentHash) { "Result content hash is corrupt" }
+        require(digest.digest().toHexString() == ref.contentHash) { "Result content hash is corrupt" }
         manifests[ref.contentHash] = manifest
     }
 

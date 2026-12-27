@@ -25,11 +25,22 @@ internal const val SESSION_PREVIEW_EMPTY = "0"
  * Bound the SQL projection before Android's CursorWindow or JSON sees damaged metadata.
  */
 internal fun AgentDatabase.readSessionPreview(sessionId: String): SessionPreview {
-    val text = sessionPreviewValue(sessionId)?.takeIf { it.startsWith("1") }?.substring(1)?.takeIf {
-        it.isNotEmpty() && it == compactSessionPreview(sequenceOf(it))
-    }
     val metadata = io.github.bytejuno.thetacore.agent.ledger.SessionMetadataStore(this).metadata(sessionId)
-    return metadata.copy(text = text)
+    return metadata.copy(text = previewText(sessionPreviewValue(sessionId)))
+}
+
+internal fun previewText(value: String?): String? = value?.takeIf { it.startsWith("1") }?.substring(1)?.takeIf {
+    it.isNotEmpty() && it == compactSessionPreview(sequenceOf(it))
+}
+
+internal fun decodePreview(bytes: ByteArray): String? {
+    if (bytes.size !in 1..SESSION_PREVIEW_BYTES) return null
+    return try {
+        HistoryFrameInput(ByteArrayInputStream(bytes)).use { frame ->
+            HistoryCodec.json.decodeFromString<String>(frame.readBytes().toString(Charsets.UTF_8))
+        }
+    } catch (_: IllegalArgumentException) { null }
+    catch (_: java.io.IOException) { null }
 }
 
 internal fun AgentDatabase.sessionPreviewValue(sessionId: String): String? = access {
@@ -37,13 +48,7 @@ internal fun AgentDatabase.sessionPreviewValue(sessionId: String): String? = acc
         q.bindText(1, sessionId); q.bindText(2, SESSION_PREVIEW_KEY)
         if (!q.step() || q.getLong(0) != 0L || q.isNull(1)) return@use null
         val bytes = q.getBlob(1)
-        if (bytes.size !in 1..SESSION_PREVIEW_BYTES || q.step()) return@use null
-        try {
-            HistoryFrameInput(ByteArrayInputStream(bytes)).use { frame ->
-                HistoryCodec.json.decodeFromString<String>(frame.readBytes().toString(Charsets.UTF_8))
-            }
-        } catch (_: IllegalArgumentException) { null }
-        catch (_: java.io.IOException) { null }
+        if (q.step()) null else decodePreview(bytes)
     }
 }
 

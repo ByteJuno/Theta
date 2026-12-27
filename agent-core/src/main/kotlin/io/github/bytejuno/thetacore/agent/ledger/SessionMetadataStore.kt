@@ -5,6 +5,10 @@ import io.github.bytejuno.thetacore.agent.run.HistoryCodec
 import io.github.bytejuno.thetacore.agent.run.HistoryMatch
 import io.github.bytejuno.thetacore.agent.run.SqliteRunHistory
 import io.github.bytejuno.thetacore.agent.run.SessionPreview
+import io.github.bytejuno.thetacore.agent.run.SESSION_PREVIEW_BYTES
+import io.github.bytejuno.thetacore.agent.run.SESSION_PREVIEW_KEY
+import io.github.bytejuno.thetacore.agent.run.decodePreview
+import io.github.bytejuno.thetacore.agent.run.previewText
 import io.github.bytejuno.thetacore.agent.run.TranscriptSlice
 
 const val SESSION_TITLE_LIMIT = 120
@@ -396,7 +400,7 @@ class SessionMetadataStore(private val database: AgentDatabase) {
              groupFilter: SessionGroupFilter = SessionGroupFilter.All): SessionListPage = database.access {
         require(limit in 1..100 && query.length <= 512)
         val filter = query.trim()
-        val matchingGroups = listGroups().filter { it.name.contains(filter, true) }.map { it.id }.toSet()
+        val matchingGroups = if (filter.isEmpty()) emptySet() else listGroups().filter { it.name.contains(filter, true) }.map { it.id }.toSet()
         val pinned = before?.let { metadata(it).pinned } ?: true
         val membership = when (groupFilter) {
             SessionGroupFilter.All -> ""
@@ -406,17 +410,30 @@ class SessionMetadataStore(private val database: AgentDatabase) {
         val result = mutableListOf<SessionPreview>()
         var cursor = before
         var more = false
-        database.connection.prepare("""SELECT session_id FROM sessions
+        // One bounded projection for the drawer, not two extra cursor opens per row. Reject
+        // malformed multi-chunk previews exactly as the individual reader does.
+        val pageLimit = if (filter.isEmpty()) "LIMIT ${limit + 1}" else ""
+        database.connection.prepare("""SELECT session_id, ${textColumn("custom_title", SESSION_TITLE_LIMIT * 4)},
+            ${integerColumn("pinned")}, ${textColumn("group_id", 36)}, ${integerColumn("updated_at")},
+            (SELECT ${blobColumn("p.bytes", SESSION_PREVIEW_BYTES)} FROM history_chunks p
+             WHERE p.session_id=s.session_id AND p.name='$SESSION_PREVIEW_KEY' AND p.ordinal=0
+             AND NOT EXISTS (SELECT 1 FROM history_chunks extra WHERE extra.session_id=p.session_id
+                AND extra.name=p.name AND extra.ordinal<>0))
+            FROM sessions s
             WHERE (? IS NULL OR pinned < ? OR (pinned = ? AND session_id < ?))
             AND session_id NOT IN (SELECT session_id FROM delegated_sessions)
             AND session_id NOT IN (SELECT session_id FROM task_archives WHERE opened=0)
-            $membership ORDER BY pinned DESC, session_id DESC""").use { q ->
+            $membership ORDER BY pinned DESC, session_id DESC $pageLimit""").use { q ->
             if (before == null) q.bindNull(1) else q.bindText(1,before)
             q.bindLong(2, if (pinned) 1 else 0); q.bindLong(3, if (pinned) 1 else 0)
             q.bindText(4,before.orEmpty())
             if (groupFilter is SessionGroupFilter.Group) q.bindText(5, groupFilter.groupId)
             while (q.step()) {
-                val preview = database.sessionPreview(q.getText(0))
+                val preview = SessionPreview(q.getText(0),
+                    if (q.isNull(5)) null else previewText(decodePreview(q.getBlob(5))),
+                    if (q.isNull(1)) null else runCatching { normalizedSessionTitle(q.getText(1)) }.getOrNull(),
+                    q.getLong(2) == 1L, if (q.isNull(3)) null else q.getText(3),
+                    if (q.isNull(4)) null else q.getLong(4).takeIf { it >= 0 })
                 val matches = filter.isEmpty() || preview.customTitle.orEmpty().contains(filter,true) ||
                     preview.text.orEmpty().contains(filter,true) || preview.groupId in matchingGroups
                 if (matches && result.size == limit) { more = true; break }
