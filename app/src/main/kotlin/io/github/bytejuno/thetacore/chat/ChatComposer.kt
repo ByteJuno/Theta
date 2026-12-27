@@ -30,9 +30,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlin.math.roundToInt
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.res.painterResource
@@ -91,6 +94,8 @@ internal fun ChatComposerContent(
     val strings = uiStrings()
     val tokens = io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
+    val focus = LocalFocusManager.current
+    val haptic = LocalHapticFeedback.current
     val draft = snapshot.draft
     val state = snapshot.chat
     val available = chatComposerAvailability(state, snapshot.models.saving || snapshot.persona.busy, draft)
@@ -246,7 +251,11 @@ internal fun ChatComposerContent(
         val localCommand = draft.images.isEmpty() && draft.documents.isEmpty() &&
             parseSlashInvocation(draft.text, snapshot.slashCommands) != null
         when {
-            openModel == null || localCommand || modelAccess == ChatModelAccess.READY -> actions.send()
+            openModel == null || localCommand || modelAccess == ChatModelAccess.READY -> {
+                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                focus.clearFocus()
+                actions.send()
+            }
             modelAccess == ChatModelAccess.CHOOSE -> openModel()
             else -> actions.providers()
         }
@@ -266,7 +275,10 @@ internal fun ChatComposerContent(
                                 role = Role.Button,
                                 interactionSource = stopSource,
                                 indication = null,
-                                onClick = actions.stop,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                    actions.stop()
+                                },
                             )
                             .semantics {
                                 contentDescription = stopLabel
@@ -494,6 +506,8 @@ internal fun ChatComposerContent(
                                     .clickable(role = Role.Button, interactionSource = source,
                                         indication = if (tokens.hyper) null else ripple()) {
                                         if (cmd.usageHint.isNullOrBlank()) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                            focus.clearFocus()
                                             actions.runSlashCommand(cmd, String())
                                         } else {
                                             actions.edit(buildSlashDraftText(cmd))
