@@ -68,6 +68,11 @@ class QuickEntryLayoutTest {
             }
             assertEquals(0, sends); assertEquals(0, captures); assertEquals(0, expansions)
             val clickable = all.first { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(activity.getString(R.string.quick_capture)) == true }
+            val model = all.first { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(activity.getString(R.string.quick_model_title)) == true }
+            assertTrue("Model sits above the draft", model.boundsInRoot.bottom <= input.boundsInRoot.top)
+            assertTrue("Capture belongs to the bottom action row", clickable.boundsInRoot.top >= input.boundsInRoot.bottom)
+            assertTrue("Capture remains reachable", clickable.boundsInRoot.height >= 48 && clickable.boundsInRoot.right <= 320)
+            assertTrue("Send and capture do not overlap", clickable.boundsInRoot.right <= send.boundsInRoot.left)
             var actionNode: SemanticsNode? = clickable
             while (actionNode != null && actionNode.config.getOrNull(SemanticsActions.OnClick) == null) actionNode = actionNode.parent
             requireNotNull(actionNode?.config?.getOrNull(SemanticsActions.OnClick)?.action).invoke()
