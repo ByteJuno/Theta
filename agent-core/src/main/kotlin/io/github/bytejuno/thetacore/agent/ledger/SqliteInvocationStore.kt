@@ -66,20 +66,27 @@ class SqliteInvocationStore private constructor(
         return recordsById.values.map { it.detached() }
     } }
     private fun loadRecords(): List<InvocationRecord> = try {
-        val records = db.prepare("SELECT ${textColumn("call_id", 36)}, ${integerColumn("revision")}, ${integerColumn("size")}, ${textColumn("hash", 64)} FROM invocations ORDER BY rowid").use { statement ->
-            buildList {
-                while (statement.step()) {
-                    require(!statement.isNull(0) && !statement.isNull(3)) { "Invalid record identity/hash type or size" }
-                    val id = statement.getText(0)
-                    try {
-                        require(id.length <= 36 && statement.getLong(1) > 0) { "Invalid call identity or revision" }
-                        val bytes = db.readRecordChunks(id, statement.getLong(2), statement.getText(3))
+        val records = db.prepare("SELECT rowid, ${textColumn("call_id", 36)}, ${integerColumn("revision")}, ${integerColumn("size")}, ${textColumn("hash", 64)} FROM invocations ORDER BY rowid").use { statement ->
+            buildList<InvocationRecord> {
+                val headers = ArrayList<RecordHeader>(RECORD_BATCH_SIZE)
+                while (true) {
+                    headers.clear()
+                    while (headers.size < RECORD_BATCH_SIZE && statement.step()) {
+                        require(!statement.isNull(1) && !statement.isNull(4)) { "Invalid record identity/hash type or size" }
+                        headers.add(RecordHeader(
+                            statement.getLong(0), statement.getText(1), statement.getLong(2),
+                            statement.getLong(3), statement.getText(4),
+                        ))
+                    }
+                    if (headers.isEmpty()) break
+                    db.readRecordBatch(headers) { header, bytes ->
                         val text = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
                         val record = codec.decode(text)
                         record.validate()
-                        require(record.callId == id && record.revision == statement.getLong(1)) { "Record binding mismatch" }
+                        require(record.callId == header.id && record.revision == header.revision) { "Record binding mismatch" }
                         add(record)
-                    } catch (error: Exception) { throw StoreException("Invalid invocation $id", cause = error) }
+                    }
+                    if (headers.size < RECORD_BATCH_SIZE) break
                 }
             }
         }

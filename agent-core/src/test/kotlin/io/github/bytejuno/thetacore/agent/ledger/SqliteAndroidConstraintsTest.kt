@@ -15,13 +15,22 @@ import kotlin.test.*
 internal class WindowBoundDriver(private val delegate: SQLiteDriver = BundledSQLiteDriver(), private val windowBytes: Long = 2L * 1024 * 1024) : SQLiteDriver by delegate {
     var largestRow = 0L
     var rows = 0
+    var recordChunkQueries = 0
     override fun open(fileName: String): SQLiteConnection {
         val connection = delegate.open(fileName)
         return object : SQLiteConnection by connection {
             override fun prepare(sql: String): SQLiteStatement {
                 val statement = connection.prepare(sql)
+                val readsChunks = sql.startsWith("SELECT") && sql.contains("record_chunks") && sql.contains("bytes")
                 return object : SQLiteStatement by statement {
+                    private var firstStep = true
+                    override fun reset() {
+                        statement.reset()
+                        firstStep = true
+                    }
                     override fun step(): Boolean {
+                        if (firstStep && readsChunks) recordChunkQueries++
+                        firstStep = false
                         val result = statement.step()
                         if (result) {
                             var size = 32L + statement.getColumnCount() * 16L
@@ -42,6 +51,33 @@ internal class WindowBoundDriver(private val delegate: SQLiteDriver = BundledSQL
 }
 
 class SqliteAndroidConstraintsTest {
+    @Test fun sparseRowIdsAndMultiChunkRecordsReopenInBoundedBatches() = Fixture().use { f ->
+        val expected = List(2 * RECORD_BATCH_SIZE + 1) { index ->
+            val args = if (index in RECORD_BATCH_SIZE - 1..RECORD_BATCH_SIZE) "{\"v\":\"${"x".repeat(30000)}\"}" else "{}"
+            f.record(f.input(args = args))
+        }
+        f.store.close()
+        sql(f.directory) { db ->
+            db.execute("UPDATE invocations SET rowid=rowid*3-10000")
+            db.execute("UPDATE invocations SET rowid=9223372036854775807 WHERE rowid=(SELECT max(rowid) FROM invocations)")
+        }
+        val driver = WindowBoundDriver(windowBytes = 9000)
+        SqliteInvocationStore.open(f.directory.resolve(AgentDatabase.FILE_NAME), driver).use {
+            assertEquals(expected, it.records())
+        }
+        assertEquals(3, driver.recordChunkQueries)
+        assertTrue(driver.largestRow <= 9000)
+    }
+
+    @Test fun missingWholeRecordAtBatchBoundaryCannotBeSkipped() = Fixture().use { f ->
+        val records = List(RECORD_BATCH_SIZE + 2) { f.record() }
+        f.store.close()
+        val missing = records[RECORD_BATCH_SIZE].callId
+        sql(f.directory) { db -> db.execute("DELETE FROM record_chunks WHERE call_id='$missing'") }
+        val failure = assertFailsWith<StoreException> { TestInvocationStore.open(f.directory).use { } }
+        assertEquals("Invalid invocation $missing", failure.message)
+    }
+
     @Test fun escapedMultiMegabyteRecordReopensThroughBoundedRows() = Fixture().use { f ->
         val args = "{\"text\":\"" + "\\n\\\"\\\\".repeat(550_000) + "\"}"
         assertTrue(args.toByteArray().size > 3 * 1024 * 1024)

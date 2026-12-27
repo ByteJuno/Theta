@@ -21,8 +21,12 @@ object TestInvocationStore {
 internal fun <T> sql(directory: Path, block: (SQLiteConnection) -> T): T =
     BundledSQLiteDriver().open(directory.resolve(AgentDatabase.FILE_NAME).toString()).use(block)
 internal fun payload(directory: Path, id: String): ByteArray = sql(directory) { db ->
-    db.prepare("SELECT size,hash FROM invocations WHERE call_id=?").use {
-        it.bindText(1, id); check(it.step()); db.readRecordChunks(id, it.getLong(0), it.getText(1))
+    db.prepare("SELECT rowid,revision,size,hash FROM invocations WHERE call_id=?").use {
+        it.bindText(1, id); check(it.step())
+        val header = RecordHeader(it.getLong(0), id, it.getLong(1), it.getLong(2), it.getText(3))
+        lateinit var bytes: ByteArray
+        db.readRecordBatch(listOf(header)) { _, payload -> bytes = payload }
+        bytes
     }
 }
 internal fun replacePayload(directory: Path, id: String, bytes: ByteArray) = sql(directory) { db ->
