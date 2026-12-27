@@ -154,7 +154,7 @@ internal fun SubagentSheet(rows: List<Subtask>, loading: Boolean, raw: String, a
 
 @Composable
 internal fun SubagentTaskRow(number: Int, row: Subtask, stop: (() -> Unit)?,
-    appendDraft: ((String) -> Boolean)? = null) {
+    appendDraft: ((String) -> Boolean)? = null, inspect: ((String) -> Unit)? = null) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val status = when (row.stage) {
@@ -188,7 +188,8 @@ internal fun SubagentTaskRow(number: Int, row: Subtask, stop: (() -> Unit)?,
                 }
             }
             if (row.prompt.isNotBlank()) SelectionContainer {
-                Text(row.prompt, style = MaterialTheme.typography.bodyLarge, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                Text(row.prompt, style = MaterialTheme.typography.bodyLarge,
+                    maxLines = if (inspect == null && row.childId.isNotBlank()) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis)
             }
             if (summary.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -207,6 +208,9 @@ internal fun SubagentTaskRow(number: Int, row: Subtask, stop: (() -> Unit)?,
                 Text(strings.get(R.string.subagents_child_id, row.childId),
                     style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             }
+            if (inspect != null && row.childId.isNotBlank()) ThetaTextButton({ inspect(row.childId) }) {
+                Text(strings.get(R.string.subagents_child_tasks))
+            }
             if (row.problem && row.reason.isNotBlank()) SelectionContainer {
                 Text(row.reason, style = MaterialTheme.typography.bodyMedium, color = colors.error)
             }
@@ -224,8 +228,14 @@ internal fun SubagentTaskRow(number: Int, row: Subtask, stop: (() -> Unit)?,
                 }
             }
             if (appendDraft != null && row.canDraftContinuation()) {
-                var failed by remember { mutableStateOf(false) }
-                ThetaTextButton({ failed = !appendDraft(strings.get(R.string.subagents_resume_prompt, row.childId)) }) {
+                var failed by remember(row.childId) { mutableStateOf(false) }
+                var followUp by rememberSaveable(row.childId, inspect == null) { mutableStateOf("") }
+                if (inspect == null) ThetaTextField(followUp, { followUp = it; failed = false },
+                    Modifier.fillMaxWidth(), maxLines = 5, placeholder = { Text(strings.get(R.string.subagents_follow_up)) })
+                ThetaTextButton({
+                    val prompt = strings.get(R.string.subagents_resume_prompt, row.childId)
+                    failed = !appendDraft(if (inspect != null || followUp.isBlank()) prompt else prompt + '\n' + followUp.trim())
+                }) {
                     Text(strings.get(R.string.subagents_resume_draft))
                 }
                 if (failed) Text(strings.get(R.string.subagents_draft_failed),

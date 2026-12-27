@@ -193,6 +193,7 @@ internal fun MiuixChatTopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            if (board != null) SubagentBoardButton(snapshot.chat.sessionId, actions.subagentReports, board)
             NewConversationButton(enabled, strings.get(R.string.chat_new), backdrop, newSession)
             GlassIconButton(
                 onClick = { showMenu = true },

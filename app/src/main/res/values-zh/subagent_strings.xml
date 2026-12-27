@@ -56,13 +56,28 @@
     <string name="subagents_child_id">子会话 · %1$s</string>
     <string name="subagents_elapsed_seconds">%1$d 秒</string>
     <string name="subagents_board">多智能体工作台</string>
-    <string name="subagents_board_empty">已加载的对话中暂无任务。可以请助手把工作分给多个子代理。</string>
+    <string name="subagents_board_empty">已加载的对话中暂无任务。</string>
+    <string name="subagents_board_count">多智能体工作台 · 最近 %1$d 个任务，运行或等待中 %2$d 个</string>
+    <string name="subagents_many">99+</string>
+    <string name="subagents_child_tasks">子会话已加载任务</string>
+    <string name="subagents_delegate">派发任务</string>
+    <string name="subagents_single">单个子代理</string>
+    <string name="subagents_split">并行分工</string>
+    <string name="subagents_single_hint">说明要做什么、有哪些限制、需要返回什么结果。</string>
+    <string name="subagents_split_hint">描述总目标，或每行写一项可独立完成的任务。</string>
+    <string name="subagents_review">加入草稿后，请在主对话中检查并发送。此操作不会启动任务或授予权限。</string>
+    <string name="subagents_add">加入草稿</string>
+    <string name="subagents_single_prompt">请使用 host_subagent_run 将以下任务交给一个子代理，核实结果后在这里汇报：\n%1$s</string>
+    <string name="subagents_split_prompt">请使用 host_subagent_run 的 tasks 数组，将可独立完成的部分并行派给子代理，避免重复修改，核实结果后在这里汇总：\n%1$s</string>
+    <string name="subagents_off_hint">分派子任务已关闭，仍可查看过往任务。</string>
+    <string name="subagents_settings">子代理设置</string>
     <string name="subagents_group">批次 %1$s · 已结束 %2$d 项，共 %3$d 项</string>
     <string name="subagents_history">本次对话的较早结果</string>
     <string name="subagents_receipt">批次 %1$s</string>
     <string name="subagents_unavailable">此批次暂无可读取的任务结果。</string>
     <string name="subagents_stop_failed">未能停止此任务，请查看最新状态。</string>
     <string name="subagents_resume_draft">将续接请求加入草稿</string>
+    <string name="subagents_follow_up">给这个子代理的后续任务（可选）</string>
     <string name="subagents_resume_prompt">请使用 host_subagent_run 续接该子代理（resume_session_id=%1$s）。后续任务：</string>
     <string name="subagents_draft_failed">无法追加到草稿，请检查草稿长度或稍后再试。</string>
 </resources>

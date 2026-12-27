@@ -210,9 +210,10 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         input = { call, request, answer -> owner.respondInput(call, request, answer) },
         userImage = owner::userImage, generatedImage = owner::image,
         readWebResult = owner::readWebResult,
-        subagentReports = remember(host, owner) {
+        subagentReports = remember(host, owner, settings) {
             SubagentReports(host.builtinSubagents::reports, owner::readSubagentResult,
-                host.builtinSubagents::stop, host.builtinSubagents::board)
+                host.builtinSubagents::stop, host.builtinSubagents::board, host.builtinSubagents.preferences,
+                settings = { settings.open(SettingsDestination.SUBAGENTS) })
         },
         readUsage = owner::readUsage,
         readSummary = owner::readSummary,

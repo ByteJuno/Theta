@@ -5,6 +5,7 @@ import io.github.bytejuno.thetacore.agent.ledger.Status
 import io.github.bytejuno.thetacore.subagent.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.*
 
 internal enum class BoardItemKey { BATCH, TASK, RECEIPT, SAVED }
@@ -19,6 +20,8 @@ internal class SubagentReports(
     val read: suspend (String, String) -> JsonObject?,
     val stop: ((String, String, Int) -> Boolean)? = null,
     val board: ((String) -> Flow<Map<String, List<Subtask>>>)? = null,
+    val preferences: StateFlow<SubagentPreferences>? = null,
+    val settings: (() -> Unit)? = null,
 )
 
 internal fun InvocationRecord.hasSubagentReceipt(session: String) =

@@ -64,7 +64,10 @@ internal class HostSubagentRunTool(
 
     override val spec: ToolSpec = ToolSpec(
         name = "subagent_run",
-        description = "Spawn one or multiple concurrent subagent tasks with custom prompts, optional template, model, and allowed tool subset.",
+        description = "Delegate a focused task with prompt, or batch independent work in one tasks array. " +
+            "Include necessary context, scope and expected evidence in each prompt. Avoid overlapping edits. " +
+            "Keep simple or tightly dependent work local unless asked to delegate. Check results and report gaps." +
+            if (builtin != null) " For follow-ups use resume_session_id with a new prompt. Do not delegate recursively." else "",
         inputSchema = buildJsonObject {
             put("type", "object")
             putJsonObject("properties") {
