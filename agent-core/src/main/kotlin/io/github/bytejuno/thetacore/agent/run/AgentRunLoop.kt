@@ -674,7 +674,6 @@ class AgentRunLoop(
         // Transient failures share one budget per selected endpoint/model, regardless of error code.
         // Credentials are deliberately excluded: rotating a key must not reset this budget.
         val transientCauses = mutableMapOf<Pair<String, String>, Int>()
-        var consecutiveNetworkFailures = 0
         var lastProactiveCompactSize = -1
         while (!limits.stepLimitReached(steps)) {
             currentCoroutineContext().ensureActive()
@@ -838,9 +837,6 @@ class AgentRunLoop(
             confirmedGenerationResponse = evidence.confirms(terminal)
             if (admissionPending && !confirmedGenerationResponse && terminal is ModelEvent.Failed)
                 return result(RunState.PAUSED, "Admitted response uncertain; host reconciliation required")
-            consecutiveNetworkFailures = if (mode == ModelExecutionMode.GENERATION_ONLY &&
-                terminal is ModelEvent.Failed && terminal.error.code == ModelErrorCode.NETWORK)
-                consecutiveNetworkFailures + 1 else 0
             if (terminal is ModelEvent.Failed) {
                 val transient = terminal.error.code in setOf(ModelErrorCode.OVERLOADED, ModelErrorCode.SERVER,
                     ModelErrorCode.NETWORK, ModelErrorCode.TIMEOUT)
@@ -849,7 +845,7 @@ class AgentRunLoop(
                 val key = if (terminal.error.code == ModelErrorCode.UNSUPPORTED_PARAMETER)
                     "${terminal.error.code}:${terminal.error.param}" else terminal.error.code.name
                 val n = if (transient) transientCauses.getOrDefault(endpoint, 0) else causes.getOrDefault(key, 0)
-                val decision = recoveryDecision(terminal.error, mode, n, consecutiveNetworkFailures)
+                val decision = recoveryDecision(terminal.error, mode, n)
                 if (decision.serverUnknown) {
                     serverUnknown = true
                     return pauseContext(view, "Server execution state unknown")
@@ -889,7 +885,6 @@ class AgentRunLoop(
                     }
                 }
                 if (recover(decision, terminal.error, effectiveRequest)) {
-                    if (decision.action == RecoveryAction.FALLBACK) consecutiveNetworkFailures = 0
                     if (transient) transientCauses[endpoint] = n + 1 else causes[key] = n + 1
                     continue
                 }

@@ -110,7 +110,7 @@ class RunRecoveryTest {
         assertEquals(7000L, testScheduler.currentTime - start); assertEquals(4, server.requests.size)
     }
 
-    @Test fun consecutiveDisconnectsExtendOnlyGenerationWaitWithoutAddingAttempts() = runTest {
+    @Test fun consecutiveDisconnectsKeepInteractiveDeadlineWithoutAddingAttempts() = runTest {
         for (mode in ModelExecutionMode.entries) {
             val f = RunFixture(listOf(testDefinition()))
             val offline = failure(ModelErrorCode.NETWORK)
@@ -119,8 +119,7 @@ class RunRecoveryTest {
             val result = f.loop(p).run()
             assertEquals(RunState.COMPLETED, result.state)
             assertEquals(3, result.retries)
-            assertEquals(if (mode == ModelExecutionMode.GENERATION_ONLY) 26_000L else 7_000L,
-                testScheduler.currentTime - start)
+            assertEquals(7_000L, testScheduler.currentTime - start)
             assertEquals(1, f.submitted.size)
             assertEquals(5, p.requests.map { it.requestId }.distinct().size)
             assertEquals(1, p.requests.drop(1).map { it.messages }.distinct().size)
@@ -155,7 +154,7 @@ class RunRecoveryTest {
         val offline = failure(ModelErrorCode.NETWORK)
         val p = ScriptProvider(listOf(offline, offline, offline, answer()))
         val job = launch { f.loop(p).run() }
-        advanceTimeBy(10_000L)
+        advanceTimeBy(5_000L)
         assertTrue(job.isActive)
         job.cancelAndJoin()
         assertEquals(3, p.requests.size)

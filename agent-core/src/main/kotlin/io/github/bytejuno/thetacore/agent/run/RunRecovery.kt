@@ -13,13 +13,8 @@ fun interface RecoveryStrategy {
 
 data class RecoveryDecision(val action: RecoveryAction?, val delayMs: Long = 0, val serverUnknown: Boolean = false)
 
-/** Transient errors share an ordinal per endpoint and step. Only generation requests use the
- * longer reconnect window; never add attempts or extend the server-tool replay policy. */
-fun recoveryDecision(error: ModelError, mode: ModelExecutionMode, ordinal: Int): RecoveryDecision =
-    recoveryDecision(error, mode, ordinal, consecutiveNetworkFailures = 0)
-
-internal fun recoveryDecision(error: ModelError, mode: ModelExecutionMode, ordinal: Int,
-                              consecutiveNetworkFailures: Int): RecoveryDecision {
+/** Preserve the 1/2/4s interactive deadline unless the server explicitly requests longer. */
+fun recoveryDecision(error: ModelError, mode: ModelExecutionMode, ordinal: Int): RecoveryDecision {
     require(ordinal >= 0)
     val generation = mode == ModelExecutionMode.GENERATION_ONLY
     return when (error.code) {
@@ -34,13 +29,7 @@ internal fun recoveryDecision(error: ModelError, mode: ModelExecutionMode, ordin
         ModelErrorCode.OVERLOADED, ModelErrorCode.SERVER, ModelErrorCode.NETWORK, ModelErrorCode.TIMEOUT ->
             if (ordinal < 3) {
                 val backoff = 1_000L shl ordinal
-                val wait = when {
-                    !generation -> backoff
-                    error.code == ModelErrorCode.NETWORK && consecutiveNetworkFailures >= 3 -> 20_000L
-                    error.code == ModelErrorCode.NETWORK && consecutiveNetworkFailures == 2 -> 5_000L
-                    else -> backoff
-                }
-                RecoveryDecision(RecoveryAction.RETRY, if (generation) maxOf(wait, error.retryAfterMs ?: 0L) else wait)
+                RecoveryDecision(RecoveryAction.RETRY, if (generation) maxOf(backoff, error.retryAfterMs ?: 0L) else backoff)
             } else RecoveryDecision(if (ordinal == 3) RecoveryAction.FALLBACK else null)
         ModelErrorCode.CONTEXT_TOO_LONG -> RecoveryDecision(if (ordinal == 0) RecoveryAction.SHRINK_REQUEST else null)
         ModelErrorCode.UNSUPPORTED_PARAMETER -> RecoveryDecision(if (ordinal == 0 && error.param != null) RecoveryAction.REMOVE_PARAMETER else null)
