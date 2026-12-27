@@ -331,6 +331,14 @@ open class SqliteRunHistory private constructor(
         return setOf(current, last)
     }
 
+    /** Returns the committed history revision for [callId], or null when absent/uncommitted. */
+    @Synchronized fun callRevision(callId: String): Long? {
+        ready()
+        if (callId.isBlank()) return null
+        val path = callPath(callId)
+        return if (hasValue(path)) read<CallLocation>(path).revision else null
+    }
+
     @Synchronized fun accountingSteps(taskChainId: String): Int = loadAccounting(taskChainId)?.steps ?: 0
     @Synchronized fun accountingRetries(taskChainId: String): Int = loadAccounting(taskChainId)?.retries ?: 0
 

@@ -104,6 +104,7 @@ internal data class SessionWakeupWatch(
     val cancelCondition: WakeupCancelCondition = WakeupCancelCondition.ANY_EVENT,
     val exactWakeup: Boolean = true,
     val watchSpec: SessionWatchSpec? = null,
+    val originCallId: String? = null,
 ) {
     init {
         require(id.isNotBlank())
@@ -145,6 +146,7 @@ internal data class SessionWakeupEvent(
     val triggerReason: String? = null,
     val timedOut: Boolean = false,
     val checkCount: Int = 0,
+    val originCallId: String? = null,
 ) {
     fun taskPayload(): String = buildJsonObject {
         put("type", "background_task_event")

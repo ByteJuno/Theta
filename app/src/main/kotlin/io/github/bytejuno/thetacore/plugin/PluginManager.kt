@@ -388,7 +388,7 @@ internal class PluginManager(context: Context,
             ),
             terminalTools = io.github.bytejuno.thetacore.terminal.TerminalRuntime.get(app).tools(
                 registerWatch = (app as? io.github.bytejuno.thetacore.ThetaApplication)?.let { host ->
-                    { sessionId, terminalSessionId, label, notifyOnExit, notifyAfterSeconds, wakeupPrompt ->
+                    { sessionId, terminalSessionId, label, notifyOnExit, notifyAfterSeconds, wakeupPrompt, originCallId ->
                         host.sessionWakeups.registerProcessWatch(
                             sessionId = sessionId,
                             terminalSessionId = terminalSessionId,
@@ -396,6 +396,7 @@ internal class PluginManager(context: Context,
                             notifyOnExit = notifyOnExit,
                             notifyAfterSeconds = notifyAfterSeconds,
                             wakeupPrompt = wakeupPrompt,
+                            originCallId = originCallId,
                         )
                     }
                 },

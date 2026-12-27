@@ -27,6 +27,11 @@ class SqliteRunHistoryTest {
             assertNull(disk.wakeupEffectChains())
             disk.saveChatContext(ChatTaskContext(id, "Watch", 0))
             disk.appendChatInput(0, user("Watch"), RunIdentity(id, id, "first"))
+            val callBatch = pair()
+            val committedCallId = callBatch.first().parts.filterIsInstance<ContentPart.ToolCall>().single().binding!!.callId
+            assertNull(disk.callRevision(committedCallId))
+            disk.append(disk.revision(), callBatch)
+            assertEquals(disk.revision(), disk.callRevision(committedCallId))
             disk.appendChatAnswer(disk.revision(), message(Role.ASSISTANT, textPart("Waiting")),
                 RunAccounting(id, id, "first", 1, 0, false), rotateChain = true, replyModel = "primary")
             disk.saveChatResult(RunResult(RunState.COMPLETED, "done", 1, 0))
@@ -34,6 +39,8 @@ class SqliteRunHistoryTest {
         TestRunHistory.open(path, durability).use { disk ->
             assertNull(disk.chatContext())
             assertEquals(setOf(disk.sessionId, disk.chatTaskChainId()), disk.wakeupEffectChains())
+            assertNotNull(disk.callRevision(disk.recent().messages.flatMap { it.parts }.filterIsInstance<ContentPart.ToolCall>().single().binding!!.callId))
+            assertNull(disk.callRevision("missing-call"))
             disk.append(disk.revision(), listOf(user("new head")))
             assertNull(disk.wakeupEffectChains())
         }

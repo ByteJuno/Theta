@@ -116,6 +116,7 @@ internal class SessionScheduleTool(
                         maxIterations = maxIterations,
                         cancelCondition = cancelCondition,
                         exactWakeup = exactWakeup,
+                        originCallId = env.callId,
                     )
                     val structured = buildJsonObject {
                         put("watchId", watch.id)

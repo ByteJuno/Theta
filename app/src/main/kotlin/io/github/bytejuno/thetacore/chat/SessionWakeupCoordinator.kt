@@ -102,6 +102,7 @@ internal class SessionWakeupCoordinator(
                                     createdAtMs = currentTime,
                                     processLostAfterRestart = true,
                                     terminalSessionId = tid,
+                                    originCallId = watch.originCallId,
                                 )
                                 sessionsToDrain += watch.sessionId
                             }
@@ -137,6 +138,7 @@ internal class SessionWakeupCoordinator(
                                 createdAtMs = currentTime,
                                 triggerReason = "Watch expired while the app was inactive",
                                 timedOut = true,
+                                originCallId = watch.originCallId,
                             )
                             sessionsToDrain += watch.sessionId
                         } else {
@@ -184,6 +186,7 @@ internal class SessionWakeupCoordinator(
         notifyOnExit: Boolean,
         notifyAfterSeconds: Int?,
         wakeupPrompt: String?,
+        originCallId: String? = null,
     ): String? {
         ensureInitialized()
         if (!notifyOnExit && notifyAfterSeconds == null) return null
@@ -192,6 +195,7 @@ internal class SessionWakeupCoordinator(
         }
         val cleanLabel = sanitizeWakeupLabel(label, terminalSessionId)
         val cleanPrompt = wakeupPrompt.orEmpty().trim().take(2_000)
+        val cleanOriginCallId = originCallId?.trim()?.takeIf { it.isNotEmpty() }
         val currentTime = now()
         var exitWatch: SessionWakeupWatch? = null
         var heartbeatWatch: SessionWakeupWatch? = null
@@ -213,6 +217,7 @@ internal class SessionWakeupCoordinator(
                     createdAtMs = currentTime,
                     terminalSessionId = terminalSessionId,
                     cancelCondition = WakeupCancelCondition.NEVER,
+                    originCallId = cleanOriginCallId,
                 )
                 added += exitWatch!!
             }
@@ -228,6 +233,7 @@ internal class SessionWakeupCoordinator(
                     remainingIterations = 1,
                     terminalSessionId = terminalSessionId,
                     cancelCondition = WakeupCancelCondition.ANY_EVENT,
+                    originCallId = cleanOriginCallId,
                 )
                 added += heartbeatWatch!!
             }
@@ -258,6 +264,7 @@ internal class SessionWakeupCoordinator(
         maxIterations: Int? = null,
         cancelCondition: WakeupCancelCondition = WakeupCancelCondition.ANY_EVENT,
         exactWakeup: Boolean = true,
+        originCallId: String? = null,
     ): SessionWakeupWatch {
         ensureInitialized()
         require(delaySeconds in MIN_SESSION_WAKEUP_DELAY_SECONDS..MAX_SESSION_WAKEUP_DELAY_SECONDS) {
@@ -287,6 +294,7 @@ internal class SessionWakeupCoordinator(
             remainingIterations = iterations,
             cancelCondition = cancelCondition,
             exactWakeup = exactWakeup,
+            originCallId = originCallId?.trim()?.takeIf { it.isNotEmpty() },
         )
         gate.withLock {
             val existingCount = book.watches.count { it.sessionId == sessionId }
@@ -308,6 +316,7 @@ internal class SessionWakeupCoordinator(
         intervalSeconds: Int,
         spec: SessionWatchSpec,
         cancelCondition: WakeupCancelCondition = WakeupCancelCondition.ANY_EVENT,
+        originCallId: String? = null,
     ): SessionWakeupWatch {
         ensureInitialized()
         require(intervalSeconds in MIN_WATCH_INTERVAL_SECONDS..MAX_WATCH_INTERVAL_SECONDS) {
@@ -333,6 +342,7 @@ internal class SessionWakeupCoordinator(
             cancelCondition = cancelCondition,
             exactWakeup = false,
             watchSpec = spec,
+            originCallId = originCallId?.trim()?.takeIf { it.isNotEmpty() },
         )
         gate.withLock {
             val existingCount = book.watches.count { it.sessionId == sessionId }
@@ -400,6 +410,7 @@ internal class SessionWakeupCoordinator(
                     durationMs = exit.durationMs,
                     outputTail = exit.outputTail,
                     terminalSessionId = exit.sessionId,
+                    originCallId = primary.originCallId,
                 )
                 shouldDrain += sessionId
             }
@@ -450,6 +461,7 @@ internal class SessionWakeupCoordinator(
                         createdAtMs = currentTime,
                         outputTail = tail,
                         terminalSessionId = tid,
+                        originCallId = watch.originCallId,
                     )
                     book = book.copy(
                         watches = remainingWatches,
@@ -480,6 +492,7 @@ internal class SessionWakeupCoordinator(
                         prompt = watch.prompt,
                         createdAtMs = currentTime,
                         iterationRemaining = nextRemaining,
+                        originCallId = watch.originCallId,
                     )
                     val toDrop = if (watch.cancelCondition == WakeupCancelCondition.ANY_EVENT) {
                         updatedWatches.filter {
@@ -557,6 +570,7 @@ internal class SessionWakeupCoordinator(
                     createdAtMs = now(),
                     outputTail = tail,
                     terminalSessionId = tid,
+                    originCallId = watch.originCallId,
                 )
                 book = book.copy(pendingEvents = book.pendingEvents + event)
                 persistAndPublishLocked()
@@ -1075,6 +1089,7 @@ internal class SessionWakeupCoordinator(
             triggerReason = reason,
             timedOut = timedOut,
             checkCount = checkCount,
+            originCallId = watch.originCallId,
         )
         book = book.copy(
             watches = remaining.filterNot { it.id in dropIds },

@@ -104,6 +104,7 @@ internal class SessionWakeupStore(directory: File) {
         put("cancelCondition", watch.cancelCondition.name)
         put("exactWakeup", watch.exactWakeup)
         watch.watchSpec?.let { put("watchSpec", encodeWatchSpec(it)) }
+        watch.originCallId?.takeIf { it.isNotBlank() }?.let { put("originCallId", it) }
     }
 
     private fun decodeWatch(obj: JsonObject): SessionWakeupWatch = SessionWakeupWatch(
@@ -121,6 +122,7 @@ internal class SessionWakeupStore(directory: File) {
             ?.let { WakeupCancelCondition.valueOf(it) } ?: WakeupCancelCondition.ANY_EVENT,
         exactWakeup = obj["exactWakeup"]?.jsonPrimitive?.booleanOrNull ?: true,
         watchSpec = (obj["watchSpec"] as? JsonObject)?.let { decodeWatchSpec(it) },
+        originCallId = obj["originCallId"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
     )
 
     private fun encodeWatchSpec(spec: SessionWatchSpec): JsonObject = buildJsonObject {
@@ -167,6 +169,7 @@ internal class SessionWakeupStore(directory: File) {
         event.triggerReason?.let { put("triggerReason", it) }
         put("timedOut", event.timedOut)
         put("checkCount", event.checkCount)
+        event.originCallId?.takeIf { it.isNotBlank() }?.let { put("originCallId", it) }
     }
 
     private fun decodeEvent(obj: JsonObject): SessionWakeupEvent = SessionWakeupEvent(
@@ -186,6 +189,7 @@ internal class SessionWakeupStore(directory: File) {
         triggerReason = obj["triggerReason"]?.jsonPrimitive?.contentOrNull,
         timedOut = obj["timedOut"]?.jsonPrimitive?.booleanOrNull ?: false,
         checkCount = obj["checkCount"]?.jsonPrimitive?.intOrNull ?: 0,
+        originCallId = obj["originCallId"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
     )
 
     private companion object {
