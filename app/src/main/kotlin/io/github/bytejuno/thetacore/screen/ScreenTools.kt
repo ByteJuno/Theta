@@ -60,7 +60,7 @@ internal class ScreenTool(override val id: String, private val controller: Scree
             "app_list" to "List enabled launchable applications with display names and package names. Prefer app_search when you know part of the app name.",
             "app_search" to "Search installed launchable applications by display name or package fragment. Fast and compact alternative to app_list.",
             "screen_tap" to "Tap coordinates (x,y). Prefer screen_tap_element when a UI node exists. Pass coordinateSpace='normalized' (0..999) when locating from screenshots, or 'screen' for raw display pixels from UI tree bounds. Returns after-action UI diff when available.",
-            "screen_tap_element" to "Tap an indexed UI node from the latest observation using index and observationId. Prefers native Accessibility ACTION_CLICK and automatically falls back to gesture tap. Returns after-action UI diff.",
+            "screen_tap_element" to "Tap an indexed UI node from the latest observation using index and observationId. Uses unified Root input injection when Root is enabled, or native Accessibility ACTION_CLICK/gesture fallback otherwise. Returns after-action UI diff.",
             "screen_long_press" to "Long press coordinates (x,y). Supports coordinateSpace='normalized' (0..999) or 'screen' (default). durationMs defaults to 800.",
             "screen_long_press_element" to "Long press an indexed UI node from the latest observation using index and observationId. durationMs defaults to 800.",
             "screen_swipe" to "Swipe between coordinates (x1,y1)->(x2,y2) for sliders/maps/custom drags. For browsing lists use screen_scroll instead. Supports coordinateSpace='normalized' (0..999) or 'screen'. durationMs defaults to 400.",

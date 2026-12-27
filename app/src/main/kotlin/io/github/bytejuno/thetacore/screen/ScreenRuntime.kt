@@ -17,11 +17,31 @@ internal object ScreenRuntime {
     @Volatile var mainScreenGuard: MainScreenControlGuard? = null
     @Volatile var disarmMainScreenRun: ((String?) -> Unit)? = null
     @Volatile var onGestureCancelledByUser: (() -> Unit)? = null
+    private val mainRootInputScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var mainRootInputClient: RootMainScreenClient? = null
+
+    private fun mainRootInput(app: Context): RootMainScreenClient =
+        mainRootInputClient ?: synchronized(this) {
+            mainRootInputClient ?: RootMainScreenClient(
+                transport = io.github.bytejuno.thetacore.screen.virtualdisplay.RootVirtualDisplayTransport(app),
+                resolveLaunchComponent = { pkg ->
+                    app.packageManager.getLaunchIntentForPackage(pkg)?.component?.flattenToString()
+                },
+                actionSentText = { app.getString(R.string.screen_action_sent) },
+                appMissingText = { app.getString(R.string.screen_app_missing) },
+                actionUnknownText = { app.getString(R.string.screen_action_unknown) },
+                scope = mainRootInputScope,
+            ).also { mainRootInputClient = it }
+        }
 
     fun tools(context: Context): List<Tool> {
         val app = context.applicationContext
         val apps = ScreenApps(app)
-        val root = RootScreenBackend(app, RootBridge(SuRootBackend(File(app.noBackupFilesDir, "root-calls"))))
+        val root = RootScreenBackend(
+            context = app,
+            bridge = RootBridge(SuRootBackend(File(app.noBackupFilesDir, "root-calls"))),
+            persistentInput = mainRootInput(app),
+        )
         val accessibility = object : ScreenControlBackend {
             override val ready get() = ThetaAccessibilityService.connected != null
             override suspend fun execute(action: ScreenAction): ScreenReply {

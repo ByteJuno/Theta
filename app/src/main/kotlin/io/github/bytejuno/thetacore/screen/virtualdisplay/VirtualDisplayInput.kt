@@ -11,6 +11,42 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import kotlinx.serialization.json.*
 
+private const val TAP_HOLD_MS = 35L
+
+/** Omit --display when targeting Display 0 so main-screen launches match plain am start across ROMs. */
+internal fun buildAmStartCommand(component: String, displayId: Int): List<String> =
+    if (displayId > 0) listOf("/system/bin/am", "start", "-W", "--display", displayId.toString(), "-n", component)
+    else listOf("/system/bin/am", "start", "-W", "-n", component)
+
+internal fun hasSecurityCause(error: Throwable?): Boolean {
+    var current = error
+    var depth = 0
+    while (current != null && depth++ < 8) {
+        if (current is SecurityException) return true
+        current = current.cause
+    }
+    return false
+}
+
+/**
+ * Only when the very first event of an action is rejected before Android accepts anything can we
+ * safely prove no side effect occurred and let the caller fall back.
+ */
+internal fun injectWithFirstEventGuard(isFirst: Boolean, invoke: () -> Boolean) {
+    val ok = try {
+        invoke()
+    } catch (error: Throwable) {
+        if (isFirst && hasSecurityCause(error)) {
+            throw VirtualDisplayFailure("UNSUPPORTED_INPUT_SIGNATURE", mayHaveExecuted = false)
+        }
+        throw error
+    }
+    if (!ok) {
+        if (isFirst) throw VirtualDisplayFailure("UNSUPPORTED_INPUT_SIGNATURE", mayHaveExecuted = false)
+        error("INJECT_REJECTED")
+    }
+}
+
 /** AOSP 14+ moved static getInstance()/injectInputEvent onto InputManagerGlobal; 13 uses InputManager. */
 internal fun resolveInputManagerTarget(
     loader: (String) -> Class<*> = { Class.forName(it) },
@@ -24,53 +60,75 @@ internal fun resolveInputManagerTarget(
 }
 
 @SuppressLint("PrivateApi", "SoonBlockedPrivateApi")
-internal class VirtualDisplayInput {
+internal class VirtualDisplayInput(requireClipboard: Boolean = true) {
     private val inputTarget = resolveInputManagerTarget()
     private val type = inputTarget.first
     private val manager = inputTarget.second
     private val inject = type.getMethod("injectInputEvent", InputEvent::class.java, Int::class.javaPrimitiveType)
     private val display = InputEvent::class.java.getMethod("setDisplayId", Int::class.javaPrimitiveType)
-    private val clipboard = VirtualDisplayClipboard(Class.forName("android.content.IClipboard"),
-        Class.forName("android.content.IClipboard\$Stub").getMethod("asInterface", IBinder::class.java).invoke(null,
-            Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java).invoke(null, "clipboard")))
+    private val clipboard = if (requireClipboard) {
+        VirtualDisplayClipboard(Class.forName("android.content.IClipboard"),
+            Class.forName("android.content.IClipboard\$Stub").getMethod("asInterface", IBinder::class.java).invoke(null,
+                Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java).invoke(null, "clipboard")))
+    } else null
 
-    private fun send(event: InputEvent, displayId: Int) {
+    private fun send(event: InputEvent, displayId: Int, isFirst: Boolean) {
         display.invoke(event, displayId)
-        check(inject.invoke(manager, event, 2) == true)
+        injectWithFirstEventGuard(isFirst) { inject.invoke(manager, event, 2) == true }
     }
-    private fun key(code: Int, displayId: Int, meta: Int = 0) {
+    private fun key(code: Int, displayId: Int, meta: Int = 0, isFirst: Boolean = true) {
         val now = SystemClock.uptimeMillis()
-        send(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, meta, -1, 0, 0, InputDevice.SOURCE_KEYBOARD), displayId)
-        send(KeyEvent(now, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, code, 0, meta, -1, 0, 0, InputDevice.SOURCE_KEYBOARD), displayId)
+        send(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, meta, -1, 0, 0, InputDevice.SOURCE_KEYBOARD), displayId, isFirst)
+        send(KeyEvent(now, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, code, 0, meta, -1, 0, 0, InputDevice.SOURCE_KEYBOARD), displayId, isFirst = false)
+    }
+    private fun tap(x: Int, y: Int, displayId: Int) {
+        val down = SystemClock.uptimeMillis()
+        fun motion(action: Int, isFirst: Boolean) {
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x.toFloat(), y.toFloat(), 0)
+            try { event.source = InputDevice.SOURCE_TOUCHSCREEN; send(event, displayId, isFirst) } finally { event.recycle() }
+        }
+        motion(MotionEvent.ACTION_DOWN, isFirst = true)
+        try { Thread.sleep(TAP_HOLD_MS) } finally { motion(MotionEvent.ACTION_UP, isFirst = false) }
     }
     private fun swipe(x1: Int, y1: Int, x2: Int, y2: Int, duration: Int, displayId: Int) {
         val down = SystemClock.uptimeMillis()
-        fun motion(action: Int, x: Float, y: Float) {
+        fun motion(action: Int, x: Float, y: Float, isFirst: Boolean) {
             val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
-            try { event.source = InputDevice.SOURCE_TOUCHSCREEN; send(event, displayId) } finally { event.recycle() }
+            try { event.source = InputDevice.SOURCE_TOUCHSCREEN; send(event, displayId, isFirst) } finally { event.recycle() }
         }
-        motion(MotionEvent.ACTION_DOWN, x1.toFloat(), y1.toFloat())
+        motion(MotionEvent.ACTION_DOWN, x1.toFloat(), y1.toFloat(), isFirst = true)
         try {
             while (true) {
                 val fraction = ((SystemClock.uptimeMillis() - down).toFloat() / duration).coerceAtMost(1f)
                 if (fraction >= 1) break
-                motion(MotionEvent.ACTION_MOVE, x1 + (x2 - x1) * fraction, y1 + (y2 - y1) * fraction)
+                motion(MotionEvent.ACTION_MOVE, x1 + (x2 - x1) * fraction, y1 + (y2 - y1) * fraction, isFirst = false)
                 Thread.sleep(16)
             }
-        } finally { motion(MotionEvent.ACTION_UP, x2.toFloat(), y2.toFloat()) }
+        } finally { motion(MotionEvent.ACTION_UP, x2.toFloat(), y2.toFloat(), isFirst = false) }
     }
     fun execute(command: VirtualDisplayCommand, displayId: Int) {
         val a = command.args
         fun n(key: String, default: Int = 0) = a[key]?.jsonPrimitive?.int ?: default
         when (command.operation) {
-            "tap" -> swipe(n("x"), n("y"), n("x"), n("y"), 1, displayId)
+            "tap" -> tap(n("x"), n("y"), displayId)
             "long_press" -> swipe(n("x"), n("y"), n("x"), n("y"), n("durationMs", 800), displayId)
             "swipe" -> swipe(n("x1"), n("y1"), n("x2"), n("y2"), n("durationMs"), displayId)
             "key" -> key(n("keyCode"), displayId)
-            "input_text" -> executeVirtualDisplayText(a, clipboard::writeAndRead) { code, meta -> key(code, displayId, meta) }
+            "input_text" -> {
+                val text = a.getValue("text").jsonPrimitive.content
+                if (text.isNotEmpty() && clipboard == null) {
+                    throw VirtualDisplayFailure("UNSUPPORTED_OPERATION", mayHaveExecuted = false)
+                }
+                var firstKey = text.isEmpty()
+                executeVirtualDisplayText(a, { clip -> requireNotNull(clipboard).writeAndRead(clip) }) { code, meta ->
+                    val first = firstKey
+                    firstKey = false
+                    key(code, displayId, meta, isFirst = first)
+                }
+            }
             "launch_app" -> {
-                val process = ProcessBuilder("/system/bin/am", "start", "-W", "--display", displayId.toString(), "-n",
-                    a.getValue("component").jsonPrimitive.content).redirectErrorStream(true).start()
+                val process = ProcessBuilder(buildAmStartCommand(a.getValue("component").jsonPrimitive.content, displayId))
+                    .redirectErrorStream(true).start()
                 // No user text in argv; bounded/discarded command output. Supervisor owns the child.
                 process.inputStream.use { val b = ByteArray(4096); while (it.read(b) >= 0) Unit }
                 check(process.waitFor() == 0)

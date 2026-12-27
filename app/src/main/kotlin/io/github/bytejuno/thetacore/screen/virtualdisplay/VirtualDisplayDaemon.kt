@@ -66,14 +66,21 @@ internal object VirtualDisplayDaemon {
                     lastCommand.set(SystemClock.elapsedRealtime())
                     val data = when (command.operation) {
                         "create" -> engine.create(command.args)
+                        "init_main" -> engine.initMain(command.args)
                         "close" -> { close = true; engine.close(); buildJsonObject {} }
-                        else -> { started = command.writes; engine.execute(command) }
+                        else -> {
+                            if (engine.isUnsupported(command.operation)) throw VirtualDisplayFailure("UNSUPPORTED_OPERATION")
+                            started = command.writes
+                            engine.execute(command)
+                        }
                     }
                     buildJsonObject { put("ok", true); data.forEach { (k, v) -> put(k, v) } }
                 } catch (error: Throwable) {
+                    val failure = error as? VirtualDisplayFailure
+                    val reportStarted = if (failure != null && !failure.mayHaveExecuted) false else started
                     buildJsonObject {
-                        put("ok", false); put("started", started)
-                        put("code", (error as? VirtualDisplayFailure)?.code ?: if (started) "ACTION_UNKNOWN" else "ROM_OR_PROTOCOL_REJECTED")
+                        put("ok", false); put("started", reportStarted)
+                        put("code", failure?.code ?: if (reportStarted) "ACTION_UNKNOWN" else "ROM_OR_PROTOCOL_REJECTED")
                     }
                 }
                 val bytes = (response.toString() + "\n").toByteArray()
@@ -91,13 +98,40 @@ internal object VirtualDisplayDaemon {
 private class DaemonDisplay : AutoCloseable {
     @Volatile private var display: VirtualDisplay? = null
     @Volatile private var reader: ImageReader? = null
+    private var mainDisplay = false
     private var size: VirtualDisplaySize? = null
     private var input: VirtualDisplayInput? = null
     private val closed = AtomicBoolean()
     private val frames = VirtualDisplayFrames()
 
-    fun create(args: JsonObject): JsonObject {
+    fun isUnsupported(operation: String) = mainDisplay && operation in setOf("capture", "move_to_main")
+
+    fun initMain(args: JsonObject): JsonObject {
         check(display == null && !closed.get())
+        val config = VirtualDisplaySize(
+            args.getValue("width").jsonPrimitive.int,
+            args.getValue("height").jsonPrimitive.int,
+            args["dpi"]?.jsonPrimitive?.intOrNull ?: 420,
+        )
+        if (mainDisplay && input != null) {
+            size = config
+            return buildJsonObject { put("displayId", 0) }
+        }
+        if (android.os.Build.VERSION.SDK_INT !in 33..37) throw VirtualDisplayFailure("UNSUPPORTED_ANDROID")
+        if (Looper.myLooper() == null) Looper.prepare()
+        val uid = android.system.Os.getuid()
+        check(uid in setOf(0, 2000))
+        // Keep UID 0 on Display 0 so InputManager.injectInputEvent bypasses HyperOS/MIUI/ColorOS
+        // shell-UID INJECT_EVENTS blocks (no USB debugging security toggle needed).
+        // IClipboard requires UID 2000 (com.android.shell), so skip it when staying UID 0.
+        val inputs = VirtualDisplayInput(requireClipboard = uid != 0)
+        if (closed.get()) throw VirtualDisplayFailure("SESSION_STOPPED")
+        size = config; input = inputs; mainDisplay = true
+        return buildJsonObject { put("displayId", 0) }
+    }
+
+    fun create(args: JsonObject): JsonObject {
+        check(display == null && !mainDisplay && !closed.get())
         val config = VirtualDisplaySize(args.getValue("width").jsonPrimitive.int,
             args.getValue("height").jsonPrimitive.int, args.getValue("dpi").jsonPrimitive.int)
         if (android.os.Build.VERSION.SDK_INT !in 33..37) throw VirtualDisplayFailure("UNSUPPORTED_ANDROID")
@@ -146,11 +180,15 @@ private class DaemonDisplay : AutoCloseable {
         return buildJsonObject { put("displayId", created.display.displayId) }
     }
     fun execute(command: VirtualDisplayCommand): JsonObject {
-        val id = requireNotNull(display).display.displayId
+        val id = if (mainDisplay) 0 else requireNotNull(display).display.displayId
         return when (command.operation) {
-            "capture" -> capture(preview = "preview" in command.args)
+            "capture" -> {
+                if (mainDisplay) throw VirtualDisplayFailure("UNSUPPORTED_OPERATION")
+                capture(preview = "preview" in command.args)
+            }
             "ping" -> buildJsonObject { put("displayId", id) }
             "move_to_main" -> {
+                if (mainDisplay) throw VirtualDisplayFailure("UNSUPPORTED_OPERATION")
                 val pkg = command.args["packageName"]?.jsonPrimitive?.contentOrNull?.trim()
                 val res = moveVirtualTaskToMainDisplay(resolveActivityTaskManager(), id, pkg)
                 buildJsonObject {

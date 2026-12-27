@@ -87,6 +87,7 @@ class ScreenControllerTest {
             "screen_tap",
             "screen_long_press",
             "screen_swipe",
+            "screen_scroll",
             "screen_key",
             "app_launch",
             "screen_input_text",
@@ -97,6 +98,7 @@ class ScreenControllerTest {
             val args = when (name) {
                 "screen_tap", "screen_long_press" -> buildJsonObject { put("x", 10); put("y", 20) }
                 "screen_swipe" -> buildJsonObject { put("x1", 10); put("y1", 20); put("x2", 30); put("y2", 40) }
+                "screen_scroll" -> buildJsonObject { put("direction", "down") }
                 else -> buildJsonObject {}
             }
             val action = ScreenAction(name, args)

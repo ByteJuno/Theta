@@ -35,20 +35,27 @@ internal object ScreenClipboardMain {
             val clip = ClipData.newPlainText("Theta", text).apply {
                 description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
             }
+            val allowedTails = listOf(
+                listOf(String::class.java, Int::class.javaPrimitiveType),
+                listOf(String::class.java, String::class.java, Int::class.javaPrimitiveType),
+                listOf(String::class.java, String::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType),
+            )
             fun invoke(name: String, value: ClipData? = null): Any? {
                 val prefix = if (value == null) emptyList() else listOf(value)
                 val method = api.methods.single { it.name == name }
                 val types = method.parameterTypes.drop(prefix.size)
-                require(types.size in 3..4 && types[0] == String::class.java && types[1] == String::class.java &&
-                    types.drop(2).all { it == Int::class.javaPrimitiveType })
-                val tail = listOf<Any?>("com.android.shell", null, 0) + if (types.size == 4) listOf(0) else emptyList()
+                require(types in allowedTails)
+                val tail = when (types.size) {
+                    2 -> listOf<Any?>("com.android.shell", 0)
+                    3 -> listOf<Any?>("com.android.shell", null, 0)
+                    else -> listOf<Any?>("com.android.shell", null, 0, 0)
+                }
                 return method.invoke(service, *(prefix + tail).toTypedArray())
             }
             // Validate signatures before attempting the write; unknown ROMs can safely fall back.
             for (name in listOf("setPrimaryClip", "getPrimaryClip")) {
                 val types = api.methods.single { it.name == name }.parameterTypes.drop(if (name == "setPrimaryClip") 1 else 0)
-                require(types.size in 3..4 && types[0] == String::class.java && types[1] == String::class.java &&
-                    types.drop(2).all { it == Int::class.javaPrimitiveType })
+                require(types in allowedTails)
             }
             writeAttempted = true
             invoke("setPrimaryClip", clip)
