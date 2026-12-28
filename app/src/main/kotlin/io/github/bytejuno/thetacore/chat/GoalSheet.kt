@@ -21,8 +21,20 @@ import io.github.bytejuno.thetacore.agent.run.GoalCheckpoint
 import io.github.bytejuno.thetacore.agent.run.GoalItem
 import io.github.bytejuno.thetacore.agent.run.GoalPhase
 import io.github.bytejuno.thetacore.agent.run.GoalPlan
+import io.github.bytejuno.thetacore.chat.markdown.MarkdownDocument
 import io.github.bytejuno.thetacore.ui.theme.*
 import io.github.bytejuno.thetacore.uiStrings
+
+@Composable
+internal fun ReplyChecklist(state: ChatState, documents: Map<Int, MarkdownDocument>, save: (ChatGoal?) -> Unit) {
+    if (!state.canImportChecklist()) return
+    val goal = state.chatGoal
+    val plan = remember(documents, goal) { replyChecklist(documents, goal?.plan.orEmpty()) } ?: return
+    var open by remember(state.sessionId, goal, plan) { mutableStateOf(false) }
+    val added = plan.size - goal?.plan.orEmpty().size
+    ThetaFilterChip(false, { open = true }, uiStrings().get(R.string.reply_task_import, added))
+    if (open) GoalSheet(state, save, runGoal = null, stop = {}, importedPlan = plan) { open = false }
+}
 
 @Composable
 internal fun ChatGoalStrip(state: ChatState, actions: ChatUiActions) {

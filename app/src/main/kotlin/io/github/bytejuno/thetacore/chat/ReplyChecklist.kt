@@ -1,15 +1,10 @@
 package io.github.bytejuno.thetacore.chat
 
-import androidx.compose.runtime.*
-import io.github.bytejuno.thetacore.R
-import io.github.bytejuno.thetacore.agent.run.ChatGoal
 import io.github.bytejuno.thetacore.agent.run.GoalItem
 import io.github.bytejuno.thetacore.agent.run.GoalPhase
 import io.github.bytejuno.thetacore.agent.run.GoalPlan
 import io.github.bytejuno.thetacore.chat.markdown.MarkdownBlock
 import io.github.bytejuno.thetacore.chat.markdown.MarkdownDocument
-import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
-import io.github.bytejuno.thetacore.uiStrings
 
 private val invisibleControls = Regex("[\\p{Cc}\u061c\u200b\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff]")
 
@@ -48,14 +43,3 @@ internal fun ChatState.canImportChecklist(): Boolean = sessionId != null && !act
     !showingOlder && !interruptedTurn && interruptedGoal == null && goalRound == null && recovery == null && archivedTask == null &&
     character == null && queued == null && followUps.isEmpty() && pendingWakeups.isEmpty() &&
     toolInputs.isEmpty() && recoveries.isEmpty() && (chatGoal == null || chatGoal.phase == GoalPhase.ACTIVE)
-
-@Composable
-internal fun ReplyChecklist(state: ChatState, documents: Map<Int, MarkdownDocument>, save: (ChatGoal?) -> Unit) {
-    if (!state.canImportChecklist()) return
-    val goal = state.chatGoal
-    val plan = remember(documents, goal) { replyChecklist(documents, goal?.plan.orEmpty()) } ?: return
-    var open by remember(state.sessionId, goal, plan) { mutableStateOf(false) }
-    val added = plan.size - goal?.plan.orEmpty().size
-    ThetaFilterChip(false, { open = true }, uiStrings().get(R.string.reply_task_import, added))
-    if (open) GoalSheet(state, save, runGoal = null, stop = {}, importedPlan = plan) { open = false }
-}
