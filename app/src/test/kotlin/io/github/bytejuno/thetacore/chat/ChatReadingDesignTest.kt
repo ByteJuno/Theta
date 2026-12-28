@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.SemanticsProperties
 import io.github.bytejuno.thetacore.chat.markdown.MarkdownText
 import androidx.compose.runtime.*
@@ -92,6 +94,54 @@ class ChatReadingDesignTest {
             } })
             test(activity, state)
         } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun phoneDrawersPushTheWholePageByTheRevealedWidth() {
+        var pageX = 0f
+        var pageWidth = 0
+        withDrawers(content = {
+            androidx.compose.material3.Text("Page", Modifier.fillMaxSize().onGloballyPositioned {
+                pageX = it.positionInRoot().x
+                pageWidth = it.size.width
+            })
+        }) { activity, _ ->
+            val root = rule.onRoot()
+            val details = rule.onNodeWithText(activity.getString(R.string.inspector_title))
+            val sessions = rule.onNodeWithText(activity.getString(R.string.app_name))
+            fun checkOffset(expected: Float) = rule.runOnIdle {
+                assertEquals(expected, pageX, 1f)
+                assertEquals(360, pageWidth)
+            }
+            checkOffset(0f)
+            root.performTouchInput { down(Offset(260f, centerY)); moveBy(Offset(-185f, 0f)) }
+            val rightPartial = details.fetchSemanticsNode().positionInRoot.x
+            rule.runOnIdle { assertTrue(pageX in -185f..-140f) }
+            val partialX = pageX
+            root.performTouchInput { moveBy(Offset(-42f, 0f), 120L); advanceEventTime(120L); up() }
+            val rightOpen = details.fetchSemanticsNode().positionInRoot.x
+            checkOffset(-302f)
+            assertEquals(rightOpen - rightPartial, pageX - partialX, 1f)
+            root.performTouchInput { click(Offset(20f, centerY)) }
+            checkOffset(0f)
+            root.performTouchInput { down(Offset(75f, centerY)); moveBy(Offset(185f, 0f)) }
+            val leftPartial = sessions.fetchSemanticsNode().positionInRoot.x
+            checkOffset(-partialX)
+            root.performTouchInput { moveBy(Offset(42f, 0f), 120L); advanceEventTime(120L); up() }
+            val leftOpen = sessions.fetchSemanticsNode().positionInRoot.x
+            checkOffset(302f)
+            assertEquals(leftOpen - leftPartial, pageX + partialX, 1f)
+            root.performTouchInput { click(Offset(340f, centerY)) }
+            checkOffset(0f)
+            // A short, fast fling settles by velocity, even below half the travel.
+            root.performTouchInput { swipe(Offset(270f, centerY), Offset(155f, centerY), 100L) }
+            checkOffset(-302f)
+            root.performTouchInput { swipe(Offset(140f, centerY), Offset(255f, centerY), 100L) }
+            checkOffset(0f)
+            root.performTouchInput { swipe(Offset(80f, centerY), Offset(195f, centerY), 100L) }
+            checkOffset(302f)
+            root.performTouchInput { swipe(Offset(210f, centerY), Offset(95f, centerY), 100L) }
+            checkOffset(0f)
+        }
     }
 
     @Test fun drawersTrackTheFingerAndReverseWithoutCrossingThroughChat() = withDrawers { activity, state ->

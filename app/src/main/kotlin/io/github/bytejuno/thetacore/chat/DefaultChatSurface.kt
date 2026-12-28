@@ -169,7 +169,7 @@ internal fun ChatNavigationHost(
                 }
             }
         } else {
-            ChatModalDrawers(drawer, modalChatSidebarWidthDp(maxWidth.value).dp, dim, canInspect, sessions, inspector) {
+            ChatSlidingDrawers(drawer, modalChatSidebarWidthDp(maxWidth.value).dp, dim, canInspect, sessions, inspector) {
                 CompositionLocalProvider(LocalOpenInspector provides openInspector) {
                     content(toggleDrawer, false, { modelSheet = true })
                 }
@@ -241,7 +241,7 @@ private class ChatDrawerMotion(private val scope: CoroutineScope, initial: Float
 }
 
 @Composable
-private fun ChatModalDrawers(
+private fun ChatSlidingDrawers(
     drawer: ChatDrawerMotion,
     width: Dp,
     dim: Float,
@@ -251,30 +251,36 @@ private fun ChatModalDrawers(
     chat: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
-    val pixels = with(density) { width.toPx().coerceAtLeast(1f) }
+    val panelWidth = with(density) { width.roundToPx() }
+    val pixels = panelWidth.coerceAtLeast(1).toFloat()
     val threshold = with(density) { 125.dp.toPx() }
     // Child horizontal scrollers consume the gesture before this parent passes touch slop.
     val drag = remember(drawer, pixels) { DraggableState { drawer.drag(it / pixels, canInspect) } }
-    Box(Modifier.fillMaxSize().clipToBounds().draggable(
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).clipToBounds().draggable(
         state = drag, orientation = Orientation.Horizontal,
         reverseDirection = LocalLayoutDirection.current == LayoutDirection.Rtl,
         onDragStarted = { drawer.start() },
         onDragStopped = { velocity -> drawer.settle(velocity, pixels, threshold, canInspect) },
     )) {
-        // Read progress in placement/drawing so dragging never remeasures the conversation.
-        Box(Modifier.fillMaxSize().offset { IntOffset((drawer.progress * pixels * .14f).roundToInt(), 0) }
-            .then(if (drawer.visible) Modifier.clearAndSetSemantics {} else Modifier)) { chat() }
-        if (drawer.visible) {
-            Box(Modifier.matchParentSize().drawBehind { drawRect(Color.Black, alpha = dim * abs(drawer.progress)) }
-                .clickable(interactionSource = null, indication = null,
-                    onClickLabel = androidx.compose.ui.res.stringResource(android.R.string.cancel)) { drawer.close() })
-        }
+        // Use one rounded displacement for all three siblings. Keep the gesture host
+        // stationary so both panels remain touchable beyond the translated page bounds.
+        fun pageX() = (drawer.progress * panelWidth).roundToInt()
         Box(Modifier.width(width).fillMaxHeight().align(Alignment.CenterStart)
-            .offset { IntOffset(((drawer.progress.coerceAtLeast(0f) - 1f) * pixels).roundToInt(), 0) }
+            .offset { IntOffset(pageX() - panelWidth, 0) }
             .then(if (drawer.sessionsVisible) Modifier else Modifier.clearAndSetSemantics {})) { sessions() }
+        Box(Modifier.fillMaxSize().offset { IntOffset(pageX(), 0) }) {
+            Box(Modifier.fillMaxSize().then(if (drawer.visible) Modifier.clearAndSetSemantics {} else Modifier)) {
+                chat()
+            }
+            if (drawer.visible) {
+                Box(Modifier.matchParentSize().drawBehind { drawRect(Color.Black, alpha = dim * abs(drawer.progress)) }
+                    .clickable(interactionSource = null, indication = null,
+                        onClickLabel = androidx.compose.ui.res.stringResource(android.R.string.cancel)) { drawer.close() })
+            }
+        }
         if (drawer.detailsVisible && canInspect) {
             Box(Modifier.width(width).fillMaxHeight().align(Alignment.CenterEnd)
-                .offset { IntOffset(((1f + drawer.progress) * pixels).roundToInt(), 0) }) { inspector() }
+                .offset { IntOffset(pageX() + panelWidth, 0) }) { inspector() }
         }
     }
 }
