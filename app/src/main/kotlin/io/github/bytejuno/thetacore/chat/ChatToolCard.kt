@@ -12,7 +12,15 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -205,7 +213,8 @@ internal fun ToolCard(
             if (!compactIssue && elapsed != null) Text(elapsed, style = MaterialTheme.typography.labelSmall,
                 color = colors.onSurfaceVariant)
             if (attention) {
-                Row(Modifier.fillMaxWidth().then(if (compactIssue) Modifier.heightIn(min = 32.dp) else Modifier),
+                val toggle = if (actionRequired) Modifier else Modifier.timelineToggle(showRaw) { rawExpanded = !showRaw }
+                Row(Modifier.fillMaxWidth().then(toggle).heightIn(min = if (compactIssue) 32.dp else 48.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (!compactIssue) Box(Modifier.size(6.dp).background(colors.error, CircleShape))
@@ -226,14 +235,9 @@ internal fun ToolCard(
                             style = MaterialTheme.typography.labelSmall, color = colors.onErrorContainer)
                     }
                     if (!actionRequired) {
-                        Box(Modifier.clickable(role = Role.Button) {
-                            if (!rawExpanded) onExpandItem()
-                            rawExpanded = !rawExpanded
-                        }
-                            .heightIn(min = if (compactIssue) 32.dp else 48.dp).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
-                            Text(strings.get(if (showRaw) R.string.chat_tool_hide_details else R.string.chat_tool_details),
-                                style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-                        }
+                        if (!showRaw) Text(strings.get(R.string.chat_tool_details),
+                            style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                        ThetaExpandChevron(showRaw, Modifier.size(14.dp))
                     }
                 }
                 if (!actionRequired && !showRaw && summary != null) {
@@ -243,18 +247,14 @@ internal fun ToolCard(
                         modifier = if (compactIssue) Modifier.padding(top = 2.dp) else Modifier)
                 }
             } else {
-                val headerSource = remember { MutableInteractionSource() }
-                val hyper = LocalThetaThemeTokens.current.hyper
-                Row(Modifier.fillMaxWidth()
-                    .hyperPressScale(true, headerSource)
-                    .clickable(role = Role.Button, interactionSource = headerSource, indication = if (hyper) null else ripple()) {
+                Row(Modifier.fillMaxWidth().timelineToggle(showRaw) {
                     if (!forced) expanded = false else rawExpanded = !rawExpanded
                 }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                     if (record == null || !record.state.terminal || record.pending != null) ChatRunIndicator(toolState(record))
                     else Text(strings.get(toolState(record)), style = MaterialTheme.typography.labelSmall)
-                    if (imageCall) ThetaExpandChevron(showRaw)
+                    ThetaExpandChevron(showRaw)
                 }
             }
             if (showRaw && toolName != call.name) SelectionContainer {
@@ -338,10 +338,9 @@ internal fun ToolCard(
                     }
                 }
             }
-            if (!forced) ThetaTextButton(onClick = { expanded = !expanded }) { Text(strings.get(if (expanded) R.string.chat_collapse else R.string.chat_expand)) }
             if (showRaw) {
                 Text(strings.get(R.string.chat_arguments), style = MaterialTheme.typography.labelSmall)
-                ToolRawDetail(effectiveArgsJson)
+                ToolRawDetail(effectiveArgsJson, arguments = true)
                 record?.result?.let {
                     Text(strings.get(R.string.chat_result), style = MaterialTheme.typography.labelSmall)
                     ToolRawDetail(if (imageCall) strings.get(imageResultLabel(record) ?: R.string.chat_image_failed) else it.text)
@@ -371,13 +370,30 @@ internal fun ToolCard(
 }
 
 @Composable
-private fun ToolRawDetail(text: String) {
+internal fun ToolRawDetail(text: String, arguments: Boolean = false) {
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
+    val window = LocalWindowInfo.current.containerSize
+    val height = with(LocalDensity.current) { window.height.toDp() }
+    val limit = if (arguments) (height * 0.14f).coerceIn(72.dp, 112.dp)
+        else (height * 0.25f).coerceIn(96.dp, 192.dp)
     val content: @Composable () -> Unit = {
-        SelectionContainer {
-            Text(text, Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                fontFamily = ThetaMonospace, fontSize = 12.sp, lineHeight = 18.sp)
+        val scroll = rememberScrollState()
+        Box(Modifier.fillMaxWidth().heightIn(max = limit).drawWithContent {
+            drawContent()
+            val range = scroll.maxValue
+            if (range > 0 && range != Int.MAX_VALUE) {
+                val track = (size.height - 12.dp.toPx()).coerceAtLeast(0f)
+                val thumb = (track * size.height / (size.height + range)).coerceIn(minOf(18.dp.toPx(), track), track)
+                val x = if (layoutDirection == LayoutDirection.Ltr) size.width - 5.dp.toPx() else 3.dp.toPx()
+                val y = 6.dp.toPx() + (track - thumb) * scroll.value / range
+                drawRect(colors.onSurfaceVariant.copy(alpha = 0.55f), Offset(x, y), Size(2.dp.toPx(), thumb))
+            }
+        }.verticalScroll(scroll)) {
+            SelectionContainer {
+                Text(text, Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    fontFamily = ThetaMonospace, fontSize = 12.sp, lineHeight = 18.sp)
+            }
         }
     }
     if (tokens.hyper) {

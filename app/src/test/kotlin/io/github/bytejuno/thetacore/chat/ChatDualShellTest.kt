@@ -326,6 +326,10 @@ class ChatDualShellTest {
         rule.onNodeWithText("Read").performClick()
         rule.onNodeWithText(call.argsJson).assertIsDisplayed()
         rule.onNodeWithText("Tool output").assertIsDisplayed()
+        rule.onNodeWithText(activity.getString(R.string.chat_collapse)).assertDoesNotExist()
+        rule.onNodeWithText("Read").performClick()
+        rule.onNodeWithText("Tool output").assertDoesNotExist()
+        rule.onNodeWithText("Read").performClick()
         summary.performClick()
         rule.onNodeWithText("Tool output").assertDoesNotExist()
     }
@@ -458,8 +462,35 @@ class ChatDualShellTest {
         rule.onNodeWithText(activity.getString(R.string.chat_tool_details)).performClick()
         rule.onNodeWithText(raw).assertIsDisplayed()
         rule.onNodeWithText(call.argsJson).assertIsDisplayed()
-        rule.onNodeWithText(activity.getString(R.string.chat_tool_hide_details)).performClick()
+        rule.onNodeWithText(activity.getString(R.string.chat_tool_hide_details)).assertDoesNotExist()
+        rule.onNodeWithText("Read").performClick()
         rule.onNodeWithText(raw).assertDoesNotExist()
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun longToolOutputScrollsInsideCardWithoutMovingArguments() = withActivity { activity, view ->
+        val binding = callBinding("one", "request", "response", 0, "wire")
+        val call = toolCallPart(binding, "Read", "{}")
+        val raw = (1..200).joinToString("\n") { "result line $it" }
+        val completed = record(binding).let { it.copy(result = it.result!!.copy(text = raw)) }
+        view.setContent { ThetaTheme { ToolCard(call, completed, null, null, null, false, actions(), inTimeline = true) } }
+        rule.onNodeWithText("Read").performClick()
+        val axis = SemanticsProperties.VerticalScrollAxisRange
+        val panels = rule.onAllNodes(SemanticsMatcher.keyIsDefined(axis))
+        panels.assertCountEquals(2)
+        val arguments = panels[0].fetchSemanticsNode()
+        assertEquals(0f, arguments.config[axis].maxValue(), 0f)
+        assertTrue(arguments.boundsInRoot.height < 72f)
+        val output = panels[1].fetchSemanticsNode()
+        assertTrue(output.boundsInRoot.height <= 192f)
+        assertTrue(output.config[axis].maxValue() > 0f)
+        panels[1].performTouchInput { swipeUp() }
+        rule.waitForIdle()
+        assertTrue(panels[1].fetchSemanticsNode().config[axis].value() > 0f)
+        assertEquals(arguments.boundsInRoot.top, panels[0].fetchSemanticsNode().boundsInRoot.top, 0.1f)
+        rule.onNodeWithText(raw).assertExists()
+        rule.onNodeWithText("Read").performClick()
+        rule.onNodeWithText(activity.getString(R.string.chat_result)).assertDoesNotExist()
     }
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
