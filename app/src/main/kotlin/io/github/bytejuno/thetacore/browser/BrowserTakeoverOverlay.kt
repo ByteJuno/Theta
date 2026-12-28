@@ -66,7 +66,9 @@ internal fun parseBrowserFileChooserResult(resultCode: Int, data: Intent?): Arra
         val uris = (0 until clip.itemCount).mapNotNull { clip.getItemAt(it)?.uri }
         if (uris.isNotEmpty()) return uris.toTypedArray()
     }
-    return WebChromeClient.FileChooserParams.parseResult(resultCode, data)
+    data.data?.let { return arrayOf(it) }
+    data.dataString?.takeIf { it.isNotBlank() }?.let { return arrayOf(Uri.parse(it)) }
+    return runCatching { WebChromeClient.FileChooserParams.parseResult(resultCode, data) }.getOrNull()
 }
 
 /** Keep the same WebView mounted while editing, searching, and navigating between pages. */
