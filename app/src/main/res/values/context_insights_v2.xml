@@ -1,0 +1,10 @@
+<resources>
+    <string name="context_last_report">Last reported usage</string>
+    <string name="context_reported_note">Based on the last reported request. The next request may differ after new messages, tool calls or compaction.</string>
+    <string name="context_status_unconfirmed">Compaction result unconfirmed</string>
+    <string name="context_covered">Summary covers %1$d messages</string>
+    <string name="context_estimated_reduction">Estimated reduction (tokens)</string>
+    <string name="context_estimated_less">About %1$s fewer tokens · View summary</string>
+    <string name="context_estimate_note">These are local request estimates, not billed usage. Compaction preserves the original conversation.</string>
+    <string name="context_view_summary">View summary and details</string>
+</resources>

@@ -16,6 +16,8 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.agent.run.CompactionStatus
+import io.github.bytejuno.thetacore.agent.run.CompactionStatusRecord
 import io.github.bytejuno.thetacore.agent.run.ContextSummary
 import io.github.bytejuno.thetacore.agent.run.RequestUsage
 import io.github.bytejuno.thetacore.agent.run.RequestUsagePage
@@ -67,11 +69,14 @@ internal fun ChatContextSheet(state: ChatState, actions: ChatUiActions, stats: C
                 { tab = InsightTab.entries[it] }, contentPadding = PaddingValues(0.dp))
             val body = Modifier.fillMaxWidth().weight(1f)
             if (tab == InsightTab.SUMMARY) {
-                SummaryDetails(session, state.compactionStatus, actions.readSummary, body)
+                SummaryDetails(state, actions.readSummary, body)
             } else key(tab) {
                 LazyColumn(body, verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
                     if (tab == InsightTab.OVERVIEW) {
                         item { WindowDetails(totals, window) }
+                        if (state.compacting || state.compactionStatus != null) item {
+                            CompactionOverview(state) { tab = InsightTab.SUMMARY }
+                        }
                         if (page.items.isNotEmpty() || totals.hasTokenUsage || useFullSessionTotals) item {
                             UsageTotals(page, totals, sessionRecord.takeIf { useFullSessionTotals }, estimatedCost)
                         }
@@ -132,6 +137,43 @@ private fun WindowDetails(stats: ChatUsageStats, window: Long?) {
         }
         stats.lastInputTokens?.let { Count(R.string.chat_context_input_tokens, it) }
         stats.lastOutputTokens?.let { Count(R.string.chat_context_output_tokens, it) }
+        if (stats.contextTokens != null) Hint(R.string.context_reported_note)
+    }
+}
+
+/** A restored RUNNING record is not proof that a summarizer is still active. */
+internal fun ChatState.compactionLabel(): Int? = when {
+    compacting -> R.string.compaction_status_running
+    compactionStatus?.status == CompactionStatus.RUNNING ->
+        if (active) R.string.compaction_status_running else R.string.context_status_unconfirmed
+    compactionStatus?.status == CompactionStatus.SUCCEEDED -> R.string.compaction_status_succeeded
+    compactionStatus?.status == CompactionStatus.FAILED -> R.string.compaction_status_failed
+    else -> null
+}
+
+internal fun CompactionStatusRecord.estimatedReduction(): Long? {
+    if (status != CompactionStatus.SUCCEEDED) return null
+    val before = beforeEstimatedTokens ?: return null
+    val after = afterEstimatedTokens ?: return null
+    return if (after >= 0 && before > after) before - after else null
+}
+
+@Composable
+private fun CompactionOverview(state: ChatState, showSummary: () -> Unit) {
+    val strings = uiStrings()
+    val label = state.compactionLabel() ?: return
+    val record = state.compactionStatus
+    InsightCard(strings.get(label)) {
+        if (record != null && !state.compacting) {
+            if (record.status == CompactionStatus.SUCCEEDED && record.summarizedMessages > 0) {
+                Text(strings.get(R.string.context_covered, record.summarizedMessages), style = MaterialTheme.typography.bodySmall)
+            }
+            record.beforeEstimatedTokens?.let { Count(R.string.insights_before, it) }
+            record.afterEstimatedTokens?.let { Count(R.string.insights_post, it) }
+            record.estimatedReduction()?.let { Count(R.string.context_estimated_reduction, it) }
+        }
+        Hint(R.string.context_estimate_note)
+        ThetaTextButton(onClick = showSummary) { Text(strings.get(R.string.context_view_summary)) }
     }
 }
 
@@ -203,20 +245,22 @@ private fun RequestDetails(request: RequestUsage) {
 
 @Composable
 private fun SummaryDetails(
-    session: String?,
-    status: io.github.bytejuno.thetacore.agent.run.CompactionStatusRecord?,
+    state: ChatState,
     read: (suspend (String) -> ContextSummary?)?,
     modifier: Modifier,
 ) {
+    val session = state.sessionId
+    val status = state.compactionStatus
+    val titleRes = state.compactionLabel()
     val strings = uiStrings()
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    var value by remember(session) { mutableStateOf<ContextSummary?>(null) }
-    var failed by remember(session) { mutableStateOf(false) }
-    var busy by remember(session) { mutableStateOf(true) }
+    var value by remember(session, status) { mutableStateOf<ContextSummary?>(null) }
+    var failed by remember(session, status) { mutableStateOf(false) }
+    var busy by remember(session, status) { mutableStateOf(true) }
     var retry by remember(session) { mutableIntStateOf(0) }
-    LaunchedEffect(session, retry) {
+    LaunchedEffect(session, status, retry) {
         busy = true
         failed = false
         try { value = session?.let { read?.invoke(it) } }
@@ -226,27 +270,25 @@ private fun SummaryDetails(
     }
     val summary = value
     LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
-        if (status != null) {
+        if (titleRes != null) {
             item {
-                val titleRes = when (status.status) {
-                    io.github.bytejuno.thetacore.agent.run.CompactionStatus.RUNNING -> R.string.compaction_status_running
-                    io.github.bytejuno.thetacore.agent.run.CompactionStatus.SUCCEEDED -> R.string.compaction_status_succeeded
-                    io.github.bytejuno.thetacore.agent.run.CompactionStatus.FAILED -> R.string.compaction_status_failed
-                }
                 InsightCard(strings.get(titleRes)) {
-                    status.beforeEstimatedTokens?.let { Count(R.string.insights_before, it) }
-                    status.afterEstimatedTokens?.let { Count(R.string.insights_post, it) }
-                    status.reason?.takeIf { it.isNotBlank() }?.let { reason ->
+                    val latest = status?.takeUnless { state.compacting && it.status != CompactionStatus.RUNNING }
+                    latest?.beforeEstimatedTokens?.let { Count(R.string.insights_before, it) }
+                    latest?.afterEstimatedTokens?.let { Count(R.string.insights_post, it) }
+                    latest?.estimatedReduction()?.let { Count(R.string.context_estimated_reduction, it) }
+                    latest?.reason?.takeIf { it.isNotBlank() }?.let { reason ->
                         Text(
                             strings.get(R.string.compaction_status_reason, reason),
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (status.status == io.github.bytejuno.thetacore.agent.run.CompactionStatus.FAILED) {
+                            color = if (latest.status == CompactionStatus.FAILED) {
                                 MaterialTheme.colorScheme.error
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
                         )
                     }
+                    Hint(R.string.context_estimate_note)
                 }
             }
         }
