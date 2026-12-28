@@ -12,6 +12,10 @@
     <string name="backup_working">Checking and transferring backup…</string>
     <string name="backup_exported">Backup exported with a file manifest and SHA-256 checksums.</string>
     <string name="backup_failed">Backup operation failed. Existing data was preserved. Check the archive, available storage and file access, then retry.</string>
+    <string name="backup_failed_file_limit">Backup failed: a single file exceeds the backup size limit.</string>
+    <string name="backup_failed_total_limit">Backup failed: total data exceeds the backup size limit. Choose fewer sections or remove large workspace files.</string>
+    <string name="backup_failed_entry_limit">Backup failed: there are too many files. Choose fewer sections.</string>
+    <string name="backup_failed_manifest_limit">Backup failed: the backup file list exceeds its size limit.</string>
     <string name="backup_confirm_title">Restore this backup?</string>
     <string name="backup_preview">Created: %1$s\nFiles: %2$d\nUncompressed bytes: %3$d</string>
     <string name="backup_selected_section">Restore: %1$s</string>
@@ -36,6 +40,10 @@
     <string name="auto_backup_run_now">Run auto backup now</string>
     <string name="auto_backup_last_success">Last backup: %1$s (%2$s)</string>
     <string name="auto_backup_last_failed">Last auto backup failed (%1$s). Re-select the folder or check storage.</string>
+    <string name="auto_backup_last_failed_file_limit">Last auto backup (%1$s) failed: a single file exceeds the backup size limit.</string>
+    <string name="auto_backup_last_failed_total_limit">Last auto backup (%1$s) failed: total data exceeds the backup size limit. Choose fewer sections or remove large workspace files.</string>
+    <string name="auto_backup_last_failed_entry_limit">Last auto backup (%1$s) failed: there are too many files. Choose fewer sections.</string>
+    <string name="auto_backup_last_failed_manifest_limit">Last auto backup (%1$s) failed: the backup file list exceeds its size limit.</string>
     <string name="auto_backup_never">No automatic backup has run yet.</string>
     <string name="auto_backup_ran_ok">Automatic backup saved.</string>
     <string name="auto_backup_permission_lost">Folder access was revoked. Choose the backup folder again.</string>

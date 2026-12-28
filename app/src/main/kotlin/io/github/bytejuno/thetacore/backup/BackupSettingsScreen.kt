@@ -38,6 +38,27 @@ internal data class AutoBackupUiState(
     val onRunNow: () -> Unit,
 )
 
+private fun backupFailureMessage(error: Throwable): Int = when (error) {
+    is BackupLimitException -> backupFailureMessageForCode(error.limit.code)
+    else -> R.string.backup_failed
+}
+
+private fun backupFailureMessageForCode(code: String?): Int = when (code) {
+    BackupLimit.FILE_SIZE.code -> R.string.backup_failed_file_limit
+    BackupLimit.TOTAL_SIZE.code -> R.string.backup_failed_total_limit
+    BackupLimit.ENTRY_COUNT.code -> R.string.backup_failed_entry_limit
+    BackupLimit.MANIFEST_SIZE.code -> R.string.backup_failed_manifest_limit
+    else -> R.string.backup_failed
+}
+
+private fun autoBackupFailureMessage(code: String?): Int? = when (code) {
+    BackupLimit.FILE_SIZE.code -> R.string.auto_backup_last_failed_file_limit
+    BackupLimit.TOTAL_SIZE.code -> R.string.auto_backup_last_failed_total_limit
+    BackupLimit.ENTRY_COUNT.code -> R.string.auto_backup_last_failed_entry_limit
+    BackupLimit.MANIFEST_SIZE.code -> R.string.auto_backup_last_failed_manifest_limit
+    else -> null
+}
+
 @Composable
 internal fun BackupSettingsScreen(back: () -> Unit) {
     val context = LocalContext.current
@@ -67,7 +88,7 @@ internal fun BackupSettingsScreen(back: () -> Unit) {
         scope.launch {
             try { action() }
             catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { result = R.string.backup_failed }
+            catch (error: Exception) { result = backupFailureMessage(error) }
             finally { busy = false }
         }
     }
@@ -82,7 +103,7 @@ internal fun BackupSettingsScreen(back: () -> Unit) {
                     result = R.string.auto_backup_permission_lost
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { result = R.string.backup_failed }
+            catch (error: Exception) { result = backupFailureMessage(error) }
         }
     }
 
@@ -150,7 +171,7 @@ internal fun BackupSettingsScreen(back: () -> Unit) {
                     is AutoBackupRunOutcome.Succeeded -> result = R.string.auto_backup_ran_ok
                     is AutoBackupRunOutcome.Failed -> result = if (outcome.reason == AUTO_BACKUP_ERR_PERMISSION_REVOKED) {
                         R.string.auto_backup_permission_lost
-                    } else R.string.backup_failed
+                    } else backupFailureMessageForCode(outcome.reason)
                     is AutoBackupRunOutcome.Skipped -> result = R.string.backup_failed
                 }
             }
@@ -257,6 +278,7 @@ internal fun BackupSettingsContent(
                 Column(Modifier.fillMaxWidth().padding(horizontal = tokens.pageInset, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     SettingsHintText(strings.get(R.string.auto_backup_retention_hint))
+                    val lastFailure = autoBackupFailureMessage(auto.lastError)
                     val lastStatus = when {
                         auto.lastRunAtMs == null -> strings.get(R.string.auto_backup_never)
                         auto.lastSuccess == true -> strings.get(
@@ -266,6 +288,10 @@ internal fun BackupSettingsContent(
                         )
                         auto.lastError == AUTO_BACKUP_ERR_PERMISSION_REVOKED ->
                             strings.get(R.string.auto_backup_permission_lost)
+                        lastFailure != null -> strings.get(
+                            lastFailure,
+                            DateFormat.getDateTimeInstance().format(Date(auto.lastRunAtMs)),
+                        )
                         else -> strings.get(
                             R.string.auto_backup_last_failed,
                             DateFormat.getDateTimeInstance().format(Date(auto.lastRunAtMs)),

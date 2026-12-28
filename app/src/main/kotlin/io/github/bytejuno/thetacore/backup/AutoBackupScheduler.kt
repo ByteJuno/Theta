@@ -27,6 +27,11 @@ internal sealed interface AutoBackupRunOutcome {
     data class Failed(val reason: String) : AutoBackupRunOutcome
 }
 
+internal fun autoBackupFailureCode(error: Exception): String = when (error) {
+    is BackupLimitException -> error.limit.code
+    else -> error.javaClass.simpleName
+}
+
 internal object AutoBackupScheduler {
     private val runMutex = Mutex()
 
@@ -113,8 +118,8 @@ internal object AutoBackupScheduler {
                 throw cancelled
             } catch (error: Exception) {
                 createdUri?.let { uri -> runCatching { DocumentsContract.deleteDocument(resolver, uri) } }
-                val code = error.javaClass.simpleName
-                Log.w(AUTO_BACKUP_LOG_TAG, "Scheduled auto backup failed: $code")
+                val code = autoBackupFailureCode(error)
+                Log.w(AUTO_BACKUP_LOG_TAG, "Scheduled auto backup failed: $code", error)
                 store.update {
                     it.copy(
                         lastRunAtMs = timestamp,

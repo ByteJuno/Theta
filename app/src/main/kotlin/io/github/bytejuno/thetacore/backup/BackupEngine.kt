@@ -52,6 +52,13 @@ internal class BackupEngine(
         val stage = newStage()
         try {
             val records = mutableListOf<BackupFile>()
+            var totalBytes = 0L
+            fun addRecord(record: BackupFile) {
+                if (records.size >= limits.entries) throw BackupLimitException(BackupLimit.ENTRY_COUNT)
+                if (record.sizeBytes > limits.totalBytes - totalBytes) throw BackupLimitException(BackupLimit.TOTAL_SIZE)
+                totalBytes += record.sizeBytes
+                records += record
+            }
             for (target in targets.filter { it.section in selectedSections }) {
                 val source = target.location.toPath().toAbsolutePath()
                 checkParents(source)
@@ -64,14 +71,14 @@ internal class BackupEngine(
                     treeFiles(source).forEach { path ->
                         val relative = source.relativize(path).joinToString("/")
                         if (allowedTreePath(relative) && target.include(relative)) {
+                            if (Files.size(path) > limits.fileBytes) throw BackupLimitException(BackupLimit.FILE_SIZE)
                             val name = "${target.prefix}/$relative"
                             val destination = stage.resolve(name)
                             Files.createDirectories(destination.parent)
                             Files.newInputStream(path, NOFOLLOW_LINKS).use { input ->
-                                Files.newOutputStream(destination, CREATE_NEW).use { boundedCopy(input, it, limits.fileBytes) }
+                                Files.newOutputStream(destination, CREATE_NEW).use { copyWithinFileLimit(input, it, limits.fileBytes) }
                             }
-                            records += record(name, target.section, destination)
-                            require(records.size <= limits.entries && records.sumOf { it.sizeBytes } <= limits.totalBytes)
+                            addRecord(record(name, target.section, destination))
                         }
                     }
                 } else {
@@ -80,18 +87,16 @@ internal class BackupEngine(
                     Files.createDirectories(destination.parent)
                     if (target.snapshot != null) target.snapshot.invoke(destination.toFile())
                     else Files.newInputStream(source, NOFOLLOW_LINKS).use { input ->
-                        Files.newOutputStream(destination, CREATE_NEW).use { boundedCopy(input, it, limits.fileBytes) }
+                        Files.newOutputStream(destination, CREATE_NEW).use { copyWithinFileLimit(input, it, limits.fileBytes) }
                     }
                     target.validate(destination.toFile())
-                    records += record(target.prefix, target.section, destination)
+                    addRecord(record(target.prefix, target.section, destination))
                 }
-                val total = records.sumOf { it.sizeBytes }
-                require(total <= limits.totalBytes && records.size <= limits.entries)
             }
             val manifest = BackupManifest(createdAtEpochMs = System.currentTimeMillis(), appVersion = appVersion,
                 sections = selectedSections, files = records)
             val bytes = manifest.encode()
-            require(bytes.size <= limits.manifestBytes)
+            if (bytes.size > limits.manifestBytes) throw BackupLimitException(BackupLimit.MANIFEST_SIZE)
             ZipOutputStream(output.outputStream().buffered()).use { zip ->
                 zip.putNextEntry(ZipEntry(BackupManifest.NAME)); zip.write(bytes); zip.closeEntry()
                 records.forEach { file ->
@@ -150,7 +155,7 @@ internal class BackupEngine(
                 if (incoming != null) Files.copy(incoming, ready) else Files.createFile(ready)
                 force(ready)
             }
-            require(replacements.size <= limits.entries)
+            if (replacements.size > limits.entries) throw BackupLimitException(BackupLimit.ENTRY_COUNT)
             // Journal is forced before the first live rename. Cold-start recovery replays it backwards.
             writeJournal(replacements)
             journalWritten = true
@@ -188,7 +193,7 @@ internal class BackupEngine(
     fun recoverInterruptedRestore() = synchronized(lock) {
         if (Files.exists(journal, NOFOLLOW_LINKS)) {
             val lines = Files.readAllLines(journal)
-            require(lines.size <= limits.entries)
+            if (lines.size > limits.entries) throw BackupLimitException(BackupLimit.ENTRY_COUNT)
             val items = lines.map { line ->
                 val parts = line.split('\t'); require(parts.size == 5)
                 val item = Replacement(File(parts[0]).toPath(), File(parts[1]).toPath(), File(parts[2]).toPath(), parts[3].toBooleanStrict(), parts[4].toBooleanStrict())
@@ -235,17 +240,21 @@ internal class BackupEngine(
     }
 
     private fun readArchive(input: File, stage: Path?): BackupPreview {
-        require(input.length() <= limits.totalBytes + limits.manifestBytes + 4L * 1024 * 1024)
+        val maxArchiveBytes = limits.maxArchiveBytes()
+        if (input.length() > maxArchiveBytes) throw BackupLimitException(BackupLimit.TOTAL_SIZE)
         ZipFile(input).use { zip ->
             val entries = zip.entries().asSequence().take(limits.entries + 2).toList()
-            require(entries.size <= limits.entries + 1 && entries.map { it.name }.distinct().size == entries.size)
+            if (entries.size > limits.entries + 1) throw BackupLimitException(BackupLimit.ENTRY_COUNT)
+            require(entries.map { it.name }.distinct().size == entries.size)
             entries.forEach { safePath(it.name); require(!it.isDirectory) }
             val metadata = requireNotNull(zip.getEntry(BackupManifest.NAME))
             val manifest = zip.getInputStream(metadata).use { stream ->
                 val bytes = stream.readNBytes(limits.manifestBytes + 1)
-                require(bytes.size <= limits.manifestBytes); BackupManifest.decode(bytes)
+                if (bytes.size > limits.manifestBytes) throw BackupLimitException(BackupLimit.MANIFEST_SIZE)
+                BackupManifest.decode(bytes)
             }
-            require(manifest.files.size <= limits.entries && manifest.files.map { it.path }.distinct().size == manifest.files.size)
+            if (manifest.files.size > limits.entries) throw BackupLimitException(BackupLimit.ENTRY_COUNT)
+            require(manifest.files.map { it.path }.distinct().size == manifest.files.size)
             targets.filter { it.required && it.section in manifest.sections }.forEach { target ->
                 require(manifest.files.any { it.path == target.prefix && it.section == target.section })
             }
@@ -253,8 +262,10 @@ internal class BackupEngine(
             var total = 0L
             manifest.files.forEach { file ->
                 safePath(file.path); resolve(file)
-                require(file.section in manifest.sections && file.sizeBytes in 0..limits.fileBytes && file.sha256.matches(Regex("[0-9a-f]{64}")))
-                total = Math.addExact(total, file.sizeBytes); require(total <= limits.totalBytes)
+                if (file.sizeBytes !in 0..limits.fileBytes) throw BackupLimitException(BackupLimit.FILE_SIZE)
+                require(file.section in manifest.sections && file.sha256.matches(Regex("[0-9a-f]{64}")))
+                if (file.sizeBytes > limits.totalBytes - total) throw BackupLimitException(BackupLimit.TOTAL_SIZE)
+                total += file.sizeBytes
                 val entry = requireNotNull(zip.getEntry(file.path))
                 require(entry.size == file.sizeBytes)
                 val digest = MessageDigest.getInstance("SHA-256")
@@ -279,10 +290,14 @@ internal class BackupEngine(
         return target to relative
     }
     private fun record(name: String, section: BackupSection, file: Path): BackupFile {
-        val size = Files.size(file); require(size <= limits.fileBytes)
+        val size = Files.size(file); if (size > limits.fileBytes) throw BackupLimitException(BackupLimit.FILE_SIZE)
         val digest = MessageDigest.getInstance("SHA-256")
         Files.newInputStream(file).use { boundedCopy(it, OutputStream.nullOutputStream(), limits.fileBytes, digest) }
         return BackupFile(name, section, size, hex(digest.digest()))
+    }
+    private fun copyWithinFileLimit(input: InputStream, output: OutputStream, limit: Long) {
+        try { boundedCopy(input, output, limit) }
+        catch (_: IllegalArgumentException) { throw BackupLimitException(BackupLimit.FILE_SIZE) }
     }
     private fun newStage(): Path {
         checkParents(temporaryRoot.toPath().toAbsolutePath())
@@ -298,7 +313,7 @@ internal class BackupEngine(
             override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
                 if (attrs.isRegularFile) {
                     files.add(file)
-                    require(files.size <= limits.entries)
+                    if (files.size > limits.entries) throw BackupLimitException(BackupLimit.ENTRY_COUNT)
                 }
                 return FileVisitResult.CONTINUE
             }

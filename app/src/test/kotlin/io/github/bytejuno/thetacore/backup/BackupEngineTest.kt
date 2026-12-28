@@ -35,6 +35,10 @@ class BackupEngineTest {
     private fun expectRejected(action: () -> Unit) {
         try { action(); fail("Expected archive rejection") } catch (expected: IllegalArgumentException) { }
     }
+    private fun expectLimit(kind: BackupLimit, action: () -> Unit) {
+        try { action(); fail("Expected backup limit rejection: $kind") }
+        catch (expected: BackupLimitException) { assertEquals(kind, expected.limit) }
+    }
     private fun rewrite(input: File, change: (String, ByteArray) -> Pair<String, ByteArray>): File {
         val output = File(root, "changed.zip")
         ZipFile(input).use { zip -> ZipOutputStream(output.outputStream()).use { result ->
@@ -147,6 +151,22 @@ class BackupEngineTest {
             expectRejected { engine(limits = limits).restore(archive(), BackupSection.entries.toSet()) }
             assertEquals("workspace-你好", File(root, "workspace/a/note.txt").readText())
         }
+    }
+
+    @Test fun exportLimitFailuresCarryTypedReasons() {
+        seed(); file("workspace/compressible", "a".repeat(8192))
+        expectLimit(BackupLimit.FILE_SIZE) { engine(limits = BackupLimits(fileBytes = 100)).export(archive()) }
+        expectLimit(BackupLimit.TOTAL_SIZE) { engine(limits = BackupLimits(totalBytes = 100)).export(archive()) }
+        expectLimit(BackupLimit.ENTRY_COUNT) { engine(limits = BackupLimits(entries = 1)).export(archive()) }
+        expectLimit(BackupLimit.MANIFEST_SIZE) { engine(limits = BackupLimits(manifestBytes = 32)).export(archive()) }
+    }
+
+    @Test fun defaultLimitsAccommodateLargeDatabasesAndWorkspaces() {
+        val limits = BackupLimits()
+        assertTrue(limits.fileBytes >= 1024L * 1024 * 1024)
+        assertTrue(limits.totalBytes >= 2L * 1024 * 1024 * 1024)
+        assertTrue(limits.entries >= 20_000)
+        assertTrue(limits.manifestBytes >= 8 * 1024 * 1024)
     }
 
     @Test fun failureMidReplacementRestoresEveryOriginalAndRemovesNewFiles() {
