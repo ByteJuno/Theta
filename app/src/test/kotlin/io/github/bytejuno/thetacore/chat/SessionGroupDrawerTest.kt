@@ -355,6 +355,8 @@ class SessionGroupDrawerTest {
                     }
                 }
             })
+            // Empty archives must not invite the user to set up a new conversation.
+            rule.onNodeWithText(activity.getString(R.string.providers_connect)).assertDoesNotExist()
             // Archive preview banner is visible in chat and promotes on tap.
             rule.onNodeWithText(activity.getString(R.string.task_timeline_preview_banner, "科技早报")).assertIsDisplayed()
             rule.onNodeWithText(activity.getString(R.string.task_timeline_promote)).performClick()
