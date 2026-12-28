@@ -1,0 +1,7 @@
+<resources>
+    <string name="focus_open_code">Read code full screen</string>
+    <string name="focus_open_table">Read by row</string>
+    <string name="focus_table">Table</string>
+    <string name="focus_table_row">Row %1$d of %2$d</string>
+    <string name="focus_copy_table">Copy table</string>
+</resources>
