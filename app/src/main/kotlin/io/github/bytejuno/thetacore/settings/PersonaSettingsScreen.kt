@@ -24,6 +24,7 @@ import io.github.bytejuno.thetacore.chat.rememberChatPersonaSelection
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaSubpageTransition
 import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
 import io.github.bytejuno.thetacore.ui.theme.ThetaTabContent
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
@@ -61,49 +62,59 @@ internal fun IdentitiesScreen(
     val characters = rememberCharacterLibraryState(charActions)
     var personas by rememberSaveable(initialPersonas) { mutableStateOf(initialPersonas) }
     val editor = characters.editing
-    if (editor != null) {
-        CharacterEditor(editor, charActions, back = { characters.setEditing(null) }) { saved ->
-            characters.onSaved(editor, saved)
+    var lastEditor by remember { mutableStateOf(editor) }
+    SideEffect { if (editor != null) lastEditor = editor }
+    ThetaSubpageTransition(
+        targetState = editor != null,
+        depthOf = { if (it) 1 else 0 },
+    ) { isEditing ->
+        if (isEditing) {
+            val activeEditor = editor ?: lastEditor
+            if (activeEditor != null) {
+                CharacterEditor(activeEditor, charActions, back = { characters.setEditing(null) }) { saved ->
+                    characters.onSaved(activeEditor, saved)
+                }
+            }
+        } else {
+            IdentitiesContent(
+                personas = personas,
+                onSelectTab = { personas = it },
+                characterState = characters,
+                characterActions = charActions,
+                personaState = persona.state,
+                personaEnabled = personaEnabled,
+                onReloadPersonas = persona::load,
+                onSelectPersona = persona::select,
+                back = back,
+                onPlugins = onPlugins,
+                onCharacterStarted = onCharacterStarted,
+                assistantConfig = assistantConfig,
+                assistantBusy = assistantBusy,
+                assistantSaved = assistantSaved,
+                assistantError = assistantError,
+                onToggleSmartRouting = { enabled ->
+                    scope.launch {
+                        assistantBusy = true; assistantError = false; assistantSaved = false
+                        try { host.assistantSettings.setSmartRoutingEnabled(enabled) }
+                        catch (c: CancellationException) { throw c }
+                        catch (_: Exception) { assistantError = true }
+                        finally { assistantBusy = false }
+                    }
+                },
+                onSaveDefaultPrompt = { prompt ->
+                    scope.launch {
+                        assistantBusy = true; assistantError = false; assistantSaved = false
+                        try {
+                            host.assistantSettings.setDefaultSystemPrompt(prompt)
+                            assistantSaved = true
+                        } catch (c: CancellationException) { throw c }
+                        catch (_: Exception) { assistantError = true }
+                        finally { assistantBusy = false }
+                    }
+                },
+            )
         }
-        return
     }
-    IdentitiesContent(
-        personas = personas,
-        onSelectTab = { personas = it },
-        characterState = characters,
-        characterActions = charActions,
-        personaState = persona.state,
-        personaEnabled = personaEnabled,
-        onReloadPersonas = persona::load,
-        onSelectPersona = persona::select,
-        back = back,
-        onPlugins = onPlugins,
-        onCharacterStarted = onCharacterStarted,
-        assistantConfig = assistantConfig,
-        assistantBusy = assistantBusy,
-        assistantSaved = assistantSaved,
-        assistantError = assistantError,
-        onToggleSmartRouting = { enabled ->
-            scope.launch {
-                assistantBusy = true; assistantError = false; assistantSaved = false
-                try { host.assistantSettings.setSmartRoutingEnabled(enabled) }
-                catch (c: CancellationException) { throw c }
-                catch (_: Exception) { assistantError = true }
-                finally { assistantBusy = false }
-            }
-        },
-        onSaveDefaultPrompt = { prompt ->
-            scope.launch {
-                assistantBusy = true; assistantError = false; assistantSaved = false
-                try {
-                    host.assistantSettings.setDefaultSystemPrompt(prompt)
-                    assistantSaved = true
-                } catch (c: CancellationException) { throw c }
-                catch (_: Exception) { assistantError = true }
-                finally { assistantBusy = false }
-            }
-        },
-    )
 }
 
 @Composable

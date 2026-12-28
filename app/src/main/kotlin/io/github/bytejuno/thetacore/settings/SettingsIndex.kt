@@ -34,6 +34,8 @@ internal val hubSections = listOf(
             "定时任务 自动化 计划 准时唤醒 运行条件 schedule automation timer precise wakeup task readiness"),
         SettingsEntry(R.string.mcp_title, SettingsDestination.MCP, R.drawable.ic_settings_mcp,
             "MCP 连接 服务器 工具调用记录 调用历史 server endpoint tool calls history"),
+        SettingsEntry(R.string.plugins_title, SettingsDestination.PLUGINS, R.drawable.ic_drawer_plugins,
+            "插件 扩展 市场 扩展市场 脚本 Hook plugin plugins extension extensions market script"),
     )),
     HubSection(R.string.settings_safety, listOf(
         SettingsEntry(R.string.chat_approval_settings, SettingsDestination.SAFETY, R.drawable.ic_settings_safety,

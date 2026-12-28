@@ -67,6 +67,7 @@ internal fun filterHostPluginSettingsPages(
 @Composable
 internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestination,
     navigate: (SettingsDestination) -> Unit, back: () -> Unit, personaEnabled: Boolean, onPlugins: (() -> Unit)? = null,
+    onPluginsAll: (() -> Unit)? = onPlugins,
     onOpenPluginPage: ((io.github.bytejuno.thetacore.sdk.SettingsPage) -> Unit)? = null,
     galleryActions: GalleryActions? = null, projectDirectory: String? = null,
     search: MutableState<String> = rememberSaveable { mutableStateOf(String()) }, onCharacterStarted: () -> Unit = back) {
@@ -92,7 +93,10 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
             }
             val pluginPages = collectHostPluginSettingsPages(host.plugins.plugins, inSafeMode, marketIcons)
             SettingsHome(
-                navigate = navigate,
+                navigate = { dest ->
+                    if (dest == SettingsDestination.PLUGINS && onPluginsAll != null) onPluginsAll()
+                    else navigate(dest)
+                },
                 back = back,
                 mode = theme.preference.mode.takeUnless { theme.loading || theme.failed },
                 uiStyle = theme.preference.uiStyle.takeUnless { theme.loading || theme.failed },
@@ -116,6 +120,10 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
             back = back,
         )
         SettingsDestination.MCP -> io.github.bytejuno.thetacore.mcp.McpScreen(host, back)
+        SettingsDestination.PLUGINS -> LaunchedEffect(Unit) {
+            onPluginsAll?.invoke()
+            back()
+        }
         SettingsDestination.CHARACTERS, SettingsDestination.PERSONAS -> {
             IdentitiesScreen(
                 host = host,

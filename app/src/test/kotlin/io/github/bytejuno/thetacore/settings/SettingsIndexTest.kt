@@ -65,6 +65,10 @@ class SettingsIndexTest {
         assertEquals(listOf(SettingsDestination.USAGE), matches("token 费用"))
         assertEquals(listOf(SettingsDestination.USAGE), matches("billing"))
         assertEquals(listOf(SettingsDestination.ABOUT), matches("版本"))
+        assertTrue(SettingsDestination.PLUGINS in matches("插件"))
+        assertTrue(SettingsDestination.PLUGINS in matches("扩展"))
+        assertTrue(SettingsDestination.PLUGINS in matches("plugins"))
+        assertTrue(SettingsDestination.PLUGINS in matches("extensions"))
         assertTrue(matches("unmatched-keyword").isEmpty())
     }
 

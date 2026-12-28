@@ -352,6 +352,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
             autoStartVoiceToken = request.id
         }
         drawerDismissToken++
+        if (settings.navigation.current != null) settings.returnToChat()
         latestOnWakeupConsumed()
     }
     val destination = settings.navigation.current
@@ -384,6 +385,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
                 else {
                     val settingsContent: @Composable () -> Unit = {
                         SettingsScreen(host, page, settings::open, ::backSettings, !locked(), onPluginsData ?: onPlugins,
+                            onPluginsAll = onPlugins,
                             onOpenPluginPage = onOpenPluginPage,
                             projectDirectory = settings.navigation.projectDirectory, search = settingsSearch,
                             onCharacterStarted = { drawerDismissToken++; settings.returnToChat(); persona.load() },

@@ -32,6 +32,8 @@
     <string name="settings_web_tavily_short">Tavily</string>
     <string name="settings_automation_summary_enabled">%1$d enabled</string>
     <string name="settings_automation_summary_none">No active tasks</string>
+    <string name="settings_plugins_summary_enabled">%1$d enabled</string>
+    <string name="settings_plugins_summary_none">Manage extensions, scripts, and themes</string>
 
     <!-- P2: Providers & models -->
     <string name="providers_model_id_label">Model ID</string>

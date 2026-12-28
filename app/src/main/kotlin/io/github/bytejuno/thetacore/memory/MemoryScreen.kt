@@ -70,6 +70,14 @@ internal fun MemoryScreen(host: ThetaApplication, back: () -> Unit) {
 private data class MemoryPage(val enabled: Boolean, val usage: MemoryUsage, val items: List<MemoryEntry>, val more: Boolean,
     val categories: List<String>, val blocks: List<MemoryBlock>, val autoExtract: Boolean, val sessionTitles: Map<String, String>)
 
+private sealed interface MemoryRoute {
+    data object List : MemoryRoute
+    data object Proposals : MemoryRoute
+    data object Preview : MemoryRoute
+    data object EditItem : MemoryRoute
+    data class EditBlock(val key: String) : MemoryRoute
+}
+
 @Composable
 internal fun MemoryContent(store: MemoryStore, back: () -> Unit) = MemoryContent(store, back, resolveSessionTitle = { null })
 
@@ -171,60 +179,69 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
             finally { busy = false }
         }
     }
-    if (showProposals && proposals != null) {
-        LearningProposalsScreen(proposals) { showProposals = false; reload++ }
-        return
-    }
-    if (preview) {
-        MemoryPreview(store, revision, page?.enabled, loadError, ::blockTitle, ::displayCategory) { preview = false }
-        return
-    }
-    if (editing) {
-        SettingsPage(strings.get(if (editingId == null) R.string.memory_add else R.string.memory_edit),
-            { editing = false; error = null }, canGoBack = !busy) {
-            SettingsCard {
-                Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ThetaTextField(content, { if (it.length <= MemoryStore.MAX_CONTENT_CHARS) content = it },
-                        Modifier.fillMaxWidth().testTag(MemoryUiKeys.CONTENT), enabled = !busy,
-                        label = { Text(strings.get(R.string.memory_content)) }, minLines = 3,
-                        supportingText = { Text(strings.get(R.string.memory_length, content.length, MemoryStore.MAX_CONTENT_CHARS)) })
-                    ThetaTextField(editCategory, { if (it.length <= 64) editCategory = it },
-                        Modifier.fillMaxWidth().testTag(MemoryUiKeys.CATEGORY), enabled = !busy, singleLine = true,
-                        label = { Text(strings.get(R.string.memory_category)) })
-                }
-                SettingsCardDivider(insetStart = 0.dp)
-                SettingsSwitchRow(strings.get(R.string.memory_pinned), pinned, { pinned = it },
-                    subtitle = strings.get(R.string.memory_pinned_help), enabled = !busy)
-                SettingsCardDivider(insetStart = 0.dp)
-                Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    error?.let { Text(strings.get(it), color = colors.error, style = MaterialTheme.typography.bodySmall) }
-                    ThetaPrimaryButton(onClick = { mutate { store.save(content, storedCategory(editCategory), pinned, id = editingId) } },
-                        enabled = !busy && content.isNotBlank() && editCategory.isNotBlank(),
-                        cornerRadius = thetaCorner(Corner.TILE), modifier = Modifier.fillMaxWidth()) {
-                        Text(strings.get(R.string.memory_save))
-                    }
-                }
-            }
-        }
-        return
-    }
-    blockKey?.let { key ->
-        val current = page?.blocks?.firstOrNull { it.key == key }?.content
-        MemoryBlockEditor(blockTitle(key), blockText, original, current, busy, page != null && !loading,
-            error ?: loadError, change = { blockText = it },
-            useLatest = { original = current; blockText = current.orEmpty(); error = null },
-            back = { blockKey = null; error = null }, save = { baseline, draft ->
-                mutate { if (!store.editBlock(key, baseline, draft)) throw StaleBlockEdit() }
-            })
-        return
-    }
     fun startAdd() {
         editingId = null; content = ""; editCategory = generalLabel; pinned = false; error = null; editing = true
     }
     val hasAnyMemories = (page?.usage?.count ?: 0) > 0
     val memoryEnabled = page?.enabled == true
-    pages.SaveableStateProvider(R.string.memory_title) {
-        SettingsPage(strings.get(R.string.memory_title), back, canGoBack = !busy, headerAction = {
+    var lastBlockKey by remember { mutableStateOf<String?>(null) }
+    SideEffect { if (blockKey != null) lastBlockKey = blockKey }
+    val memoryRoute: MemoryRoute = when {
+        showProposals && proposals != null -> MemoryRoute.Proposals
+        preview -> MemoryRoute.Preview
+        editing -> MemoryRoute.EditItem
+        blockKey != null -> MemoryRoute.EditBlock(requireNotNull(blockKey))
+        else -> MemoryRoute.List
+    }
+    io.github.bytejuno.thetacore.ui.theme.ThetaSubpageTransition(
+        targetState = memoryRoute,
+        depthOf = { if (it is MemoryRoute.List) 0 else 1 },
+    ) { activeRoute ->
+        when (activeRoute) {
+            MemoryRoute.Proposals -> if (proposals != null) {
+                LearningProposalsScreen(proposals) { showProposals = false; reload++ }
+            }
+            MemoryRoute.Preview ->
+                MemoryPreview(store, revision, page?.enabled, loadError, ::blockTitle, ::displayCategory) { preview = false }
+            MemoryRoute.EditItem -> {
+                SettingsPage(strings.get(if (editingId == null) R.string.memory_add else R.string.memory_edit),
+                    { editing = false; error = null }, canGoBack = !busy) {
+                    SettingsCard {
+                        Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            ThetaTextField(content, { if (it.length <= MemoryStore.MAX_CONTENT_CHARS) content = it },
+                                Modifier.fillMaxWidth().testTag(MemoryUiKeys.CONTENT), enabled = !busy,
+                                label = { Text(strings.get(R.string.memory_content)) }, minLines = 3,
+                                supportingText = { Text(strings.get(R.string.memory_length, content.length, MemoryStore.MAX_CONTENT_CHARS)) })
+                            ThetaTextField(editCategory, { if (it.length <= 64) editCategory = it },
+                                Modifier.fillMaxWidth().testTag(MemoryUiKeys.CATEGORY), enabled = !busy, singleLine = true,
+                                label = { Text(strings.get(R.string.memory_category)) })
+                        }
+                        SettingsCardDivider(insetStart = 0.dp)
+                        SettingsSwitchRow(strings.get(R.string.memory_pinned), pinned, { pinned = it },
+                            subtitle = strings.get(R.string.memory_pinned_help), enabled = !busy)
+                        SettingsCardDivider(insetStart = 0.dp)
+                        Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            error?.let { Text(strings.get(it), color = colors.error, style = MaterialTheme.typography.bodySmall) }
+                            ThetaPrimaryButton(onClick = { mutate { store.save(content, storedCategory(editCategory), pinned, id = editingId) } },
+                                enabled = !busy && content.isNotBlank() && editCategory.isNotBlank(),
+                                cornerRadius = thetaCorner(Corner.TILE), modifier = Modifier.fillMaxWidth()) {
+                                Text(strings.get(R.string.memory_save))
+                            }
+                        }
+                    }
+                }
+            }
+            is MemoryRoute.EditBlock -> {
+                val activeKey = activeRoute.key.ifEmpty { lastBlockKey.orEmpty() }
+                val current = page?.blocks?.firstOrNull { it.key == activeKey }?.content
+                MemoryBlockEditor(blockTitle(activeKey), blockText, original, current, busy, page != null && !loading,
+                    error ?: loadError, change = { blockText = it },
+                    useLatest = { original = current; blockText = current.orEmpty(); error = null },
+                    back = { blockKey = null; error = null }, save = { baseline, draft ->
+                        mutate { if (!store.editBlock(activeKey, baseline, draft)) throw StaleBlockEdit() }
+                    })
+            }
+            MemoryRoute.List -> SettingsPage(strings.get(R.string.memory_title), back, canGoBack = !busy, headerAction = {
             if (loading || hasAnyMemories || query.isNotBlank() || category.isNotBlank()) {
                 AddAction(R.string.memory_add, enabled = page != null && !busy, onClick = ::startAdd)
             }
@@ -439,6 +456,7 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
                 contentColor = colors.onErrorContainer,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             ) { Text(strings.get(R.string.memory_clear)) }
+        }
         }
     }
     if (clear || deleteId != null) ThetaDialog(

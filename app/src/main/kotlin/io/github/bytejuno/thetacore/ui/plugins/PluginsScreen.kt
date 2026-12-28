@@ -149,27 +149,9 @@ internal fun PluginsScreen(
     }
 
     val detailPlugin = detailPluginId?.let { id -> plugins.firstOrNull { it.manifest.id == id } }
-    if (detailPlugin != null) {
-        PluginDetailScreen(
-            manager = manager,
-            plugin = detailPlugin,
-            hostEnvironment = hostEnvironment,
-            hookStatuses = hookStatuses,
-            availableUpdate = availableUpdates[detailPlugin.manifest.id],
-            onBack = { detailPluginId = null },
-            onOpenAccessibility = onOpenAccessibility,
-            onToggle = onToggle,
-            onUninstall = { plugin -> detailPluginId = null; onUninstall(plugin) },
-            onRollback = onRollback,
-            onTool = onTool,
-            onOpenPage = onOpen,
-            onPublishEmbeddedHook = onPublishEmbeddedHook,
-            onResetHookQuarantine = onResetHookQuarantine,
-            onUpdatePlugin = onMarketStage,
-            marketIcons = marketIcons,
-        )
-        return
-    }
+    var lastDetailPlugin by remember { mutableStateOf<ManagedPlugin?>(null) }
+    SideEffect { if (detailPlugin != null) lastDetailPlugin = detailPlugin }
+    val detailRoute: PluginsRoute = detailPlugin?.let { PluginsRoute.Detail(it.manifest.id) } ?: PluginsRoute.List
 
     val shellContent: @Composable ColumnScope.(Modifier) -> Unit = { scrollModifier ->
         val notices = marketNotices(manager, inventory)
@@ -366,7 +348,7 @@ internal fun PluginsScreen(
             }
             // An anchored in-tree dropdown keeps the list stationary and its scroll owner intact.
             if (!discovering && (importing || staging)) {
-                BackHandler(enabled = importing) { importing = false }
+                BackHandler(enabled = importing && io.github.bytejuno.thetacore.ui.theme.LocalThetaPageActive.current) { importing = false }
                 val menuTopPad = io.github.bytejuno.thetacore.settings.LocalSettingsTopBarPadding.current.calculateTopPadding()
                 val menuModifier = Modifier.align(Alignment.TopEnd)
                     .padding(start = tokens.pageInset, end = tokens.pageInset, top = menuTopPad + 4.dp, bottom = 4.dp)
@@ -440,11 +422,42 @@ internal fun PluginsScreen(
             )
         }
     }
-    when (tokens.uiStyle) {
-        io.github.bytejuno.thetacore.ui.theme.UiStyle.HYPER ->
-            MiuixPluginsShell(onBack, headerAction, tabs, shellContent)
-        io.github.bytejuno.thetacore.ui.theme.UiStyle.MATERIAL3 ->
-            Md3PluginsShell(onBack, scrollState, headerAction, tabs, shellContent)
+    io.github.bytejuno.thetacore.ui.theme.ThetaSubpageTransition(
+        targetState = detailRoute,
+        depthOf = { if (it is PluginsRoute.List) 0 else 1 },
+    ) { activeRoute ->
+        if (activeRoute is PluginsRoute.List) {
+            when (tokens.uiStyle) {
+                io.github.bytejuno.thetacore.ui.theme.UiStyle.HYPER ->
+                    MiuixPluginsShell(onBack, headerAction, tabs, shellContent)
+                io.github.bytejuno.thetacore.ui.theme.UiStyle.MATERIAL3 ->
+                    Md3PluginsShell(onBack, scrollState, headerAction, tabs, shellContent)
+            }
+        } else {
+            val shownId = (activeRoute as PluginsRoute.Detail).id
+            val shownPlugin = plugins.firstOrNull { it.manifest.id == shownId }
+                ?: lastDetailPlugin?.takeIf { it.manifest.id == shownId }
+            if (shownPlugin != null) {
+                PluginDetailScreen(
+                    manager = manager,
+                    plugin = shownPlugin,
+                    hostEnvironment = hostEnvironment,
+                    hookStatuses = hookStatuses,
+                    availableUpdate = availableUpdates[shownPlugin.manifest.id],
+                    onBack = { detailPluginId = null },
+                    onOpenAccessibility = onOpenAccessibility,
+                    onToggle = onToggle,
+                    onUninstall = { plugin -> detailPluginId = null; onUninstall(plugin) },
+                    onRollback = onRollback,
+                    onTool = onTool,
+                    onOpenPage = onOpen,
+                    onPublishEmbeddedHook = onPublishEmbeddedHook,
+                    onResetHookQuarantine = onResetHookQuarantine,
+                    onUpdatePlugin = onMarketStage,
+                    marketIcons = marketIcons,
+                )
+            }
+        }
     }
 
     if (showDiagnostics) {
@@ -507,6 +520,11 @@ internal fun PluginsScreen(
             Text(strings.get(R.string.skill_import_installed, name))
         }
     }
+}
+
+private sealed interface PluginsRoute {
+    data object List : PluginsRoute
+    data class Detail(val id: String) : PluginsRoute
 }
 
 internal enum class PluginFilter(

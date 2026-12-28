@@ -6,6 +6,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -213,13 +214,46 @@ internal fun <T> ThetaTabContent(
 
 /** Only host-owned routes enter this container; plugin content stays outside its lifetime. */
 @Composable
-internal fun ThetaHostRoutes(showPlugins: Boolean, content: @Composable (Boolean) -> Unit) {
+internal fun ThetaHostRoutes(
+    showPlugins: Boolean,
+    stateHolder: SaveableStateHolder = rememberSaveableStateHolder(),
+    content: @Composable (Boolean) -> Unit,
+) {
     val style = LocalThetaThemeTokens.current.uiStyle
-    val stateHolder = rememberSaveableStateHolder()
     AnimatedContent(showPlugins, transitionSpec = { thetaPageTransition(targetState, style) }) { plugins ->
         ThetaMotionTarget(plugins == showPlugins) {
             stateHolder.SaveableStateProvider(plugins) {
                 content(plugins)
+            }
+        }
+    }
+}
+
+/** Unified push/pop page transition for nested (level 3+) settings and tool subpages. */
+@Composable
+internal fun <T : Any> ThetaSubpageTransition(
+    targetState: T,
+    depthOf: (T) -> Int,
+    modifier: Modifier = Modifier,
+    contentKey: (T) -> Any = { it },
+    content: @Composable (T) -> Unit,
+) {
+    val style = LocalThetaThemeTokens.current.uiStyle
+    val stateHolder = rememberSaveableStateHolder()
+    AnimatedContent(
+        targetState = targetState,
+        modifier = modifier,
+        contentKey = contentKey,
+        transitionSpec = {
+            val forward = depthOf(targetState) >= depthOf(initialState)
+            thetaPageTransition(forward, style).apply {
+                targetContentZIndex = depthOf(targetState).toFloat()
+            }
+        },
+    ) { page ->
+        ThetaMotionTarget(contentKey(page) == contentKey(targetState)) {
+            stateHolder.SaveableStateProvider(contentKey(page)) {
+                content(page)
             }
         }
     }

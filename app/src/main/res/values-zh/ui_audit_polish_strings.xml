@@ -32,6 +32,8 @@
     <string name="settings_web_tavily_short">Tavily</string>
     <string name="settings_automation_summary_enabled">已启用 %1$d 项</string>
     <string name="settings_automation_summary_none">暂无启用任务</string>
+    <string name="settings_plugins_summary_enabled">已启用 %1$d 项</string>
+    <string name="settings_plugins_summary_none">管理扩展、脚本与主题</string>
 
     <!-- P2: 服务商与模型 -->
     <string name="providers_model_id_label">模型 ID</string>

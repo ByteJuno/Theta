@@ -113,6 +113,12 @@ internal fun settingsSummaries(host: ThetaApplication): Map<SettingsDestination,
             )
         }
         if (!failed) put(SettingsDestination.MCP, strings.get(R.string.settings_mcp_ready, connections.count { it.ready }))
+        val enabledPluginsCount = host.plugins.plugins.count { it.enabled } + host.plugins.dataInventory.count { it.state.enabled }
+        put(
+            SettingsDestination.PLUGINS,
+            if (enabledPluginsCount > 0) strings.get(R.string.settings_plugins_summary_enabled, enabledPluginsCount)
+            else strings.get(R.string.settings_plugins_summary_none),
+        )
         put(SettingsDestination.DEVICE_PERMISSIONS, permissionSummary)
         put(SettingsDestination.FLOATING_PROGRESS, strings.get(R.string.quick_model_queued,
             quick.model?.modelId ?: strings.get(R.string.subagents_follow)))
