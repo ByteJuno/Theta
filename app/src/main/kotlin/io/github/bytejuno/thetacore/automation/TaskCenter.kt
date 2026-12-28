@@ -63,12 +63,10 @@ internal fun TaskCenter(book: TaskBook?, busy: Boolean, error: Int?, feedback: I
         }
     }
     val selected = tasks.firstOrNull { it.id == selectedId }
+    var lastSelected by remember { mutableStateOf<ScheduledTask?>(null) }
+    SideEffect { if (selected != null) lastSelected = selected }
     if (book != null && selectedId != null && selected == null) {
         LaunchedEffect(selectedId) { selectedId = null }
-    }
-    if (selected != null) {
-        TaskDetails(selected, busy, controls, error, feedback) { selectedId = null }
-        return
     }
     val visible = remember(tasks, filter, query) { tasks.directory(filter, query) }
     val canAdd = !busy && book != null && tasks.size < 100
@@ -78,12 +76,24 @@ internal fun TaskCenter(book: TaskBook?, busy: Boolean, error: Int?, feedback: I
         list.requestScrollToItem(0)
         focus.clearFocus()
     }
-    if (showHealth) TaskHealthSheet(tasks) { showHealth = false }
-    if (showArchive && controls.archive != null) {
-        TaskArchiveSheet(controls.archive, null, null, false, controls.result, { showArchive = false }, refresh = book,
-            groupNames = controls.groupNames, onFollowUp = controls.followUp, onDeleteItem = controls.deleteArchive)
-    }
-    ToolsPage(strings.get(R.string.automation_title), back, actions = {
+    val route: TaskCenterRoute = selected?.let { TaskCenterRoute.Detail(it.id) } ?: TaskCenterRoute.List
+    ThetaSubpageTransition(
+        targetState = route,
+        depthOf = { if (it is TaskCenterRoute.List) 0 else 1 },
+    ) { activeRoute ->
+        if (activeRoute is TaskCenterRoute.Detail) {
+            val shownTask = tasks.firstOrNull { it.id == activeRoute.id }
+                ?: lastSelected?.takeIf { it.id == activeRoute.id }
+            if (shownTask != null) {
+                TaskDetails(shownTask, busy, controls, error, feedback) { selectedId = null }
+            }
+        } else {
+            if (showHealth) TaskHealthSheet(tasks) { showHealth = false }
+            if (showArchive && controls.archive != null) {
+                TaskArchiveSheet(controls.archive, null, null, false, controls.result, { showArchive = false }, refresh = book,
+                    groupNames = controls.groupNames, onFollowUp = controls.followUp, onDeleteItem = controls.deleteArchive)
+            }
+            ToolsPage(strings.get(R.string.automation_title), back, actions = {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (controls.archive != null) SettingsHeaderIconAction(
                 symbol = MiuixIcons.Symbol.File,
@@ -165,6 +175,8 @@ internal fun TaskCenter(book: TaskBook?, busy: Boolean, error: Int?, feedback: I
             }
         }
     }
+        }
+    }
 }
 
 @Composable
@@ -238,15 +250,19 @@ private fun TaskDetails(task: ScheduledTask, busy: Boolean, controls: TaskContro
             groupNames = controls.groupNames, onFollowUp = controls.followUp, onDeleteItem = controls.deleteArchive)
     }
     var notebook by rememberSaveable(task.id) { mutableStateOf(false) }
-    if (notebook) {
-        TaskNotebookScreen(task, controls.saveNotebook) { notebook = false }
-        return
+    val detailRoute = when {
+        notebook -> TaskDetailRoute.NOTEBOOK
+        history -> TaskDetailRoute.HISTORY
+        else -> TaskDetailRoute.OVERVIEW
     }
-    if (history) {
-        TaskHistory(task, controls.result) { history = false }
-        return
-    }
-    SettingsPage(strings.get(R.string.task_center_detail), back, headerAction = {
+    ThetaSubpageTransition(
+        targetState = detailRoute,
+        depthOf = { if (it == TaskDetailRoute.OVERVIEW) 0 else 1 },
+    ) { activeRoute ->
+        when (activeRoute) {
+            TaskDetailRoute.NOTEBOOK -> TaskNotebookScreen(task, controls.saveNotebook) { notebook = false }
+            TaskDetailRoute.HISTORY -> TaskHistory(task, controls.result) { history = false }
+            TaskDetailRoute.OVERVIEW -> SettingsPage(strings.get(R.string.task_center_detail), back, headerAction = {
         ItemMenu(strings.get(R.string.item_actions, task.name), listOf(
             ItemAction(R.string.automation_edit, editable) { controls.edit(task) },
             ItemAction(R.string.automation_delete, !busy) { controls.delete(task) },
@@ -383,4 +399,13 @@ private fun TaskDetails(task: ScheduledTask, busy: Boolean, controls: TaskContro
         SettingsSectionTitle(strings.get(R.string.automation_prompt))
         SettingsCard { SelectionContainer { Text(task.prompt, Modifier.fillMaxWidth().padding(16.dp)) } }
     }
+        }
+    }
 }
+
+private sealed interface TaskCenterRoute {
+    data object List : TaskCenterRoute
+    data class Detail(val id: String) : TaskCenterRoute
+}
+
+private enum class TaskDetailRoute { OVERVIEW, NOTEBOOK, HISTORY }

@@ -41,6 +41,11 @@ import io.github.bytejuno.thetacore.workspace.WorkspaceManager
 import java.io.File
 import kotlinx.coroutines.*
 
+private sealed interface TerminalRoute {
+    data object List : TerminalRoute
+    data class Session(val id: String) : TerminalRoute
+}
+
 private class ManualCommand(val text: String, val folder: File, val selected: SharedFolder?, val mounts: List<SharedFolder>)
 
 @Composable
@@ -183,8 +188,23 @@ internal fun TerminalScreen(executor: TerminalBridge, back: () -> Unit, settings
                 SettingsHintText(strings.get(it.messageId))
             }
         }
-        if (selected == null) {
-            LazyColumn(Modifier.weight(1f),
+        var lastSession by remember { mutableStateOf<TerminalSessionInfo?>(null) }
+        var lastOutput by remember { mutableStateOf<ConsoleTail?>(null) }
+        SideEffect {
+            if (session != null) {
+                lastSession = session
+                lastOutput = output
+            }
+        }
+        val terminalRoute: TerminalRoute = if (selected != null && session != null) TerminalRoute.Session(session.sessionId) else TerminalRoute.List
+        ThetaSubpageTransition(
+            targetState = terminalRoute,
+            depthOf = { if (it is TerminalRoute.List) 0 else 1 },
+            modifier = Modifier.weight(1f),
+        ) { activeRoute ->
+            Column(Modifier.fillMaxSize()) {
+                if (activeRoute is TerminalRoute.List) {
+                    LazyColumn(Modifier.weight(1f),
                 contentPadding = PaddingValues(start = sidePadding, end = sidePadding, top = 8.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item {
@@ -240,39 +260,47 @@ internal fun TerminalScreen(executor: TerminalBridge, back: () -> Unit, settings
                     }
                 }
             }
-        } else if (session != null) key(session.sessionId) {
-            val id = session.sessionId
-            val original = manualCommands[id]?.takeUnless { session.running }
-            if (original != null && rerun == id) {
-                var edited by remember { mutableStateOf(original.text) }
-                ThetaDialog(title = strings.get(R.string.console_edit_again),
-                    onDismissRequest = { if (!busy) { rerun = null; failed = false; folderIssue = null } },
-                    confirmLabel = strings.get(R.string.console_run_again),
-                    confirmEnabled = !busy && edited.isNotBlank(),
-                    onConfirm = { launchCommand(edited, session.label, session.mode, original) },
-                    dismissLabel = strings.get(R.string.cancel), dismissEnabled = !busy) {
-                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SettingsHintText(strings.get(R.string.console_detail, strings.terminalModeLabel(session.mode), original.folder.path))
-                        ThetaTextField(edited, { edited = it.take(8192) }, Modifier.fillMaxWidth(), enabled = !busy, maxLines = 6)
-                        if (failed) SettingsHintText(strings.get(R.string.console_error))
-                        folderIssue?.let { SettingsHintText(strings.get(it.messageId)) }
+                } else {
+                    val activeId = (activeRoute as TerminalRoute.Session).id
+                    val activeSession = session?.takeIf { it.sessionId == activeId }
+                        ?: lastSession?.takeIf { it.sessionId == activeId }
+                    if (activeSession != null) key(activeSession.sessionId) {
+                        val id = activeSession.sessionId
+                        val shownOutput = if (session?.sessionId == id) output else lastOutput
+                        val original = manualCommands[id]?.takeUnless { activeSession.running }
+                        if (original != null && rerun == id) {
+                            var edited by remember { mutableStateOf(original.text) }
+                            ThetaDialog(title = strings.get(R.string.console_edit_again),
+                                onDismissRequest = { if (!busy) { rerun = null; failed = false; folderIssue = null } },
+                                confirmLabel = strings.get(R.string.console_run_again),
+                                confirmEnabled = !busy && edited.isNotBlank(),
+                                onConfirm = { launchCommand(edited, activeSession.label, activeSession.mode, original) },
+                                dismissLabel = strings.get(R.string.cancel), dismissEnabled = !busy) {
+                                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    SettingsHintText(strings.get(R.string.console_detail, strings.terminalModeLabel(activeSession.mode), original.folder.path))
+                                    ThetaTextField(edited, { edited = it.take(8192) }, Modifier.fillMaxWidth(), enabled = !busy, maxLines = 6)
+                                    if (failed) SettingsHintText(strings.get(R.string.console_error))
+                                    folderIssue?.let { SettingsHintText(strings.get(it.messageId)) }
+                                }
+                            }
+                        }
+                        val editAgain: (() -> Unit)? = if (original == null) null else ({ failed = false; rerun = id })
+                        SessionOutput(activeSession, shownOutput, busy, drafts[id].orEmpty(), editAgain, edit = {
+                            if (it.isEmpty()) drafts.remove(id) else drafts[id] = it.take(8192)
+                        }, send = { payload, newline, consumeDraft ->
+                            perform {
+                                withContext(Dispatchers.IO) { executor.writeSessionInput(id, payload, newline) }
+                                if (consumeDraft && drafts[id] == payload) drafts.remove(id)
+                            }
+                        }, close = {
+                            perform {
+                                executor.stopSession(activeSession.sessionId)
+                                if (selected == activeSession.sessionId) selected = null
+                            }
+                        })
                     }
                 }
             }
-            val editAgain: (() -> Unit)? = if (original == null) null else ({ failed = false; rerun = id })
-            SessionOutput(session, output, busy, drafts[id].orEmpty(), editAgain, edit = {
-                if (it.isEmpty()) drafts.remove(id) else drafts[id] = it.take(8192)
-            }, send = { payload, newline, consumeDraft ->
-                perform {
-                    withContext(Dispatchers.IO) { executor.writeSessionInput(id, payload, newline) }
-                    if (consumeDraft && drafts[id] == payload) drafts.remove(id)
-                }
-            }, close = {
-                perform {
-                    executor.stopSession(session.sessionId)
-                    if (selected == session.sessionId) selected = null
-                }
-            })
         }
     }
     if (folderSheet) folderView?.let { snapshot ->

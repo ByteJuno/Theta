@@ -38,6 +38,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSegmentedTabs
+import io.github.bytejuno.thetacore.ui.theme.ThetaSubpageTransition
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecretTextField
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
@@ -175,20 +176,26 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
             finally { testingConnection = false }
         }
     }
-    key(page) { SettingsPage(
-        onBack = { if (page == ProviderPage.DIRECTORY) onClose() else home() }, canGoBack = !busy && !testingConnection,
-        title = when (page) {
-            ProviderPage.DIRECTORY -> strings.get(R.string.providers_title)
-            ProviderPage.ADD -> strings.get(R.string.providers_add)
-            ProviderPage.EDIT -> editor?.connection?.displayName ?: strings.get(R.string.providers_add)
-        },
-        headerAction = {
-            if (page == ProviderPage.DIRECTORY && !unreadable && catalog.providers.isNotEmpty()) {
-                AddAction(R.string.providers_add, enabled = editable) {
-                    page = ProviderPage.ADD; saved = false
+    var lastEditTitle by remember { mutableStateOf<String?>(null) }
+    SideEffect { editor?.connection?.displayName?.let { lastEditTitle = it } }
+    ThetaSubpageTransition(
+        targetState = page,
+        depthOf = { if (it == ProviderPage.DIRECTORY) 0 else 1 },
+    ) { activePage ->
+        SettingsPage(
+            onBack = { if (activePage == ProviderPage.DIRECTORY) onClose() else home() }, canGoBack = !busy && !testingConnection,
+            title = when (activePage) {
+                ProviderPage.DIRECTORY -> strings.get(R.string.providers_title)
+                ProviderPage.ADD -> strings.get(R.string.providers_add)
+                ProviderPage.EDIT -> editor?.connection?.displayName ?: lastEditTitle ?: strings.get(R.string.providers_add)
+            },
+            headerAction = {
+                if (activePage == ProviderPage.DIRECTORY && !unreadable && catalog.providers.isNotEmpty()) {
+                    AddAction(R.string.providers_add, enabled = editable) {
+                        page = ProviderPage.ADD; saved = false
+                    }
                 }
-            }
-            if (page == ProviderPage.EDIT) {
+                if (activePage == ProviderPage.EDIT) {
                 if (models.isEmpty() && tab != EditorTab.MODELS) {
                     SettingsHeaderTextAction(strings.get(R.string.provider_open_models), enabled = editable) {
                         tab = EditorTab.MODELS
@@ -221,7 +228,7 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                     if (unreadable) ThetaTextButton(enabled = !busy, onClick = { consent = true }) { Text(strings.get(R.string.chat_provider_reenter)) }
                 }
                 if (replacing) Text(strings.get(R.string.providers_replace_warning), color = MaterialTheme.colorScheme.error)
-                when (page) {
+                when (activePage) {
                     ProviderPage.DIRECTORY -> if (!unreadable && !loading) {
                         SettingsSectionTitle(strings.get(R.string.settings_default_models))
                         SettingsItemGroup(ModelPurpose.entries.size) { index ->

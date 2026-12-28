@@ -313,12 +313,14 @@ class ChatSessionDrawerTest {
                 }
             }
             fun text(id: Int) = rule.onNodeWithText(activity.getString(id))
-            // Defaults show Tasks and Plugins only.
+            // Heading row ("Shortcuts" / "快捷入口") is removed; defaults still show Tasks and Plugins only.
+            rule.onAllNodesWithText("Shortcuts").assertCountEquals(0)
+            rule.onAllNodesWithText("快捷入口").assertCountEquals(0)
             text(R.string.drawer_tasks).assertIsDisplayed()
             text(R.string.chat_plugins).assertIsDisplayed()
             rule.onAllNodesWithText(activity.getString(R.string.drawer_models)).assertCountEquals(0)
 
-            // Open Customize dialog and enable Models shortcut.
+            // Open Customize dialog from top header icon and enable Models shortcut.
             rule.onNodeWithContentDescription(activity.getString(R.string.drawer_shortcuts_dialog_title)).performClick()
             rule.onNode(hasText(activity.getString(R.string.drawer_models)) and hasAnyAncestor(isDialog()))
                 .assertIsDisplayed()
@@ -331,8 +333,17 @@ class ChatSessionDrawerTest {
             rule.runOnIdle { generation++ }
             text(R.string.drawer_models).assertIsDisplayed()
 
-            // Reset restores defaults (Tasks + Plugins only).
+            // Unchecking all shortcuts leaves top bar customize icon accessible and hides empty hint.
             rule.onNodeWithContentDescription(activity.getString(R.string.drawer_shortcuts_dialog_title)).performClick()
+            rule.onNode(hasText(activity.getString(R.string.drawer_tasks)) and hasAnyAncestor(isDialog())).performClick()
+            rule.onNode(hasText(activity.getString(R.string.chat_plugins)) and hasAnyAncestor(isDialog())).performClick()
+            rule.onNode(hasText(activity.getString(R.string.drawer_models)) and hasAnyAncestor(isDialog())).performClick()
+            rule.onNode(hasText(activity.getString(R.string.chat_close)) and hasAnyAncestor(isDialog())).performClick()
+            rule.onAllNodesWithText(activity.getString(R.string.drawer_tasks)).assertCountEquals(0)
+            rule.onAllNodesWithText(activity.getString(R.string.chat_plugins)).assertCountEquals(0)
+            rule.onNodeWithContentDescription(activity.getString(R.string.drawer_shortcuts_dialog_title)).assertIsDisplayed().performClick()
+
+            // Reset restores defaults (Tasks + Plugins only).
             rule.onNode(hasText(activity.getString(R.string.drawer_shortcuts_reset)) and hasAnyAncestor(isDialog())).performClick()
             rule.onNode(hasText(activity.getString(R.string.chat_close)) and hasAnyAncestor(isDialog())).performClick()
             rule.onAllNodesWithText(activity.getString(R.string.drawer_models)).assertCountEquals(0)

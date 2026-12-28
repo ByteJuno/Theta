@@ -393,6 +393,8 @@ private fun ThetaCoreApp(
         io.github.bytejuno.thetacore.entry.QuickEntryContract.PENDING_SHARE, false,
     ) == true
 
+    val hostStateHolder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+
     io.github.bytejuno.thetacore.ui.theme.ThetaTheme(manager = manager) {
         Surface(modifier = Modifier.fillMaxSize()) {
             Column(modifier = Modifier.fillMaxSize()) {
@@ -417,7 +419,7 @@ private fun ThetaCoreApp(
                     }
                 } else {
                     BackHandler(enabled = showPlugins && activePage == null && activeDataPage == null && activeExternalSession == null) { showPlugins = false }
-                    io.github.bytejuno.thetacore.ui.theme.ThetaHostRoutes(showPlugins) { plugins ->
+                    io.github.bytejuno.thetacore.ui.theme.ThetaHostRoutes(showPlugins, hostStateHolder) { plugins ->
                         if (!plugins) {
                             androidx.compose.runtime.key(fullChatRequest) {
                                 io.github.bytejuno.thetacore.chat.ChatScreen(

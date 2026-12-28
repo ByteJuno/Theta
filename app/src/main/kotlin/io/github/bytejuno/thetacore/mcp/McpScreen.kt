@@ -43,6 +43,8 @@ import io.github.bytejuno.thetacore.plugin.McpPreset
 import kotlinx.coroutines.*
 import java.net.URI
 
+private enum class McpRoute { LIST, HISTORY, EDIT }
+
 @Composable
 internal fun McpScreen(host: ThetaApplication, close: () -> Unit) {
     val context = LocalContext.current
@@ -79,11 +81,34 @@ internal fun McpScreen(host: ThetaApplication, close: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val canAdd = !busy && !loading && !loadFailed && !recoveryBlocked
     fun startAdd() { selected = null; preset = null; editing = true }
-    if (history) {
-        McpCallHistory(host.mcp, false) { history = false }
-        return
+    var lastSelected by remember { mutableStateOf<McpConnectionView?>(null) }
+    var lastPreset by remember { mutableStateOf<McpPreset?>(null) }
+    var lastReplacing by remember { mutableStateOf(false) }
+    SideEffect {
+        if (editing) {
+            lastSelected = selected
+            lastPreset = preset
+            lastReplacing = replacing
+        }
     }
-    if (!editing) SettingsPage(onBack = close, canGoBack = !busy, title = strings.get(R.string.mcp_title),
+    val routeKey = when {
+        history -> McpRoute.HISTORY
+        editing -> McpRoute.EDIT
+        else -> McpRoute.LIST
+    }
+    io.github.bytejuno.thetacore.ui.theme.ThetaSubpageTransition(
+        targetState = routeKey,
+        depthOf = { if (it == McpRoute.LIST) 0 else 1 },
+    ) { activeRoute ->
+        when (activeRoute) {
+            McpRoute.HISTORY -> McpCallHistory(host.mcp, false) { history = false }
+            McpRoute.EDIT -> McpEditor(
+                host,
+                if (editing) selected else lastSelected,
+                if (editing) preset else lastPreset,
+                if (editing) replacing else lastReplacing,
+            ) { editing = false; replacing = false }
+            McpRoute.LIST -> SettingsPage(onBack = close, canGoBack = !busy, title = strings.get(R.string.mcp_title),
         headerAction = { if (connections.isNotEmpty()) AddAction(R.string.mcp_add, canAdd, ::startAdd) },
         content = {
             SettingsCard {
@@ -207,7 +232,8 @@ internal fun McpScreen(host: ThetaApplication, close: () -> Unit) {
                 }
             }
         })
-    if (editing) McpEditor(host, selected, preset, replacing) { editing = false; replacing = false }
+        }
+    }
 }
 
 @Composable

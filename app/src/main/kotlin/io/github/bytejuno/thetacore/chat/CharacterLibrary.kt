@@ -372,17 +372,27 @@ internal fun CharacterLibraryScreen(actions: CharacterLibraryActions, back: () -
     val strings = uiStrings()
     val state = rememberCharacterLibraryState(actions)
     val editor = state.editing
-    if (editor != null) {
-        CharacterEditor(editor, actions, back = { state.setEditing(null) }) { saved ->
-            state.onSaved(editor, saved)
+    var lastEditor by remember { mutableStateOf(editor) }
+    SideEffect { if (editor != null) lastEditor = editor }
+    io.github.bytejuno.thetacore.ui.theme.ThetaSubpageTransition(
+        targetState = editor != null,
+        depthOf = { if (it) 1 else 0 },
+    ) { isEditing ->
+        if (isEditing) {
+            val activeEditor = editor ?: lastEditor
+            if (activeEditor != null) {
+                CharacterEditor(activeEditor, actions, back = { state.setEditing(null) }) { saved ->
+                    state.onSaved(activeEditor, saved)
+                }
+            }
+        } else {
+            ToolsPage(strings.get(R.string.identity_title), back, actions = { CharacterLibraryHeaderActions(state) }) {
+                Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
+                    io.github.bytejuno.thetacore.settings.IdentityTabs(false, !state.busy, onPersonas)
+                }
+                CharacterLibraryTabContent(state, actions, onCharacterStarted)
+            }
         }
-        return
-    }
-    ToolsPage(strings.get(R.string.identity_title), back, actions = { CharacterLibraryHeaderActions(state) }) {
-        Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
-            io.github.bytejuno.thetacore.settings.IdentityTabs(false, !state.busy, onPersonas)
-        }
-        CharacterLibraryTabContent(state, actions, onCharacterStarted)
     }
 }
 

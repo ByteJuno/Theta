@@ -216,6 +216,29 @@ internal fun ColumnScope.ChatSessionDrawer(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(start = 10.dp, end = 8.dp),
                 )
+                val customizeSource = remember { MutableInteractionSource() }
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .hyperPressScale(true, customizeSource)
+                        .clip(CircleShape)
+                        .clickable(
+                            role = SemanticsRole.Button,
+                            interactionSource = customizeSource,
+                            indication = if (tokens.hyper) null else ripple(),
+                            onClick = { customizingShortcuts = true },
+                        )
+                        .semantics { contentDescription = strings.get(R.string.drawer_shortcuts_dialog_title) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_chat_edit),
+                        null,
+                        Modifier.size(19.dp),
+                        tint = colors.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.width(4.dp))
                 DrawerCircleIconButton(
                     description = strings.get(R.string.chat_drawer_new_chat),
                     enabled = enabled,
@@ -324,58 +347,10 @@ internal fun ColumnScope.ChatSessionDrawer(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        if (!selecting && !searchActive && state.selectedGroup == SessionGroupFilter.All) item(key = DrawerNavKey.SHORTCUTS) {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        strings.get(R.string.drawer_shortcuts_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.onSurface,
-                        modifier = Modifier.weight(1f).semantics { heading() },
-                    )
-                    val customizeSource = remember { MutableInteractionSource() }
-                    Row(
-                        Modifier
-                            .hyperPressScale(true, customizeSource)
-                            .clip(thetaShape(Corner.CONTROL))
-                            .clickable(
-                                role = SemanticsRole.Button,
-                                interactionSource = customizeSource,
-                                indication = if (tokens.hyper) null else ripple(),
-                                onClick = { customizingShortcuts = true },
-                            )
-                            .heightIn(min = 36.dp)
-                            .padding(horizontal = 8.dp)
-                            .semantics { contentDescription = strings.get(R.string.drawer_shortcuts_dialog_title) },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.ic_chat_edit),
-                            null,
-                            Modifier.size(15.dp),
-                            tint = colors.onSurfaceVariant,
-                        )
-                        Text(
-                            strings.get(R.string.drawer_shortcuts_customize),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.onSurfaceVariant,
-                        )
-                    }
-                }
-                val activeShortcuts = drawerShortcutActions(actions).filter { it.shortcut.id in enabledShortcuts }
-                if (activeShortcuts.isEmpty()) {
-                    Text(
-                        strings.get(R.string.drawer_shortcuts_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
-                } else {
+        if (!selecting && !searchActive && state.selectedGroup == SessionGroupFilter.All) {
+            val activeShortcuts = drawerShortcutActions(actions).filter { it.shortcut.id in enabledShortcuts }
+            if (activeShortcuts.isNotEmpty()) item(key = DrawerNavKey.SHORTCUTS) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     activeShortcuts.forEach { entry ->
                         DrawerNavRow(
                             icon = entry.shortcut.iconRes,
@@ -384,8 +359,8 @@ internal fun ColumnScope.ChatSessionDrawer(
                             onClick = { navigateFromDrawer(entry.action) },
                         )
                     }
+                    Spacer(Modifier.height(10.dp))
                 }
-                Spacer(Modifier.height(10.dp))
             }
         }
         if (!selecting) item(key = DrawerNavKey.HISTORY_HEADING) {

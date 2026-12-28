@@ -99,26 +99,15 @@ internal fun AutomationScreen(
     LaunchedEffect(feedback) {
         if (feedback != null) { delay(3000); feedback = null }
     }
-    val pages = rememberSaveableStateHolder()
-    if (editing) {
-        val task = book?.tasks?.firstOrNull { it.id == editId }
-        if (editId != null && task == null) {
-            SettingsPage(strings.get(R.string.automation_edit), { editing = false }) {
-                if (book == null && error == null) ThetaLinearProgress(Modifier.fillMaxWidth())
-                else Text(strings.get(error ?: R.string.task_center_missing_task))
-            }
-        } else AutomationEditor(
-            loadChoices = { loadAutomationChoices(host) }, task = task, preset = preset,
-            busy = busy, error = error,
-            back = { if (!busy) { editing = false; error = null } },
-            save = { saved ->
-                mutate(R.string.task_center_notice_saved, saved.id.takeIf { task == null }) {
-                    runtime.tasks.save(saved)
-                    runCatching { host.chat.syncTaskArchiveMetadata(saved.id, saved.name, saved.channel, saved.groupId) }
-                }
-            },
-        )
-        return
+    var lastEditId by remember { mutableStateOf<String?>(null) }
+    var lastEditTask by remember { mutableStateOf<ScheduledTask?>(null) }
+    var lastPreset by remember { mutableStateOf<TaskPreset?>(null) }
+    SideEffect {
+        if (editing) {
+            lastEditId = editId
+            lastEditTask = book?.tasks?.firstOrNull { it.id == editId }
+            lastPreset = preset
+        }
     }
     fun startEditor(task: ScheduledTask?, template: TaskPreset?) {
         if (busy) return
@@ -128,40 +117,65 @@ internal fun AutomationScreen(
         preset = template
         editing = true
     }
-    pages.SaveableStateProvider(R.string.automation_title) {
-        TaskCenter(book, busy, error, feedback, back, TaskControls(
-            add = { startEditor(null, it) }, edit = { startEditor(it, null) },
-            toggle = { task, enabled ->
-                if (enabled && !task.isEventDriven && task.schedule.kind == ScheduleKind.ONCE && task.schedule.next(Instant.now()) == null) {
-                    error = R.string.task_center_expired
-                } else mutate(if (enabled) R.string.task_center_notice_on else R.string.task_center_notice_off) {
-                    if (!runtime.tasks.enable(task, enabled)) throw StaleTaskRun()
+    io.github.bytejuno.thetacore.ui.theme.ThetaSubpageTransition(
+        targetState = editing,
+        depthOf = { if (it) 1 else 0 },
+    ) { isEditing ->
+        if (isEditing) {
+            val activeEditId = if (editing) editId else lastEditId
+            val task = activeEditId?.let { id -> book?.tasks?.firstOrNull { it.id == id } ?: lastEditTask?.takeIf { it.id == id } }
+            val activePreset = if (editing) preset else lastPreset
+            if (activeEditId != null && task == null) {
+                SettingsPage(strings.get(R.string.automation_edit), { editing = false }) {
+                    if (book == null && error == null) ThetaLinearProgress(Modifier.fillMaxWidth())
+                    else Text(strings.get(error ?: R.string.task_center_missing_task))
                 }
-            },
-            trial = { task -> mutate(null) { runtime.tasks.trial(task.id) } },
-            stop = { task ->
-                val notice = if (task.activeToken == null) R.string.task_stop_withdrawn else null
-                mutate(notice) { if (!runtime.tasks.stop(task)) throw StaleTaskRun() }
-            },
-            delete = { deleting = it },
-            archive = host.chat::taskArchivePage,
-            saveNotebook = { task, value ->
-                val saved = withContext(Dispatchers.IO) { runtime.tasks.saveNotebook(task, value) }
-                if (saved) { error = null; feedback = R.string.task_notebook_done }
-                saved
-            },
-            result = { session -> host.startActivity(automationSessionIntent(host, session)
-                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) },
-            followUp = { session ->
-                scope.launch {
-                    host.chat.followUpArchivedSession(session).join()
-                    host.startActivity(automationSessionIntent(host, session)
-                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-                }
-            },
-            deleteArchive = { session -> host.chat.deleteArchivedSession(session) },
-            groupNames = host.chat.state.collectAsState().value.groups.associate { it.id to it.name },
-        ), createdId = createdId, onCreatedShown = { createdId = null })
+            } else AutomationEditor(
+                loadChoices = { loadAutomationChoices(host) }, task = task, preset = activePreset,
+                busy = busy, error = error,
+                back = { if (!busy) { editing = false; error = null } },
+                save = { saved ->
+                    mutate(R.string.task_center_notice_saved, saved.id.takeIf { task == null }) {
+                        runtime.tasks.save(saved)
+                        runCatching { host.chat.syncTaskArchiveMetadata(saved.id, saved.name, saved.channel, saved.groupId) }
+                    }
+                },
+            )
+        } else {
+            TaskCenter(book, busy, error, feedback, back, TaskControls(
+                add = { startEditor(null, it) }, edit = { startEditor(it, null) },
+                toggle = { task, enabled ->
+                    if (enabled && !task.isEventDriven && task.schedule.kind == ScheduleKind.ONCE && task.schedule.next(Instant.now()) == null) {
+                        error = R.string.task_center_expired
+                    } else mutate(if (enabled) R.string.task_center_notice_on else R.string.task_center_notice_off) {
+                        if (!runtime.tasks.enable(task, enabled)) throw StaleTaskRun()
+                    }
+                },
+                trial = { task -> mutate(null) { runtime.tasks.trial(task.id) } },
+                stop = { task ->
+                    val notice = if (task.activeToken == null) R.string.task_stop_withdrawn else null
+                    mutate(notice) { if (!runtime.tasks.stop(task)) throw StaleTaskRun() }
+                },
+                delete = { deleting = it },
+                archive = host.chat::taskArchivePage,
+                saveNotebook = { task, value ->
+                    val saved = withContext(Dispatchers.IO) { runtime.tasks.saveNotebook(task, value) }
+                    if (saved) { error = null; feedback = R.string.task_notebook_done }
+                    saved
+                },
+                result = { session -> host.startActivity(automationSessionIntent(host, session)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) },
+                followUp = { session ->
+                    scope.launch {
+                        host.chat.followUpArchivedSession(session).join()
+                        host.startActivity(automationSessionIntent(host, session)
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                },
+                deleteArchive = { session -> host.chat.deleteArchivedSession(session) },
+                groupNames = host.chat.state.collectAsState().value.groups.associate { it.id to it.name },
+            ), createdId = createdId, onCreatedShown = { createdId = null })
+        }
     }
     deleting?.let { task ->
         ThetaConfirmDialog(

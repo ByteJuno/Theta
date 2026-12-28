@@ -18,17 +18,24 @@ import io.github.bytejuno.thetacore.root.RootPermissionCheck
 import io.github.bytejuno.thetacore.root.RootPermissionState
 import io.github.bytejuno.thetacore.root.RootRuntime
 import io.github.bytejuno.thetacore.screen.ThetaAccessibilityService
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaPageActive
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaSubpageTransition
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ListView
 
 internal enum class DeviceControlReadiness { ROOT, ACCESSIBILITY, NOT_READY }
+
+private sealed interface DeviceHubRoute {
+    data object Hub : DeviceHubRoute
+    data class Detail(val section: DeviceSection) : DeviceHubRoute
+}
 
 /** Same passive inputs as ScreenRuntime; overlay permission is not a control backend. */
 internal data class DevicePermissionsStatus(val root: Boolean, val accessibility: Boolean,
@@ -57,22 +64,31 @@ internal fun DevicePermissionsScreen(back: () -> Unit,
         mutableStateOf(initialSection.takeUnless { it == DeviceSection.ALL })
     }
     val detail = selected
-    if (detail == null) {
-        DeviceAccessHub(status, back) { settingsFailed = false; selected = it }
-        return
-    }
+    var lastDetail by remember { mutableStateOf<DeviceSection?>(null) }
+    SideEffect { if (detail != null) lastDetail = detail }
+    val hubRoute: DeviceHubRoute = detail?.let(DeviceHubRoute::Detail) ?: DeviceHubRoute.Hub
     fun up() {
         if (initialSection == DeviceSection.ALL) selected = null else back()
     }
-    DevicePermissionsContent(status, checkState, settingsFailed,
-        initialSection = detail, back = ::up, checkRoot = {
-            scope.launch { checkPermission(context) }
-        }, openAccessibility = { settingsFailed = !openAccessibilitySettings(context) },
-        openAccess = { settingsFailed = !openDeviceAccess(context, it) },
-        accessibilityContent = { AccessibilityEnhancementControls() },
-        notificationContent = { io.github.bytejuno.thetacore.notification.NotificationPermissionCard() },
-        virtualDisplayContent = { io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayControls() },
-        backgroundContent = { io.github.bytejuno.thetacore.BackgroundDiagnostics() })
+    ThetaSubpageTransition(
+        targetState = hubRoute,
+        depthOf = { if (it is DeviceHubRoute.Hub) 0 else 1 },
+    ) { activeRoute ->
+        if (activeRoute is DeviceHubRoute.Hub) {
+            DeviceAccessHub(status, back) { settingsFailed = false; selected = it }
+        } else {
+            val shown = detail ?: lastDetail ?: (activeRoute as DeviceHubRoute.Detail).section
+            DevicePermissionsContent(status, checkState, settingsFailed,
+                initialSection = shown, back = ::up, checkRoot = {
+                    scope.launch { checkPermission(context) }
+                }, openAccessibility = { settingsFailed = !openAccessibilitySettings(context) },
+                openAccess = { settingsFailed = !openDeviceAccess(context, it) },
+                accessibilityContent = { AccessibilityEnhancementControls() },
+                notificationContent = { io.github.bytejuno.thetacore.notification.NotificationPermissionCard() },
+                virtualDisplayContent = { io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayControls() },
+                backgroundContent = { io.github.bytejuno.thetacore.BackgroundDiagnostics() })
+        }
+    }
 }
 
 @Composable
@@ -142,29 +158,33 @@ internal fun DevicePermissionsContent(status: DevicePermissionsStatus, checkStat
         val parent = deliveryParent
         if (parent == null) back() else { section = parent; deliveryParent = null }
     }
-    androidx.activity.compose.BackHandler(enabled = !directory) { up() }
-    key(section) {
-        SettingsPage(strings.get(title), ::up, headerAction = {
+    androidx.activity.compose.BackHandler(enabled = !directory && LocalThetaPageActive.current) { up() }
+    ThetaSubpageTransition(
+        targetState = section,
+        depthOf = { if (it == DeviceSection.DELIVERY && deliveryParent != null) 1 else 0 },
+    ) { activeSection ->
+        val activeTitle = if (activeSection == DeviceSection.ALL) R.string.device_permissions_title else activeSection.label
+        SettingsPage(strings.get(activeTitle), ::up, headerAction = {
             SettingsHeaderIconAction(
                 symbol = MiuixIcons.Symbol.ListView,
                 fallbackDrawable = R.drawable.ic_session_groups,
                 description = strings.get(R.string.access_directory),
             ) { directory = true }
         }) {
-            fun show(group: DeviceSection) = section == DeviceSection.ALL || section == group
+            fun show(group: DeviceSection) = activeSection == DeviceSection.ALL || activeSection == group
             if (show(DeviceSection.OPTIONAL)) DeviceAccessOverview(status.access, openAccess)
             if (show(DeviceSection.BACKGROUND)) backgroundContent()
-            if (section == DeviceSection.DELIVERY || show(DeviceSection.OPTIONAL)) {
+            if (activeSection == DeviceSection.DELIVERY || show(DeviceSection.OPTIONAL)) {
                 val delivery = rememberDeliveryStatus(status.access[DeviceAccess.NOTIFICATIONS])
-                if (section == DeviceSection.DELIVERY) NotificationDeliverySettings(delivery)
+                if (activeSection == DeviceSection.DELIVERY) NotificationDeliverySettings(delivery)
                 else SettingsCard {
                     SettingsLink(strings.get(R.string.delivery_title), deliverySummary(delivery)) {
-                        deliveryParent = section
+                        deliveryParent = activeSection
                         section = DeviceSection.DELIVERY
                     }
                 }
             }
-            if (show(DeviceSection.ALARMS) || section == DeviceSection.OPTIONAL)
+            if (show(DeviceSection.ALARMS) || activeSection == DeviceSection.OPTIONAL)
                 io.github.bytejuno.thetacore.automation.TaskAlarmAccess()
             if (settingsFailed) Text(strings.get(R.string.device_settings_failed), color = MaterialTheme.colorScheme.error)
             if (show(DeviceSection.CONTROL)) DeviceControlCards(status, checkState, checkRoot)

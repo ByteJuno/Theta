@@ -409,6 +409,97 @@ class ThetaMotionTest {
         }
     }
 
+    @Test fun subpageTransitionRetiresOutgoingAndPreservesParentState() {
+        var inChild by mutableStateOf(false)
+        var parentClicks = 0
+        screen(content = {
+            ThetaSubpageTransition(
+                targetState = inChild,
+                depthOf = { if (it) 1 else 0 },
+            ) { child ->
+                if (!child) {
+                    var count by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
+                    Column {
+                        Button(onClick = { parentClicks++; count++ }) { Text("Parent $count") }
+                        Button(onClick = { inChild = true }) { Text("Open child") }
+                    }
+                } else {
+                    Button(onClick = { inChild = false }) { Text("Child page") }
+                }
+            }
+        }) {
+            rule.onNodeWithText("Parent 0").performClick()
+            rule.onNodeWithText("Parent 1").assertIsDisplayed()
+            rule.mainClock.autoAdvance = false
+            rule.onNodeWithText("Open child").performClick()
+            repeat(2) { rule.mainClock.advanceTimeByFrame() }
+            // Outgoing parent is retired from semantics immediately while sliding out.
+            rule.onAllNodesWithText("Parent 1").assertCountEquals(0)
+            rule.mainClock.advanceTimeBy(400)
+            rule.onNodeWithText("Child page").assertIsDisplayed().performClick()
+            rule.mainClock.advanceTimeBy(400)
+            rule.onNodeWithText("Parent 1").assertIsDisplayed()
+            assertEquals(1, parentClicks)
+        }
+    }
+
+    private sealed interface TestSubpageRoute {
+        data object Root : TestSubpageRoute
+        data class Child(val id: String) : TestSubpageRoute
+    }
+
+    @Test fun subpageTransitionAcceptsNonSerializableSealedRouteKeys() {
+        var route: TestSubpageRoute by mutableStateOf(TestSubpageRoute.Root)
+        screen(content = {
+            ThetaSubpageTransition(
+                targetState = route,
+                depthOf = { if (it is TestSubpageRoute.Root) 0 else 1 },
+            ) { activeRoute ->
+                when (activeRoute) {
+                    TestSubpageRoute.Root -> Button(onClick = { route = TestSubpageRoute.Child("alpha") }) {
+                        Text("Root route")
+                    }
+                    is TestSubpageRoute.Child -> Button(onClick = { route = TestSubpageRoute.Root }) {
+                        Text("Child:${activeRoute.id}")
+                    }
+                }
+            }
+        }) {
+            rule.onNodeWithText("Root route").assertIsDisplayed().performClick()
+            rule.onNodeWithText("Child:alpha").assertIsDisplayed().performClick()
+            rule.onNodeWithText("Root route").assertIsDisplayed()
+        }
+    }
+
+    @Test fun hoistedHostStateHolderPreservesSettingsStackAcrossPluginOverlay() {
+        var showOverlay by mutableStateOf(false)
+        var showPlugins by mutableStateOf(false)
+        screen(content = {
+            val hostStateHolder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+            if (showOverlay) {
+                Button(onClick = { showOverlay = false }) { Text("Plugin overlay") }
+            } else {
+                ThetaHostRoutes(showPlugins, hostStateHolder) { plugins ->
+                    if (!plugins) {
+                        val navigator = rememberSettingsNavigator()
+                        Column {
+                            Text("Stack:${navigator.navigation.current?.name ?: "CHAT"}")
+                            Button(onClick = { navigator.open(SettingsDestination.HOME) }) { Text("Go settings") }
+                        }
+                    } else {
+                        Text("Plugins route")
+                    }
+                }
+            }
+        }) {
+            rule.onNodeWithText("Go settings").performClick()
+            rule.onNodeWithText("Stack:HOME").assertIsDisplayed()
+            update { showOverlay = true }
+            rule.onNodeWithText("Plugin overlay").performClick()
+            rule.onNodeWithText("Stack:HOME").assertIsDisplayed()
+        }
+    }
+
     private fun snapshot() = ChatUiSnapshot(ChatState(loading = false, sessionId = "one",
         messages = listOf(message(Role.USER, textPart("Hello")))), ModelSelectionState(), ChatApprovalSettings(),
         ChatPersonaState(busy = false), "", ChatDraftSnapshot("send this", emptyList(), null), 0)
