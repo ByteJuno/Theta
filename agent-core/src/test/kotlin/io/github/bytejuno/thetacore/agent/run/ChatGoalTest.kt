@@ -50,9 +50,29 @@ class ChatGoalTest {
         }
     }
 
+    @Test fun checklistDerivesParentCompletionWithoutDoubleCountingOrGrantingCompletion() {
+        val items = assertNotNull(GoalPlan.parse("Build\n  [x] Compile\n  Test\nPublish"))
+        assertEquals(3, GoalPlan.leaves(items).size)
+        assertEquals(1, GoalPlan.leaves(items).count { it.done })
+        assertFalse(items.first().done)
+        val next = GoalPlan.toggle(items, 2)
+        assertTrue(next.first().done)
+        assertTrue(GoalPlan.toggle(next, 0).none { it.done })
+        assertEquals(next, GoalPlan.parse(GoalPlan.render(next)))
+        assertFalse(GoalPlan.toggle(items, 0).last().done)
+        assertNull(GoalPlan.parse("  orphan"))
+        assertNull(GoalPlan.parse("a".repeat(121)))
+        assertNull(GoalPlan.parse("task\n".repeat(25)))
+        assertTrue(ChatGoal("Build", "Tests pass", plan = next).guidance().contains("[x] Test"))
+        assertFailsWith<IllegalArgumentException> { ChatGoal("Build", "Tests pass", phase = GoalPhase.COMPLETED, plan = next) }
+        assertFailsWith<IllegalArgumentException> {
+            ChatGoal("Build", "Tests pass", evidence = "passed", phase = GoalPhase.COMPLETED, plan = next)
+        }
+    }
+
     @Test fun goalPersistsWithoutChangingTranscriptOrLeakingToAnotherSession() {
         val path = folder.root.toPath().resolve(AgentDatabase.FILE_NAME)
-        val goal = ChatGoal("Ship", "CI passes", "Tests running")
+        val goal = ChatGoal("Ship", "CI passes", "Tests running", plan = requireNotNull(GoalPlan.parse("Build\n  [x] Compile\n  Test")))
         AgentDatabase.open(path, BundledSQLiteDriver()).use { db ->
             SqliteRunHistory.create(db, "first").use { disk ->
                 val revision = disk.revision()
@@ -69,7 +89,7 @@ class ChatGoalTest {
                 disk.replaceChatGoal(goal, paused)
                 assertTrue(disk.chatGoal()!!.guidance().isEmpty())
                 assertFailsWith<IllegalArgumentException> { goal.copy(phase = GoalPhase.COMPLETED) }
-                val done = goal.copy(phase = GoalPhase.COMPLETED, evidence = "CI #12 green")
+                val done = goal.copy(phase = GoalPhase.COMPLETED, evidence = "CI #12 green", plan = GoalPlan.toggle(goal.plan, 2))
                 disk.replaceChatGoal(paused, done)
                 assertEquals(done, disk.chatGoal())
                 disk.replaceChatGoal(done, null)

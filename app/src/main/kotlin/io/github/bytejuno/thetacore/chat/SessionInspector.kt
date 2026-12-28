@@ -188,6 +188,10 @@ private fun InspectorTasks(
                 strings.get(R.string.inspector_pair, strings.get(R.string.goal_badge_done), it.objective) else it.objective
         }
         InspectorRow(R.drawable.ic_chat_task, R.string.goal_title, objective) { navigate(goal) }
+        val plan = state.chatGoal?.plan.orEmpty()
+        if (plan.isNotEmpty()) {
+            InspectorGoalPlan(state, actions.appendQueueEdit, onDraft = { navigate {} })
+        }
     }
     if (board != null) {
         InspectorRow(R.drawable.ic_theta_agent, R.string.subagents_board,

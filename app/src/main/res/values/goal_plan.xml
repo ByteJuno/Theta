@@ -1,0 +1,10 @@
+<resources>
+    <string name="goal_plan_next">Next unchecked item: %1$s</string>
+    <string name="goal_plan_note">About “%1$s”:</string>
+    <string name="goal_plan_draft">Draft a follow-up</string>
+    <string name="goal_plan_draft_hint">Adds a prompt to the composer only. Edit it there before choosing to queue or interrupt.</string>
+    <string name="goal_plan_title">Task checklist · optional</string>
+    <string name="goal_plan_count">Checklist · %1$d of %2$d done</string>
+    <string name="goal_plan_hint">One item per line. Indent subtasks with spaces. Check items below and save. Completion still requires evidence.</string>
+    <string name="goal_plan_invalid">Start with an unindented item. Use at most 24 items and 120 characters per title.</string>
+</resources>
