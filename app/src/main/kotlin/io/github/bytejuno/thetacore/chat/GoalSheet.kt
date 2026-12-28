@@ -18,10 +18,23 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.run.ChatGoal
 import io.github.bytejuno.thetacore.agent.run.GoalCheckpoint
+import io.github.bytejuno.thetacore.agent.run.GoalItem
 import io.github.bytejuno.thetacore.agent.run.GoalPhase
 import io.github.bytejuno.thetacore.agent.run.GoalPlan
+import io.github.bytejuno.thetacore.chat.markdown.MarkdownDocument
 import io.github.bytejuno.thetacore.ui.theme.*
 import io.github.bytejuno.thetacore.uiStrings
+
+@Composable
+internal fun ReplyChecklist(state: ChatState, documents: Map<Int, MarkdownDocument>, save: (ChatGoal?) -> Unit) {
+    if (!state.canImportChecklist()) return
+    val goal = state.chatGoal
+    val plan = remember(documents, goal) { replyChecklist(documents, goal?.plan.orEmpty()) } ?: return
+    var open by remember(state.sessionId, goal, plan) { mutableStateOf(false) }
+    val added = plan.size - goal?.plan.orEmpty().size
+    ThetaFilterChip(false, { open = true }, uiStrings().get(R.string.reply_task_import, added))
+    if (open) GoalSheet(state, save, runGoal = null, stop = {}, importedPlan = plan) { open = false }
+}
 
 @Composable
 internal fun ChatGoalStrip(state: ChatState, actions: ChatUiActions) {
@@ -67,18 +80,18 @@ internal fun rememberGoalSheet(state: ChatState, actions: ChatUiActions): (() ->
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun GoalSheet(state: ChatState, save: (ChatGoal?) -> Unit, runGoal: ((ChatGoal) -> Unit)?, stop: () -> Unit,
-    resolve: ((GoalCheckpoint, Boolean) -> Unit)? = null, close: () -> Unit) {
+    resolve: ((GoalCheckpoint, Boolean) -> Unit)? = null, importedPlan: List<GoalItem>? = null, close: () -> Unit) {
     val strings = uiStrings()
     val goal = state.chatGoal
     var title by remember { mutableStateOf(goal?.objective.orEmpty()) }
     var criteria by remember { mutableStateOf(goal?.acceptance.orEmpty()) }
     var progress by remember { mutableStateOf(goal?.progress.orEmpty()) }
     var evidence by remember { mutableStateOf(goal?.evidence.orEmpty()) }
-    var outline by remember { mutableStateOf(GoalPlan.render(goal?.plan.orEmpty())) }
+    var outline by remember { mutableStateOf(GoalPlan.render(importedPlan ?: goal?.plan.orEmpty())) }
     val plan = remember(outline) { GoalPlan.parse(outline) }
     var confirm by remember { mutableStateOf(false) }
     var confirmRun by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf(goal == null) }
+    var editing by remember { mutableStateOf(goal == null || importedPlan != null) }
     var details by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val review = goal?.reviewCandidate?.isNotBlank() == true
@@ -126,6 +139,8 @@ internal fun GoalSheet(state: ChatState, save: (ChatGoal?) -> Unit, runGoal: ((C
                     Text(title, style = MaterialTheme.typography.titleMedium)
                     GoalField(R.string.goal_criteria, criteria, false) {}
                 } else Text(strings.get(R.string.goal_hint), style = MaterialTheme.typography.bodySmall)
+                if (importedPlan != null) Text(strings.get(R.string.reply_task_review),
+                    style = MaterialTheme.typography.bodyMedium, color = colors.primary)
             }
             if (!editing && plan != null && plan.isNotEmpty()) GoalTree(plan, editable && interrupted == null &&
                 !review && goal?.phase == GoalPhase.ACTIVE) { index ->
@@ -190,7 +205,7 @@ internal fun GoalSheet(state: ChatState, save: (ChatGoal?) -> Unit, runGoal: ((C
                     if (!editing && goal.phase == GoalPhase.ACTIVE) ThetaTextButton(onClick = { commit(GoalPhase.PAUSED) }) {
                         Text(strings.get(R.string.goal_pause))
                     }
-                    if (editing && goal.phase != GoalPhase.COMPLETED) ThetaTextButton(
+                    if (editing && importedPlan == null && goal.phase != GoalPhase.COMPLETED) ThetaTextButton(
                         onClick = { commit(GoalPhase.COMPLETED) }, enabled = verified) {
                         Text(strings.get(R.string.goal_finish))
                     }
@@ -203,7 +218,7 @@ internal fun GoalSheet(state: ChatState, save: (ChatGoal?) -> Unit, runGoal: ((C
                 }
                 if (details) TaskTrailRows(state.taskTrail)
             }
-            if (goal != null && editable && editing) {
+            if (goal != null && editable && editing && importedPlan == null) {
                 ThetaDivider()
                 ThetaTextButton(onClick = { confirm = true }, contentColor = colors.error) { Text(strings.get(R.string.goal_clear)) }
             }

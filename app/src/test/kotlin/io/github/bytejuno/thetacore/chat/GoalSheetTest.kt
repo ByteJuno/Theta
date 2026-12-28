@@ -13,6 +13,7 @@ import io.github.bytejuno.thetacore.agent.run.ChatGoal
 import io.github.bytejuno.thetacore.agent.run.GoalPhase
 import io.github.bytejuno.thetacore.agent.run.GoalPlan
 import io.github.bytejuno.thetacore.agent.run.GoalCheckpoint
+import io.github.bytejuno.thetacore.chat.markdown.MarkdownParser
 import io.github.bytejuno.thetacore.ui.theme.ThetaTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -26,6 +27,36 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class, sdk = [33], qualifiers = "zh-w360dp-h800dp-mdpi")
 class GoalSheetTest {
     @get:Rule val rule = createEmptyComposeRule()
+
+    @Test fun replyImportIsAnEditablePreviewUntilExplicitSave() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val goal = ChatGoal("验收", "通过", "进度", "记录", plan = requireNotNull(GoalPlan.parse("[x] 原任务")))
+            val state = mutableStateOf(ChatState(loading = false, sessionId = "s", chatGoal = goal))
+            val docs = mapOf(0 to MarkdownParser.parse("- [x] 构建\n  - [x] 测试"))
+            val saved = mutableListOf<ChatGoal?>()
+            val activity = controller.get()
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                ThetaTheme { ReplyChecklist(state.value, docs) { saved += it } }
+            } })
+            val importChip = rule.onNodeWithText("导入任务清单 · 2 项")
+            importChip.performClick()
+            rule.onNodeWithText("任务清单 · 已完成 1 / 2").assertExists()
+            rule.onNodeWithText("标记完成").assertDoesNotExist()
+            rule.onNodeWithText("执行已保存目标").assertDoesNotExist()
+            rule.onNodeWithText("关闭").performClick()
+            rule.runOnIdle { assertEquals(0, saved.size) }
+            importChip.performClick()
+            rule.onNodeWithText("测试").performScrollTo().assertIsOff().performClick()
+            rule.onNodeWithText("任务清单 · 已完成 2 / 2").assertExists()
+            rule.onNodeWithText("保存并启用").performClick()
+            rule.runOnIdle {
+                assertEquals(goal.copy(plan = requireNotNull(GoalPlan.parse("[x] 原任务\n构建\n  [x] 测试"))), saved.single())
+                state.value = state.value.copy(chatGoal = saved.single())
+            }
+            importChip.assertDoesNotExist()
+        } finally { controller.pause().stop().destroy() }
+    }
 
     @Test fun interruptedRoundDoesNotOfferReplayAndContinuationRequiresConfirmation() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()

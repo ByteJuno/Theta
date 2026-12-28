@@ -4,6 +4,33 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MarkdownDocumentTest {
+    @Test fun checklistMarkersKeepSourceStylesAndNestedStructure() {
+        val text = "Before \$x\$\r\n\r\n- [X] **Build**\r\n  - [ ] [Test](https://example.com)\r\n- [x] Ship"
+        val doc = MarkdownParser.parse(text)
+        assertEquals(text, doc.source)
+        val entry = doc.blocks[1] as MarkdownBlock.ListEntry
+        assertEquals(true, entry.checked)
+        assertEquals("☑", entry.marker)
+        val title = (entry.blocks.first() as MarkdownBlock.Paragraph).runs.single()
+        assertEquals("Build", title.text)
+        assertTrue(title.style.bold)
+        val child = entry.blocks.last() as MarkdownBlock.ListEntry
+        assertEquals(false, child.checked)
+        assertEquals("☐", child.marker)
+        val link = (child.blocks.single() as MarkdownBlock.Paragraph).runs.single()
+        assertEquals("Test", link.text)
+        assertEquals("https://example.com", link.style.link)
+        assertEquals(true, (doc.blocks.last() as MarkdownBlock.ListEntry).checked)
+    }
+
+    @Test fun checkboxLookalikesRemainOrdinaryLists() {
+        for (line in listOf("- [x]", "- [ ]missing space", "- [x](https://example.com) title",
+            "- `[x] code`", "- \\[x] escaped", "- &#91;x] entity", "1. [x] numbered", "- **[x] bold**")) {
+            val item = MarkdownParser.parse("[ ]\n\n$line").blocks.last() as MarkdownBlock.ListEntry
+            assertNull(line, item.checked)
+        }
+    }
+
     @Test fun rendersCommonInlineStylesAndPreservesRawSource() {
         val source = "A **bold** *italic* ~~old~~ `a < b` &amp; 中文 😀"
         val result = MarkdownParser.parse(source)

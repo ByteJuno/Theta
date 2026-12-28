@@ -178,7 +178,14 @@ internal fun ChatMessage(
                 val web = remember(state.messages, state.records, state.sessionId, messageIndex) {
                     webRecordsForAnswer(state, messageIndex)
                 }
-                ReplySources(state.sessionId, parsedParts.toMap(), web, actions.readWebResult)
+                val documents = parsedParts.toMap()
+                ReplySources(state.sessionId, documents, web, actions.readWebResult)
+                if (isLatestAssistant && actions.saveGoal != null && documents.isNotEmpty() &&
+                    message.parts.withIndex().all { (index, part) ->
+                        part !is ContentPart.Text || part.text.isBlank() || documents[index]?.source == part.text
+                    }) {
+                    ReplyChecklist(state, documents, actions.saveGoal)
+                }
             }
             if (showActions) ChatMessageActions(message, snapshot, actions, showTurnStats = isLatestAssistant)
         }

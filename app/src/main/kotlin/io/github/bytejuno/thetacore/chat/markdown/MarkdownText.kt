@@ -29,6 +29,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.CollectionInfo
 import androidx.compose.ui.semantics.collectionInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -129,20 +131,28 @@ private fun MarkdownBlocks(blocks: List<MarkdownBlock>, mdStyle: ThetaMarkdownSt
                 Modifier.fillMaxWidth().padding(start = if (depth == 0) 2.dp else 0.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (depth < 4) Text(
-                    block.marker,
-                    Modifier.widthIn(min = 14.dp),
-                    style = mdStyle.body,
-                    color = mdStyle.markerInk,
-                )
+                if (depth < 4) ListMarker(block, mdStyle, compact = false)
                 Column(Modifier.weight(1f)) {
-                    if (depth >= 4) Text(block.marker, style = MaterialTheme.typography.labelSmall, color = mdStyle.markerInk)
+                    if (depth >= 4) ListMarker(block, mdStyle, compact = true)
                     MarkdownBlocks(block.blocks, mdStyle, depth + 1)
                 }
             }
             MarkdownBlock.Rule -> ThetaDivider(Modifier.padding(vertical = 8.dp), color = mdStyle.ruleColor)
         }
     }
+}
+
+@Composable
+private fun ListMarker(block: MarkdownBlock.ListEntry, style: ThetaMarkdownStyle, compact: Boolean) {
+    val label = block.checked?.let { uiStrings().get(if (it) R.string.reply_task_checked else R.string.reply_task_unchecked) }
+    val width = if (compact) Modifier else Modifier.widthIn(min = 14.dp)
+    Text(block.marker, if (label == null) width else width.clearAndSetSemantics { contentDescription = label },
+        style = if (compact) MaterialTheme.typography.labelSmall else style.body,
+        color = when (block.checked) {
+            true -> MaterialTheme.colorScheme.primary
+            false -> style.secondaryInk
+            null -> style.markerInk
+        })
 }
 
 @Composable

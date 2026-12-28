@@ -1,4 +1,8 @@
 <resources>
+    <string name="reply_task_checked">Checked in reply</string>
+    <string name="reply_task_unchecked">Unchecked in reply</string>
+    <string name="reply_task_import">Import checklist · %1$d</string>
+    <string name="reply_task_review">New tasks from the reply appear at the end, all unchecked. Review before saving, or close to discard this import.</string>
     <string name="goal_plan_next">Next unchecked item: %1$s</string>
     <string name="goal_plan_note">About “%1$s”:</string>
     <string name="goal_plan_draft">Draft a follow-up</string>
