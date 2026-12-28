@@ -145,13 +145,11 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
         }
     }
     val headerIcon = when {
-        failures > 0 -> R.drawable.ic_chat_error
         working -> R.drawable.ic_chat_thinking
         requiresAction || needsReview || keepOpen -> R.drawable.ic_chat_task
         else -> R.drawable.ic_chat_check
     }
     val tint = when {
-        failures > 0 -> colors.error
         working || requiresAction -> colors.primary
         else -> colors.onSurfaceVariant
     }
@@ -179,7 +177,7 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
                     Text(taskTitle ?: summary, style = MaterialTheme.typography.labelLarge, color = tint,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (issuePreview != null) Text(issuePreview, style = MaterialTheme.typography.bodySmall,
-                        color = colors.error, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 if (!requiresAction) ThetaExpandChevron(expanded, Modifier.padding(end = 4.dp).size(14.dp))
             }

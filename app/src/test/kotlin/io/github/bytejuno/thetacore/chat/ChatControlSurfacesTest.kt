@@ -266,7 +266,8 @@ class ChatControlSurfacesTest {
             rule.onNodeWithText("host_clock").assertDoesNotExist()
             pendingPill.performClick()
             rule.onNodeWithText("host_clock").assertIsDisplayed()
-            rule.onNodeWithText(activity.getString(R.string.chat_collapse)).assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.chat_collapse)).assertDoesNotExist()
+            rule.onNodeWithText(activity.getString(R.string.chat_builtin_clock)).assertHasClickAction()
             rule.onNodeWithText("12:00").assertDoesNotExist()
             val replyNode = rule.onNodeWithText("It is noon.").assertIsDisplayed()
             val replyTop = replyNode.fetchSemanticsNode().boundsInRoot.top

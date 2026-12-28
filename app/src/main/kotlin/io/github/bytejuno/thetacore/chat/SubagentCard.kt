@@ -44,7 +44,6 @@ internal fun SubagentCard(title: String, record: InvocationRecord, elapsed: Stri
             ThetaExpandChevron(false)
         }
         Text(label, style = MaterialTheme.typography.bodySmall, color = when {
-            live.any { it.problem } || record.state == Status.FAILED -> colors.error
             running -> colors.primary
             else -> colors.onSurfaceVariant
         })
@@ -135,14 +134,16 @@ internal fun SubagentSheet(rows: List<Subtask>, loading: Boolean, raw: String, a
                 if (!loading && raw.isNotBlank()) item {
                     var details by rememberSaveable { mutableStateOf(false) }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (rows.isNotEmpty()) ThetaTextButton({ details = !details }) {
-                            Text(strings.get(if (details) R.string.chat_collapse else R.string.subagents_raw))
+                        if (rows.isNotEmpty()) Row(Modifier.fillMaxWidth().timelineToggle(details) { details = !details }
+                            .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(strings.get(R.string.subagents_raw), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                            ThetaExpandChevron(details)
                         }
                         if (details || rows.isEmpty()) {
                             Text(strings.get(R.string.chat_result), style = MaterialTheme.typography.titleSmall)
-                            SelectionContainer { Text(raw, style = MaterialTheme.typography.bodySmall) }
+                            ToolRawDetail(raw)
                             Text(strings.get(R.string.chat_arguments), style = MaterialTheme.typography.titleSmall)
-                            SelectionContainer { Text(args, style = MaterialTheme.typography.bodySmall) }
+                            ToolRawDetail(args, arguments = true)
                         }
                     }
                 }
