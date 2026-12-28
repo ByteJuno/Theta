@@ -529,7 +529,8 @@ class ChatDualShellTest {
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun quotedTableAndFencedCodeExposeIndependentHorizontalScroll() = withActivity { _, view ->
         val text = "> | First | Second | Third |\n> | --- | --- | --- |\n> | a | b | c |\n\n```kt\n" + "val x = 1; ".repeat(20) + "\n```"
-        view.setContent { ThetaTheme { Column(Modifier.width(196.dp)) { MarkdownText(text) } } }
+        // Let the child take the narrow width instead of inheriting the activity's exact minimum.
+        view.setContent { ThetaTheme { Box(Modifier.fillMaxSize()) { Column(Modifier.width(196.dp)) { MarkdownText(text) } } } }
         val axis = SemanticsProperties.HorizontalScrollAxisRange
         val scrolls = rule.onAllNodes(SemanticsMatcher.keyIsDefined(axis), useUnmergedTree = true)
         rule.waitUntil(5000) { scrolls.fetchSemanticsNodes().size == 2 }
