@@ -47,6 +47,7 @@ internal class MarketHttp(
                 }
                 val attempted = AtomicBoolean()
                 val safe = client.newBuilder().cache(null)
+                    .connectionPool(noKeepAlivePool)
                     .apply {
                         if (proxies.isEmpty()) {
                             proxy(Proxy.NO_PROXY)
@@ -76,7 +77,7 @@ internal class MarketHttp(
                         chain.proceed(chain.request())
                     }.build()
                 val redirect = runInterruptible(Dispatchers.IO) {
-                    safe.newCall(Request.Builder().url(destination).get().build()).execute().use { response ->
+                    safe.newCall(Request.Builder().url(destination).header("Connection", "close").get().build()).execute().use { response ->
                         if (response.code in 300..399) {
                             if (hop == 5) throw IOException("Too many market redirects")
                             response.header("Location")?.let(destination::resolve)?.toString()
@@ -104,6 +105,10 @@ internal class MarketHttp(
                 current = marketUrl(redirect)
             }
         }
+    }
+
+    companion object {
+        private val noKeepAlivePool = ConnectionPool(0, 1, TimeUnit.MILLISECONDS)
     }
 }
 

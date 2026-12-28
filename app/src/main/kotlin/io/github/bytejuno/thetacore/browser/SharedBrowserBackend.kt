@@ -2,15 +2,21 @@ package io.github.bytejuno.thetacore.browser
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
 import android.content.MutableContextWrapper
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.net.Uri
+import android.os.Looper
+import android.os.Message
 import android.view.Surface
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebStorage
 import android.webkit.WebView
@@ -23,6 +29,7 @@ import io.github.bytejuno.thetacore.sdk.browserElementInfo
 import io.github.bytejuno.thetacore.sdk.browserPageInfo
 import io.github.bytejuno.thetacore.sdk.browserSnapshot
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -40,6 +47,11 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.coroutines.resume
 
+internal typealias BrowserFileChooserHandler = (
+    intent: Intent,
+    onResult: (Array<Uri>?) -> Unit,
+) -> Boolean
+
 /** Injectable backend seam so browser logic and tools can be verified in deterministic JVM tests. */
 internal interface SharedBrowserBackend {
     fun observePage(listener: (BrowserPageInfo) -> Unit) {}
@@ -49,6 +61,8 @@ internal interface SharedBrowserBackend {
     fun detachPreviewSurface() {}
     suspend fun capturePreviewFrame(): BrowserLiveFrame? = null
     suspend fun setViewportPreset(preset: BrowserViewportPreset) {}
+    suspend fun setViewportPreset(preset: BrowserViewportPreset, reload: Boolean) { setViewportPreset(preset) }
+    fun setFileChooserHandler(handler: BrowserFileChooserHandler?) {}
     suspend fun stopLoading(): BrowserPageInfo = currentPage()
     suspend fun closePage(): BrowserPageInfo = open(BLANK_PAGE, "none", 0)
     suspend fun clearBrowsingData(): BrowserPageInfo
@@ -92,6 +106,8 @@ internal class AndroidWebViewBrowserBackend(
     @Volatile private var lastTitle: String = ""
     @Volatile private var viewportPreset: BrowserViewportPreset = BrowserViewportPreset.DESKTOP
     @Volatile private var takeoverContainer: ViewGroup? = null
+    @Volatile private var fileChooserHandler: BrowserFileChooserHandler? = null
+    private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
     private var defaultUserAgent: String = ""
     private var cueSequence = 0L
     private var frameSequence = 0L
@@ -105,6 +121,22 @@ internal class AndroidWebViewBrowserBackend(
     override fun observePage(listener: (BrowserPageInfo) -> Unit) { pageListener = listener }
     override fun observeProgress(listener: (Int) -> Unit) { progressListener = listener }
     override fun observeVisualCue(listener: (BrowserVisualCue) -> Unit) { cueListener = listener }
+
+    private fun cancelPendingFileChooser() {
+        pendingFileCallback?.onReceiveValue(null)
+        pendingFileCallback = null
+    }
+
+    override fun setFileChooserHandler(handler: BrowserFileChooserHandler?) {
+        fileChooserHandler = handler
+        if (handler == null) {
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                cancelPendingFileChooser()
+            } else {
+                webView?.post { cancelPendingFileChooser() }
+            }
+        }
+    }
 
     private fun emitCue(kind: BrowserCueKind, x: Float? = null, y: Float? = null, endX: Float? = null, endY: Float? = null) {
         val next = BrowserVisualCue(++cueSequence, kind, x, y, endX, endY, System.currentTimeMillis())
@@ -128,6 +160,8 @@ internal class AndroidWebViewBrowserBackend(
             settings.useWideViewPort = true
             settings.builtInZoomControls = true
             settings.displayZoomControls = false
+            settings.setSupportMultipleWindows(true)
+            settings.javaScriptCanOpenWindowsAutomatically = true
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             defaultUserAgent = settings.userAgentString.orEmpty()
             applyViewportSettings(this, viewportPreset)
@@ -146,6 +180,85 @@ internal class AndroidWebViewBrowserBackend(
                 override fun onReceivedTitle(view: WebView?, title: String?) {
                     lastTitle = title.orEmpty()
                     notifyPage(view)
+                }
+
+                override fun onCreateWindow(
+                    view: WebView?,
+                    isDialog: Boolean,
+                    isUserGesture: Boolean,
+                    resultMsg: Message?,
+                ): Boolean {
+                    val hostView = view ?: return false
+                    val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                    val redirected = AtomicBoolean(false)
+                    val popup = WebView(context.applicationContext)
+                    fun routeToHost(target: String?): Boolean {
+                        val url = target?.trim().orEmpty()
+                        val isHttp = url.startsWith("http://", ignoreCase = true) ||
+                            url.startsWith("https://", ignoreCase = true)
+                        if (!isHttp) return false
+                        if (redirected.compareAndSet(false, true)) {
+                            hostView.loadUrl(url)
+                            popup.stopLoading()
+                            popup.webViewClient = WebViewClient()
+                            popup.post { runCatching { popup.destroy() } }
+                        }
+                        return true
+                    }
+                    popup.webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(
+                            v: WebView?,
+                            request: WebResourceRequest?,
+                        ): Boolean = routeToHost(request?.url?.toString())
+
+                        override fun onPageStarted(v: WebView?, url: String?, favicon: Bitmap?) {
+                            routeToHost(url)
+                        }
+                    }
+                    transport.webView = popup
+                    resultMsg.sendToTarget()
+                    hostView.postDelayed({
+                        if (redirected.compareAndSet(false, true)) {
+                            runCatching {
+                                popup.stopLoading()
+                                popup.webViewClient = WebViewClient()
+                                popup.destroy()
+                            }
+                        }
+                    }, 10_000L)
+                    return true
+                }
+
+                override fun onShowFileChooser(
+                    webView: WebView?,
+                    filePathCallback: ValueCallback<Array<Uri>>?,
+                    fileChooserParams: FileChooserParams?,
+                ): Boolean {
+                    if (filePathCallback == null) return false
+                    cancelPendingFileChooser()
+                    val handler = fileChooserHandler ?: return false
+                    val intent = runCatching { fileChooserParams?.createIntent() }.getOrNull()
+                        ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "*/*"
+                        }
+                    if (fileChooserParams?.mode == FileChooserParams.MODE_OPEN_MULTIPLE) {
+                        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                    }
+                    pendingFileCallback = filePathCallback
+                    val launched = runCatching {
+                        handler(intent) { uris ->
+                            if (pendingFileCallback === filePathCallback) {
+                                pendingFileCallback = null
+                                filePathCallback.onReceiveValue(uris)
+                            }
+                        }
+                    }.getOrDefault(false)
+                    if (!launched) {
+                        if (pendingFileCallback === filePathCallback) pendingFileCallback = null
+                        return false
+                    }
+                    return true
                 }
             }
             webViewClient = object : WebViewClient() {
@@ -181,6 +294,7 @@ internal class AndroidWebViewBrowserBackend(
                 }
 
                 override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                    cancelPendingFileChooser()
                     surfaceHost.detach(view)
                     (view?.parent as? ViewGroup)?.removeView(view)
                     runCatching { view?.destroy() }
@@ -210,7 +324,10 @@ internal class AndroidWebViewBrowserBackend(
         }
     }
 
-    override suspend fun setViewportPreset(preset: BrowserViewportPreset) {
+    override suspend fun setViewportPreset(preset: BrowserViewportPreset) =
+        setViewportPreset(preset, reload = true)
+
+    override suspend fun setViewportPreset(preset: BrowserViewportPreset, reload: Boolean) {
         viewportPreset = preset
         withContext(Dispatchers.Main.immediate) {
             val view = webView ?: return@withContext
@@ -222,10 +339,9 @@ internal class AndroidWebViewBrowserBackend(
                 )
                 view.layout(0, 0, preset.widthPx, preset.heightPx)
             }
-            if (preset == BrowserViewportPreset.DESKTOP && !lastUrl.isBlank() && lastUrl != BLANK_PAGE) {
-                view.evaluateJavascript(DESKTOP_VIEWPORT_META_JS, null)
+            if (reload && !lastUrl.isBlank() && lastUrl != BLANK_PAGE) {
+                view.reload()
             }
-            view.reload()
         }
     }
 
@@ -428,6 +544,7 @@ internal class AndroidWebViewBrowserBackend(
 
     override fun attachToContainer(container: ViewGroup) {
         val view = ensureWebViewOnMain()
+        (view.context as? MutableContextWrapper)?.baseContext = container.context
         surfaceHost.detach(view)
         takeoverContainer = container
         val currentParent = view.parent as? ViewGroup
@@ -445,7 +562,10 @@ internal class AndroidWebViewBrowserBackend(
 
     override fun detachFromContainer(container: ViewGroup) {
         val view = webView ?: return
-        if (takeoverContainer === container) takeoverContainer = null
+        if (takeoverContainer === container) {
+            takeoverContainer = null
+            (view.context as? MutableContextWrapper)?.baseContext = context.applicationContext
+        }
         if (view.parent === container) {
             container.removeView(view)
             view.measure(

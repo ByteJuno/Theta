@@ -26,4 +26,6 @@
     <string name="browser_read_clear_error">未能完成清除，请重试。</string>
     <string name="browser_read_cleared">已清除浏览数据</string>
     <string name="browser_read_start">输入网址或关键词</string>
+    <string name="browser_read_desktop_site">切换为桌面版</string>
+    <string name="browser_read_mobile_site">切换为移动版</string>
 </resources>

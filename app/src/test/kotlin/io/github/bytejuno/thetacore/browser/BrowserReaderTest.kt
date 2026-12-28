@@ -1,7 +1,11 @@
 package io.github.bytejuno.thetacore.browser
 
+import android.app.Activity
 import android.app.Application
+import android.content.ClipData
+import android.content.Intent
 import android.graphics.Bitmap
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -146,5 +150,39 @@ class BrowserReaderTest {
         icon("Page options")
         tap("Return to Theta")
         assertFalse(reader.state.value.takeoverActive)
+    }
+
+    @Test fun menuTogglesBetweenMobileAndDesktopSite() = show {
+        assertEquals(BrowserViewportPreset.DESKTOP, reader.state.value.viewportPreset)
+        icon("网页选项")
+        tap("切换为移动版")
+        assertEquals(BrowserViewportPreset.MOBILE, reader.state.value.viewportPreset)
+        assertEquals(listOf(BrowserViewportPreset.MOBILE to true), backend.viewportUpdates)
+        icon("网页选项")
+        tap("切换为桌面版")
+        assertEquals(BrowserViewportPreset.DESKTOP, reader.state.value.viewportPreset)
+        assertEquals(
+            listOf(BrowserViewportPreset.MOBILE to true, BrowserViewportPreset.DESKTOP to true),
+            backend.viewportUpdates,
+        )
+    }
+
+    @Test fun parseBrowserFileChooserResultHandlesSingleMultiAndCanceled() {
+        val first = Uri.parse("content://example.org/a.txt")
+        val second = Uri.parse("content://example.org/b.txt")
+
+        assertNull(parseBrowserFileChooserResult(Activity.RESULT_CANCELED, Intent().setData(first)))
+        assertNull(parseBrowserFileChooserResult(Activity.RESULT_OK, null))
+
+        val single = parseBrowserFileChooserResult(Activity.RESULT_OK, Intent().setData(first))
+        assertArrayEquals(arrayOf(first), single)
+
+        val multiIntent = Intent().apply {
+            clipData = ClipData.newRawUri("files", first).apply {
+                addItem(ClipData.Item(second))
+            }
+        }
+        val multi = parseBrowserFileChooserResult(Activity.RESULT_OK, multiIntent)
+        assertArrayEquals(arrayOf(first, second), multi)
     }
 }
