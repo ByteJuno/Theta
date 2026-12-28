@@ -39,6 +39,7 @@ internal sealed interface ReadingTimelineEntry {
         val answerReasoningIndex: Int? = null,
         val keepOpen: Boolean = false,
         val hasAnswer: Boolean = false,
+        val recovered: Set<String> = emptySet(),
     ) : ReadingTimelineEntry {
         override val role: Role get() = Role.ASSISTANT
         override fun stableKey(messageOffset: Long): Long = (messageOffset + messageIndices.first()) * 2L + 1L
@@ -143,11 +144,15 @@ internal fun buildTimelineEntries(
         // While a run is still publishing, its last text may be an intermediate update.
         val answer = last.takeIf { !(latest && state.active) && state.messages[it].hasAnswerBody() }
         val process = indices.subList(start, if (answer == null) cursor else cursor - 1)
+        val unfinished = latest && (state.interruptedTurn || state.active)
+        val recovered = if (answer != null && !unfinished) recoveredReads(process.flatMap { index ->
+            state.messages[index].parts.filterIsInstance<ContentPart.ToolCall>()
+        }, state) else emptySet()
         // Determine the answer before filtering. A successful tool hidden in Q&A must never
         // promote an earlier progress note to a second answer, nor hide a pending sibling.
         val work = if (!qaOnly) process else process.filter { index ->
             val message = state.messages[index]
-            message.parts.any { it is ContentPart.ToolCall && !it.canFoldInHistory(state) } ||
+            message.parts.any { it is ContentPart.ToolCall && it.binding.callId !in recovered && !it.canFoldInHistory(state) } ||
                 (answer == null && message.hasAnswerBody())
         }
         val thoughts = if (qaOnly || answer == null) 0 else state.messages[answer].parts.count {
@@ -155,7 +160,6 @@ internal fun buildTimelineEntries(
         }
         val split = thoughts > 0 && (work.isNotEmpty() || thoughts > 1)
         if (work.isNotEmpty() || split) {
-            val unfinished = latest && (state.interruptedTurn || state.active)
             // Without a final reply, preserve the only readable narration even after a restart.
             val narration = answer == null && work.any { i ->
                 state.messages[i].parts.any { it is ContentPart.Text && it.text.isNotBlank() }
@@ -165,6 +169,7 @@ internal fun buildTimelineEntries(
                 answerReasoningIndex = answer.takeIf { split },
                 keepOpen = unfinished || narration || qaOnly,
                 hasAnswer = answer != null,
+                recovered = recovered,
             ))
         }
         if (answer != null) add(ReadingTimelineEntry.Single(answer, Role.ASSISTANT, reasoningInProcess = split))
