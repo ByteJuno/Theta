@@ -2010,6 +2010,48 @@ class ChatSessionOwnerTest {
         } finally { folder.deleteRecursively() }
     }
 
+    @Test fun reviewedLessonsFollowTheProjectNotTheFilterOrAStaleSession() = runBlocking<Unit> {
+        val root = Files.createTempDirectory("project-lessons").toFile()
+        val prompts = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val model = object : ModelProvider {
+            override fun executionMode(request: ChatRequest) = ModelExecutionMode.GENERATION_ONLY
+            override fun chat(request: ChatRequest, auth: Credentials): Flow<ModelEvent> = flow {
+                prompts.add(request.system.orEmpty())
+                emit(Events.started("reply-${prompts.size}", request.model))
+                emit(Events.text(0, "OK")); emit(Events.end(0)); emit(Events.finished(FinishReason.STOP))
+            }
+        }
+        val f = fixture(root, AtomicInteger(), model)
+        try {
+            with(f.owner) {
+                open().join()
+                val first = requireNotNull(state.value.sessionId)
+                sessions.createGroup("A", setOf(first)).join()
+                val initial = requireNotNull(state.value.currentGroup)
+                assertTrue(saveProject(initial, "Keep existing", ""))
+                val project = requireNotNull(state.value.currentGroup)
+                sessions.createGroup("B").join()
+                val other = state.value.groups.single { it.id != project.id }
+                sessions.selectGroup(SessionGroupFilter.Group(other.id)).join()
+                assertFalse(saveLesson(first, other, "Wrong destination"))
+                assertTrue(saveLesson(first, project, "Use JDK 21"))
+                assertFalse(saveLesson(first, project, "Stale snapshot"))
+                val updated = requireNotNull(state.value.currentGroup)
+                assertEquals("Keep existing\n\nUse JDK 21", updated.instructions)
+                assertFalse(saveLesson(first, updated, "Use JDK 21"))
+                newSession().join()
+                val second = requireNotNull(state.value.sessionId)
+                assertFalse(saveLesson(first, updated, "Stale session"))
+                send("Check B").join(); await { !state.value.active }
+                assertFalse("Use JDK 21" in prompts.last())
+                sessions.assignSessionGroup(setOf(second), project.id).join()
+                send("Check A").join(); await { !state.value.active }
+                assertTrue(updated.instructions in prompts.last())
+                assertEquals(2, prompts.size)
+            }
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
     @Test fun projectPreferencesFollowMembershipAcrossFiltersMovesAndReopening() = runBlocking {
         val root = Files.createTempDirectory("chat-projects").toFile()
         val systems = java.util.concurrent.CopyOnWriteArrayList<String>()

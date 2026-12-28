@@ -1,0 +1,70 @@
+package io.github.bytejuno.thetacore.chat
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.agent.ledger.SessionGroup
+import io.github.bytejuno.thetacore.ui.theme.*
+import io.github.bytejuno.thetacore.uiStrings
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+
+@Composable
+internal fun ProjectLessonSheet(session: String, group: SessionGroup, source: String, save: SaveLesson, close: () -> Unit) {
+    val strings = uiStrings()
+    val scope = rememberCoroutineScope()
+    val original = remember(session, group.id) { group }
+    // Never silently truncate long replies or persist unreviewed text in saved instance state.
+    val long = remember(source) { source.length > LESSON_LIMIT * 2 || source.codePointCount(0, source.length) > LESSON_LIMIT }
+    var note by remember(source) { mutableStateOf(if (long) String() else source) }
+    var saving by remember { mutableStateOf(false) }
+    var conflict by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val stale = conflict || (!saving && original != group)
+    val valid = remember(original, note) { original.withLesson(note) != null }
+    ThetaBottomSheet(onDismissRequest = { if (!saving) close() }, skipPartiallyExpanded = true) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(strings.get(R.string.lesson_target, original.name), style = MaterialTheme.typography.titleLarge)
+                Text(strings.get(R.string.lesson_scope), style = MaterialTheme.typography.bodyMedium)
+                if (long) {
+                    Text(strings.get(R.string.lesson_extract), style = MaterialTheme.typography.labelLarge)
+                    SelectionContainer {
+                        Text(source, Modifier.fillMaxWidth().heightIn(max = 140.dp).verticalScroll(rememberScrollState()),
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                ThetaTextField(note, { if (it.length <= LESSON_LIMIT * 2) { note = it; failed = false } },
+                    Modifier.fillMaxWidth(), enabled = !saving, minLines = 3, maxLines = 7,
+                    label = { Text(strings.get(R.string.lesson_label, LESSON_LIMIT)) })
+                if (stale || failed || (!valid && note.isNotBlank())) Text(strings.get(when {
+                    stale -> R.string.project_conflict
+                    failed -> R.string.project_failed
+                    else -> R.string.lesson_invalid
+                }), color = MaterialTheme.colorScheme.error)
+            }
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ThetaTextButton(onClick = close, enabled = !saving) { Text(strings.get(R.string.cancel)) }
+                ThetaPrimaryButton(modifier = Modifier.weight(1f), enabled = valid && !saving && !stale, onClick = {
+                    if (saving || stale || !valid) return@ThetaPrimaryButton
+                    saving = true
+                    scope.launch {
+                        try {
+                            if (save(session, original, note)) close() else conflict = true
+                        } catch (cancel: CancellationException) { throw cancel }
+                        catch (_: Exception) { failed = true }
+                        finally { saving = false }
+                    }
+                }) { Text(strings.get(R.string.lesson_confirm)) }
+            }
+        }
+    }
+}

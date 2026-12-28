@@ -278,6 +278,12 @@ internal fun ChatMessageActions(
     var menu by remember(message) { mutableStateOf(false) }
     val story = snapshot.chat.character
     val session = snapshot.chat.sessionId
+    val project = snapshot.chat.lessonTarget()?.takeIf { actions.saveLesson != null && text.isNotBlank() &&
+        message.taskEventId == null && (message.role == Role.USER || message.hasAnswerBody()) }
+    var lesson by remember(session, message, project?.id) { mutableStateOf(false) }
+    if (lesson && session != null && project != null && actions.saveLesson != null) {
+        ProjectLessonSheet(session, project, text, actions.saveLesson) { lesson = false }
+    }
     var addingNote by remember(session, message, story?.characterId) { mutableStateOf(false) }
     val canAddNote = story != null && session != null && actions.saveStory != null && text.isNotBlank()
     if (addingNote && story != null && session != null && actions.saveStory != null) {
@@ -350,7 +356,7 @@ internal fun ChatMessageActions(
             }
         }
         // Regenerate already has a direct button. Keep overflow only when it adds an action or explains a lock.
-        if (!isAssistant || !enabled || canAddNote) Box {
+        if (!isAssistant || !enabled || canAddNote || project != null) Box {
             if (prompt != null) prompt { menu = true }
             else ThetaIconButton(
                 onClick = { menu = true },
@@ -377,6 +383,10 @@ internal fun ChatMessageActions(
                     text = { Text(copyLabel) },
                     enabled = text.isNotEmpty(),
                     onClick = { menu = false; copyText() },
+                )
+                if (project != null) ThetaMenuItem(
+                    text = { Text(strings.get(R.string.lesson_add)) },
+                    onClick = { menu = false; lesson = true },
                 )
                 if (canAddNote) ThetaMenuItem(
                     text = { Text(strings.get(R.string.character_story_add)) },

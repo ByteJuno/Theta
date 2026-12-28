@@ -408,6 +408,19 @@ internal class ChatSessionOwner(
             saved
         }
     }
+    suspend fun saveLesson(session: String, expected: SessionGroup, raw: String): Boolean = withContext(Dispatchers.IO) {
+        val updated = expected.withLesson(raw) ?: return@withContext false
+        gate.withLock {
+            val current = mutable.value
+            if (history?.sessionId != session || current.sessionId != session || session in activeRuns ||
+                current.lessonTarget() != expected) return@withLock false
+            val metadata = requireNotNull(tools?.sessionStore).sessionMetadata
+            if (metadata.groupForSession(session) != expected) return@withLock false
+            val saved = metadata.updateProject(expected, updated, expected.workingDirectory)
+            sessions.reload()
+            saved
+        }
+    }
     suspend fun saveProject(expected: SessionGroup, raw: String, directory: String): Boolean = withContext(Dispatchers.IO) {
         if (directory.isNotEmpty() && expected.workingDirectory != directory) requireProjectDirectory(File(directory))
         gate.withLock {
