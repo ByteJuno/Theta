@@ -1,0 +1,7 @@
+<resources>
+    <string name="plan_recall_title">Read last execution plan</string>
+    <string name="plan_last_running">Previously in progress</string>
+    <string name="plan_recovery_count">Last AI report: %1$d done · %2$d remaining · %3$d skipped</string>
+    <string name="plan_recovery_focus">Review: %1$s</string>
+    <string name="plan_recovery_hint">Model reports do not prove success. Check actual results, especially for actions that may already have taken effect.</string>
+</resources>

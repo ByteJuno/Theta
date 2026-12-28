@@ -32,6 +32,33 @@ import org.robolectric.annotation.Config
 class ChatRecoveryCardTest {
     @get:Rule val rule = createEmptyComposeRule()
 
+    @Test fun planPreviewDoesNotGrantRetryAndDisappearsIfRevisionChanges() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val token = ChatRecoveryToken(RunIdentity("chain", "s", "run"), 7, null,
+                RetryReconciliation("receipt", "s", "uncertain"), ChatTaskContext("chain", "goal", 0))
+            val plan = AgentPlan(listOf(AgentPlanItem("Build", PlanStatus.IN_PROGRESS),
+                AgentPlanItem("Compile", PlanStatus.COMPLETED, "APK available", true),
+                AgentPlanItem("Test", PlanStatus.IN_PROGRESS, child = true),
+                AgentPlanItem("Publish", PlanStatus.SKIPPED, "Not requested")))
+            var state by mutableStateOf(ChatState(loading = false, sessionId = "s", historyRevision = 7,
+                agentPlan = plan, recovery = token, reconciliation = token.reconciliation,
+                result = RunResult(RunState.PAUSED, "Uncertain", 3, 1)))
+            activity.setContent { ThetaTheme { Column(Modifier.verticalScroll(rememberScrollState())) {
+                ChatRecoveryCard(state) { _, _, _, _ -> error("no retry without confirmation") }
+            } } }
+            val counts = rule.onNodeWithText(activity.getString(R.string.plan_recovery_count, 1, 1, 1))
+            rule.onNodeWithText("Review: Build › Test").assertExists()
+            counts.performClick()
+            rule.onNodeWithText("APK available").assertExists()
+            rule.onNodeWithText(activity.getString(R.string.chat_retry_confirm)).performScrollTo().performClick()
+            rule.onNodeWithText(activity.getString(R.string.checkpoint_cancel)).performClick()
+            rule.runOnIdle { state = state.copy(historyRevision = 8) }
+            counts.assertDoesNotExist()
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun ordinaryFailureShowsContinueAndPreservesOptionalWindow() = exercise(false)
     @Test @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
     fun budgetPauseShowsWindowAndRetryRemainsGuarded() = exercise(true)

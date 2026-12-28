@@ -23,6 +23,56 @@ import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
 
 class ChatSessionOwnerTest {
+    @Test fun coldContinuationCanRecallTheSameChainWithoutReplayingThePlanOrLeakingToNextTurn() = runBlocking<Unit> {
+        val root = Files.createTempDirectory("plan-resume").toFile()
+        val turns = AtomicInteger()
+        val outputs = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val model = object : ModelProvider {
+            override fun executionMode(request: ChatRequest) = ModelExecutionMode.GENERATION_ONLY
+            override fun chat(request: ChatRequest, auth: Credentials): Flow<ModelEvent> = flow {
+                val n = turns.incrementAndGet()
+                emit(Events.started("response-$n", request.model))
+                if (n == 1 || n == 2 || n == 4) {
+                    val tool = if (n == 1) "host_conversation_plan" else "host_conversation_plan_read"
+                    emit(Events.toolStart(0, "call-$n", tool))
+                    emit(Events.toolDelta(0, if (n == 1) """{"items":[{"title":"Build","status":"completed","note":"artifact A"},{"title":"Verify","status":"in_progress"}]}""" else "{}"))
+                    emit(Events.end(0)); emit(Events.finished(FinishReason.TOOL_CALLS))
+                } else {
+                    outputs += request.messages.last().parts.filterIsInstance<ContentPart.ToolResult>().single().text
+                    emit(Events.text(0, "Answer")); emit(Events.end(0)); emit(Events.finished(FinishReason.STOP))
+                }
+            }
+        }
+        suspend fun open(steps: Int): Fixture {
+            val f = fixture(root, AtomicInteger(), model, attendedStepBudget = steps,
+                policy = ApprovalPolicy(mode = { ApprovalMode.FULL_AUTO }))
+            f.host.catalog.registerHost(AGENT_PLAN_KEY, "1", AgentPlanTool())
+            f.host.catalog.registerHost(PLAN_RECALL_KEY, "1", PlanRecallTool(f.host.ledger))
+            f.owner.open().join()
+            return f
+        }
+        val first = open(1)
+        try {
+            first.owner.send("Build and verify").join(); await { !first.owner.state.value.active }
+            assertEquals("Step limit", first.owner.state.value.result?.reason)
+        } finally { first.close() }
+        val cold = open(4)
+        try {
+            val state = cold.owner.state.value
+            assertEquals(1, turns.get())
+            assertEquals(1, state.agentPlan?.current)
+            val token = requireNotNull(state.recovery)
+            cold.owner.recover(token, ChatRecoveryAction.CONTINUE).join(); await { !cold.owner.state.value.active }
+            assertTrue(outputs.single().contains("artifact A"))
+            assertTrue(outputs.single().contains("Verify"))
+            assertEquals(1, cold.store.records().count { it.input.definition?.builtinToolKey == AGENT_PLAN_KEY })
+            cold.owner.send("New task").join(); await { !cold.owner.state.value.active }
+            assertEquals(2, outputs.size)
+            assertFalse(outputs.last().contains("artifact A"))
+            assertTrue(outputs.last().contains("No plan reported"))
+        } finally { cold.close(); root.deleteRecursively() }
+    }
+
     @Test fun agentPlanUpdatesLiveSurvivesReopenAndNeverChecksTheUserGoal() = runBlocking<Unit> {
         val root = Files.createTempDirectory("agent-plan").toFile()
         val turns = AtomicInteger()

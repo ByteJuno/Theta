@@ -2,6 +2,8 @@ package io.github.bytejuno.thetacore.chat
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Icon
@@ -19,25 +21,77 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ui.theme.*
 import io.github.bytejuno.thetacore.uiStrings
 
+/** Read-only context for the existing recovery controls, never another resume button. */
+@Composable
+internal fun RecoveryPlanPreview(state: ChatState) {
+    val token = state.recovery ?: return
+    val plan = state.agentPlan ?: return
+    if (state.showingOlder || token.revision != state.historyRevision || recoveryActions(state).isEmpty() ||
+        state.archivedTask != null || state.character != null || plan.leaves.isEmpty()) return
+    val strings = uiStrings()
+    val colors = MaterialTheme.colorScheme
+    var expanded by remember(token, plan) { mutableStateOf(false) }
+    val remaining = plan.leaves.size - plan.completed - plan.skipped
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth().timelineToggle(expanded) { expanded = !expanded }.heightIn(min = 44.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(strings.get(R.string.plan_recovery_count, plan.completed, remaining, plan.skipped),
+                    style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                plan.current?.let { index ->
+                    val title = plan.items[index].title
+                    val path = plan.parent(index)?.let { strings.get(R.string.agent_plan_path, it, title) } ?: title
+                    Text(strings.get(R.string.plan_recovery_focus, path), style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            ThetaExpandChevron(expanded)
+        }
+        if (expanded) {
+            Text(strings.get(R.string.plan_recovery_hint), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            Column(Modifier.fillMaxWidth().heightIn(max = 184.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (index in plan.leaves) {
+                    val item = plan.items[index]
+                    val label = when (item.status) {
+                        PlanStatus.IN_PROGRESS -> R.string.plan_last_running
+                        PlanStatus.PENDING -> R.string.agent_plan_pending
+                        PlanStatus.COMPLETED -> R.string.agent_plan_completed
+                        PlanStatus.BLOCKED -> R.string.agent_plan_blocked
+                        PlanStatus.SKIPPED -> R.string.agent_plan_skipped
+                    }
+                    val title = plan.parent(index)?.let { strings.get(R.string.agent_plan_path, it, item.title) } ?: item.title
+                    Column {
+                        Text(strings.get(R.string.timeline_issue_preview, strings.get(label), title),
+                            style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
+                        if (item.note.isNotBlank()) SelectionContainer {
+                            Text(item.note, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun AgentPlanPanel(state: ChatState, append: ((String) -> Boolean)?, onDraft: () -> Unit) {
-    val items = state.agentPlan?.items ?: return
-    val leaves = items.indices.filter { items[it].child || items.getOrNull(it + 1)?.child != true }
+    val plan = state.agentPlan ?: return
+    val items = plan.items
+    val leaves = plan.leaves
     if (leaves.isEmpty()) return
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
-    val done = leaves.count { items[it].status == PlanStatus.COMPLETED }
-    val skipped = leaves.count { items[it].status == PlanStatus.SKIPPED }
-    val current = leaves.firstOrNull { items[it].status == PlanStatus.IN_PROGRESS }
-        ?: leaves.firstOrNull { items[it].status == PlanStatus.BLOCKED }
-        ?: leaves.firstOrNull { items[it].status == PlanStatus.PENDING }
+    val done = plan.completed
+    val skipped = plan.skipped
+    val current = plan.current
     var expanded by remember(state.sessionId) { mutableStateOf(false) }
     var failed by remember(state.sessionId, state.executionId, items) { mutableStateOf<Int?>(null) }
     val draft = append?.takeIf { state.sessionId != null && state.acceptsTaskSupplement(state.executionId) }
     fun path(index: Int): String {
         val item = items[index]
-        val parent = if (item.child) items.take(index).lastOrNull { !it.child } else null
-        return if (parent == null) item.title else strings.get(R.string.agent_plan_path, parent.title, item.title)
+        val parent = plan.parent(index)
+        return if (parent == null) item.title else strings.get(R.string.agent_plan_path, parent, item.title)
     }
     Column(Modifier.fillMaxWidth().background(colors.surfaceContainerHigh, thetaShape(Corner.TILE))
         .padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -57,7 +111,7 @@ internal fun AgentPlanPanel(state: ChatState, append: ((String) -> Boolean)?, on
             val item = items[index]
             val label = when (item.status) {
                 PlanStatus.PENDING -> R.string.agent_plan_pending
-                PlanStatus.IN_PROGRESS -> R.string.agent_plan_running
+                PlanStatus.IN_PROGRESS -> if (state.active) R.string.agent_plan_running else R.string.plan_last_running
                 PlanStatus.COMPLETED -> R.string.agent_plan_completed
                 PlanStatus.SKIPPED -> R.string.agent_plan_skipped
                 PlanStatus.BLOCKED -> R.string.agent_plan_blocked
@@ -67,7 +121,7 @@ internal fun AgentPlanPanel(state: ChatState, append: ((String) -> Boolean)?, on
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(strings.get(label), style = MaterialTheme.typography.labelMedium,
-                            color = if (item.status == PlanStatus.IN_PROGRESS) colors.primary else colors.onSurfaceVariant)
+                            color = if (state.active && item.status == PlanStatus.IN_PROGRESS) colors.primary else colors.onSurfaceVariant)
                         Text(if (expanded) item.title else target, style = MaterialTheme.typography.bodyMedium,
                             maxLines = if (expanded) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
                     }
