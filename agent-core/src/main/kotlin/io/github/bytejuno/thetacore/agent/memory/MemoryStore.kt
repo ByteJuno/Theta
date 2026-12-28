@@ -147,8 +147,15 @@ class MemoryStore(private val database: AgentDatabase, private val clock: () -> 
     fun promptSnapshot(queryHint: String? = null): MemoryPrompt.TieredSnapshot = database.access {
         if (!enabled()) return@access MemoryPrompt.TieredSnapshot("", emptyList())
         val hint = queryHint?.take(MAX_QUERY_CHARS)?.dropLastWhile { it.isHighSurrogate() }
-        val entries = if (hint.isNullOrBlank()) promptEntries() else
-            (search(limit = 100).filter { it.pinned } + rankForQuery(hint, 30)).distinctBy { it.id }
+        // Use one ordered read and one expiry boundary for both tiers. The prompt
+        // builder deduplicates IDs after the ranked cutoff, preserving pinned priority.
+        val now = clock()
+        val rows = allEntries()
+        val recent = rows.asSequence().filter { it.active(now) }.take(100)
+        val entries = if (hint.isNullOrBlank()) recent.toList() else {
+            require(HistoryCodec.isUtf8(hint))
+            recent.filter { it.pinned }.toList() + MemoryRanker.rank(rows, normalize(hint), now).take(30)
+        }
         MemoryPrompt.tieredSnapshot(blocks(), entries)
     }
     fun findDuplicate(content: String, category: String = "general"): MemoryEntry? = database.access {
@@ -213,7 +220,7 @@ class MemoryStore(private val database: AgentDatabase, private val clock: () -> 
         requireEnabled: Boolean = false): MemoryBlock = database.access {
         require(key in CORE_BLOCK_KEYS); if (requireEnabled) checkEnabled()
         val text = normalize(content)
-        require(text.length <= MAX_BLOCK_CHARS && HistoryCodec.isUtf8(text) && ' ' !in text)
+        require(text.length <= MAX_BLOCK_CHARS && HistoryCodec.isUtf8(text) && '\u0000' !in text)
         validateSource(sourceSessionId)
         val old = getBlock(key); val label = title?.let(::normalize) ?: old?.title ?: key
         require(label.isNotBlank() && label.length <= 120 && HistoryCodec.isUtf8(label) && label.none(Char::isISOControl))
@@ -258,11 +265,11 @@ class MemoryStore(private val database: AgentDatabase, private val clock: () -> 
         database.transaction { if (previous == null) removeBlock(key) else writeBlock(previous) }; changed(); true
     }
     private fun validateSource(value: String?) { value?.let {
-        require(it.isNotBlank() && it.length <= 256 && HistoryCodec.isUtf8(it) && ' ' !in it)
+        require(it.isNotBlank() && it.length <= 256 && HistoryCodec.isUtf8(it) && '\u0000' !in it)
     } }
     private fun validateEntry(entry: MemoryEntry) {
         requireId(entry.id); category(entry.category); validateSource(entry.sourceSessionId)
-        require(entry.content.isNotBlank() && entry.content.length <= MAX_CONTENT_CHARS && HistoryCodec.isUtf8(entry.content) && ' ' !in entry.content)
+        require(entry.content.isNotBlank() && entry.content.length <= MAX_CONTENT_CHARS && HistoryCodec.isUtf8(entry.content) && '\u0000' !in entry.content)
         require(entry.importance in 1..5 && (entry.expiresAt == null || entry.expiresAt >= 0))
         require(allEntries().none { it.id != entry.id && it.content == entry.content && it.category == entry.category }) { "Duplicate memory" }
     }
