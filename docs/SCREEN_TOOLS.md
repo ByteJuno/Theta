@@ -65,6 +65,19 @@ Root / Shizuku capability first.
 
 ## Background virtual display, routing & touch takeover
 
+- During screen control, the floating capsule identifies the main screen, Theta itself,
+  or the virtual display. A physical screen operation takes priority over a concurrent
+  virtual session. Only physical control lights the screen edges. The app hides its
+  overlays during automated input and capture, then restores the same task's controls.
+- Tap the capsule to reveal actions. The pencil adds an instruction to the current chat,
+  the diagonal arrow opens the controlling chat, the inward arrows dock the capsule,
+  and the red × stops the task. Tap a docked capsule and use the up arrow to return it
+  to the top. Approval and recovery titles open the relevant chat directly.
+- If the capsule is disabled or unavailable, Theta shows a hint in the foreground.
+  In the background it requests a system Live Update and falls back to a standard
+  notification when promotion is unavailable. Ordinary background tasks still prefer
+  Live Updates. The system controls the status bar animation.
+
 - **Background virtual display (Root / Shizuku)**: Runs target apps on an isolated
   background virtual display so automated tasks do not interrupt the user on Display 0.
   An interactive live preview panel (available inside chat and the floating progress

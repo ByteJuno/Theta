@@ -1,9 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="floating_progress_title">悬浮助手</string>
-    <string name="floating_progress_description">切到后台时优先用流体云，不可用时显示悬浮进度条；返回自动隐藏，拖动避让，点击回应用。</string>
-    <string name="floating_progress_fallback">悬浮球和进度浮窗需要此权限；未开启时仍可通过流体云或通知查看进度。</string>
-    <string name="floating_progress_granted">已授权。流体云不可用时回退显示悬浮条，关闭此开关不影响流体云。</string>
+    <string name="floating_progress_description">普通任务切到后台后优先使用流体云。屏幕操控优先显示悬浮条，可展开停止任务或查看虚拟屏。</string>
+    <string name="floating_progress_fallback">未授权时，屏幕操控提示显示在 Theta 内，切到后台后使用流体云或通知。</string>
+    <string name="floating_progress_granted">已授权。开启后，操控主屏、虚拟屏或 Theta 时优先显示悬浮条。关闭后，前台显示应用内提示，后台使用流体云或通知。</string>
+    <string name="control_main">正在操控主屏</string>
+    <string name="control_self">正在操控 Theta</string>
+    <string name="control_virtual">正在操控虚拟屏</string>
+    <string name="control_main_short">主屏操控</string>
+    <string name="control_self_short">自身操控</string>
+    <string name="control_virtual_short">虚拟屏操控</string>
     <string name="floating_progress_grant">允许显示在其他应用上层</string>
     <string name="floating_progress_settings_failed">无法打开系统设置。请前往 Theta 应用设置，允许显示在其他应用上层。</string>
     <string name="floating_progress_model">思考中…</string>
@@ -13,6 +19,8 @@
     <string name="floating_progress_stop">停止</string>
     <string name="floating_progress_open">%1$s。打开 Theta</string>
     <string name="floating_progress_open_short">回 Theta</string>
+    <string name="floating_progress_tuck">贴边收起</string>
+    <string name="floating_progress_restore">回到顶部</string>
     <string name="floating_progress_supplement">插话</string>
     <string name="floating_progress_supplement_hint">输入补充或插话…</string>
     <string name="floating_progress_send">发送</string>

@@ -114,12 +114,12 @@
     <string name="device_diag_action_ok">No action needed — screen control is ready.</string>
     <string name="device_diag_action_needed">To control the screen, enable Accessibility or check Root below.</string>
     <string name="floating_guide_title">Floating capsule gestures</string>
-    <string name="floating_guide_tap">Tap text</string>
-    <string name="floating_guide_tap_desc">Return to Theta</string>
-    <string name="floating_guide_drag">Drag text</string>
-    <string name="floating_guide_drag_desc">Move position</string>
-    <string name="floating_guide_stop">Tap Stop</string>
-    <string name="floating_guide_stop_desc">Cancel task</string>
+    <string name="floating_guide_tap">Tap capsule</string>
+    <string name="floating_guide_tap_desc">Show controls</string>
+    <string name="floating_guide_drag">Drag to edge</string>
+    <string name="floating_guide_drag_desc">Dock</string>
+    <string name="floating_guide_stop">Tap red ×</string>
+    <string name="floating_guide_stop_desc">Stop task</string>
     <string name="background_oem_caveat">Battery exemption does not prevent vendor-specific background restrictions.</string>
     <string name="virtual_display_root_recheck_ready">Root was previously authorized. Background display will re-verify Root automatically on the next task, or tap \"Check root access\" above to verify now.</string>
 </resources>

@@ -18,6 +18,7 @@ internal class VirtualDisplayRoute(
     private val ownPackage: String = "io.github.bytejuno.thetacore",
     private val confirmMainSwitch: suspend (ToolEnv) -> Boolean = { true },
     private val runCanvasOverrides: java.util.concurrent.ConcurrentHashMap<String, RequestedDisplay> = java.util.concurrent.ConcurrentHashMap(),
+    private val routed: (String, RequestedDisplay) -> Unit = { _, _ -> },
     private val approvedMainRuns: MutableSet<String> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap()),
 ) : ScreenRoute {
     private var lastGeneration: Long? = null
@@ -166,6 +167,8 @@ internal class VirtualDisplayRoute(
             if (runKey != null && (requested == RequestedDisplay.MAIN || decision.reason in setOf("already_on_main", "main_only_package"))) {
                 runCanvasOverrides[runKey] = RequestedDisplay.MAIN
             }
+            // No indication before main-screen consent, including denied switches.
+            if (runKey != null) routed(runKey, RequestedDisplay.MAIN)
             return null
         }
         if (runKey != null && (requested == RequestedDisplay.VIRTUAL || action.name == "app_launch")) {
@@ -175,6 +178,7 @@ internal class VirtualDisplayRoute(
         // A clear error is safer than moving a background-intended action onto the user's screen.
         return try {
             session.use(env?.runId ?: "direct") { id ->
+                if (runKey != null) routed(runKey, RequestedDisplay.VIRTUAL)
                 if (lastGeneration != session.state.value.generation) {
                     controller.clearSnapshot(); lastGeneration = session.state.value.generation
                 }

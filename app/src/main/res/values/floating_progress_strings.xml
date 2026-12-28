@@ -1,9 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="floating_progress_title">Floating assistant</string>
-    <string name="floating_progress_description">Uses Live Updates outside Theta, falling back to the floating capsule. Both hide on return; drag to move, tap to return.</string>
-    <string name="floating_progress_fallback">Required for the ball and floating progress. Live Updates and notifications still work without it.</string>
-    <string name="floating_progress_granted">Permission granted. Capsule is only used when Live Updates are unavailable.</string>
+    <string name="floating_progress_description">Ordinary background tasks prefer Live Updates. During screen control, expand the floating bar to stop the task or preview the virtual display.</string>
+    <string name="floating_progress_fallback">Without overlay permission, screen control is shown in Theta. In the background, Theta uses Live Updates or notifications.</string>
+    <string name="floating_progress_granted">Permission granted. Turn on the floating bar for main screen, virtual display and Theta control. When off, Theta shows control in the app and uses Live Updates or notifications in the background.</string>
+    <string name="control_main">Controlling main screen</string>
+    <string name="control_self">Controlling Theta</string>
+    <string name="control_virtual">Controlling virtual display</string>
+    <string name="control_main_short">Main</string>
+    <string name="control_self_short">Theta</string>
+    <string name="control_virtual_short">Virtual</string>
     <string name="floating_progress_grant">Allow display over other apps</string>
     <string name="floating_progress_settings_failed">Could not open system settings. Open Theta’s app settings to allow display over other apps.</string>
     <string name="floating_progress_model">Thinking…</string>
@@ -13,6 +19,8 @@
     <string name="floating_progress_stop">Stop</string>
     <string name="floating_progress_open">%1$s. Open Theta</string>
     <string name="floating_progress_open_short">Open</string>
+    <string name="floating_progress_tuck">Dock at screen edge</string>
+    <string name="floating_progress_restore">Return to top</string>
     <string name="floating_progress_supplement">Supplement</string>
     <string name="floating_progress_supplement_hint">Add instruction…</string>
     <string name="floating_progress_send">Send</string>

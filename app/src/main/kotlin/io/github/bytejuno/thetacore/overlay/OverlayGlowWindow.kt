@@ -33,7 +33,7 @@ internal class OverlayGlowWindow(private val context: Context) {
     private var fadingOut = false
     private var attention = false
 
-    fun render(visible: Boolean, attentionMode: Boolean = false) {
+    fun render(visible: Boolean, attentionMode: Boolean = false, restoring: Boolean = false) {
         attention = attentionMode
         if (!visible) {
             fadeOutAndRemove()
@@ -52,7 +52,7 @@ internal class OverlayGlowWindow(private val context: Context) {
         removeImmediate()
         try {
             val palette = resolveOverlayThemePalette(resolved.context)
-            val created = OverlayGlowView(resolved.context, palette, attention)
+            val created = OverlayGlowView(resolved.context, palette, attention, restoring)
             val params = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
@@ -128,6 +128,7 @@ internal class OverlayGlowView(
     context: Context,
     initialPalette: OverlayThemePalette,
     initialAttention: Boolean,
+    private val restoring: Boolean = false,
 ) : View(context) {
     init {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -184,6 +185,10 @@ internal class OverlayGlowView(
 
     fun fadeIn() {
         animate().cancel()
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            alpha = 1f
+            return
+        }
         animate().alpha(1f).setDuration(420L).setInterpolator(DecelerateInterpolator()).start()
     }
 
@@ -201,14 +206,19 @@ internal class OverlayGlowView(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        alpha = 0f
-        fadeIn()
+        if (!restoring) {
+            alpha = 0f
+            fadeIn()
+        }
         if (!attention) startRotation()
     }
 
     private fun startRotation() {
         animator?.cancel()
-        animator = ValueAnimator.ofFloat(0f, 360f).apply {
+        if (!ValueAnimator.areAnimatorsEnabled()) return
+        // Continue along the same edge after a capture recreates the window.
+        val startAngle = android.os.SystemClock.uptimeMillis() % 4800L * (360f / 4800f)
+        animator = ValueAnimator.ofFloat(startAngle, startAngle + 360f).apply {
             duration = 4800L
             repeatCount = ValueAnimator.INFINITE
             interpolator = LinearInterpolator()

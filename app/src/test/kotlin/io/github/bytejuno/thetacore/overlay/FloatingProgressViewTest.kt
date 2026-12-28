@@ -21,6 +21,69 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], application = Application::class)
 class FloatingProgressViewTest {
+    @Test fun captureKeepsAnUnsentDraftOnlyForItsOwnTask() {
+        val app = RuntimeEnvironment.getApplication()
+        val manager = Shadows.shadowOf(app.getSystemService(WindowManager::class.java)) as org.robolectric.shadows.ShadowWindowManagerImpl
+        fun view() = manager.views.filterIsInstance<FloatingProgressView>().single()
+        val task = FloatingTask("original", TaskPhase.TOOL, null, control = ControlTarget.MAIN)
+        val window = FloatingProgressWindow(app, {}, {}, { fail("Restoring must never send a draft") })
+        try {
+            window.render(task)
+            view().setSupplementMode(true)
+            view().supplementInput.setText("draft")
+            for (id in listOf("original", "replacement")) {
+                window.prepareForCapture(task.taskId)
+                window.render(null)
+                window.render(task.copy(taskId = id))
+                window.prepareForCapture(null)
+                assertEquals(id == task.taskId, view().supplementMode)
+                assertEquals(if (id == task.taskId) "draft" else "", view().supplementInput.text.toString())
+            }
+        } finally { window.render(null) }
+    }
+
+    @Test fun dockAndReturnAreScopedToOneTaskAndRapidReversalsSettle() {
+        val app = RuntimeEnvironment.getApplication()
+        val manager = Shadows.shadowOf(app.getSystemService(WindowManager::class.java)) as org.robolectric.shadows.ShadowWindowManagerImpl
+        fun view() = manager.views.filterIsInstance<FloatingProgressView>().single()
+        val task = FloatingTask("original", TaskPhase.MODEL, null)
+        val window = FloatingProgressWindow(app, {}, {})
+        val main = Shadows.shadowOf(Looper.getMainLooper())
+        fun advance(ms: Long = 650) = main.idleFor(java.time.Duration.ofMillis(ms))
+        try {
+            window.render(task)
+            advance()
+            val initialHeight = view().height
+            view().setExpanded(true)
+            advance(60)
+            view().setExpanded(false)
+            advance(45)
+            view().setExpanded(true)
+            advance()
+            assertTrue(view().height > initialHeight)
+            assertTrue(view().stopButton.isShown)
+            view().dockButton.performClick()
+            advance()
+            assertTrue(view().docked)
+            assertFalse(view().expanded)
+            assertEquals(app.dp(48), view().width)
+            assertTrue(window.params.x > 0)
+            view().setExpanded(true)
+            advance()
+            view().dockButton.performClick()
+            advance()
+            assertFalse(view().docked)
+            assertEquals(0, window.params.x)
+            assertEquals(initialHeight, view().height)
+            view().setExpanded(true)
+            view().dockButton.performClick()
+            window.render(task.copy(taskId = "replacement"))
+            advance()
+            assertFalse(view().docked)
+            assertEquals(0, window.params.x)
+        } finally { window.render(null) }
+    }
+
     @Test fun rebindingTaskCancelsHeldPressAndPostedClickButAllowsFreshStop() {
         val app = RuntimeEnvironment.getApplication()
         val manager = Shadows.shadowOf(app.getSystemService(WindowManager::class.java)) as org.robolectric.shadows.ShadowWindowManagerImpl
@@ -80,6 +143,26 @@ class FloatingProgressViewTest {
         state.enabled(true); state.present(null); assertTrue(manager.views.isEmpty())
     }
 
+    @Test fun repeatedCaptureKeepsStopExpandedOnlyForTheSameExecution() {
+        val app = RuntimeEnvironment.getApplication()
+        val manager = Shadows.shadowOf(app.getSystemService(WindowManager::class.java)) as org.robolectric.shadows.ShadowWindowManagerImpl
+        val window = FloatingProgressWindow(app, {}, {})
+        fun view() = manager.views.filterIsInstance<FloatingProgressView>().single()
+        val task = FloatingTask("old", TaskPhase.TOOL, null, control = ControlTarget.MAIN)
+        try {
+            window.render(task)
+            view().setExpanded(true)
+            for (id in listOf("old", "old", "new")) {
+                window.prepareForCapture(task.taskId)
+                window.render(null)
+                window.render(task.copy(taskId = id))
+                window.prepareForCapture(null)
+                assertEquals(id == task.taskId, view().expanded)
+                if (id == task.taskId) assertEquals(1f, view().alpha, 0f)
+            }
+        } finally { window.render(null) }
+    }
+
     @Test fun bilingualSmallScreenLargeTextKeepsStopReachableAndAttentionOpensHost() {
         val app = RuntimeEnvironment.getApplication()
         for (language in listOf("en", "zh")) for (night in listOf(false, true)) {
@@ -100,7 +183,7 @@ class FloatingProgressViewTest {
             assertTrue(view.stopButton.right <= view.width)
             assertTrue(view.status.width > 0)
             assertTrue(view.status.height >= context.dp(48))
-            assertFalse(view.status.text.isBlank()); assertFalse(view.stopButton.text.isBlank())
+            assertFalse(view.status.text.isBlank()); assertFalse(view.stopButton.contentDescription.isBlank())
             assertEquals(0, view.status.layout.getEllipsisCount(view.status.layout.lineCount - 1))
             view.stopButton.performClick(); assertEquals(task, stopped)
             view.status.performClick(); assertEquals(1, opened)
@@ -189,6 +272,22 @@ class FloatingProgressViewTest {
         card.openButton.performClick(); assertEquals(1, opened)
     }
 
+    @Test fun controlTargetsStayDistinctAndNeverEchoInputOrAllowCrossSessionSupplements() {
+        val app = RuntimeEnvironment.getApplication()
+        val view = FloatingProgressView(app, {}, {}, {})
+        for (target in ControlTarget.entries) {
+            val task = FloatingTask("run", TaskPhase.TOOL, "host_screen_input_text", "host/screen_input_text",
+                subtitle = "private typed text", control = target, canSupplement = false)
+            view.bind(task)
+            assertEquals(app.getString(target.label), view.status.text.toString())
+            assertFalse(view.subtitle.text.contains("private typed text"))
+            assertEquals(View.GONE, view.supplementButton.visibility)
+            view.bind(task.copy(phase = TaskPhase.MODEL, subtitle = "private thought"))
+            assertEquals(app.getString(target.label), view.status.text.toString())
+            assertEquals(View.GONE, view.subtitle.visibility)
+        }
+    }
+
     @Test fun defaultsToCenteredTopCapsuleWithCompactWidthAndLocalizedToolTitle() {
         val app = RuntimeEnvironment.getApplication()
         val window = FloatingProgressWindow(app, {}, {})
@@ -226,10 +325,10 @@ class FloatingProgressViewTest {
                 View.MeasureSpec.makeMeasureSpec(context.dp(400), View.MeasureSpec.AT_MOST),
             )
             view.layout(0, 0, view.measuredWidth, view.measuredHeight)
-            val buttons = listOf(view.supplementButton, view.openButton, view.stopButton)
+            val buttons = listOf(view.supplementButton, view.openButton, view.dockButton, view.stopButton)
             buttons.forEach { btn ->
                 assertEquals(View.VISIBLE, btn.visibility)
-                assertTrue("Expected single-line button", btn.maxLines == 1)
+                assertFalse(btn.contentDescription.isNullOrBlank())
                 assertEquals(buttons.first().top, btn.top)
                 assertEquals(buttons.first().bottom, btn.bottom)
                 assertTrue(btn.height >= context.dp(48))

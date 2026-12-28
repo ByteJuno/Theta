@@ -17,6 +17,7 @@ class UiConsistencyGuardTest {
         "Md3ChatShell.kt",
         "MiuixChatShell.kt",
         "ChatReadingChrome.kt",
+        "FloatingProgressView.kt",
         "FloatingProgressWindow.kt",
         "OverlayResultCardWindow.kt",
         "VirtualDisplayPreviewPanel.kt",

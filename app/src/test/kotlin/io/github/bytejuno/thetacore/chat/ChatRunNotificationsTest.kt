@@ -4,6 +4,8 @@ import android.Manifest
 import android.app.Application
 import android.app.KeyguardManager
 import android.app.Notification
+import io.github.bytejuno.thetacore.overlay.ControlNotice
+import io.github.bytejuno.thetacore.overlay.ControlTarget
 import android.app.NotificationManager
 import android.os.PowerManager
 import io.github.bytejuno.thetacore.MainActivity
@@ -101,6 +103,37 @@ class ChatRunNotificationsTest {
         presence.setSuppressLiveUpdate(false)
         val resumed = presence.notification("token", ChatTaskProgress.Model, promote = true, startedAtEpochMs = startedAt)
         assertTrue(resumed.extras.getBoolean("android.requestPromotedOngoing"))
+    }
+
+    @Test @Config(sdk = [36]) fun screenRoutesPromoteOnlyInBackgroundWithoutAnOwnedWindow() {
+        val presence = AndroidChatTaskPresence(app) {}
+        for (target in ControlTarget.entries) {
+            presence.setSuppressLiveUpdate(true)
+            presence.setScreenControl(ControlNotice("exec", target, false))
+            val foreground = presence.notification("exec", ChatTaskProgress.Model, true)
+            assertEquals(app.getString(target.label), foreground.extras.getString(Notification.EXTRA_TITLE))
+            assertNull(foreground.shortCriticalText)
+            assertFalse(foreground.extras.getBoolean("android.requestPromotedOngoing"))
+            assertNull(presence.notification("other", ChatTaskProgress.Model, true).shortCriticalText)
+            presence.setSuppressLiveUpdate(false)
+            val live = presence.notification("exec", ChatTaskProgress.Model, true,
+                meta = ChatTaskRunMeta("session", "model"), runningCount = 2)
+            assertEquals(app.getString(target.label), live.extras.getString(Notification.EXTRA_TITLE))
+            assertEquals(app.getString(target.shortLabel), live.shortCriticalText)
+            assertTrue(live.extras.getBoolean("android.requestPromotedOngoing"))
+            assertTrue(live.hasPromotableCharacteristics())
+            presence.setScreenControl(ControlNotice("exec", target, true))
+            val plain = presence.notification("exec", ChatTaskProgress.Tool("host_screen_tap", "host/screen_tap"), true)
+            assertNull(plain.shortCriticalText)
+            assertEquals(app.getString(target.label), plain.extras.getString(Notification.EXTRA_TITLE))
+            assertEquals("exec", shadowOf(plain.actions.last().actionIntent).savedIntent.getStringExtra(EXECUTION_ID))
+        }
+        presence.setSuppressLiveUpdate(true)
+        presence.setScreenControl(null)
+        assertNull(presence.notification("exec", ChatTaskProgress.Model, true).shortCriticalText)
+        presence.setSuppressLiveUpdate(false)
+        assertNotNull(presence.notification("exec", ChatTaskProgress.Model, true).shortCriticalText)
+        assertNull(presence.notification("exec", ChatTaskProgress.BackgroundWait("wait"), true).shortCriticalText)
     }
 
     @Test fun supplementTargetsOnlyItsOriginalActiveExecution() {

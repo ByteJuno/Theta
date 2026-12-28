@@ -3,8 +3,10 @@ package io.github.bytejuno.thetacore.overlay
 import android.view.Gravity
 import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.GradientDrawable
-import android.graphics.Color
-import android.content.res.Configuration
+import android.animation.ValueAnimator
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
 import android.content.res.ColorStateList
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -27,49 +29,57 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.screen.virtualdisplay.*
 import kotlinx.coroutines.*
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 
 /** The window owns pixels and observation; the runtime owns the privileged display. */
 internal class VirtualDisplayPreviewPanel(context: Context) : LinearLayout(context) {
     private val runtime = VirtualDisplayRuntime.get(context)
-    private val palette = resolveOverlayThemePalette(context)
+    private var palette = resolveOverlayThemePalette(context)
     private val density = context.resources.displayMetrics.density
-    internal val image = ImageView(context).apply {
-        visibility = View.GONE
+    private var pulse: ValueAnimator? = null
+    private var touch: VirtualTouchEvent? = null
+    private var strength = 0f
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
+    internal val image: ImageView = object : ImageView(context) {
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val effect = touch ?: return
+            if (strength <= 0f) return
+            val rect = drawnImageRect() ?: return
+            val x = rect.left + effect.x2 * rect.width()
+            val y = rect.top + effect.y2 * rect.height()
+            paint.color = palette.primary
+            paint.alpha = (strength * 210).roundToInt()
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = density * 2.5f
+            if (effect.isSwipe) {
+                canvas.drawLine(rect.left + effect.x1 * rect.width(), rect.top + effect.y1 * rect.height(), x, y, paint)
+            } else {
+                canvas.drawCircle(x, y, (6f + (1f - strength) * 12f) * density, paint)
+            }
+            paint.style = Paint.Style.FILL
+            canvas.drawCircle(x, y, 3.5f * density, paint)
+        }
+    }.apply {
         scaleType = ImageView.ScaleType.FIT_CENTER
         contentDescription = context.getString(R.string.virtual_preview_label)
-        clipToOutline = true
-        outlineProvider = object : android.view.ViewOutlineProvider() {
-            override fun getOutline(view: View, outline: android.graphics.Outline) {
-                outline.setRoundRect(0, 0, view.width, view.height, context.dp(palette.inputCornerDp).toFloat())
-            }
-        }
     }
     var onThumbnailChanged: ((Bitmap?) -> Unit)? = null
     internal val notice = TextView(context).apply {
-        textSize = 13f
-        setTextColor(palette.onSurface)
+        textSize = 12f
+        gravity = Gravity.CENTER
+        setText(R.string.virtual_preview_loading)
+        setPadding(context.dp(8), context.dp(6), context.dp(8), context.dp(6))
     }
     internal val takeover = Button(context).apply {
         text = context.getString(R.string.virtual_takeover)
+        textSize = 12f
         isAllCaps = false
         minHeight = context.dp(48)
         minimumHeight = context.dp(48)
         gravity = Gravity.CENTER
         stateListAnimator = null
         elevation = 0f
-        setPadding(context.dp(16), 0, context.dp(16), 0)
-        val foreground = palette.onSurface
-        setTextColor(ColorStateList(
-            arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
-            intArrayOf(palette.disabledForeground(foreground), foreground),
-        ))
-        val radius = context.dp(palette.buttonCornerDp).toFloat()
-        val content = GradientDrawable().apply {
-            cornerRadius = radius
-            setColor(palette.surfaceHigh)
-        }
-        val mask = GradientDrawable().apply { cornerRadius = radius; setColor(Color.WHITE) }
-        background = RippleDrawable(ColorStateList.valueOf(palette.ripple()), content, mask)
     }
     private var bitmap: Bitmap? = null
     private var scope: CoroutineScope? = null
@@ -106,7 +116,7 @@ internal class VirtualDisplayPreviewPanel(context: Context) : LinearLayout(conte
         image.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    val active = runId != null && state.displayId != null && state.executionId == runId && !state.closing
+                    val active = expanded && notice.visibility == GONE && isCurrent()
                     val bounds = if (active) drawnImageRect() else null
                     if (bounds == null || !bounds.contains(event.x, event.y)) {
                         rect = null
@@ -127,6 +137,7 @@ internal class VirtualDisplayPreviewPanel(context: Context) : LinearLayout(conte
                 }
                 MotionEvent.ACTION_UP -> {
                     val bounds = rect ?: return@setOnTouchListener false
+                    if (!isCurrent() || !expanded || notice.visibility != GONE) return@setOnTouchListener false
                     rect = null
                     val generation = downGeneration
                     val wasDragged = dragged
@@ -153,27 +164,71 @@ internal class VirtualDisplayPreviewPanel(context: Context) : LinearLayout(conte
             }
         }
     }
-    private val previewFrame = android.widget.FrameLayout(context).apply {
-        visibility = View.GONE
-        background = GradientDrawable().apply {
-            setColor(palette.surfaceInput)
-            cornerRadius = context.dp(palette.cardCornerDp).toFloat()
-            setStroke((palette.borderWidthDp * density).toInt().coerceAtLeast(1), palette.border)
+    private val previewFrame = object : android.widget.FrameLayout(context) {
+        private val mask = Path()
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            super.onSizeChanged(w, h, oldw, oldh)
+            val r = context.dp(18).toFloat()
+            mask.reset()
+            mask.addRoundRect(0f, 0f, w.toFloat(), h.toFloat(), r, r, Path.Direction.CW)
         }
-        setPadding(context.dp(4), context.dp(4), context.dp(4), context.dp(4))
+
+        override fun dispatchDraw(canvas: Canvas) {
+            val save = canvas.save()
+            canvas.clipPath(mask)
+            super.dispatchDraw(canvas)
+            canvas.restoreToCount(save)
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val size = runtime.session.size
+            val aspect = bitmap?.let { it.width.toFloat() / it.height } ?: (size.width.toFloat() / size.height)
+            val maxHeight = minOf(context.dp(336), MeasureSpec.getSize(heightMeasureSpec))
+            val w = minOf(MeasureSpec.getSize(widthMeasureSpec), (maxHeight * aspect).roundToInt())
+            val h = minOf(maxHeight, (w / aspect).roundToInt())
+            val frameWidth = if (notice.visibility == VISIBLE) {
+                maxOf(w, minOf(MeasureSpec.getSize(widthMeasureSpec), context.dp(160)))
+            } else w
+            super.onMeasure(MeasureSpec.makeMeasureSpec(frameWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+        }
+    }
+
+    fun applyTheme(next: OverlayThemePalette) {
+        palette = next
+        notice.setTextColor(next.onSurfaceVariant)
+        takeover.setTextColor(ColorStateList(
+            arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
+            intArrayOf(next.disabledForeground(next.primary), next.primary),
+        ))
+        val pill = GradientDrawable().apply {
+            cornerRadius = context.dp(16).toFloat()
+            setColor(next.surfaceHigh)
+        }
+        takeover.background = android.graphics.drawable.InsetDrawable(
+            RippleDrawable(ColorStateList.valueOf(next.ripple()), pill, null), 0, context.dp(8), 0, context.dp(8),
+        )
+        takeover.setPadding(context.dp(14), 0, context.dp(14), 0)
+        previewFrame.background = GradientDrawable().apply {
+            setColor(next.surfaceInput)
+            cornerRadius = context.dp(18).toFloat()
+            setStroke((next.borderWidthDp * density).roundToInt().coerceAtLeast(1), next.border)
+        }
+        notice.setBackgroundColor(next.surfaceInput)
     }
 
     init {
         orientation = VERTICAL
-        setPadding(context.dp(12), context.dp(6), context.dp(12), context.dp(6))
-        previewFrame.addView(image, android.widget.FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, context.dp(180)))
-        addView(previewFrame, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        gravity = Gravity.CENTER_HORIZONTAL
+        setPadding(context.dp(12), context.dp(4), context.dp(12), 0)
+        previewFrame.addView(image, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+        previewFrame.addView(notice, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+        addView(previewFrame, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, 1f))
         installPreviewTouch()
-        addView(notice, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = context.dp(6) })
-        addView(takeover, LayoutParams(LayoutParams.MATCH_PARENT, context.dp(48)).apply { topMargin = context.dp(6) })
+        applyTheme(palette)
+        addView(takeover, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { topMargin = context.dp(3) })
         takeover.setOnClickListener {
             val expected = state
-            if (!busy && expected.executionId == runId) {
+            if (!busy && expanded && isCurrent()) {
                 busy = true; refresh()
                 scope?.launch {
                     try {
@@ -185,30 +240,50 @@ internal class VirtualDisplayPreviewPanel(context: Context) : LinearLayout(conte
             }
         }
     }
-    fun bind(taskId: String?, show: Boolean) { runId = taskId; expanded = show; refresh() }
+    fun bind(taskId: String?, show: Boolean, retainUntilCollapsed: Boolean = false) {
+        if (runId != taskId) showFrame(null)
+        runId = taskId
+        expanded = show
+        retaining = retainUntilCollapsed
+        refresh()
+    }
+
+    private fun isCurrent() = runId != null && state.displayId != null && state.executionId == runId && !state.closing
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         val owner = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         scope = owner
+        // preview() already publishes the frame. Decode it once, off the main thread, for both sizes.
         preview = VirtualDisplayPreview(owner, { generation ->
             withContext(NonCancellable + Dispatchers.IO) { runtime.session.preview(generation) }
-        }, ::showFrame, { notice.setText(R.string.virtual_preview_failed) })
+        }, {}, {
+            notice.setText(R.string.virtual_preview_failed)
+            notice.visibility = VISIBLE
+        })
         context.registerReceiver(screen, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF)
         }, Context.RECEIVER_NOT_EXPORTED)
-        owner.launch { runtime.session.state.collect { state = it; refresh() } }
         owner.launch {
-            runtime.session.latestFrame.collect { frame ->
-                val active = runId != null && state.displayId != null && state.executionId == runId && !state.closing
-                if (active && frame != null) {
-                    val generation = state.generation
-                    val decoded = withContext(Dispatchers.Default) { decodeFrameBitmap(frame) }
-                    if (generation != runtime.session.state.value.generation) {
-                        decoded?.recycle()
-                        return@collect
+            runtime.session.state.collect {
+                if (state.generation != it.generation) showFrame(null)
+                state = it
+                refresh()
+            }
+        }
+        owner.launch {
+            var previous = runtime.session.touchEvent.value?.sequence
+            runtime.session.touchEvent.collect { event ->
+                if (event != null && event.sequence != previous && expanded && isCurrent() && ValueAnimator.areAnimatorsEnabled()) {
+                    pulse?.cancel()
+                    touch = event
+                    pulse = ValueAnimator.ofFloat(1f, 0f).apply {
+                        duration = 380L
+                        addUpdateListener { strength = it.animatedValue as Float; image.invalidate() }
+                        start()
                     }
-                    if (expanded) applyDecodedFrame(frame, decoded) else onThumbnailChanged?.invoke(decoded)
                 }
+                previous = event?.sequence
             }
         }
     }
@@ -216,19 +291,44 @@ internal class VirtualDisplayPreviewPanel(context: Context) : LinearLayout(conte
         context.unregisterReceiver(screen)
         preview?.close(); preview = null
         scope?.cancel(); scope = null
+        frames = null
+        pulse?.cancel(); pulse = null
         showFrame(null)
         super.onDetachedFromWindow()
     }
+
+    private var frames: Job? = null
+    private var retaining = false
     private fun refresh() {
-        val active = runId != null && state.displayId != null && state.executionId == runId && !state.closing
-        visibility = if (active && expanded) View.VISIBLE else View.GONE
+        val active = isCurrent()
+        visibility = if (active && (expanded || retaining)) VISIBLE else GONE
         takeover.isEnabled = active && !busy && state.activePackageName != null
-        preview?.update(state.generation.takeIf { active }, expanded, power?.isInteractive == true)
+        val observing = active && power?.isInteractive == true
+        preview?.update(state.generation.takeIf { active }, expanded, observing)
+        if (!observing) {
+            frames?.cancel(); frames = null
+            showFrame(null)
+        } else if (frames == null) {
+            frames = scope?.launch {
+                runtime.session.latestFrame.collect { frame ->
+                    if (frame == null) {
+                        showFrame(null)
+                        return@collect
+                    }
+                    val generation = state.generation
+                    val decoded = withContext(Dispatchers.Default) { decodeFrameBitmap(frame) }
+                    val current = runtime.session.state.value
+                    if (generation != current.generation || current.executionId != runId || !isCurrent()) {
+                        decoded?.recycle()
+                    } else applyDecodedFrame(frame, decoded)
+                }
+            }
+        }
     }
     private fun decodeFrameBitmap(frame: CaptureFrame): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(frame.jpeg, 0, frame.jpeg.size, bounds)
-        if (bounds.outWidth !in 1..1600 || bounds.outHeight !in 1..1600) return null
+        if (bounds.outWidth !in 1..4096 || bounds.outHeight !in 1..4096) return null
         val options = BitmapFactory.Options().apply {
             inSampleSize = 1
             while (maxOf(bounds.outWidth, bounds.outHeight) / inSampleSize > 800) inSampleSize *= 2
@@ -237,10 +337,10 @@ internal class VirtualDisplayPreviewPanel(context: Context) : LinearLayout(conte
     }
 
     private fun applyDecodedFrame(frame: CaptureFrame?, next: Bitmap?) {
-        previewFrame.visibility = if (next == null) View.GONE else View.VISIBLE
+        if (frame == null) { touch = null; strength = 0f }
         image.visibility = if (next == null) View.GONE else View.VISIBLE
         if (next == null) image.setImageDrawable(null) else image.setImageBitmap(next)
-        onThumbnailChanged?.invoke(next)
+        onThumbnailChanged?.invoke(next.takeUnless { frame?.isLikelyProtectedBlackFrame == true })
         val previous = bitmap
         bitmap = next
         previous?.recycle()

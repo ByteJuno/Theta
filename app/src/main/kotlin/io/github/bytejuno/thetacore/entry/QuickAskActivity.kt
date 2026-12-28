@@ -119,6 +119,7 @@ class QuickAskActivity : ComponentActivity() {
                         wakeupRequest = pendingWakeup,
                         onWakeupConsumed = { shortcutConsumed = true; pendingWakeup = null },
                     )
+                    io.github.bytejuno.thetacore.overlay.ForegroundControlHint(host.floatingProgress)
                 }
             }
         }

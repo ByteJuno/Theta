@@ -28,6 +28,8 @@ import io.github.bytejuno.thetacore.chat.chatOutcome
 import io.github.bytejuno.thetacore.chat.messageCopyText
 import io.github.bytejuno.thetacore.screen.ScreenCaptureVisibilityHook
 import io.github.bytejuno.thetacore.screen.ScreenRuntime
+import io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime
+import io.github.bytejuno.thetacore.screen.virtualdisplay.activeFor
 import io.github.bytejuno.thetacore.screen.ThetaAccessibilityService
 import io.github.bytejuno.thetacore.sdk.DeviceInfo
 import io.github.bytejuno.thetacore.sdk.OutputSurface
@@ -36,6 +38,7 @@ import io.github.bytejuno.thetacore.sdk.TaskProgress
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -54,6 +57,7 @@ internal fun floatingTaskPresence(host: ThetaApplication): AndroidChatTaskPresen
         host.plugins.outputSurfaces.present(task)
     }
     host.floatingProgress.onOverlayActiveChanged = { host.quickFloatingBall.refresh() }
+    host.floatingProgress.observeControl(presence::isWaitingForUser, presence::setScreenControl)
     host.floatingProgress.observeForeground(presence::setSuppressLiveUpdate)
     return presence
 }
@@ -95,7 +99,7 @@ internal class FloatingProgressRuntime(private val host: Application,
     private val window = FloatingProgressWindow(
         context = host,
         stop = ::stop,
-        open = { openChat(null) },
+        open = { openChat(sessionId) },
         supplement = ::supplement,
         onWindowLost = ::windowLost,
         onOutsideTouch = { takeoverController.onUserTouchSignal() },
@@ -103,9 +107,13 @@ internal class FloatingProgressRuntime(private val host: Application,
     private val touchWatcher = MainScreenTouchWatcherWindow(host) { takeoverController.onUserTouchSignal() }
     private val takeoverController = io.github.bytejuno.thetacore.screen.MainScreenTakeoverController(
         onActiveChanged = { active -> main.post { syncOutsideTouchWatch(active) } },
-        onTakeover = { _, sessionId -> main.post { handleUserTakeover(sessionId) } },
+        onTakeover = { runId, sessionId ->
+            val execution = runId?.let(VirtualDisplayRuntime.controlRoutes::executionId)
+            main.post { handleUserTakeover(execution, sessionId) }
+        },
     )
     private val glowWindow = OverlayGlowWindow(host)
+    private var capturedGlowTask: String? = null
     private val resultCard = OverlayResultCardWindow(host) { openChat(it) }
     private var leavingForeground = false
 
@@ -120,13 +128,13 @@ internal class FloatingProgressRuntime(private val host: Application,
         }
     }
 
-    private fun handleUserTakeover(sessionId: String?) {
+    private fun handleUserTakeover(execution: String?, sessionId: String?) {
         val current = chat().state.value
-        val targetExecId = sessionId?.let { current.activeExecutionIds[it] } ?: current.executionId
-        if (targetExecId != null) {
-            chat().stop(targetExecId, userAction = true)
-            Toast.makeText(host, R.string.main_screen_takeover_toast, Toast.LENGTH_SHORT).show()
-        }
+        val target = if (sessionId != null) current.activeExecutionIds[sessionId] else current.executionId
+        if (target == null || execution != target ||
+            VirtualDisplayRuntime.controlRoutes.active.value.main.lastOrNull() != target) return
+        chat().stop(target, userAction = true)
+        Toast.makeText(host, R.string.main_screen_takeover_toast, Toast.LENGTH_SHORT).show()
     }
 
     private fun openChat(targetSession: String?) {
@@ -144,13 +152,23 @@ internal class FloatingProgressRuntime(private val host: Application,
         }
     }
 
+    private var controlObserver: ((ControlNotice?) -> Unit)? = null
+    private var waitingForUser: (String) -> Boolean = { false }
+    private val foregroundControl = MutableStateFlow<ControlTarget?>(null)
+    val inAppControl = foregroundControl.asStateFlow()
     var onOverlayActiveChanged: ((Boolean) -> Unit)? = null
     private val state: FloatingProgressState = FloatingProgressState(window::render).apply {
         onOverlayOwnedChanged = { owned ->
             syncOutsideTouchWatch(takeoverController.isControlActive)
             onOverlayActiveChanged?.invoke(owned)
         }
-        onGlowVisibleChanged = { visible -> glowWindow.render(visible) }
+        onGlowVisibleChanged = { visible ->
+            glowWindow.render(visible, restoring = capturedGlowTask != null && capturedGlowTask == task?.taskId)
+        }
+        onPresentationChanged = { notice, fallback ->
+            foregroundControl.value = fallback
+            controlObserver?.invoke(notice)
+        }
     }
     val isOverlayActive: Boolean get() = state.overlayOwned || state.liveUpdateTaskId != null
     private var foregroundObserver: ((Boolean) -> Unit)? = null
@@ -159,6 +177,12 @@ internal class FloatingProgressRuntime(private val host: Application,
         if (state.liveUpdateTaskId == taskId) return
         state.liveUpdate(taskId)
         onOverlayActiveChanged?.invoke(isOverlayActive)
+    }
+
+    fun observeControl(waiting: (String) -> Boolean = { false }, observer: (ControlNotice?) -> Unit) {
+        waitingForUser = waiting
+        controlObserver = observer
+        observer(state.task?.let { task -> task.control?.let { ControlNotice(task.taskId, it, state.overlayOwned) } })
     }
 
     fun observeForeground(observer: (Boolean) -> Unit) {
@@ -173,7 +197,8 @@ internal class FloatingProgressRuntime(private val host: Application,
     fun onUserLeavingForeground(activity: Activity) {
         if (activity.chatDisplayId() != Display.DEFAULT_DISPLAY) return
         val currentTask = state.task
-        if (currentTask == null || currentTask.needsAttention) return
+        // Control labels depend on the actual display. A cancelled Home gesture must keep SELF.
+        if (currentTask == null || currentTask.needsAttention || currentTask.control != null) return
         leavingForeground = true
         foregroundObserver?.invoke(false)
     }
@@ -194,10 +219,11 @@ internal class FloatingProgressRuntime(private val host: Application,
         }
         if (!visible) leavingForeground = false
         if (state.isForeground == visible) return
-        // Hide before demoting on entry; reserve the system slot before rendering on exit.
-        if (visible) state.foreground(true)
+        // Change the control label before posting to SystemUI. Passive tasks reserve the slot first.
+        val updateStateFirst = if (state.task?.control != null) !visible else visible
+        if (updateStateFirst) state.foreground(visible)
         foregroundObserver?.invoke(visible)
-        if (!visible) state.foreground(false)
+        if (!updateStateFirst) state.foreground(visible)
     }
 
     private var sessionId: String? = null
@@ -237,17 +263,14 @@ internal class FloatingProgressRuntime(private val host: Application,
                 window.refreshTheme()
             }
         }
-        val virtualDisplay = io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime.get(host)
-        state.virtualDisplayPreferred(virtualDisplay.preference.value)
+        val virtualDisplay = VirtualDisplayRuntime.get(host)
         scope.launch {
-            virtualDisplay.preference.collect { state.virtualDisplayPreferred(it) }
-        }
-        scope.launch {
-            virtualDisplay.session.state.collect {
+            combine(virtualDisplay.session.state, VirtualDisplayRuntime.controlRoutes.active) { display, routes ->
+                display to routes
+            }.collect { (display, routes) ->
                 updateForeground()
-                val activeVirtual = it.displayId != null && !it.closing
-                takeoverController.setVirtualDisplayActive(activeVirtual)
-                state.virtualDisplay(it.executionId.takeIf { _ -> activeVirtual })
+                takeoverController.setVirtualDisplayActive(display.activeFor(routes) && routes.main.isEmpty())
+                refreshTask(chat().state.value)
             }
         }
         ScreenRuntime.captureVisibilityHook = this
@@ -326,24 +349,33 @@ internal class FloatingProgressRuntime(private val host: Application,
             addAll(chat.activeExecutionIds.values)
         }
         if (progress?.taskId !in activeExecutions) progress = null
-        sessionId = chat.sessionId
+        val display = VirtualDisplayRuntime.get(host).session.state.value
+        // Another conversation can keep the service running while a screen task awaits approval.
+        val control = activeControl(activeExecutions, VirtualDisplayRuntime.controlRoutes.active.value, display, waitingForUser)
         if (chat.active || activeExecutions.isNotEmpty()) resultCard.dismiss()
         // Runtime events describe an admitted execution. Saved approvals and late exits
         // are durable chat state and can arrive without any runtime event at all.
+        val attention = if (chat.active) null else floatingAttention(chat)
         val displayedTask = when {
+            control != null -> progress?.takeIf { it.taskId == control.first }
+                ?: OutputTaskProgress(control.first, TaskPhase.MODEL, null)
+            attention != null -> attention
+            progress != null && !state.isForeground && progress?.taskId == state.liveUpdateTaskId -> progress
             chat.active -> progress?.takeIf { it.taskId == chat.executionId }
                 ?: chat.executionId?.let { OutputTaskProgress(it, TaskPhase.MODEL, null) }
-            else -> floatingAttention(chat) ?: if (activeExecutions.isNotEmpty()) {
+            else -> if (activeExecutions.isNotEmpty()) {
                 progress ?: chat.activeExecutionIds.values.lastOrNull()?.let { OutputTaskProgress(it, TaskPhase.MODEL, null) }
             } else null
         }
-        state.present(displayedTask)
+        sessionId = chat.activeExecutionIds.entries.firstOrNull { it.value == displayedTask?.taskId }?.key
+            ?: chat.sessionId
+        state.present(displayedTask, control?.second, canSupplement = displayedTask?.taskId == chat.executionId)
         refreshSubtitle(chat)
     }
 
     private fun refreshSubtitle(chat: ChatState) {
         val current = state.task
-        if (current == null || current.needsAttention) {
+        if (current == null || current.needsAttention || current.control != null || current.taskId != chat.executionId) {
             state.subtitle("")
             return
         }
@@ -362,17 +394,14 @@ internal class FloatingProgressRuntime(private val host: Application,
     private fun supplement(text: String) {
         val current = chat().state.value
         val sid = current.sessionId ?: return
-        if (current.active) {
-            chat().controls.enqueue(sid, text, emptyList(), emptyList(), null, interrupt = true)
-        } else {
-            chat().send(text)
-        }
+        if (state.task?.taskId != current.executionId || !current.active) return
+        chat().controls.enqueue(sid, text, emptyList(), emptyList(), null, interrupt = true)
     }
 
     private fun stop(task: FloatingTask) {
         refreshTask(chat().state.value)
-        if (task != state.task) return
-        val virtual = io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime.get(host).session
+        if (task.taskId != state.task?.taskId || task.needsAttention != state.task?.needsAttention) return
+        val virtual = VirtualDisplayRuntime.get(host).session
         virtual.state.value.takeIf { it.executionId == task.taskId }?.let { virtual.stopFromUser(it) }
         stopFloatingTask(task, sessionId, chat().state.value) { execution, pendingSession, request ->
             chat().stop(execution, pendingSession, request)
@@ -381,7 +410,13 @@ internal class FloatingProgressRuntime(private val host: Application,
 
     override suspend fun beforeCapture() = withContext(Dispatchers.Main.immediate) {
         (host as? ThetaApplication)?.quickFloatingBall?.setCapturing(true)
+        if (!state.capturing) {
+            capturedGlowTask = state.task?.taskId?.takeIf { state.glowVisible }
+            window.prepareForCapture(state.task?.taskId)
+        }
         state.beforeCapture()
+        // A normal fade can outlast the two frame boundaries and leak into a capture.
+        glowWindow.remove()
         // removeViewImmediate detaches the surface; cross two vsync boundaries before capture.
         // This is ordering, not a claim that OEM compositor latency has been device-verified.
         repeat(2) { awaitFrame() }
@@ -390,6 +425,10 @@ internal class FloatingProgressRuntime(private val host: Application,
     override suspend fun afterCapture() = withContext(Dispatchers.Main.immediate) {
         refreshPermission()
         state.afterCapture()
+        if (!state.capturing) {
+            window.prepareForCapture(null)
+            capturedGlowTask = null
+        }
         (host as? ThetaApplication)?.quickFloatingBall?.setCapturing(false)
         Unit
     }
@@ -406,37 +445,11 @@ internal fun extractToolArgsPreview(record: InvocationRecord): String {
     val key = record.input.definition?.toolKey.orEmpty()
     val raw = record.input.argsJson
     if (raw.isBlank()) return ""
+    if (key.startsWith("host/screen_") || key == "host/app_launch") return ""
     val obj = runCatching { Json.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: return ""
     fun str(k: String) = (obj[k] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
     return when (key) {
-        "host/screen_tap", "host/screen_long_press" -> {
-            val x = str("x"); val y = str("y")
-            if (x != null && y != null) "($x, $y)" else ""
-        }
-        "host/screen_tap_element", "host/screen_long_press_element" -> {
-            str("index")?.let { "#$it" }.orEmpty()
-        }
-        "host/screen_scroll" -> {
-            val dir = str("direction")
-            val amt = str("amount")
-            listOfNotNull(dir, amt).joinToString(" ")
-        }
-        "host/screen_wait" -> {
-            str("waitForText")?.take(32) ?: str("waitForPackage")?.take(32) ?: str("durationMs")?.let { "${it}ms" } ?: ""
-        }
-        "host/screen_zoom" -> {
-            val x1 = str("x1"); val y1 = str("y1"); val x2 = str("x2"); val y2 = str("y2")
-            if (x1 != null && y1 != null && x2 != null && y2 != null) "[$x1,$y1,$x2,$y2]" else ""
-        }
-        "host/screen_swipe" -> {
-            val x1 = str("startX") ?: str("x1"); val y1 = str("startY") ?: str("y1")
-            val x2 = str("endX") ?: str("x2"); val y2 = str("endY") ?: str("y2")
-            if (x1 != null && y1 != null && x2 != null && y2 != null) "($x1,$y1) → ($x2,$y2)" else ""
-        }
-        "host/screen_input_text" -> str("text")?.take(48).orEmpty()
-        "host/screen_key" -> str("key").orEmpty()
         "host/app_search" -> str("query")?.take(48).orEmpty()
-        "host/app_launch" -> str("packageName") ?: str("package") ?: str("app") ?: ""
         "host/web_search" -> str("query")?.take(48).orEmpty()
         "host/web_fetch", "host/device_open_url" -> str("url")?.take(56).orEmpty()
         "host/root_shell" -> str("command")?.take(48).orEmpty()
