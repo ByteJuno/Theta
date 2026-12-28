@@ -52,8 +52,20 @@ internal data class BackupPreview(val manifest: BackupManifest) {
 }
 
 internal data class BackupLimits(
-    val totalBytes: Long = 256L * 1024 * 1024,
-    val fileBytes: Long = 128L * 1024 * 1024,
-    val entries: Int = 10_000,
-    val manifestBytes: Int = 4 * 1024 * 1024,
-)
+    val totalBytes: Long = 4L * 1024 * 1024 * 1024,
+    val fileBytes: Long = 2L * 1024 * 1024 * 1024,
+    val entries: Int = 50_000,
+    val manifestBytes: Int = 16 * 1024 * 1024,
+) {
+    fun maxArchiveBytes(): Long =
+        totalBytes + manifestBytes + entries.toLong() * 256L + 4L * 1024 * 1024
+}
+
+internal enum class BackupLimit(val code: String, val detail: String) {
+    FILE_SIZE("limit_file", "Single file exceeds the backup size limit"),
+    TOTAL_SIZE("limit_total", "Backup data exceeds the total size limit"),
+    ENTRY_COUNT("limit_entries", "Backup contains too many files"),
+    MANIFEST_SIZE("limit_manifest", "Backup manifest exceeds the size limit"),
+}
+
+internal class BackupLimitException(val limit: BackupLimit) : IllegalArgumentException(limit.detail)

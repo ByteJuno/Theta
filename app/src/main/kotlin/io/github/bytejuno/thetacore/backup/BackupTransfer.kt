@@ -23,7 +23,10 @@ internal class BackupTransfer(private val context: Context) {
         val archive = temporary("picked-")
         try {
             requireNotNull(context.contentResolver.openInputStream(uri)).use { input ->
-                archive.outputStream().use { BackupEngine.boundedCopy(input, it, 264L * 1024 * 1024) }
+                archive.outputStream().use { output ->
+                    try { BackupEngine.boundedCopy(input, output, BackupLimits().maxArchiveBytes()) }
+                    catch (_: IllegalArgumentException) { throw BackupLimitException(BackupLimit.TOTAL_SIZE) }
+                }
             }
             return archive to engine.inspect(archive)
         } catch (error: Throwable) { archive.delete(); throw error }

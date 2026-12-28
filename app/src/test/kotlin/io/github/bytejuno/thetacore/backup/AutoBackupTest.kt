@@ -56,6 +56,14 @@ class AutoBackupTest {
         }
     }
 
+    @Test fun failureCodesPreserveTypedBackupLimitReasons() {
+        assertEquals(BackupLimit.FILE_SIZE.code, autoBackupFailureCode(BackupLimitException(BackupLimit.FILE_SIZE)))
+        assertEquals(BackupLimit.TOTAL_SIZE.code, autoBackupFailureCode(BackupLimitException(BackupLimit.TOTAL_SIZE)))
+        assertEquals(BackupLimit.ENTRY_COUNT.code, autoBackupFailureCode(BackupLimitException(BackupLimit.ENTRY_COUNT)))
+        assertEquals(BackupLimit.MANIFEST_SIZE.code, autoBackupFailureCode(BackupLimitException(BackupLimit.MANIFEST_SIZE)))
+        assertEquals("IllegalStateException", autoBackupFailureCode(IllegalStateException("boom")))
+    }
+
     @Test fun filenameFormattingAndRetentionPruningNeverTouchManualBackups() {
         val ts = Instant.parse("2026-12-26T02:03:04Z").toEpochMilli()
         val name = formatAutoBackupFileName(ts)
