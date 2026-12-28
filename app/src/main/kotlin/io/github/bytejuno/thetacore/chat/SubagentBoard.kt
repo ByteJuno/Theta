@@ -107,7 +107,10 @@ internal fun SubagentBoard(session: String, records: Map<String, InvocationRecor
                             var stopFailed by remember { mutableStateOf(false) }
                             SubagentTaskRow(index + 1, row, reports.stop?.let { cancel ->
                                 { stopFailed = !cancel(session, call, index) }
-                            }, resume?.takeUnless { busy.any { it.childId == row.childId } }, inspect)
+                            }, resume?.takeUnless { busy.any { it.childId == row.childId } }, inspect,
+                                sendNote = reports.sendNote?.takeIf { enabled }?.let { send ->
+                                    { note -> send(session, call, index + 1, note) }
+                                })
                             if (row.active && stopFailed) Text(strings.get(R.string.subagents_stop_failed),
                                 style = MaterialTheme.typography.bodySmall, color = colors.error)
                         }

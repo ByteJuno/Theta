@@ -5,24 +5,30 @@ import kotlinx.coroutines.*
 import java.util.concurrent.ConcurrentHashMap
 
 /** Only an individual worker is cancellable by the card. Its supervisor still produces a receipt. */
-internal class DelegationBatch(val session: String, val call: String, val trackers: List<TaskProgress>) {
+internal class DelegationBatch(val session: String, val call: String, val trackers: List<TaskProgress>,
+    private val attended: Boolean = true) {
     private val workers = ConcurrentHashMap<Int, Job>()
     private val stopped = ConcurrentHashMap.newKeySet<Int>()
     // One slot per live worker. Closing a slot and accepting a note are mutually exclusive;
     // neither operation takes the progress lock or calls out to the parent.
-    private class Inbox(var note: String? = null)
+    private class Inbox(var note: String? = null, var closed: Boolean = false)
     private val inboxes = arrayOfNulls<Inbox>(trackers.size)
 
-    fun offer(index: Int, note: String): Boolean = synchronized(inboxes) {
-        val inbox = inboxes.getOrNull(index) ?: return false
-        if (inbox.note != null || index in stopped || workers[index]?.isActive != true) return false
-        inbox.note = note
-        true
+    fun offer(index: Int, note: String): Boolean {
+        synchronized(inboxes) {
+            val inbox = inboxes.getOrNull(index) ?: return false
+            if (!attended || inbox.closed || inbox.note != null || index in stopped || workers[index]?.isActive != true) return false
+            inbox.note = note
+        }
+        return true
     }
 
     fun takeNoteForStart(index: Int): String? = synchronized(inboxes) {
         if (index in stopped) throw CancellationException("Task stopped before admission")
-        checkNotNull(inboxes[index]).note.also { inboxes[index] = null }
+        val inbox = checkNotNull(inboxes[index])
+        check(!inbox.closed)
+        inbox.closed = true
+        inbox.note
     }
 
     private val started = System.nanoTime()
@@ -44,7 +50,17 @@ internal class DelegationBatch(val session: String, val call: String, val tracke
         val tracker = trackers[index]
         val worker = async(start = CoroutineStart.LAZY) {
             synchronized(inboxes) { inboxes[index] = Inbox() }
-            try { execute() } finally { synchronized(inboxes) { inboxes[index] = null } }
+            if (attended) tracker.noteAvailable()
+            try { execute() } finally {
+                val accepted = synchronized(inboxes) {
+                    val hasNote = inboxes[index]?.note != null
+                    inboxes[index] = null
+                    hasNote
+                }
+                // Admission may have raced the sender's progress publication. Settle
+                // the receipt before finish() even if a dependency or slot failed.
+                if (accepted) tracker.noteAccepted()
+            }
         }
         workers[index] = worker
         if (index in stopped) worker.cancel()

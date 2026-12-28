@@ -127,8 +127,13 @@ class BuiltinSubagentsTest {
             assertEquals(1, replies.count { !it.isError && it.effect == ToolEffect.APPLIED })
             assertEquals(7, replies.count { it.isError && it.effect == ToolEffect.NONE })
             assertTrue(tool.call(send(text = "replace"), env()).isError)
+            assertEquals(SupplementState.QUEUED, runtime.batches("home").getValue("batch")[1].supplement)
+            val status = runtime.manage("home", "status", "batch", 2).structured.toString()
+            assertTrue(status.contains("QUEUED"))
+            assertFalse(status.contains(note))
             release.complete(Unit)
             assertFalse(batch.await().isError)
+            assertEquals(SupplementState.INCLUDED, runtime.batches("home").getValue("batch")[1].supplement)
             val second = captured.single { it.prompt.startsWith("second") }
             assertEquals(1, second.prompt.split(note).size - 1)
             assertTrue(second.prompt.endsWith("""{"1":"evidence"}"""))
@@ -157,8 +162,27 @@ class BuiltinSubagentsTest {
             assertFalse(runtime.offerNote("home", "queued", 2, "late"))
             release.complete(Unit)
             assertEquals(SubagentStatus.CANCELLED, batch.await()[1].status)
+            assertEquals(SupplementState.DISCARDED, runtime.batches("home").getValue("queued")[1].supplement)
             val next = runtime.run("next", "home", listOf(task, task)) { result(it.prompt) }
             assertEquals(listOf("draft", "draft"), next.map { it.outputText })
+        }
+    }
+
+    @Test fun unattendedBatchNeverAcceptsAnInteractiveSupplement() = runBlocking {
+        withTimeout(5000) {
+            val runtime = runtime()
+            runtime.save(policy.copy(parallel = 1))
+            val release = CompletableDeferred<Unit>()
+            val batch = async {
+                runtime.runResumable("scheduled", "s", listOf(task, task), listOf(null, null), attended = false) { request, _ ->
+                    release.await(); result(request.prompt)
+                }
+            }
+            runtime.activity.first { it.running == 1 && it.waiting == 1 }
+            assertNull(runtime.batches("s").getValue("scheduled")[1].supplement)
+            assertFalse(runtime.offerNote("s", "scheduled", 2, "not admitted"))
+            release.complete(Unit)
+            assertEquals(listOf("draft", "draft"), batch.await().map { it.outputText })
         }
     }
 

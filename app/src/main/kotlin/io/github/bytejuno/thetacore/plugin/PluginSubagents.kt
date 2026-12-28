@@ -240,7 +240,8 @@ internal class HostSubagentRunTool(
         }
         val outcomes = if (builtin != null) {
             withSubagentCapacity {
-                builtin.runResumable(env.callId, env.sessionId, requests, resumeIds, { env.progress(it) }, dependencies) { task, resumeId ->
+                builtin.runResumable(env.callId, env.sessionId, requests, resumeIds, { env.progress(it) }, dependencies,
+                    attended = !env.unattended) { task, resumeId ->
                     if (bridge is HostSessionBridge) bridge.runBuiltinSubagent(env.runId, task, this, resumeId)
                     else bridge.runSubagent(task)
                 }

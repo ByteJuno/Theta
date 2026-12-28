@@ -1,0 +1,9 @@
+<resources>
+    <string name="child_note_open">Add task instructions</string>
+    <string name="child_note_hint">Send once to this queued task only, up to %1$d characters. Included only if the task starts. Tool permissions do not change.</string>
+    <string name="child_note_send">Send to this task</string>
+    <string name="child_note_pending">Supplement queued until the task starts.</string>
+    <string name="child_note_included">Included in the start request. This does not confirm completion.</string>
+    <string name="child_note_discarded">Supplement discarded before it could be included.</string>
+    <string name="child_note_rejected">Not sent. The task started, is unavailable or already has a supplement.</string>
+</resources>

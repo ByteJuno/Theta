@@ -215,6 +215,34 @@ class SubagentCardTest {
         } finally { controller.pause().stop().destroy() }
     }
 
+    @Test fun boardSendsOnlyOnExplicitTapAndShowsTheQueuedReceipt() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val waiting = Subtask("核查", supplement = SupplementState.AVAILABLE)
+            val current = MutableStateFlow(mapOf("batch" to listOf(tasks.first(), waiting)))
+            val notes = mutableListOf<String>()
+            val reports = SubagentReports({ _, _ -> error("not a card") }, { _, _ -> null }, board = { current },
+                sendNote = { session, call, number, note -> notes.add("$session/$call/$number/$note") })
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                ThetaTheme { SubagentBoard("s", emptyMap(), reports, null) {} }
+            } })
+            settle()
+            text("补充任务要求").performScrollTo().performClick()
+            text("发送给此任务").assertIsNotEnabled()
+            rule.onNode(hasSetTextAction()).performTextReplacement("核对日期")
+            assertTrue(notes.isEmpty())
+            text("发送给此任务").performScrollTo().performClick()
+            assertEquals(listOf("s/batch/2/核对日期"), notes)
+            text("补充已排队，等待任务启动。").assertExists()
+            current.value = mapOf("batch" to listOf(tasks.first(), waiting.copy(stage = TaskStage.RUNNING,
+                supplement = SupplementState.INCLUDED)))
+            settle()
+            text("补充任务要求").assertDoesNotExist()
+            text("启动请求已包含补充，不代表任务已完成。").assertExists()
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun boardTargetsOriginalIndexAndAppendsOnlyAnExplicitFollowUp() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {
