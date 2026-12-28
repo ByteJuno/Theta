@@ -1,6 +1,15 @@
 package io.github.bytejuno.thetacore.agent.run
 
 import io.github.bytejuno.thetacore.agent.protocol.*
+import io.github.bytejuno.thetacore.agent.ledger.ArgumentsValidator
+import io.github.bytejuno.thetacore.agent.ledger.Effect
+import io.github.bytejuno.thetacore.agent.ledger.ModelResultText
+import io.github.bytejuno.thetacore.agent.ledger.OutputPart
+import io.github.bytejuno.thetacore.agent.ledger.Status
+import io.github.bytejuno.thetacore.agent.ledger.ToolOutputNormalizer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Test
 import kotlin.test.*
 
@@ -32,6 +41,50 @@ class ContextToolTrimTest {
         assertSame(old, history[2].parts.first())
         assertEquals(large, old.text)
         assertSame(view, trimContextTools(view, 9, 1))
+    }
+
+    @Test fun deepestTrimKeepsOriginalRetrievalFooterOrExplicitlyMissingAlias() {
+        for (alias in listOf("host_blob_read", "r".repeat(64), null)) {
+            val output = ToolOutputNormalizer.normalize(listOf(OutputPart.Text("FAIL: " + "a😀\\\"\n".repeat(9000))),
+                null, true, Effect.UNKNOWN, null, ArgumentsValidator { _, _ -> true }, alias)
+            val encoded = ModelResultText.encode(Status.FAILED, Effect.UNKNOWN, output.text)
+            val c = call(0)
+            val result = toolResultPart(c.binding.callId, encoded, isError = true)
+            val history = listOf(message(Role.ASSISTANT, c), message(Role.TOOL, result))
+            for (limit in listOf(4096, 1024, 512)) {
+                val view = trimContextTools(history, limit, 0)
+                validateHistory(view)
+                val trimmed = view.last().parts.single() as ContentPart.ToolResult
+                assertTrue(trimmed.text.length <= limit)
+                assertTrue(trimmed.isError)
+                val json = Json.parseToJsonElement(trimmed.text).jsonObject
+                assertEquals("failed", json.getValue("status").jsonPrimitive.content)
+                assertEquals("unknown", json.getValue("effect").jsonPrimitive.content)
+                val body = json.getValue("message").jsonPrimitive.content
+                assertTrue(body.startsWith("FAIL: "))
+                assertTrue(body.endsWith(output.truncationNotice))
+                assertContains(body, output.stored.raw.id)
+                if (alias == null) assertFalse(body.contains("Retrieve with"))
+                else assertContains(body, "Retrieve with $alias(id=\"${output.stored.raw.id}\", offset=0)")
+                assertEquals(trimmed.text, trimmed.text.toByteArray().decodeToString())
+                assertSame(view, trimContextTools(view, limit, 0))
+            }
+            assertEquals(encoded, result.text)
+        }
+    }
+
+    @Test fun escapedEnvelopesStayParseableAtEveryCutWithoutInventingBlobAccess() {
+        val c = call(0)
+        val text = ModelResultText.encode(Status.SUCCEEDED, Effect.APPLIED, "start" + "\u0001\n\\\"😀".repeat(300) + "end")
+        val history = listOf(message(Role.ASSISTANT, c), message(Role.TOOL, toolResultPart(c.binding.callId, text)))
+        for (limit in 490..550) {
+            val part = trimContextTools(history, limit, 0).last().parts.single() as ContentPart.ToolResult
+            val body = Json.parseToJsonElement(part.text).jsonObject.getValue("message").jsonPrimitive.content
+            assertTrue(part.text.length <= limit)
+            assertTrue(body.startsWith("start") && body.endsWith("end"))
+            assertFalse(body.contains("Retrieve with"))
+            assertEquals(body, body.toByteArray().decodeToString())
+        }
     }
 
     @Test fun sharesBudgetAcrossTextAndRetainsMediaInPlace() {
