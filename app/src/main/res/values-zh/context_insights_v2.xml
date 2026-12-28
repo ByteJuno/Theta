@@ -1,0 +1,10 @@
+<resources>
+    <string name="context_last_report">最近一次上报用量</string>
+    <string name="context_reported_note">取自最近一次请求的用量报告。新增消息、工具调用或压缩后，下次请求的用量可能不同。</string>
+    <string name="context_status_unconfirmed">压缩结果待确认</string>
+    <string name="context_covered">摘要已覆盖 %1$d 条消息</string>
+    <string name="context_estimated_reduction">预计减少的 Token</string>
+    <string name="context_estimated_less">预计减少 %1$s Token · 查看摘要</string>
+    <string name="context_estimate_note">压缩前后为本地请求估算，不是计费用量。原始对话仍保留。</string>
+    <string name="context_view_summary">查看摘要与详情</string>
+</resources>

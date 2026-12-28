@@ -69,11 +69,19 @@ internal fun SessionInspector(snapshot: ChatUiSnapshot, actions: ChatUiActions, 
     val title = state.sessions.firstOrNull { it.sessionId == state.sessionId }?.title ?: strings.get(R.string.chat_new)
     var tab by remember(state.sessionId) { mutableIntStateOf(0) }
     var context by remember(state.sessionId) { mutableStateOf(false) }
+    var showSummary by remember(state.sessionId) { mutableStateOf(false) }
+    val tabScroll = key(state.sessionId, tab) { rememberScrollState() }
+    // The detail sheet owns its own native window. Keep the tab and scroll position here,
+    // but never attach a second window to the inspector dialog's composition.
+    if (context) {
+        ChatContextSheet(state, actions, stats, window,
+            !state.active && !state.pending && !state.loading && !state.compacting && state.messages.size >= 2,
+            openSummary = showSummary) { context = false }
+        return
+    }
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val board = rememberTaskBoard(state, actions)
         val goal = rememberGoalSheet(state, actions)
-        if (context) ChatContextSheet(state, actions, stats, window,
-            !state.active && !state.pending && !state.loading && !state.compacting && state.messages.size >= 2) { context = false }
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.matchParentSize().clickable(interactionSource = null, indication = null,
                 onClickLabel = strings.get(R.string.chat_close), onClick = close))
@@ -89,18 +97,26 @@ internal fun SessionInspector(snapshot: ChatUiSnapshot, actions: ChatUiActions, 
                     ThetaSegmentedTabs(listOf(strings.get(R.string.inspector_overview), strings.get(R.string.inspector_tasks),
                         strings.get(R.string.inspector_tools)), tab, { tab = it }, contentPadding = PaddingValues(0.dp))
                     key(tab) {
-                        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+                        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(tabScroll),
                             verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             when (tab) {
                                 0 -> {
                                     Column(Modifier.fillMaxWidth().clip(thetaShape(Corner.CARD)).background(colors.primaryContainer.copy(alpha = .4f))
-                                        .clickable(role = Role.Button) { context = true }.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        .clickable(role = Role.Button) { showSummary = false; context = true }.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                         Text(strings.get(R.string.chat_context_usage_title), style = MaterialTheme.typography.labelLarge, color = colors.primary)
+                                        if (stats.contextTokens != null) Text(strings.get(R.string.context_last_report),
+                                            style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                                         Text(formatContextSummary(stats.contextTokens, window) ?: strings.get(R.string.inspector_no_usage),
                                             style = MaterialTheme.typography.titleMedium)
                                         stats.progress(window)?.let { ratio -> ThetaLinearProgress(Modifier.fillMaxWidth(), progress = { ratio }) }
                                         stats.lastTurnDurationMs?.let { Text(strings.get(R.string.inspector_duration, formatCompactDuration(it)), style = MaterialTheme.typography.bodySmall) }
                                         stats.tokensPerSecond?.let { Text(strings.get(R.string.inspector_speed, formatTurnSpeedValue(it)), style = MaterialTheme.typography.bodySmall) }
+                                    }
+                                    state.compactionLabel()?.let { label ->
+                                        val reduction = state.compactionStatus?.estimatedReduction()?.takeUnless { state.compacting }
+                                        InspectorRow(strings.get(label), reduction?.let {
+                                            strings.get(R.string.context_estimated_less, formatCompactTokens(it))
+                                        } ?: strings.get(R.string.context_view_summary)) { showSummary = true; context = true }
                                     }
                                     InspectorRow(strings.get(R.string.drawer_models), selected?.label,
                                         enabled = !snapshot.models.loading && !snapshot.models.saving && !snapshot.persona.busy) { close(); model() }
