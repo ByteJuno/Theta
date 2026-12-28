@@ -44,7 +44,13 @@ internal data class BackupManifest(
     }
 }
 
-internal data class BackupPreview(val manifest: BackupManifest) {
+internal data class BackupPreview(
+    val manifest: BackupManifest,
+    /** Entries the app uid could not read and root could not read either; absent from the archive. */
+    val skipped: List<String> = emptyList(),
+    /** Entries the app uid was denied but root read successfully, so the archive stays complete. */
+    val elevated: List<String> = emptyList(),
+) {
     val createdAtEpochMs get() = manifest.createdAtEpochMs
     val sections get() = manifest.sections
     val fileCount get() = manifest.files.size
