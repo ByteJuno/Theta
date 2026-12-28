@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(theta_pty C)
+add_library(theta_pty SHARED pty.c)
+target_compile_options(theta_pty PRIVATE -Wall -Wextra -Werror)
+target_link_options(theta_pty PRIVATE -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384)

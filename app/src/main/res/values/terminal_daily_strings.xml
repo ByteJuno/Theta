@@ -23,4 +23,21 @@
     <string name="console_count">Sessions · %1$d</string>
     <string name="console_edit_again">Edit and run again</string>
     <string name="console_run_again">Run again</string>
+    <string name="pty_keyboard">Keyboard</string>
+    <string name="pty_paste">Paste</string>
+    <string name="pty_overflow">Terminal input is full. Try a smaller paste.</string>
+    <string name="pty_retry">Terminal display unavailable. Tap to retry.</string>
+    <string name="pty_tab_name">%1$s %2$d</string>
+    <string name="pty_smaller">Decrease text size</string>
+    <string name="pty_larger">Increase text size</string>
+    <string name="pty_ctrl">Ctrl</string>
+    <string name="pty_alt">Alt</string>
+    <string name="pty_interrupt">Ctrl+C</string>
+    <string name="pty_home">Home</string>
+    <string name="pty_end">End</string>
+    <string name="pty_pgup">PgUp</string>
+    <string name="pty_pgdn">PgDn</string>
+    <string name="pty_delete">Del</string>
+    <string name="pty_enter">↵</string>
+    <string name="pty_new_tab">＋</string>
 </resources>

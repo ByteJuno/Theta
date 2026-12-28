@@ -103,8 +103,9 @@ internal fun TerminalScreen(executor: TerminalBridge, back: () -> Unit, settings
             while (isActive) {
                 try {
                     val (rows, chunk) = withContext(Dispatchers.IO) {
-                        val rows = executor.listSessions()
-                        rows to id?.takeIf { value -> rows.any { it.sessionId == value } }
+                        val host = executor as? HostTerminalExecutor
+                        val rows = host?.consoleSessions() ?: executor.listSessions()
+                        rows to id?.takeIf { value -> rows.any { it.sessionId == value } && host?.consolePty(value) == null }
                             ?.let { executor.consoleSnapshot(it) }
                     }
                     if (selected != id) break
@@ -112,7 +113,7 @@ internal fun TerminalScreen(executor: TerminalBridge, back: () -> Unit, settings
                     drafts.keys.retainAll(ids)
                     manualCommands.keys.retainAll(ids)
                     sessions = rows
-                    if (id != null && chunk == null) { rerun = null; selected = null; break }
+                    if (id != null && id !in ids) { rerun = null; selected = null; break }
                     output = chunk
                     delay(if (rows.any { it.sessionId == id && it.running }) 450L else 2000L)
                 } catch (cancel: CancellationException) { throw cancel }
@@ -187,7 +188,7 @@ internal fun TerminalScreen(executor: TerminalBridge, back: () -> Unit, settings
             description = strings.get(R.string.console_directory),
             enabled = !busy,
         ) { directory = true }
-        SettingsHeaderIconAction(
+        if (selected?.let { (executor as? HostTerminalExecutor)?.consolePty(it) } == null) SettingsHeaderIconAction(
             symbol = MiuixIcons.Symbol.Refresh,
             fallbackDrawable = R.drawable.ic_chat_refresh,
             description = strings.get(R.string.mcp_refresh),
@@ -309,7 +310,20 @@ internal fun TerminalScreen(executor: TerminalBridge, back: () -> Unit, settings
                             }
                         }
                         val editAgain: (() -> Unit)? = if (original == null) null else ({ failed = false; rerun = id })
-                        SessionOutput(activeSession, shownOutput, busy, drafts[id].orEmpty(), editAgain, edit = {
+                        val host = executor as? HostTerminalExecutor
+                        val pty = host?.consolePty(id)
+                        if (pty != null) {
+                            val tabs = sessions.orEmpty().filter { host.consolePty(it.sessionId) != null }.reversed()
+                            InteractiveTerminal(pty, activeSession, tabs, busy, editAgain,
+                                switch = { selected = it },
+                                create = { launchCommand(CONSOLE_SHELL_COMMAND, null, activeSession.mode) },
+                                close = {
+                                    perform {
+                                        host.stopConsoleSession(id)
+                                        if (selected == id) selected = tabs.lastOrNull { it.sessionId != id }?.sessionId
+                                    }
+                                })
+                        } else SessionOutput(activeSession, shownOutput, busy, drafts[id].orEmpty(), editAgain, edit = {
                             if (it.isEmpty()) drafts.remove(id) else drafts[id] = it.take(8192)
                         }, send = { payload, newline, consumeDraft ->
                             perform {

@@ -16,4 +16,4 @@ runs:
         packages: ""
     - name: Install the Android platform
       shell: bash
-      run: sdkmanager "platforms;android-37.0" "platforms;android-37.2"
+      run: sdkmanager "platforms;android-37.0" "platforms;android-37.2" "ndk;27.2.12479018" "cmake;3.22.1"

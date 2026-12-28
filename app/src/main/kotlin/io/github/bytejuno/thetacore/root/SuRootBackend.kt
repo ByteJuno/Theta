@@ -34,7 +34,7 @@ private fun shellQuote(value: String) = "'" + value.replace("'", "'\\''") + "'"
  * cleanup on cancellation or host death; it is outside the command's process group.
  * Deliberate daemonization/setsid by arbitrary root code is outside this containment boundary.
  */
-internal fun rootSupervisorScript(command: String, directory: File, interactive: Boolean = false): String {
+internal fun rootSupervisorScript(command: String, directory: File, interactive: Boolean = false, pty: Boolean = false): String {
     val dir = shellQuote(directory.absolutePath)
     val child = """
         d=$dir
@@ -68,16 +68,21 @@ internal fun rootSupervisorScript(command: String, directory: File, interactive:
         if ! command -v setsid >/dev/null 2>&1; then reject unavailable; fi
         printf launching > "${'$'}d/launched" || reject start_failed
         exec 3<&0
-        setsid -w /system/bin/sh -c ${shellQuote(child)} theta-root ${shellQuote(command)} ${if (interactive) "<&3" else ""} &
+        setsid -w ${if (pty) "-c " else ""}/system/bin/sh -c ${shellQuote(child)} theta-root ${shellQuote(command)} ${if (interactive) "<&3" else ""} &
         launcher=${'$'}!
-        # Explicit fd duplication avoids the shell's /dev/null stdin for asynchronous jobs.
-        exec 3<&0
-        ${if (interactive) "( while [ ! -e \"${'$'}d/stop\" ]; do /system/bin/sleep 1; done ) &" else "( read -r signal <&3; printf stop > \"${'$'}d/stop\" ) &"}
-        watcher=${'$'}!
+        # Interactive sessions receive an explicit stop file. Only pipe commands
+        # need a separate reader to notice cancellation or EOF on stdin.
+        stop_watcher() {
+            [ -n "${'$'}watcher" ] || return 0
+            /system/bin/kill "${'$'}watcher" 2>/dev/null
+            wait "${'$'}watcher" 2>/dev/null
+        }
+        watcher=
+        ${if (interactive) "" else "( read -r signal <&3; printf stop > \"${'$'}d/stop\" ) & watcher=\$!"}
         while [ ! -f "${'$'}d/group" ] || [ ! -s "${'$'}d/group" ]; do
             if ! /system/bin/kill -0 "${'$'}launcher" 2>/dev/null; then
                 wait "${'$'}launcher"
-                /system/bin/kill "${'$'}watcher" 2>/dev/null; wait "${'$'}watcher" 2>/dev/null
+                stop_watcher
                 # A dead launcher without an identity cannot prove child exit. Only the
                 # child's explicit not-started receipt can establish non-execution.
                 exit 125
@@ -85,16 +90,19 @@ internal fun rootSupervisorScript(command: String, directory: File, interactive:
             /system/bin/sleep 0.02
         done
         group=${'$'}(cat "${'$'}d/group")
-        case "${'$'}group" in ''|*[!0-9]*)
-            /system/bin/kill "${'$'}watcher" 2>/dev/null; wait "${'$'}watcher" 2>/dev/null
+        case "${'$'}group" in ''|0*|1|*[!0-9]*)
+            stop_watcher
             exit 125;;
         esac
         while [ ! -s "${'$'}d/code" ] && [ ! -e "${'$'}d/stop" ]; do /system/bin/sleep 0.02; done
+        # PTY job control gives each pipeline its own group in this session.
+        ${if (pty) "/system/bin/pkill -KILL -s \"${'$'}group\" 2>/dev/null" else ""}
         /system/bin/kill -KILL -- -"${'$'}group" 2>/dev/null
         wait "${'$'}launcher" 2>/dev/null
         # No receipt until the entire group has disappeared, not merely its leader.
         while /system/bin/kill -0 -- -"${'$'}group" 2>/dev/null; do /system/bin/sleep 0.02; done
-        /system/bin/kill "${'$'}watcher" 2>/dev/null; wait "${'$'}watcher" 2>/dev/null
+        ${if (pty) "while /system/bin/pgrep -s \"${'$'}group\" >/dev/null 2>&1; do /system/bin/sleep 0.02; done" else ""}
+        stop_watcher
         printf clean > "${'$'}d/clean"
     """.trimIndent()
 }

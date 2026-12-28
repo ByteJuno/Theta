@@ -60,6 +60,7 @@ class TerminalAndLinuxEnvTest {
     )
 
     private class FakeManagedProcess(
+        override val pty: PtySession? = null,
         private val initialStdout: String = "",
         private val initialStderr: String = "",
         private var finishCode: Int? = 0,
@@ -92,6 +93,60 @@ class TerminalAndLinuxEnvTest {
             requestStop()
             closed.set(true)
         }
+    }
+
+    @Test fun interactiveSessionsArePrivateButHostCleanupIncludesThem() = runBlocking {
+        val root = tempFolder.newFolder("pty").canonicalFile
+        val manual = FakeManagedProcess(pty = PtySession({ true }, { _, _ -> }), stayAliveUntilStopped = true)
+        val pipe = FakeManagedProcess(stayAliveUntilStopped = true)
+        val executor = HostTerminalExecutor({ root }, LocalShellBackend { pipe },
+            LinuxEnvironmentManager(tempFolder.newFolder("linux-pty")), ptyBackend = LocalShellBackend { manual })
+        val request = terminalExecRequest(CONSOLE_SHELL_COMMAND)
+        val shell = ManualTerminalRequest(request, emptyList())
+        val id = executor.openQuickShell(shell, "private").sessionId
+        val tool = executor.startSession(request, "agent").sessionId
+        assertEquals(2, executor.consoleSessions().size)
+        assertEquals(listOf(tool), executor.listSessions().map { it.sessionId })
+        assertEquals(null, executor.readSessionTail(id))
+        assertEquals(null, executor.sessionBackend(id))
+        assertTrue(runCatching { executor.readSessionOutput(id) }.isFailure)
+        assertTrue(runCatching { executor.writeSessionInput(id, "exit", true) }.isFailure)
+        assertFalse(executor.stopSession(id))
+        assertEquals(1, executor.stopAllSessions())
+        assertTrue(manual.isAlive)
+        assertFalse(pipe.isAlive)
+        assertEquals(id, executor.openQuickShell(shell, "private").sessionId)
+        executor.setRecoverySuspended(true)
+        assertFalse(manual.isAlive)
+        assertTrue(executor.consoleSessions().isEmpty())
+        assertTrue(runCatching { executor.openQuickShell(shell, "private") }.isFailure)
+    }
+
+    @Test fun ptyJournalPreservesSplitUtf8AndBinaryAcrossWrapAndCoalescesSignals() {
+        val journal = PtyOutput(8)
+        var wakeups = 0
+        journal.connect { wakeups++ }
+        journal.append(byteArrayOf(0, -1, 27, 91, 65, 13), 6)
+        val utf8 = "界".toByteArray()
+        journal.append(utf8, 1)
+        assertEquals(1, wakeups)
+        val first = journal.read(0)
+        assertTrue(first.data.contentEquals(byteArrayOf(0, -1, 27, 91, 65, 13, utf8[0])))
+        journal.append(utf8.copyOfRange(1, 3), 2)
+        val second = journal.read(first.next)
+        assertEquals("界", (first.data.takeLast(1).toByteArray() + second.data).decodeToString())
+        assertEquals(2, wakeups)
+        assertFalse(second.overrun)
+        val replay = journal.read(0)
+        assertTrue(replay.overrun)
+        assertEquals(8, replay.data.size)
+        assertEquals(9L, replay.next)
+        journal.foreground(true)
+        assertFalse(journal.awaitSpace(1))
+        journal.acknowledge(second.next)
+        assertTrue(journal.awaitSpace(8))
+        journal.finish()
+        assertTrue(journal.finished)
     }
 
     @Test fun consoleKeepsRollingAfterToolPrefixIsFullAndSkipsSplitUtf8Characters() {

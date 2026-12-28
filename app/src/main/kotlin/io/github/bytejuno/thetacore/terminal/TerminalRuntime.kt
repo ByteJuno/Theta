@@ -105,6 +105,7 @@ internal class TerminalRuntime(context: Context) {
     val executor: HostTerminalExecutor = HostTerminalExecutor(
         defaultWorkingDirProvider = { WorkspaceManager.get(app).rootDir },
         localBackend = PosixProcessGroupBackend(File(app.noBackupFilesDir, "terminal-calls")),
+        ptyBackend = AndroidPtyBackend(app),
         linuxManager = linuxEnvironment,
         rootBridgeProvider = { rootBridge },
         workspaceProvider = { WorkspaceManager.get(app).rootDir },

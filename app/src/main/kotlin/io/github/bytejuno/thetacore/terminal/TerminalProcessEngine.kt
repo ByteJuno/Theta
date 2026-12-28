@@ -50,8 +50,7 @@ import kotlinx.coroutines.withTimeout
 import rikka.shizuku.Shizuku
 
 internal const val TERMINAL_OUTPUT_BUFFER_BYTES = 512 * 1024
-// A pipe-backed shell reads successive lines from stdin, preserving cwd and shell variables.
-internal const val CONSOLE_SHELL_COMMAND = "pwd; exec sh -s"
+internal const val CONSOLE_SHELL_COMMAND = "pwd; exec sh -i"
 internal const val TERMINAL_MAX_BG_SESSIONS = 16
 internal const val TERMINAL_EXIT_TAIL_CHARS = 4_000
 private const val TERMINAL_COMPLETED_EXIT_LIMIT = 64
@@ -81,6 +80,7 @@ internal data class TerminalStartSpec(
 
 /** Managed process handle whose process group is guaranteed to be cleaned up on [requestStop]. */
 internal interface ManagedTerminalProcess : AutoCloseable {
+    val pty: PtySession? get() = null
     val isAlive: Boolean
     val exitCode: Int?
     val outputTruncated: Boolean
@@ -581,6 +581,7 @@ internal class HostTerminalExecutor(
     private val shizukuExecutor: ShizukuCommandExecutor? = null,
     private val nowNanos: () -> Long = System::nanoTime,
     private val workspaceProvider: () -> File = defaultWorkingDirProvider,
+    private val ptyBackend: LocalShellBackend? = null,
 ) : TerminalBridge {
 
     private val foreground = ConcurrentHashMap.newKeySet<ManagedTerminalProcess>()
@@ -651,7 +652,8 @@ internal class HostTerminalExecutor(
             }
             "/workspace"
         }
-        val environment = linuxManager.buildEnvironmentOverrides() + request.environment
+        val terminalEnv = if (request is ManualTerminalRequest) mapOf("COLORTERM" to "truecolor", "HISTFILE" to "/dev/null") else emptyMap()
+        val environment = linuxManager.buildEnvironmentOverrides() + terminalEnv + request.environment
         require(environment.keys.all { ENV_KEY_PATTERN.matches(it) }) { "Invalid Linux environment variable name" }
         val envArgs = environment.map { (key, value) -> shellSingleQuote("$key=$value") }.joinToString(" ")
         val rootfs = linuxManager.rootfsDirectory
@@ -660,7 +662,10 @@ internal class HostTerminalExecutor(
             java.nio.file.Files.exists(File(rootfs, "bin/ash").toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS) -> "/bin/ash"
             else -> "/usr/bin/env sh"
         }
-        val inner = "cd ${shellSingleQuote(containerDir)} || exit 126\n${request.command}"
+        val commandLine = if (request is ManualTerminalRequest && request.command == CONSOLE_SHELL_COMMAND) {
+            "pwd; if [ -x /bin/bash ]; then exec /bin/bash -i; else exec sh -i; fi"
+        } else request.command
+        val inner = "cd ${shellSingleQuote(containerDir)} || exit 126\n$commandLine"
         if (mode != LinuxRuntimeMode.NO_ROOT_PROOT) plan?.approveLinuxRoot(mode)
         currentCoroutineContext().ensureActive()
         checkExecutionAllowed()
@@ -841,6 +846,7 @@ internal class HostTerminalExecutor(
     // Only resume shells created by this shortcut, never a tool process with a matching label.
     internal suspend fun openQuickShell(request: ManualTerminalRequest, label: String): TerminalSessionInfo =
         quickShellLock.withLock {
+            checkExecutionAllowed()
             require(request.mode == TerminalMode.SHELL)
             val path = resolveWorkingDirectory(request.workingDirectory).absolutePath
             sessions.values.firstOrNull { it.quickShell && it.workingDirectory == path && it.process.isAlive }
@@ -876,7 +882,8 @@ internal class HostTerminalExecutor(
                 plan?.select(spec.backend)
                 currentCoroutineContext().ensureActive()
                 checkExecutionAllowed()
-                val managed = localBackend.start(spec)
+                val backend = if (request is ManualTerminalRequest) ptyBackend ?: localBackend else localBackend
+                val managed = backend.start(spec)
                 if (lease == null) managed else object : ManagedTerminalProcess by managed {
                     override fun close() {
                         managed.close()
@@ -900,6 +907,11 @@ internal class HostTerminalExecutor(
             thread(name = "theta-container-reap", isDaemon = true) {
                 while (process.isAlive) Thread.sleep(20)
                 process.close()
+                if (process.pty != null) {
+                    explicitStops.remove(id)
+                    refreshActiveCount()
+                    return@thread
+                }
                 val tail = runCatching { process.consoleTail() }.getOrDefault(ConsoleTail("", false))
                 val event = TerminalSessionExitEvent(
                     sessionId = id,
@@ -919,8 +931,10 @@ internal class HostTerminalExecutor(
                 }
             }
             if (mutableRecoverySuspended.value) {
-                explicitStops.add(id)
+                if (process.pty == null) explicitStops.add(id)
+                sessions.remove(id, session)
                 process.requestStop()
+                throw TerminalAdmissionDenied("Terminal execution suspended during crash recovery")
             }
             refreshActiveCount()
             session.toInfo()
@@ -946,11 +960,12 @@ internal class HostTerminalExecutor(
     }
 
     internal fun isSessionRunning(sessionId: String): Boolean =
-        sessions[sessionId]?.process?.isAlive == true
+        sessions[sessionId]?.process?.let { it.pty == null && it.isAlive } == true
 
     internal fun readSessionTail(sessionId: String, maxChars: Int = TERMINAL_EXIT_TAIL_CHARS): String? {
         val safeMax = maxChars.coerceIn(1, 65_536)
         val session = sessions[sessionId]
+        if (session?.process?.pty != null) return null
         if (session != null) {
             return runCatching { session.process.consoleTail().text.takeLast(safeMax) }.getOrNull()
         }
@@ -969,9 +984,16 @@ internal class HostTerminalExecutor(
         }
     }
 
-    override suspend fun listSessions(): List<TerminalSessionInfo> {
+    // Private interactive sessions belong to the UI. Never route plugin or tool reads,
+    // writes, watch notifications or stop requests to a user's foreground program.
+    internal fun consolePty(id: String): PtySession? = sessions[id]?.process?.pty
+
+    override suspend fun listSessions(): List<TerminalSessionInfo> = consoleSessions(includePrivate = false)
+
+    internal fun consoleSessions(includePrivate: Boolean = true): List<TerminalSessionInfo> {
         refreshActiveCount()
         return sessions.values
+            .filter { includePrivate || it.process.pty == null }
             .sortedByDescending { it.startedAtMillis }
             .map { it.toInfo() }
     }
@@ -979,7 +1001,8 @@ internal class HostTerminalExecutor(
     internal fun readConsoleTail(id: String): ConsoleTail? = sessions[id]?.process?.consoleTail()
 
     override suspend fun readSessionOutput(sessionId: String, offset: Long, maxChars: Int): TerminalOutputChunk {
-        val session = sessions[sessionId] ?: throw IllegalArgumentException("Unknown terminal session: $sessionId")
+        val session = sessions[sessionId]?.takeIf { it.process.pty == null }
+            ?: throw IllegalArgumentException("Unknown terminal session: $sessionId")
         val full = session.process.readCombinedOutput()
         val safeOffset = offset.coerceIn(0L, full.length.toLong()).toInt()
         val safeMax = maxChars.coerceIn(1, 256_000)
@@ -996,14 +1019,15 @@ internal class HostTerminalExecutor(
         )
     }
 
-    internal fun sessionBackend(id: String): TerminalBackend? = sessions[id]?.backend
+    internal fun sessionBackend(id: String): TerminalBackend? = sessions[id]?.takeIf { it.process.pty == null }?.backend
 
     override suspend fun writeSessionInput(sessionId: String, input: String, appendNewline: Boolean) =
         writeSessionInput(sessionId, input, appendNewline, null)
 
     internal suspend fun writeSessionInput(sessionId: String, input: String, appendNewline: Boolean, plan: TerminalToolPlan?) =
         withContext(Dispatchers.IO) {
-            val session = sessions[sessionId] ?: throw IllegalArgumentException("Unknown terminal session: $sessionId")
+            val session = sessions[sessionId]?.takeIf { it.process.pty == null }
+                ?: throw IllegalArgumentException("Unknown terminal session: $sessionId")
             checkExecutionAllowed()
             plan?.prepareWrite(session.backend)
             currentCoroutineContext().ensureActive()
@@ -1015,9 +1039,12 @@ internal class HostTerminalExecutor(
             session.process.writeStdin(payload.toByteArray(Charsets.UTF_8))
         }
 
-    override suspend fun stopSession(sessionId: String): Boolean = withContext(NonCancellable + Dispatchers.IO) {
-        val session = sessions.remove(sessionId) ?: return@withContext false
-        explicitStops.add(sessionId)
+    override suspend fun stopSession(sessionId: String): Boolean = stopConsoleSession(sessionId, includePrivate = false)
+
+    internal suspend fun stopConsoleSession(sessionId: String, includePrivate: Boolean = true): Boolean = withContext(NonCancellable + Dispatchers.IO) {
+        val session = sessions[sessionId] ?: return@withContext false
+        if ((!includePrivate && session.process.pty != null) || !sessions.remove(sessionId, session)) return@withContext false
+        if (session.process.isAlive && session.process.pty == null) explicitStops.add(sessionId)
         session.process.requestStop()
         while (session.process.isAlive) {
             delay(15)
@@ -1027,13 +1054,15 @@ internal class HostTerminalExecutor(
         true
     }
 
-    override suspend fun stopAllSessions(): Int = withContext(NonCancellable + Dispatchers.IO) {
-        val snapshot = sessions.keys.toList()
+    override suspend fun stopAllSessions(): Int = stopAllConsoleSessions(includePrivate = false)
+
+    internal suspend fun stopAllConsoleSessions(includePrivate: Boolean = true): Int = withContext(NonCancellable + Dispatchers.IO) {
+        val snapshot = sessions.values.filter { includePrivate || it.process.pty == null }.map { it.sessionId }
         snapshot.forEach {
-            explicitStops.add(it)
+            if (sessions[it]?.process?.isAlive == true && consolePty(it) == null) explicitStops.add(it)
             sessions[it]?.process?.requestStop()
         }
-        snapshot.count { stopSession(it) }
+        snapshot.count { stopConsoleSession(it, includePrivate) }
     }
 
     private fun stopAllSessionsBlocking(): Int {
@@ -1041,7 +1070,7 @@ internal class HostTerminalExecutor(
         var count = 0
         snapshot.forEach { id ->
             val session = sessions.remove(id) ?: return@forEach
-            explicitStops.add(id)
+            if (session.process.pty == null && session.process.isAlive) explicitStops.add(id)
             count++
             runCatching { session.process.close() }
         }

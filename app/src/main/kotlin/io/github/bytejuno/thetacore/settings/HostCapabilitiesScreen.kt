@@ -380,7 +380,7 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
                             ThetaSecondaryButton(onClick = {
                                 scope.launch {
                                     try {
-                                        terminalRuntime.executor.stopAllSessions()
+                                        terminalRuntime.executor.stopAllConsoleSessions()
                                     } catch (cancelled: CancellationException) {
                                         throw cancelled
                                     } catch (error: Exception) {
