@@ -115,14 +115,14 @@ private fun WorkspaceFiles(browser: WorkspaceBrowser, back: () -> Unit, settings
         ) { settings() }
     }) {
         val context = LocalContext.current
-        val sidePadding = LocalSettingsSidePadding.current
-        Column(Modifier.fillMaxWidth().padding(horizontal = sidePadding + 16.dp)) {
+        val sidePadding = settingsContentInset()
+        Column(Modifier.fillMaxWidth().padding(horizontal = sidePadding)) {
             ThetaSearchField(query, { query = it.take(128) }, strings.get(R.string.files_search))
             if (busy || (entries == null && !failed)) ThetaLinearProgress(Modifier.fillMaxWidth())
         }
         key(path, query) {
             LazyColumn(Modifier.weight(1f),
-                contentPadding = PaddingValues(start = sidePadding + 16.dp, end = sidePadding + 16.dp, top = 16.dp, bottom = 16.dp),
+                contentPadding = PaddingValues(start = sidePadding, end = sidePadding, top = 8.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -144,8 +144,7 @@ private fun WorkspaceFiles(browser: WorkspaceBrowser, back: () -> Unit, settings
                         strings.get(R.string.files_error), strings.get(R.string.mcp_refresh)) { revision++ }
                 } else if (entries != null && shown.isEmpty()) item {
                     if (query.isBlank()) {
-                        SettingsEmptyStateCard(R.drawable.ic_session_groups, strings.get(R.string.files_empty),
-                            path.ifEmpty { projectDirectory ?: strings.get(R.string.files_root) })
+                        SettingsEmptyStateCard(R.drawable.ic_session_groups, strings.get(R.string.files_empty))
                     } else {
                         SettingsEmptyStateCard(R.drawable.ic_chat_search, strings.get(R.string.files_no_match),
                             query, strings.get(R.string.chat_search_clear)) { query = String() }

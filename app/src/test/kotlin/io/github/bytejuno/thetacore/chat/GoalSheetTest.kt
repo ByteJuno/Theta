@@ -4,6 +4,9 @@ import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import io.github.bytejuno.thetacore.R
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import io.github.bytejuno.thetacore.agent.run.ChatGoal
@@ -117,6 +120,34 @@ class GoalSheetTest {
             rule.waitForIdle()
             rule.onNodeWithText("CI 结果待核实").assertExists()
             rule.onNodeWithText("标记完成").assertIsNotEnabled()
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
+    fun largeTextKeepsSaveVisibleWhileEditingAndScrolling() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val state = ChatState(loading = false, sessionId = "s")
+            val saved = mutableListOf<ChatGoal?>()
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f, 1.4f)) {
+                    ThetaTheme { GoalSheet(state, { saved += it }, null, {}) {} }
+                }
+            } })
+            val save = rule.onNodeWithText(activity.getString(R.string.goal_save))
+            save.assertIsDisplayed().assertIsNotEnabled()
+            val fields = rule.onAllNodes(hasSetTextAction())
+            fields[0].performScrollTo().performTextInput("整理资料")
+            fields[1].performScrollTo().performTextInput("补充验收结果")
+            save.assertIsDisplayed().assertIsEnabled()
+            val top = save.fetchSemanticsNode().boundsInRoot.top
+            fields.onLast().performScrollTo().performTextInput("验收记录")
+            save.assertIsDisplayed().assertIsEnabled()
+            assertEquals(top, save.fetchSemanticsNode().boundsInRoot.top, 1f)
+            save.performClick()
+            assertEquals("整理资料", saved.single()?.objective)
+            assertEquals("验收记录", saved.single()?.evidence)
         } finally { controller.pause().stop().destroy() }
     }
 }

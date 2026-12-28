@@ -46,6 +46,7 @@ import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
@@ -142,6 +143,11 @@ internal fun SettingsHeaderTextAction(
             )
         }
     }
+}
+
+@Composable
+internal fun SettingsRefreshAction(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+    SettingsHeaderIconAction(MiuixIcons.Symbol.Refresh, R.drawable.ic_chat_refresh, label, enabled, onClick)
 }
 
 /** Glass circular icon action for Hyper mode; ThetaIconButton for Material 3. */

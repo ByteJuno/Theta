@@ -12,7 +12,6 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.UiStrings
 import io.github.bytejuno.thetacore.settings.*
-import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaBottomSheet
 import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
@@ -52,8 +51,7 @@ internal fun TaskToolSheet(initial: TaskToolScope, dismiss: () -> Unit, apply: (
     val selected = selection.groups.orEmpty()
     val scroll = rememberScrollState()
     ThetaBottomSheet(onDismissRequest = dismiss, skipPartiallyExpanded = true) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding()
-            .padding(horizontal = if (LocalThetaThemeTokens.current.hyper) 0.dp else 16.dp),
+        Column(Modifier.fillMaxWidth().navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.settings
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
@@ -10,6 +11,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+
+internal val SettingsGroupSpacing = 12.dp
+internal val SettingsEdgeInset = 12.dp
+
+/** Include the centering gutter once, even inside split panes. */
+@Composable
+internal fun settingsContentInset(): Dp = LocalSettingsSidePadding.current + SettingsEdgeInset
+
+@Composable
+internal fun settingsPagePadding(): PaddingValues {
+    val inset = settingsContentInset()
+    return PaddingValues(start = inset, end = inset, top = 8.dp, bottom = 32.dp)
+}
 
 internal val SettingsWideBreakpoint = 600.dp
 internal val SettingsShortHeightBreakpoint = 480.dp

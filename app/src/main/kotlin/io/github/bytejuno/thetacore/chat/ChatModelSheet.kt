@@ -12,7 +12,6 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.plugin.DataPersona
 import io.github.bytejuno.thetacore.provider.*
-import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
 import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
@@ -81,7 +80,7 @@ internal fun ChatModelSheet(snapshot: ChatUiSnapshot, actions: ChatUiActions, cl
                 }
             }
         },
-        groupByProvider = true, horizontalContentPadding = if (LocalThetaThemeTokens.current.hyper) 0.dp else 16.dp)
+        groupByProvider = true)
     if (choosingPersona && character == null) {
         fun choose(id: String?) {
             choosingPersona = false

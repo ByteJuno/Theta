@@ -124,8 +124,7 @@ private fun VoiceServiceSheet(service: VoiceService, initial: VoiceServiceState,
         }
     }
     ThetaBottomSheet(onDismissRequest = ::back, skipPartiallyExpanded = true) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()
-            .padding(horizontal = if (tokens.hyper) 0.dp else tokens.pageInset),
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (testing) {
                 DictationTrial(config, ::back) {

@@ -65,9 +65,8 @@ internal fun BallOptionsSheet(initial: BallOptions, items: List<QuickWorkflowPre
     var reset by remember { mutableStateOf(false) }
     var choosing by remember { mutableStateOf(draft.workflow(items) != null) }
     var missing by remember { mutableStateOf(false) }
-    val inset = if (LocalThetaThemeTokens.current.hyper) 0.dp else 16.dp
     ThetaBottomSheet(onDismissRequest = dismiss, skipPartiallyExpanded = true) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = inset),
+        Column(Modifier.fillMaxWidth().navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.get(R.string.ball_customize), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)

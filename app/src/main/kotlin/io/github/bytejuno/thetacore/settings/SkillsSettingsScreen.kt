@@ -32,14 +32,14 @@ internal fun SkillsSettingsScreen(host: ThetaApplication, back: () -> Unit, onPl
         finally { loading = false }
     }
     SettingsPage(strings.get(R.string.skills_title), back, headerAction = {
-        SettingsHeaderTextAction(label = strings.get(R.string.settings_persona_refresh),
+        SettingsRefreshAction(label = strings.get(R.string.settings_persona_refresh),
             enabled = !loading, onClick = { refresh++ })
     }) {
         if (loading) ThetaLinearProgress(Modifier.fillMaxWidth())
         if (failed || data.errors.isNotEmpty()) {
             SettingsHintText(strings.get(R.string.skills_failed))
         }
-        SettingsSectionTitle(strings.get(R.string.settings_skills))
+        if (data.skills.isNotEmpty()) SettingsSectionTitle(strings.get(R.string.settings_skills))
         if (!loading && !failed && data.skills.isEmpty()) {
             SettingsEmptyStateCard(
                 icon = R.drawable.ic_settings_skills,

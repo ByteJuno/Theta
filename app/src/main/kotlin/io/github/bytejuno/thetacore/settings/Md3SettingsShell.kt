@@ -16,6 +16,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
@@ -29,11 +31,10 @@ internal fun Md3SettingsPage(
 ) {
     val scroll = rememberScrollState()
     Md3SettingsShell(title, onBack, scroll, canGoBack, headerAction = headerAction) {
-        val sidePadding = LocalSettingsSidePadding.current
         Column(
             Modifier.fillMaxSize().verticalScroll(scroll)
-                .padding(start = sidePadding + 16.dp, end = sidePadding + 16.dp, top = 10.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(settingsPagePadding()),
+            verticalArrangement = Arrangement.spacedBy(SettingsGroupSpacing),
         ) {
             content()
             actions()
@@ -71,8 +72,12 @@ internal fun Md3SettingsShell(
                     TopAppBar(
                         title = {
                             Column {
-                                Text(title, style = MaterialTheme.typography.titleLarge,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                val useTwoLines = subtitle == null && density.fontScale >= 1.2f
+                                Text(
+                                    title, modifier = Modifier.semantics { heading() },
+                                    style = if (useTwoLines) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                                    maxLines = if (useTwoLines) 2 else 1, overflow = TextOverflow.Ellipsis,
+                                )
                                 subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis) }
                             }

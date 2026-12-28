@@ -33,7 +33,6 @@ internal fun SubagentBoard(session: String, records: Map<String, InvocationRecor
     appendDraft: ((String) -> Boolean)?, close: () -> Unit) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
-    val hyper = LocalThetaThemeTokens.current.hyper
     val current by remember(session, reports) { requireNotNull(reports.board)(session) }.collectAsState(emptyMap())
     val receipts by produceState<List<InvocationRecord>?>(null, session, records) {
         value = withContext(Dispatchers.Default) {
@@ -63,7 +62,7 @@ internal fun SubagentBoard(session: String, records: Map<String, InvocationRecor
     val inspect: ((String) -> Unit)? = if (child == null) ({ id -> child = id }) else null
     LaunchedEffect(enabled) { if (!enabled) composing = false }
     ThetaBottomSheet(::back, skipPartiallyExpanded = true) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = if (hyper) 0.dp else 16.dp),
+        Column(Modifier.fillMaxWidth().navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (composing && resume != null) {
                 DelegationDraft(resume, ::back)

@@ -87,7 +87,6 @@ private val ReplySourceKind.label get() = when (this) {
 @Composable
 internal fun ReplySourcesSheet(sources: List<ReplySource>, read: ((String) -> Unit)? = null, close: () -> Unit) {
     val strings = uiStrings()
-    val hyper = LocalThetaThemeTokens.current.hyper
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -112,7 +111,7 @@ internal fun ReplySourcesSheet(sources: List<ReplySource>, read: ((String) -> Un
         }
     }
     ThetaBottomSheet(onDismissRequest = close, skipPartiallyExpanded = true) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = if (hyper) 0.dp else 16.dp),
+        Column(Modifier.fillMaxWidth().navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.get(R.string.sources_count, visible.size), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)

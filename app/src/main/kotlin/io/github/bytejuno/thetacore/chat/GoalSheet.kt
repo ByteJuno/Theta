@@ -92,8 +92,13 @@ internal fun GoalSheet(state: ChatState, save: (ChatGoal?) -> Unit, runGoal: ((C
         close()
     }
     ThetaBottomSheet(onDismissRequest = close, skipPartiallyExpanded = true) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
-            .padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val showSave = editable && interrupted == null && editing
+        Column(
+            Modifier.fillMaxWidth().weight(1f, fill = false)
+                .then(if (showSave) Modifier else Modifier.navigationBarsPadding())
+                .verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.get(R.string.goal_title), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 ThetaTextButton(onClick = close) { Text(strings.get(R.string.chat_close)) }
@@ -167,10 +172,7 @@ internal fun GoalSheet(state: ChatState, save: (ChatGoal?) -> Unit, runGoal: ((C
             if (editable && interrupted == null) {
                 val canRun = state.pendingWakeups.isEmpty() && state.queued == null && state.followUps.isEmpty() &&
                     state.character == null && state.archivedTask == null && runGoal != null
-                when {
-                    editing -> ThetaPrimaryButton(onClick = { commit(GoalPhase.ACTIVE) }, modifier = Modifier.fillMaxWidth(), enabled = valid) {
-                        Text(strings.get(R.string.goal_save))
-                    }
+                if (!editing) when {
                     review -> ThetaPrimaryButton(onClick = { commit(GoalPhase.COMPLETED) }, modifier = Modifier.fillMaxWidth(),
                         enabled = verified) { Text(strings.get(R.string.goal_finish)) }
                     goal?.phase == GoalPhase.ACTIVE -> {
@@ -206,6 +208,10 @@ internal fun GoalSheet(state: ChatState, save: (ChatGoal?) -> Unit, runGoal: ((C
                 ThetaTextButton(onClick = { confirm = true }, contentColor = colors.error) { Text(strings.get(R.string.goal_clear)) }
             }
         }
+        if (showSave) ThetaPrimaryButton(
+            onClick = { commit(GoalPhase.ACTIVE) }, enabled = valid,
+            modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 4.dp).heightIn(min = 48.dp),
+        ) { Text(strings.get(R.string.goal_save)) }
     }
     if (interrupted != null && resolve != null && !state.active && (confirm || confirmRun)) {
         val resume = confirmRun && state.goalCanResume && editable

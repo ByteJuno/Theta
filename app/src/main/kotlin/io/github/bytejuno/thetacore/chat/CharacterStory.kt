@@ -83,9 +83,8 @@ private fun StorySheet(original: CharacterChat, starting: Boolean, dismiss: () -
     val edited = original.copy(userName = name.trim(), userDescription = profile, notes = notes,
         greeting = if (starting) greetings[choice % greetings.size] else original.greeting)
     val valid = remember(edited) { runCatching { edited.checked() }.isSuccess }
-    val inset = if (LocalThetaThemeTokens.current.hyper) 0.dp else 16.dp
     ThetaBottomSheet(onDismissRequest = { if (!busy) dismiss() }, skipPartiallyExpanded = true) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = inset)) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (starting) original.card.name else strings.get(if (append == null) R.string.character_story
                     else R.string.character_story_add), Modifier.weight(1f),

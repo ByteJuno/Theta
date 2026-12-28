@@ -237,4 +237,22 @@ class FloatingProgressViewTest {
             }
         }
     }
+
+    @Test fun largeFontAllowsWrappingWithoutLosingTheResultActions() {
+        val app = RuntimeEnvironment.getApplication()
+        val context = app.createConfigurationContext(Configuration(app.resources.configuration).apply {
+            setLocales(LocaleList.forLanguageTags("en"))
+            fontScale = 1.5f
+            screenWidthDp = 280
+        })
+        val card = OverlayResultCardView(context, OverlayResultPayload("target", "Done", "Result ".repeat(300), false), {}, {})
+        card.measure(View.MeasureSpec.makeMeasureSpec(context.dp(256), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(context.dp(400), View.MeasureSpec.AT_MOST))
+        card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+        for (button in listOf(card.doneButton, card.openButton)) {
+            assertEquals(2, button.maxLines)
+            assertTrue(button.height >= context.dp(48))
+            assertTrue((button.parent as View).top + button.bottom <= card.height - card.paddingBottom)
+        }
+    }
 }

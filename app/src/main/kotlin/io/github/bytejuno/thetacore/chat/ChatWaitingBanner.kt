@@ -99,8 +99,7 @@ internal fun ChatWaitingBanner(
                     Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                        .verticalScroll(rememberScrollState())
-                        .padding(16.dp),
+                        .verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(strings.get(R.string.chat_background_tasks), style = MaterialTheme.typography.titleLarge)

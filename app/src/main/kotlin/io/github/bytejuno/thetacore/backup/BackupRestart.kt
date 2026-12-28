@@ -6,6 +6,12 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.os.Process
+import android.view.Gravity
+import android.view.View
+import android.view.WindowInsets
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import io.github.bytejuno.thetacore.MainActivity
 import io.github.bytejuno.thetacore.R
@@ -15,6 +21,7 @@ import java.nio.channels.FileLock
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardOpenOption.*
+import kotlin.math.roundToInt
 
 // A process-lifetime OS lock prevents any host database/DataStore owner from starting during
 // replacement. The helper never initializes plugins, workers, remote control or the database.
@@ -121,12 +128,40 @@ internal object BackupRestart {
 class BackupRestoreActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(TextView(this).apply { setText(R.string.backup_restoring) })
+        val status = restoreStatusView(this)
+        setContentView(status)
         Thread {
             try { BackupRestart.restoreInHelper(this) }
             catch (_: Exception) { runOnUiThread {
-                setContentView(TextView(this).apply { setText(R.string.backup_recovery_blocked) })
+                status.findViewById<ProgressBar>(android.R.id.progress).visibility = View.GONE
+                status.findViewById<TextView>(android.R.id.message).setText(R.string.backup_recovery_blocked)
             } }
         }.start()
     }
+}
+
+// The isolated restore process must not open theme preferences or the host database.
+internal fun restoreStatusView(context: Context): ScrollView = ScrollView(context).apply {
+    val inset = (24 * resources.displayMetrics.density).roundToInt()
+    isFillViewport = true
+    setPadding(inset, inset, inset, inset)
+    setOnApplyWindowInsetsListener { view, insets ->
+        val safe = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+        view.setPadding(inset + safe.left, inset + safe.top, inset + safe.right, inset + safe.bottom)
+        insets
+    }
+    addView(LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        addView(ProgressBar(context).apply { id = android.R.id.progress })
+        addView(TextView(context).apply {
+            id = android.R.id.message
+            maxWidth = (520 * resources.displayMetrics.density).roundToInt()
+            gravity = Gravity.CENTER
+            textSize = 16f
+            setPadding(0, inset / 2, 0, 0)
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            setText(R.string.backup_restoring)
+        })
+    })
 }

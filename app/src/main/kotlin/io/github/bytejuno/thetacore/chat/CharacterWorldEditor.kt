@@ -72,7 +72,6 @@ internal fun WorldEditorItem(index: Int, entry: EditableLore, busy: Boolean, rem
 internal fun WorldTestSheet(story: CharacterChat, close: () -> Unit) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
-    val inset = if (LocalThetaThemeTokens.current.hyper) 0.dp else 16.dp
     var input by remember { mutableStateOf("") }
     var preview by remember(story) { mutableStateOf<LorePreview?>(null) }
     var draw by remember(story) { mutableIntStateOf(0) }
@@ -84,7 +83,7 @@ internal fun WorldTestSheet(story: CharacterChat, close: () -> Unit) {
         preview = withContext(Dispatchers.Default) { story.world(sample.lines().takeLast(64), null) }
     }
     ThetaBottomSheet(onDismissRequest = close, skipPartiallyExpanded = true) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = inset)) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.get(R.string.character_world_title), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 ThetaTextButton(onClick = close) { Text(strings.get(R.string.chat_close)) }

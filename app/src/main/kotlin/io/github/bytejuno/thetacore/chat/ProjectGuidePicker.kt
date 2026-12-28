@@ -34,8 +34,7 @@ internal fun ProjectGuidePicker(directory: String, draft: String, dismiss: () ->
         } catch (cancel: CancellationException) { throw cancel }
         catch (_: Exception) { failed = true }
     }
-    val inset = if (LocalThetaThemeTokens.current.hyper) 0.dp else 16.dp
-    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = inset),
+    Column(Modifier.fillMaxWidth().navigationBarsPadding(),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(strings.get(R.string.project_guide_import), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)

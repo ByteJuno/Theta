@@ -124,8 +124,7 @@ internal fun SessionGroupFilters(
             expanded = false
             if (filter != selected) select(filter)
         }
-        Column(Modifier.fillMaxWidth().navigationBarsPadding()
-            .padding(horizontal = if (tokens.hyper) 0.dp else 16.dp)) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.get(R.string.group_switch), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 Text(count, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)

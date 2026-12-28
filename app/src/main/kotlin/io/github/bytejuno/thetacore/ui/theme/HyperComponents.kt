@@ -42,6 +42,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
@@ -72,7 +74,6 @@ import top.yukonga.miuix.kmp.basic.Slider as MiuixSlider
 import top.yukonga.miuix.kmp.basic.SliderDefaults as MiuixSliderDefaults
 import top.yukonga.miuix.kmp.basic.Switch as MiuixSwitch
 import top.yukonga.miuix.kmp.basic.SwitchDefaults as MiuixSwitchDefaults
-import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Hide
 import top.yukonga.miuix.kmp.icon.symbol.Show
@@ -104,6 +105,16 @@ internal fun Modifier.hyperPressScale(enabled: Boolean, source: InteractionSourc
     return this.pressable(interactionSource = mutable, indication = feedback, delay = null)
 }
 
+/** A single toggle owner supplies feedback, even when its indicator is decorative. */
+@Composable
+internal fun withToggleFeedback(onChange: (Boolean) -> Unit): (Boolean) -> Unit {
+    val haptic = LocalHapticFeedback.current
+    return { next ->
+        haptic.performHapticFeedback(if (next) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+        onChange(next)
+    }
+}
+
 /** With a null callback the parent settings row owns the action and switch semantics. */
 @Composable
 internal fun ThetaSwitch(
@@ -113,7 +124,7 @@ internal fun ThetaSwitch(
     modifier: Modifier = Modifier,
 ) {
     if (!LocalThetaThemeTokens.current.hyper) {
-        Switch(checked, onCheckedChange, modifier = modifier, enabled = enabled)
+        Switch(checked, onCheckedChange?.let { withToggleFeedback(it) }, modifier = modifier, enabled = enabled)
         return
     }
     val colors = MaterialTheme.colorScheme
@@ -137,7 +148,6 @@ internal fun ThetaSwitch(
             enabled = enabled,
         ) }
     } else {
-        val haptic = LocalHapticFeedback.current
         val source = remember { MutableInteractionSource() }
         Box(
             modifier = modifier
@@ -149,10 +159,7 @@ internal fun ThetaSwitch(
                     indication = null,
                     enabled = enabled,
                     role = Role.Switch,
-                    onValueChange = { next ->
-                        haptic.performHapticFeedback(if (next) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
-                        onCheckedChange(next)
-                    },
+                    onValueChange = withToggleFeedback(onCheckedChange),
                 ),
             contentAlignment = Alignment.Center,
         ) {
@@ -176,7 +183,7 @@ internal fun ThetaCheckbox(
     enabled: Boolean = true,
 ) {
     if (!LocalThetaThemeTokens.current.hyper) {
-        Checkbox(checked = checked, onCheckedChange = onCheckedChange, modifier = modifier, enabled = enabled)
+        Checkbox(checked = checked, onCheckedChange = onCheckedChange?.let { withToggleFeedback(it) }, modifier = modifier, enabled = enabled)
         return
     }
     val colors = MaterialTheme.colorScheme
@@ -201,7 +208,6 @@ internal fun ThetaCheckbox(
             enabled = enabled,
         ) }
     } else {
-        val haptic = LocalHapticFeedback.current
         val source = remember { MutableInteractionSource() }
         Box(
             modifier = modifier
@@ -213,10 +219,7 @@ internal fun ThetaCheckbox(
                     indication = null,
                     enabled = enabled,
                     role = Role.Checkbox,
-                    onValueChange = { next ->
-                        haptic.performHapticFeedback(if (next) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
-                        onCheckedChange(next)
-                    },
+                    onValueChange = withToggleFeedback(onCheckedChange),
                 ),
             contentAlignment = Alignment.Center,
         ) {
@@ -634,31 +637,39 @@ internal fun ThetaSegmentedTabs(
     val colors = MaterialTheme.colorScheme
     val count = labels.size.coerceAtLeast(1)
     val clampedIndex = selectedIndex.coerceIn(0, count - 1)
+    val haptic = LocalHapticFeedback.current
+    val largeText = LocalDensity.current.fontScale >= 1.2f
+    val compactLabels = compact || largeText
+    val select: (Int) -> Unit = { index ->
+        if (index != clampedIndex) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        onSelect(index)
+    }
     if (!LocalThetaThemeTokens.current.hyper) {
         Column(modifier.fillMaxWidth()) {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(contentPadding)) {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(contentPadding).height(IntrinsicSize.Min)) {
                 labels.forEachIndexed { index, label ->
                     val selected = index == clampedIndex
                     SegmentedButton(
                         selected = selected,
-                        onClick = { onSelect(index) },
+                        onClick = { select(index) },
                         enabled = enabled,
                         shape = SegmentedButtonDefaults.itemShape(index = index, count = count),
                         // Compact tabs omit the check mark, so give their selection a distinct fill.
-                        colors = if (compact) SegmentedButtonDefaults.colors(
+                        colors = if (compactLabels) SegmentedButtonDefaults.colors(
                             activeContainerColor = colors.onSurface.copy(alpha = 0.16f),
                             activeContentColor = colors.onSurface,
                             inactiveContentColor = colors.onSurfaceVariant,
                         ) else SegmentedButtonDefaults.colors(),
-                        icon = { if (!compact) SegmentedButtonDefaults.Icon(selected) },
-                        contentPadding = if (compact) PaddingValues(horizontal = 4.dp) else SegmentedButtonDefaults.ContentPadding,
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { role = Role.Tab },
+                        icon = { if (!compactLabels) SegmentedButtonDefaults.Icon(selected) },
+                        contentPadding = if (compactLabels) PaddingValues(horizontal = 4.dp) else SegmentedButtonDefaults.ContentPadding,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).fillMaxHeight().semantics { role = Role.Tab },
                         label = {
                             Text(
                                 label,
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                maxLines = 1,
+                                textAlign = TextAlign.Center,
+                                maxLines = if (largeText) 2 else 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         },
@@ -697,7 +708,6 @@ internal fun ThetaSegmentedTabs(
                         .squircleBorder(0.5.dp, activeRim, cornerRadius = indicatorCorner)
                         .squircleSurface(color = activeBg, cornerRadius = indicatorCorner),
                 )
-                val haptic = LocalHapticFeedback.current
                 Row(
                     modifier = Modifier.fillMaxWidth().selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(gap),
@@ -716,12 +726,9 @@ internal fun ThetaSegmentedTabs(
                                     role = Role.Tab,
                                     interactionSource = source,
                                     indication = null,
-                                    onClick = {
-                                        if (!selected) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onSelect(index)
-                                    },
+                                    onClick = { select(index) },
                                 )
-                                .padding(horizontal = if (compact) 4.dp else 10.dp, vertical = 7.dp),
+                                .padding(horizontal = if (compactLabels) 4.dp else 10.dp, vertical = 7.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -733,7 +740,8 @@ internal fun ThetaSegmentedTabs(
                                     selected -> colors.onSurface
                                     else -> colors.onSurfaceVariant
                                 },
-                                maxLines = 1,
+                                textAlign = TextAlign.Center,
+                                maxLines = if (largeText) 2 else 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -1011,7 +1019,12 @@ internal fun ThetaAbovePopupMenu(
     val density = LocalDensity.current
     val gapPx = with(density) { gap.roundToPx() }
     val marginPx = with(density) { 8.dp.roundToPx() }
-    val positionProvider = remember(boundaryTopWindowPx, gapPx, marginPx) {
+    val topInset = WindowInsets.safeDrawing.getTop(density) + marginPx
+    val availableHeight = with(density) {
+        if (boundaryTopWindowPx > 0) (boundaryTopWindowPx - topInset - gapPx).toDp().coerceAtLeast(48.dp)
+        else Dp.Infinity
+    }
+    val positionProvider = remember(boundaryTopWindowPx, gapPx, marginPx, topInset) {
         object : PopupPositionProvider {
             override fun calculatePosition(
                 anchorBounds: IntRect,
@@ -1021,8 +1034,8 @@ internal fun ThetaAbovePopupMenu(
             ): IntOffset {
                 val anchorTop = if (boundaryTopWindowPx > 0) minOf(anchorBounds.top, boundaryTopWindowPx) else anchorBounds.top
                 val targetBottom = anchorTop - gapPx
-                val maxY = (windowSize.height - popupContentSize.height - marginPx).coerceAtLeast(marginPx)
-                val y = (targetBottom - popupContentSize.height).coerceIn(marginPx, maxY)
+                val maxY = (windowSize.height - popupContentSize.height - marginPx).coerceAtLeast(topInset)
+                val y = (targetBottom - popupContentSize.height).coerceIn(topInset, maxY)
                 val rawX = if (layoutDirection == LayoutDirection.Ltr) anchorBounds.left else anchorBounds.right - popupContentSize.width
                 val maxX = (windowSize.width - popupContentSize.width - marginPx).coerceAtLeast(marginPx)
                 val x = rawX.coerceIn(marginPx, maxX)
@@ -1041,7 +1054,7 @@ internal fun ThetaAbovePopupMenu(
             properties = PopupProperties(focusable = true),
         ) {
             Surface(
-                modifier = modifier.widthIn(min = 180.dp, max = 280.dp),
+                modifier = Modifier.heightIn(max = availableHeight).then(modifier).widthIn(min = 180.dp, max = 280.dp),
                 shape = tokens.shape(Corner.TILE),
                 color = container,
                 tonalElevation = tonal,
@@ -1097,7 +1110,7 @@ private fun Md3Dialog(
     ThetaPageWindow {
         AlertDialog(
             onDismissRequest = onDismissRequest,
-            modifier = if (wide) Modifier.fillMaxWidth(0.92f).widthIn(max = SettingsWideDialogMaxWidth)
+            modifier = if (wide) Modifier.widthIn(max = SettingsWideDialogMaxWidth).fillMaxWidth(0.92f)
             else Modifier.widthIn(max = SettingsDialogMaxWidth),
             properties = if (wide) DialogProperties(usePlatformDefaultWidth = false) else DialogProperties(),
             shape = thetaShape(Corner.SHEET),
@@ -1106,6 +1119,7 @@ private fun Md3Dialog(
             text = { Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), content = content) },
             confirmButton = {
                 if (confirmLabel != null && onConfirm != null) ThetaPrimaryButton(
+                    modifier = Modifier.heightIn(min = 48.dp),
                     onClick = onConfirm,
                     enabled = confirmEnabled,
                     containerColor = if (destructive) colors.error else Color.Unspecified,
@@ -1113,7 +1127,7 @@ private fun Md3Dialog(
                 ) { Text(confirmLabel) }
             },
             dismissButton = if (dismissLabel != null && onDismiss != null) {
-                { ThetaTextButton(enabled = dismissEnabled, onClick = onDismiss) { Text(dismissLabel) } }
+                { ThetaTextButton(modifier = Modifier.heightIn(min = 48.dp), enabled = dismissEnabled, onClick = onDismiss) { Text(dismissLabel) } }
             } else null,
         )
     }
@@ -1136,9 +1150,6 @@ private fun MiuixDialog(
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
     val dialogBg = thetaPopupSurfaceColors(colors, isDark).container
-    val secondaryBg = if (isDark) colors.surfaceContainerHighest else colors.surfaceContainerHigh
-    val confirmBg = if (destructive) colors.error else colors.primary
-    val confirmFg = if (destructive) colors.onError else colors.onPrimary
     val dialogBody: @Composable () -> Unit = {
         CompositionLocalProvider(
             LocalContentColor provides colors.onSurface,
@@ -1150,39 +1161,9 @@ private fun MiuixDialog(
                 Column(Modifier.fillMaxWidth().weight(1f, fill = false),
                     verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
                 if ((dismissLabel != null && onDismiss != null) || (confirmLabel != null && onConfirm != null)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        if (dismissLabel != null && onDismiss != null) {
-                            MiuixTextButton(
-                                text = dismissLabel,
-                                onClick = onDismiss,
-                                enabled = dismissEnabled,
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                colors = MiuixButtonDefaults.textButtonColors(
-                                    color = secondaryBg,
-                                    disabledColor = secondaryBg.copy(alpha = 0.5f),
-                                    textColor = colors.onSurface,
-                                    disabledTextColor = colors.disabledContentColor,
-                                ),
-                            )
-                        }
-                        if (confirmLabel != null && onConfirm != null) {
-                            MiuixTextButton(
-                                text = confirmLabel,
-                                onClick = onConfirm,
-                                enabled = confirmEnabled,
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                colors = MiuixButtonDefaults.textButtonColorsPrimary(
-                                    color = confirmBg,
-                                    disabledColor = confirmBg.copy(alpha = 0.38f),
-                                    textColor = confirmFg,
-                                    disabledTextColor = confirmFg.copy(alpha = 0.6f),
-                                ),
-                            )
-                        }
-                    }
+                    HyperDialogActions(
+                        confirmLabel, onConfirm, confirmEnabled, dismissLabel, onDismiss, dismissEnabled, destructive,
+                    )
                 }
             }
         }
@@ -1210,19 +1191,40 @@ private fun HyperDialogActions(
     destructive: Boolean,
 ) {
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    val buttonPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+    val labels = listOfNotNull(dismissLabel?.takeIf { onDismiss != null }, confirmLabel?.takeIf { onConfirm != null })
+    ThetaPairedActions(labels, Modifier.padding(top = 4.dp), horizontalPadding = 12.dp) { button ->
         if (dismissLabel != null && onDismiss != null) ThetaTonalButton(
-            onClick = onDismiss,
-            modifier = Modifier.weight(1f),
-            enabled = dismissEnabled,
-        ) { Text(dismissLabel) }
+            onClick = onDismiss, modifier = button, enabled = dismissEnabled, contentPadding = buttonPadding,
+        ) { Text(dismissLabel, textAlign = TextAlign.Center) }
         if (confirmLabel != null && onConfirm != null) ThetaPrimaryButton(
-            onClick = onConfirm,
-            modifier = Modifier.weight(1f),
-            enabled = confirmEnabled,
+            onClick = onConfirm, modifier = button, enabled = confirmEnabled, contentPadding = buttonPadding,
             containerColor = if (destructive) colors.error else Color.Unspecified,
             contentColor = if (destructive) colors.onError else Color.Unspecified,
-        ) { Text(confirmLabel) }
+        ) { Text(confirmLabel, textAlign = TextAlign.Center) }
+    }
+}
+
+/** Keep both actions readable when translated text no longer fits in two equal columns. */
+@Composable
+internal fun ThetaPairedActions(
+    labels: List<String>,
+    modifier: Modifier = Modifier,
+    horizontalPadding: Dp = 24.dp,
+    actions: @Composable (Modifier) -> Unit,
+) {
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.titleMedium
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val halfWidth = with(LocalDensity.current) { ((maxWidth - 8.dp) / 2 - horizontalPadding * 2).roundToPx() }
+        val stacked = labels.size > 1 && labels.any { measurer.measure(it, style).size.width > halfWidth }
+        if (stacked) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { actions(Modifier.fillMaxWidth()) }
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                actions(Modifier.weight(1f))
+            }
+        }
     }
 }
 
@@ -1239,63 +1241,15 @@ internal fun ThetaConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    if (!LocalThetaThemeTokens.current.hyper) {
-        Md3Dialog(title, onDismiss, confirmLabel, onConfirm, confirmEnabled, dismissLabel, onDismiss, dismissEnabled, destructive) {
-            Text(message)
-        }
-        return
-    }
-    val colors = MaterialTheme.colorScheme
-    val isDark = colors.surface.luminance() < 0.5f
-    val dialogBg = thetaPopupSurfaceColors(colors, isDark).container
-    val secondaryBg = if (isDark) colors.surfaceContainerHighest else colors.surfaceContainerHigh
-    val confirmBg = if (destructive) colors.error else colors.primary
-    val confirmFg = if (destructive) colors.onError else colors.onPrimary
-    val buttons: @Composable () -> Unit = {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            MiuixTextButton(
-                text = dismissLabel,
-                onClick = onDismiss,
-                enabled = dismissEnabled,
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                colors = MiuixButtonDefaults.textButtonColors(
-                    color = secondaryBg,
-                    disabledColor = secondaryBg.copy(alpha = 0.5f),
-                    textColor = colors.onSurface,
-                    disabledTextColor = colors.disabledContentColor,
-                ),
-            )
-            MiuixTextButton(
-                text = confirmLabel,
-                onClick = onConfirm,
-                enabled = confirmEnabled,
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                colors = MiuixButtonDefaults.textButtonColorsPrimary(
-                    color = confirmBg,
-                    disabledColor = confirmBg.copy(alpha = 0.38f),
-                    textColor = confirmFg,
-                    disabledTextColor = confirmFg.copy(alpha = 0.6f),
-                ),
-            )
-        }
-    }
-    ThetaPageWindow {
-        WithSafeSquircle {
-            WindowDialog(
-                show = true,
-                title = title,
-                titleColor = colors.onSurface,
-                summary = message,
-                summaryColor = colors.onSurfaceVariant,
-                backgroundColor = dialogBg,
-                maxWidth = SettingsDialogMaxWidth,
-                onDismissRequest = onDismiss,
-                content = buttons,
-            )
-        }
+    ThetaDialog(
+        title = title, onDismissRequest = onDismiss, confirmLabel = confirmLabel, onConfirm = onConfirm,
+        confirmEnabled = confirmEnabled, dismissLabel = dismissLabel, dismissEnabled = dismissEnabled,
+        destructive = destructive,
+    ) {
+        Text(
+            message, Modifier.verticalScroll(rememberScrollState()),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -1306,17 +1260,19 @@ internal fun ThetaBottomSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     skipPartiallyExpanded: Boolean = false,
+    horizontalInset: Dp = 16.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     when (LocalThetaThemeTokens.current.uiStyle) {
-        UiStyle.HYPER -> MiuixBottomSheet(onDismissRequest, modifier, content)
-        UiStyle.MATERIAL3 -> Md3BottomSheet(onDismissRequest, modifier, skipPartiallyExpanded, content)
+        UiStyle.HYPER -> MiuixBottomSheet(onDismissRequest, modifier, horizontalInset, content)
+        UiStyle.MATERIAL3 -> Md3BottomSheet(onDismissRequest, modifier, skipPartiallyExpanded, horizontalInset, content)
     }
 }
 
 @Composable
 private fun MiuixBottomSheet(
-    onDismissRequest: () -> Unit, modifier: Modifier, content: @Composable ColumnScope.() -> Unit,
+    onDismissRequest: () -> Unit, modifier: Modifier, horizontalInset: Dp,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
@@ -1334,7 +1290,7 @@ private fun MiuixBottomSheet(
                     LocalContentColor provides colors.onSurface,
                     LocalThetaInGlassOverlay provides true,
                 ) {
-                    Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 20.dp, vertical = 12.dp), content = content)
+                    Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = horizontalInset, vertical = 12.dp), content = content)
                 }
             }
         }
@@ -1344,18 +1300,20 @@ private fun MiuixBottomSheet(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Md3BottomSheet(
-    onDismissRequest: () -> Unit, modifier: Modifier, skipPartiallyExpanded: Boolean, content: @Composable ColumnScope.() -> Unit,
+    onDismissRequest: () -> Unit, modifier: Modifier, skipPartiallyExpanded: Boolean, horizontalInset: Dp,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     ThetaPageWindow {
         ModalBottomSheet(
             onDismissRequest = onDismissRequest,
             modifier = modifier,
+            sheetMaxWidth = SettingsBottomSheetMaxWidth,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = skipPartiallyExpanded),
             shape = LocalThetaThemeTokens.current.sheetShape,
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             dragHandle = { BottomSheetDefaults.DragHandle() },
         ) {
-            Column(Modifier.fillMaxWidth().imePadding(), content = content)
+            Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = horizontalInset), content = content)
         }
     }
 }

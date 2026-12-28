@@ -43,7 +43,6 @@ import io.github.bytejuno.thetacore.sdk.HookRuntimeState
 import io.github.bytejuno.thetacore.sdk.HookSlotStatus
 import io.github.bytejuno.thetacore.sdk.SettingsPage
 import io.github.bytejuno.thetacore.settings.LocalSettingsOverscrollCallback
-import io.github.bytejuno.thetacore.settings.LocalSettingsSidePadding
 import io.github.bytejuno.thetacore.settings.LocalSettingsTopBarPadding
 import io.github.bytejuno.thetacore.settings.Md3SettingsShell
 import io.github.bytejuno.thetacore.settings.MiuixSettingsShell
@@ -54,8 +53,7 @@ import io.github.bytejuno.thetacore.settings.SettingsReadingWidth
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
 import io.github.bytejuno.thetacore.settings.UnclippedVerticalScroll
-import top.yukonga.miuix.kmp.utils.overScrollVertical
-import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import io.github.bytejuno.thetacore.settings.settingsContentInset
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaRowArrow
@@ -69,6 +67,8 @@ import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.utils.overScrollVertical
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 import io.github.bytejuno.thetacore.plugin.formatSlashCommandLabel
 import io.github.bytejuno.thetacore.plugin.pluginCapabilityOwnerKey
@@ -108,10 +108,10 @@ internal fun PluginDetailScreen(
     capabilities.revision // Subscribe to preference updates so switches recompute immediately.
 
     val innerBody: @Composable () -> Unit = {
-        val sidePadding = LocalSettingsSidePadding.current
+        val sidePadding = settingsContentInset()
         Column(
             Modifier.fillMaxWidth()
-                .padding(start = sidePadding + tokens.pageInset, end = sidePadding + tokens.pageInset, top = 10.dp, bottom = 24.dp),
+                .padding(start = sidePadding, end = sidePadding, top = 10.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(tokens.contentGap),
         ) {
                 // 1. Overview

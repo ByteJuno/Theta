@@ -35,6 +35,7 @@ import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsCodeBlock
 import io.github.bytejuno.thetacore.settings.SettingsHeaderTextAction
 import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
+import io.github.bytejuno.thetacore.settings.settingsContentInset
 import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
@@ -194,11 +195,11 @@ internal fun PluginsScreen(
                 } else {
                     // Exactly one vertical scroll owner; filters wrap instead of creating a second scroll node.
                     val topBarPad = io.github.bytejuno.thetacore.settings.LocalSettingsTopBarPadding.current.calculateTopPadding()
-                    val sidePadding = io.github.bytejuno.thetacore.settings.LocalSettingsSidePadding.current
+                    val sidePadding = settingsContentInset()
                     Column(Modifier.fillMaxSize()
                         .then(scrollModifier)
                         .verticalScroll(scrollState)
-                        .padding(start = sidePadding + tokens.pageInset, end = sidePadding + tokens.pageInset, top = topBarPad + 10.dp, bottom = 24.dp),
+                        .padding(start = sidePadding, end = sidePadding, top = topBarPad + 10.dp, bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(tokens.contentGap)) {
                         val hasPendingRestart = manager.hasPendingRestart || plugins.any(manager::needsRestart)
                         if (hasPendingRestart) {

@@ -198,6 +198,19 @@ internal fun ThetaMotionTarget(active: Boolean, modifier: Modifier = Modifier, c
     }
 }
 
+/** Keep the departing tab visible for the transition but retire its controls and windows. */
+@Composable
+internal fun <T> ThetaTabContent(
+    selection: T,
+    modifier: Modifier = Modifier,
+    content: @Composable (T) -> Unit,
+) {
+    val style = LocalThetaThemeTokens.current.uiStyle
+    AnimatedContent(selection, modifier = modifier, transitionSpec = { thetaSessionCrossfade(style) }) { item ->
+        ThetaMotionTarget(item == selection) { content(item) }
+    }
+}
+
 /** Only host-owned routes enter this container; plugin content stays outside its lifetime. */
 @Composable
 internal fun ThetaHostRoutes(showPlugins: Boolean, content: @Composable (Boolean) -> Unit) {

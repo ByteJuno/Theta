@@ -19,7 +19,6 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.notification.TaskChannel
 import io.github.bytejuno.thetacore.settings.*
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaPageActive
-import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaBottomSheet
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.uiStrings
@@ -43,8 +42,7 @@ internal fun TaskHealthSheet(tasks: List<ScheduledTask>, dismiss: () -> Unit) {
         onPauseOrDispose { }
     }
     ThetaBottomSheet(onDismissRequest = dismiss, skipPartiallyExpanded = true) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding()
-            .padding(horizontal = if (LocalThetaThemeTokens.current.hyper) 0.dp else 16.dp),
+        Column(Modifier.fillMaxWidth().navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.get(R.string.task_health_title), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)

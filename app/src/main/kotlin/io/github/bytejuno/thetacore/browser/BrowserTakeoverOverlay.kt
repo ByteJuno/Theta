@@ -11,10 +11,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -171,14 +173,14 @@ internal fun BrowserReader(controller: SharedBrowserController, state: BrowserCo
                     if (tokens.hyper) {
                         WithSafeSquircle {
                             Box(
-                                Modifier.weight(1f).heightIn(min = 46.dp)
+                                Modifier.weight(1f).heightIn(min = 48.dp)
                                     .squircleSurface(color = tokens.composerContainer, cornerRadius = tokens.capsuleCorner)
                                     .squircleBorder(0.5.dp, colors.outlineVariant.copy(alpha = 0.25f), cornerRadius = tokens.capsuleCorner),
                                 contentAlignment = Alignment.CenterStart,
                             ) { pillContent() }
                         }
                     } else {
-                        Surface(modifier = Modifier.weight(1f).heightIn(min = 46.dp), color = colors.surfaceContainerHigh,
+                        Surface(modifier = Modifier.weight(1f).heightIn(min = 48.dp), color = colors.surfaceContainerHigh,
                             shape = tokens.capsule) { pillContent() }
                     }
                     if (state.loading) BrowserIcon(R.drawable.ic_chat_stop, R.string.browser_read_stop) {
@@ -230,7 +232,9 @@ internal fun BrowserReader(controller: SharedBrowserController, state: BrowserCo
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 page()
                 if (blank && !state.loading) Surface(Modifier.fillMaxSize(), color = LocalThetaThemeTokens.current.canvas) {
-                    Column(Modifier.fillMaxSize().padding(horizontal = 28.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                    Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
                         Surface(shape = CircleShape, color = colors.primaryContainer) {
                             Icon(painterResource(R.drawable.ic_settings_web), null, Modifier.padding(18.dp).size(36.dp),
@@ -271,7 +275,7 @@ private fun RowScope.AddressField(value: TextFieldValue, change: (TextFieldValue
     val iconTint by animateColorAsState(if (focused) colors.primary else colors.onSurfaceVariant, tween(160))
     val fieldContent: @Composable () -> Unit = {
         Row(
-            Modifier.heightIn(min = 44.dp).padding(start = 12.dp, end = if (value.text.isNotEmpty()) 0.dp else 12.dp),
+            Modifier.heightIn(min = 48.dp).padding(start = 12.dp, end = if (value.text.isNotEmpty()) 0.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {

@@ -122,7 +122,6 @@ internal fun ProjectEditor(group: SessionGroup, save: SaveProject, startWithGuid
     val value = remember(input) { runCatching { normalizedProjectInstructions(input) }.getOrNull() }
     val count = input.codePointCount(0, input.length)
     val invalid = value == null || count > PROJECT_INSTRUCTIONS_LIMIT
-    val inset = if (LocalThetaThemeTokens.current.hyper) 0.dp else 16.dp
     if (choosing) {
         ProjectFolderPicker(directory, dismiss = { choosing = false }) {
             directory = it
@@ -143,7 +142,7 @@ internal fun ProjectEditor(group: SessionGroup, save: SaveProject, startWithGuid
             }
             return@ThetaBottomSheet
         }
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = inset)) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.get(R.string.project_settings), Modifier.weight(1f),
                     style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)

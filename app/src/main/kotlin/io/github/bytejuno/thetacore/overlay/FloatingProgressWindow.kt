@@ -498,7 +498,7 @@ internal class FloatingProgressView(
             task?.let(stop)
         }
         val gap = context.dp(8)
-        val actionHeight = context.dp(48)
+        val actionHeight = LayoutParams.WRAP_CONTENT
         controlsRow.addView(supplementButton, LayoutParams(0, actionHeight, 1f).apply { marginEnd = gap })
         controlsRow.addView(openButton, LayoutParams(0, actionHeight, 1f).apply { marginEnd = gap })
         controlsRow.addView(stopButton, LayoutParams(0, actionHeight, 1f))
@@ -514,8 +514,8 @@ internal class FloatingProgressView(
             hint = context.getString(R.string.floating_progress_supplement_hint)
             textSize = 13.5f
             maxLines = 3
-            minHeight = context.dp(44)
-            minimumHeight = context.dp(44)
+            minHeight = context.dp(48)
+            minimumHeight = context.dp(48)
             imeOptions = EditorInfo.IME_ACTION_SEND
             setTextColor(palette.onSurface)
             setHintTextColor(palette.hintText)
@@ -592,8 +592,7 @@ internal class FloatingProgressView(
             textSize = 13f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             isAllCaps = false
-            maxLines = 1
-            isSingleLine = true
+            maxLines = if (resources.configuration.fontScale >= 1.2f) 2 else 1
             ellipsize = TextUtils.TruncateAt.END
             includeFontPadding = false
             gravity = Gravity.CENTER

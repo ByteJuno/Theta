@@ -4,7 +4,6 @@ import io.github.bytejuno.thetacore.ui.plugins.PluginIcon
 import io.github.bytejuno.thetacore.ui.plugins.PluginIconSpec
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
@@ -253,7 +252,7 @@ private fun SettingsGroup(sectionIndex: Int, title: Int, entries: List<SettingsE
             leadingContent = if (destination == SettingsDestination.ABOUT) {
                 {
                     val modifier = if (LocalThetaThemeTokens.current.hyper) {
-                        Modifier.padding(end = 8.dp).size(24.dp)
+                        Modifier.size(24.dp)
                     } else Modifier.size(36.dp)
                     ThetaMascot(modifier)
                 }

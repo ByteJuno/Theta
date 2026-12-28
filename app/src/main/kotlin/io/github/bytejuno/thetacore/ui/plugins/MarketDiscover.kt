@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.UiText
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
+import io.github.bytejuno.thetacore.settings.settingsContentInset
 import io.github.bytejuno.thetacore.ui.theme.ThetaSearchField
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.uiStrings
@@ -124,10 +125,10 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
         sortMarketEntries(filtered, stats, sortOrder)
     }
     val topBarPad = io.github.bytejuno.thetacore.settings.LocalSettingsTopBarPadding.current.calculateTopPadding()
-    val sidePadding = io.github.bytejuno.thetacore.settings.LocalSettingsSidePadding.current
+    val sidePadding = settingsContentInset()
     if (staging) {
         Column(
-            Modifier.fillMaxWidth().padding(start = sidePadding + tokens.pageInset, end = sidePadding + tokens.pageInset, top = topBarPad + 6.dp),
+            Modifier.fillMaxWidth().padding(start = sidePadding, end = sidePadding, top = topBarPad + 6.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(stringResource(R.string.market_downloading))
@@ -139,8 +140,8 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
         Modifier.fillMaxWidth()
             .then(if (tokens.hyper) Modifier.scrollEndHaptic().overScrollVertical() else Modifier),
         contentPadding = PaddingValues(
-            start = sidePadding + tokens.pageInset,
-            end = sidePadding + tokens.pageInset,
+            start = sidePadding,
+            end = sidePadding,
             top = (if (staging) 10.dp else topBarPad + 10.dp),
             bottom = 24.dp,
         ),

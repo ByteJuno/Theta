@@ -37,7 +37,6 @@ private enum class InsightTab(val title: Int) {
 internal fun ChatContextSheet(state: ChatState, actions: ChatUiActions, stats: ChatUsageStats,
     window: Long?, canCompact: Boolean, openSummary: Boolean = false, close: () -> Unit) {
     val strings = uiStrings()
-    val hyper = LocalThetaThemeTokens.current.hyper
     val session = state.sessionId
     val pricing = LocalUsagePricing.current
     val pricingState = pricing?.state?.collectAsState()?.value
@@ -59,7 +58,7 @@ internal fun ChatContextSheet(state: ChatState, actions: ChatUiActions, stats: C
     }
     val scope = rememberCoroutineScope()
     ThetaBottomSheet(onDismissRequest = close, skipPartiallyExpanded = true) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight(0.88f).navigationBarsPadding().padding(horizontal = if (hyper) 0.dp else 16.dp),
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.88f).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.get(R.string.chat_context_usage_title), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)

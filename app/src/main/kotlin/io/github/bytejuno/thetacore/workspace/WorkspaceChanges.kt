@@ -58,7 +58,8 @@ internal class WorkspaceChanges {
             current = current.resolve(part)
             if (Files.isSymbolicLink(current)) return null
         }
-        return relative.toString()
+        // Use the same slash-delimited relative path for the browser, preview and change list.
+        return relative.joinToString("/")
     }
 
     /** Return a completion callback. A failed write never invokes it; preview errors cannot fail a write. */

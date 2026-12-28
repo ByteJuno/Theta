@@ -61,6 +61,7 @@ internal fun GalleryPreview(source: GallerySource, items: List<GeneratedImageGal
             } finally { busy = false }
         }
     }
+    if (!LocalThetaPageActive.current) return
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = LocalThetaThemeTokens.current.canvas) {
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {

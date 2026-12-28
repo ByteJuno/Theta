@@ -97,9 +97,8 @@ internal fun ProjectFolderPicker(initial: String, dismiss: () -> Unit, roots: Li
         return
     }
     val shown = remember(entries, query) { entries.orEmpty().filter { it.name.contains(query.trim(), ignoreCase = true) } }
-    val inset = if (LocalThetaThemeTokens.current.hyper) 0.dp else 16.dp
     ThetaBottomSheet(onDismissRequest = dismiss, skipPartiallyExpanded = true) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = inset),
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding(),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.get(R.string.project_choose), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
