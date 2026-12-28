@@ -18,12 +18,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
-import io.github.bytejuno.thetacore.agent.run.HistoryMatch
-import io.github.bytejuno.thetacore.agent.run.HistoryMatches
-import io.github.bytejuno.thetacore.agent.run.HistoryOutlineTurn
+import io.github.bytejuno.thetacore.agent.run.HistoryOutline
 import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
-import io.github.bytejuno.thetacore.ui.theme.ThetaBottomSheet
+import androidx.compose.runtime.saveable.rememberSaveable
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaPageActive
 import io.github.bytejuno.thetacore.ui.theme.ThetaCircularProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
 import io.github.bytejuno.thetacore.ui.theme.ThetaSearchField
@@ -38,41 +37,55 @@ import kotlinx.coroutines.ensureActive
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Shared by the reader and its inspector. Only the display preference survives recreation. */
+internal class ChatTrailState(val qaOnly: MutableState<Boolean>) {
+    val window = mutableStateOf<ChatState?>(null)
+    val target = mutableStateOf<Long?>(null)
+    val searchMatch = mutableStateOf<Long?>(null)
+    var visibleIndex by mutableStateOf<Long?>(null)
+    var query by mutableStateOf("")
+}
+
 @Composable
-internal fun ChatOutlineSheet(
-    turns: List<ConversationTurnSummary>,
-    qaOnly: Boolean,
-    hasOlder: Boolean,
-    loadingOlder: Boolean,
-    onToggleQaOnly: () -> Unit,
-    onLoadOlder: () -> Unit,
-    onSelectTurn: (ConversationTurnSummary) -> Unit,
-    query: String,
-    onQuery: (String) -> Unit,
-    session: String?,
-    revision: Long,
-    search: (suspend (String, Long, String) -> HistoryMatches)?,
-    read: (suspend (HistoryMatch) -> ChatState)?,
-    onMatch: (HistoryMatch, ChatState) -> Unit,
-    onDismiss: () -> Unit,
-    currentTurnNumber: Int? = null,
-    loadedRange: LongRange = LongRange.EMPTY,
-    readTurn: (suspend (HistoryOutlineTurn) -> ChatState)? = null,
-    onTurnPage: ((ConversationTurnSummary, ChatState) -> Unit)? = null,
-) {
+internal fun rememberChatTrail(sessionId: String?): ChatTrailState {
+    val qaOnly = rememberSaveable(sessionId) { mutableStateOf(false) }
+    return remember(sessionId) { ChatTrailState(qaOnly) }
+}
+
+@Composable
+internal fun ChatTrailPanel(current: ChatState, actions: ChatUiActions, trail: ChatTrailState, onDismiss: () -> Unit) {
+    val session = current.sessionId ?: return
+    val revision = current.historyRevision
+    val state = trail.window.value ?: current
+    val query = trail.query
+    val active = LocalThetaPageActive.current
+    val search = actions.searchHistory
+    val read = actions.readMatch
+    val readTurn = actions.readOutlineTurn
+    var outline by remember(session, revision) { mutableStateOf<HistoryOutline?>(null) }
+    LaunchedEffect(session, revision, active) {
+        if (!active || actions.readOutline == null || readTurn == null) return@LaunchedEffect
+        try {
+            outline = actions.readOutline.invoke(session, revision).takeIf { it.sessionId == session && it.revision == revision }
+        } catch (cancel: CancellationException) { throw cancel }
+        catch (_: Exception) { /* The loaded page remains navigable offline. */ }
+    }
+    val turns = remember(outline, state.messages, state.messageOffset) {
+        outline?.turns?.map { it.toConversationTurnSummary() } ?: buildConversationTurns(state.messages, state.messageOffset)
+    }
+    val currentTurnNumber = resolveCurrentTurnNumber(turns, trail.visibleIndex) ?: turns.lastOrNull()?.turnNumber
+    val loadedRange = state.messageOffset until (state.messageOffset + state.messages.size)
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
-    val isDark = colors.surface.luminance() < 0.5f
     val tokens = LocalThetaThemeTokens.current
     val needle = query.trim()
     val listState = rememberLazyListState()
-    var openingTurn by remember { mutableStateOf<ConversationTurnSummary?>(null) }
-    var openError by remember { mutableStateOf<Int?>(null) }
-    val latestOnTurnPage by rememberUpdatedState(onTurnPage)
+    var openingTurn by remember(session, revision, query) { mutableStateOf<ConversationTurnSummary?>(null) }
+    var openError by remember(session, revision, query) { mutableStateOf<Int?>(null) }
     val latestOnDismiss by rememberUpdatedState(onDismiss)
 
-    LaunchedEffect(openingTurn) {
+    LaunchedEffect(openingTurn, active) {
+        if (!active) return@LaunchedEffect
         val selected = openingTurn ?: return@LaunchedEffect
         val outlineTurn = selected.outlineTurn ?: run {
             openingTurn = null
@@ -90,7 +103,9 @@ internal fun ChatOutlineSheet(
                     page.historyRevision == outlineTurn.revision &&
                     outlineTurn.absoluteIndex - page.messageOffset in 0L until page.messages.size.toLong(),
             )
-            latestOnTurnPage?.invoke(selected, page)
+            trail.searchMatch.value = null
+            trail.window.value = page
+            trail.target.value = selected.absoluteIndex
             openingTurn = null
             latestOnDismiss()
         } catch (cancel: CancellationException) {
@@ -101,142 +116,129 @@ internal fun ChatOutlineSheet(
         }
     }
 
-    ThetaBottomSheet(
-        onDismissRequest = onDismiss,
-        skipPartiallyExpanded = true,
-    ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+    Column(Modifier.fillMaxSize().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    strings.get(R.string.chat_nav_outline_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                if (currentTurnNumber != null && turns.isNotEmpty()) {
-                    Surface(
-                        shape = CircleShape,
-                        color = colors.primary.copy(alpha = 0.12f),
-                    ) {
-                        Text(
-                            strings.get(R.string.chat_nav_outline_progress, currentTurnNumber, turns.size),
-                            Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.primary,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                }
-                Spacer(Modifier.weight(1f))
-                ThetaFilterChip(
-                    selected = qaOnly,
-                    onClick = onToggleQaOnly,
-                    label = strings.get(R.string.chat_nav_qa_only),
-                )
-            }
-
-            ThetaSearchField(query, { if (it.length <= 512) onQuery(it) }, strings.get(R.string.chat_nav_search_hint))
-
-            if (needle.isNotEmpty() && session != null && search != null && read != null) {
-                key(session, revision, needle) {
-                    ConversationMatches(session, revision, needle, search, read, onMatch)
-                }
-                return@Column
-            }
-            val filtered = remember(turns, query) { filterConversationTurns(turns, query) }
-            LaunchedEffect(filtered, currentTurnNumber, needle.isEmpty()) {
-                if (needle.isEmpty() && currentTurnNumber != null) {
-                    val currentIdx = filtered.indexOfFirst { it.turnNumber == currentTurnNumber }
-                    if (currentIdx >= 0) {
-                        listState.scrollToItem((currentIdx - 2).coerceAtLeast(0))
-                    }
-                }
-            }
-
-            if (openingTurn != null) {
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
+            if (currentTurnNumber != null && turns.isNotEmpty()) {
+                Surface(
+                    shape = CircleShape,
+                    color = colors.primary.copy(alpha = 0.12f),
                 ) {
-                    ThetaCircularProgress(size = 16.dp, strokeWidth = 2.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Text(strings.get(R.string.chat_nav_search_opening), style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-            openError?.let { errorRes ->
-                ThetaTextButton(
-                    onClick = { openError = null },
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                ) {
-                    Text(strings.get(errorRes), style = MaterialTheme.typography.labelMedium, color = colors.error)
-                }
-            }
-
-            if (hasOlder) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                    ThetaTextButton(enabled = !loadingOlder, onClick = onLoadOlder) {
-                        if (loadingOlder) {
-                            ThetaCircularProgress(size = 14.dp, strokeWidth = 2.dp)
-                            Spacer(Modifier.width(6.dp))
-                        }
-                        Text(
-                            strings.get(if (loadingOlder) R.string.chat_nav_loading_older else R.string.chat_nav_load_older_search),
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    }
-                }
-            }
-
-            if (filtered.isEmpty()) {
-                Box(Modifier.fillMaxWidth().padding(vertical = 28.dp), contentAlignment = Alignment.Center) {
                     Text(
-                        strings.get(R.string.chat_nav_no_matches),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.onSurfaceVariant,
+                        strings.get(R.string.chat_nav_outline_progress, currentTurnNumber, turns.size),
+                        Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.primary,
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
-            } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .heightIn(max = 420.dp)
-                        .then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(filtered, key = { it.absoluteIndex }) { turn ->
-                        val isCurrent = currentTurnNumber != null && turn.turnNumber == currentTurnNumber
-                        OutlineTurnRow(
-                            turn = turn,
-                            isCurrent = isCurrent,
-                            enabled = openingTurn == null,
-                            onClick = {
-                                openError = null
-                                val canCrossPage = turn.absoluteIndex !in loadedRange &&
-                                    turn.outlineTurn != null &&
-                                    readTurn != null &&
-                                    onTurnPage != null
-                                if (canCrossPage) {
-                                    openingTurn = turn
-                                } else {
-                                    onSelectTurn(turn)
-                                    onDismiss()
-                                }
-                            },
-                        )
+            }
+            Spacer(Modifier.weight(1f))
+            ThetaFilterChip(
+                selected = trail.qaOnly.value,
+                onClick = { trail.qaOnly.value = !trail.qaOnly.value },
+                label = strings.get(R.string.chat_nav_qa_only),
+            )
+        }
+
+        ThetaSearchField(query, { if (it.length <= 512) trail.query = it }, strings.get(R.string.chat_nav_search_hint))
+
+        if (needle.isNotEmpty() && search != null && read != null) {
+            key(session, revision, needle) {
+                if (active) ConversationMatches(session, revision, needle, search, read) { hit, page ->
+                    trail.qaOnly.value = false
+                    trail.searchMatch.value = hit.absoluteIndex
+                    trail.window.value = page
+                    trail.target.value = hit.absoluteIndex
+                    onDismiss()
+                }
+            }
+            return@Column
+        }
+        val filtered = remember(turns, query) { filterConversationTurns(turns, query) }
+        LaunchedEffect(filtered, currentTurnNumber, needle.isEmpty()) {
+            if (needle.isEmpty() && currentTurnNumber != null) {
+                val currentIdx = filtered.indexOfFirst { it.turnNumber == currentTurnNumber }
+                if (currentIdx >= 0) {
+                    listState.scrollToItem((currentIdx - 2).coerceAtLeast(0))
+                }
+            }
+        }
+
+        if (openingTurn != null) {
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                ThetaCircularProgress(size = 16.dp, strokeWidth = 2.dp)
+                Spacer(Modifier.width(10.dp))
+                Text(strings.get(R.string.chat_nav_search_opening), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        openError?.let { errorRes ->
+            ThetaTextButton(
+                onClick = { openError = null },
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            ) {
+                Text(strings.get(errorRes), style = MaterialTheme.typography.labelMedium, color = colors.error)
+            }
+        }
+
+        if (outline == null && state.older != null) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                ThetaTextButton(enabled = !state.loadingOlder, onClick = actions.older) {
+                    if (state.loadingOlder) {
+                        ThetaCircularProgress(size = 14.dp, strokeWidth = 2.dp)
+                        Spacer(Modifier.width(6.dp))
                     }
+                    Text(
+                        strings.get(if (state.loadingOlder) R.string.chat_nav_loading_older else R.string.chat_nav_load_older_search),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+        }
+
+        if (filtered.isEmpty()) {
+            Box(Modifier.fillMaxWidth().padding(vertical = 28.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    strings.get(if (needle.isEmpty()) R.string.chat_nav_empty_trail else R.string.chat_nav_no_matches),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+        } else {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(filtered, key = { it.absoluteIndex }) { turn ->
+                    val isCurrent = currentTurnNumber != null && turn.turnNumber == currentTurnNumber
+                    OutlineTurnRow(
+                        turn = turn,
+                        isCurrent = isCurrent,
+                        enabled = openingTurn == null,
+                        onClick = {
+                            openError = null
+                            val canCrossPage = turn.absoluteIndex !in loadedRange &&
+                                turn.outlineTurn != null &&
+                                readTurn != null
+                            if (canCrossPage) {
+                                openingTurn = turn
+                            } else {
+                                trail.target.value = turn.absoluteIndex
+                                onDismiss()
+                            }
+                        },
+                    )
                 }
             }
         }

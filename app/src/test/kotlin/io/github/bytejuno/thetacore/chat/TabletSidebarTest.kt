@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasSetTextAction
@@ -123,7 +124,8 @@ class TabletSidebarTest {
         rule.onNodeWithText(details).assertIsDisplayed()
         rule.onNode(isDialog()).assertDoesNotExist()
         rule.onNodeWithContentDescription(if (both) collapse else menu).assertIsDisplayed()
-        rule.onNode(hasSetTextAction()).assertIsDisplayed()
+        rule.onAllNodes(hasSetTextAction()).assertCountEquals(2)
+        rule.onNodeWithText(activity.getString(R.string.chat_nav_outline)).assertIsDisplayed()
         rule.onNodeWithContentDescription(activity.getString(R.string.chat_close)).performClick()
         rule.onNodeWithText(details).assertDoesNotExist()
         rule.onNodeWithContentDescription(collapse).assertIsDisplayed()

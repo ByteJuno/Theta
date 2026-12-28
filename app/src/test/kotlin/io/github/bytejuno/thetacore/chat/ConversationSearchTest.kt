@@ -38,10 +38,10 @@ import org.robolectric.annotation.GraphicsMode
 class ConversationSearchTest {
     @get:Rule val rule = createEmptyComposeRule()
 
-    private fun capture(name: String, sheet: Boolean = false) {
+    private fun capture(name: String) {
         val dir = System.getenv("THETA_UI_EVIDENCE") ?: return
         File(dir, "search-$name.png").outputStream().use {
-            val target = if (sheet) rule.onNode(isDialog()) else rule.onRoot()
+            val target = rule.onRoot()
             check(target.captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
         }
     }
@@ -92,7 +92,10 @@ class ConversationSearchTest {
                 searchHistory = { _, _, query -> disk.searchMessages(query) }, readMatch = { live.chat })
             activity.setContentView(ComposeView(activity).apply { setContent {
                 CompositionLocalProvider(LocalDensity provides Density(1f, if (hyper) 1f else 1.4f)) {
-                    ThetaTheme(systemDark = hyper) { DefaultChatSurface(live, actions) }
+                    ThetaTheme(systemDark = hyper) {
+                        // The API 33 software renderer cannot compile the progressive blur shader during capture.
+                        CompositionLocalProvider(LocalEnableBlur provides false) { DefaultChatSurface(live, actions) }
+                    }
                 }
             } })
             fun settle() { rule.mainClock.advanceTimeBy(840); rule.waitForIdle() }
@@ -121,9 +124,9 @@ class ConversationSearchTest {
             settle()
             assertEquals(1, consumed)
             rule.onNodeWithText(answer).assertIsDisplayed()
-            text(R.string.chat_nav_outline).performClick()
+            rule.onNodeWithContentDescription(activity.getString(R.string.inspector_title)).performClick()
             settle()
-            rule.onNode(hasText(needle) and hasAnyAncestor(isDialog()) and hasSetTextAction()).assertIsDisplayed()
+            rule.onNode(hasText(needle) and hasSetTextAction()).assertIsDisplayed()
         } finally {
             controller.pause().stop().destroy()
             disk.close(); store.close(); folder.deleteRecursively()
@@ -147,7 +150,7 @@ class ConversationSearchTest {
             val question = if (hyper) "西湖边哪里适合看日落？" else "Where can we watch the sunset?"
             val latest = if (hyper) "车票已放进明天的行程单。" else "The itinerary is ready."
             repeat(36) { n ->
-                val prompt = if (n == 2) question else if (hyper) "第 $n 天的路线怎么走？" else "Day $n plans?"
+                val prompt = if (n == 2) question else if (hyper) "第 ${n + 1} 天的路线怎么走？" else "Day ${n + 1} plans?"
                 val reply = when (n) {
                     2 -> answer
                     35 -> latest
@@ -165,6 +168,13 @@ class ConversationSearchTest {
             var opens = 0
             val actions = ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
                 { _, _, _ -> }, { _, _, _ -> }, { _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> null }, { _, _ -> null },
+                openTerminal = {},
+                readOutline = { _, _ -> disk.readOutline() },
+                readOutlineTurn = { turn ->
+                    val window = disk.readOutlineTurn(turn)
+                    chat.copy(showingOlder = true, messages = window.messages, older = null,
+                        messageOffset = window.totalMessages - window.messages.size)
+                },
                 searchHistory = { id, rev, text ->
                     assertEquals(disk.sessionId, id)
                     assertEquals(disk.revision(), rev)
@@ -181,7 +191,9 @@ class ConversationSearchTest {
             activity.setContentView(ComposeView(activity).apply { setContent {
                 CompositionLocalProvider(LocalDensity provides Density(1f, if (hyper) 1f else 1.4f)) {
                     ThetaTheme(systemDark = hyper) { androidx.compose.material3.Surface {
-                        Column(Modifier.fillMaxSize()) { ChatReadingFlow(live, actions) }
+                        ChatNavigationHost(live, actions) { _, _, _, trail ->
+                            Column(Modifier.fillMaxSize()) { ChatReadingFlow(live, actions, trail = trail) }
+                        }
                     } }
                 }
             } })
@@ -189,7 +201,21 @@ class ConversationSearchTest {
             fun query(text: String) { rule.onNode(hasSetTextAction()).performTextReplacement(text); settle() }
             fun label(id: Int) = activity.getString(id)
             settle()
-            rule.onNodeWithText(activity.getString(R.string.chat_nav_outline_count, 20)).performClick()
+            rule.onRoot().performTouchInput { swipeLeft() }
+            settle()
+            rule.onNodeWithText(label(R.string.chat_nav_outline)).assertIsDisplayed()
+            rule.onNodeWithContentDescription(label(R.string.inspector_terminal)).assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.chat_nav_outline_progress, 36, 36)).assertIsDisplayed()
+            if (hyper) capture("trail-zh")
+            rule.onNode(hasScrollToIndexAction()).performScrollToIndex(2)
+            rule.onNodeWithText(question).performClick()
+            settle()
+            rule.onNodeWithText(label(R.string.chat_nav_outline)).assertDoesNotExist()
+            rule.onNodeWithText(question).assertIsDisplayed()
+            rule.onNodeWithContentDescription(label(R.string.chat_nav_jump_bottom)).performClick()
+            settle()
+            rule.onNodeWithText(latest).assertIsDisplayed()
+            rule.onRoot().performTouchInput { swipeLeft() }
             settle()
             query("slow")
             query("missing")
@@ -198,7 +224,7 @@ class ConversationSearchTest {
             query("error")
             rule.onNodeWithText(label(R.string.chat_nav_search_error)).assertIsDisplayed()
             query(needle)
-            if (hyper) capture("matches-zh", true) else capture("matches-en-large", true)
+            if (hyper) capture("matches-zh") else capture("matches-en-large")
             rule.onNodeWithText(answer).assertIsDisplayed()
             rule.onNodeWithText(answer).performClick()
             settle()
@@ -209,7 +235,7 @@ class ConversationSearchTest {
             rule.runOnIdle { live = live.copy(chat = chat.copy(active = true), stream = "Incoming text") }
             settle()
             rule.onNodeWithText("Incoming text").assertDoesNotExist()
-            rule.onNodeWithText(label(R.string.chat_nav_outline)).performClick()
+            rule.onRoot().performTouchInput { swipeLeft() }
             settle()
             rule.onNode(hasText(needle) and hasSetTextAction()).assertExists()
             rule.onNodeWithContentDescription(label(R.string.chat_search_clear)).performClick()
@@ -221,7 +247,7 @@ class ConversationSearchTest {
             rule.onNodeWithText(latest).assertIsDisplayed()
             rule.runOnIdle { live = live.copy(chat = chat) }
             settle()
-            rule.onNodeWithText(activity.getString(R.string.chat_nav_outline_count, 20)).performClick()
+            rule.onRoot().performTouchInput { swipeLeft() }
             settle()
             query(needle)
             rule.onNodeWithText(answer).performClick()

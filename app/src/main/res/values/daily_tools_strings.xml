@@ -21,7 +21,8 @@
     <string name="console_title">Terminal</string>
     <string name="console_summary">Run commands, view output and manage sessions</string>
     <string name="console_start">Start session</string>
-    <string name="console_command">Enter a command</string>
+    <string name="console_open">Open terminal</string>
+    <string name="console_command">Startup command (optional)</string>
     <string name="console_shell">Local shell</string>
     <string name="console_linux">Linux</string>
     <string name="console_input">Send a line to this session</string>
@@ -32,7 +33,7 @@
     <string name="console_remove">Remove</string>
     <string name="console_truncated">Latest 64 KiB only</string>
     <string name="console_silent">No output yet</string>
-    <string name="console_empty">Start a command here. Running sessions stay open when you leave this page.</string>
+    <string name="console_empty">Open a shell or enter a startup command. Running sessions stay open when you leave this page.</string>
     <string name="console_error">Check the environment or refresh the session list.</string>
     <string name="voice_hold_hint">Tap to dictate or hold the microphone to speak. Release to transcribe or slide up to cancel.</string>
     <string name="voice_hold_release">Release to transcribe · Slide up to cancel</string>

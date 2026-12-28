@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -773,6 +774,7 @@ internal fun ThetaTextField(
     shape: Shape? = null,
     containerColor: Color? = null,
     monospace: Boolean = false,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
 ) {
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
@@ -795,6 +797,7 @@ internal fun ThetaTextField(
             isError = isError,
             visualTransformation = visualTransformation,
             keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
             singleLine = singleLine,
             minLines = minLines,
             maxLines = maxLines,
@@ -882,6 +885,7 @@ internal fun ThetaTextField(
                     cursorBrush = SolidColor(if (isError) colors.error else colors.primary),
                     visualTransformation = visualTransformation,
                     keyboardOptions = keyboardOptions,
+                    keyboardActions = keyboardActions,
                     singleLine = singleLine,
                     minLines = minLines,
                     maxLines = maxLines,

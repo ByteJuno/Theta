@@ -92,10 +92,10 @@ class ChatDualShellTest {
     @Test fun materialIslandEditsSendsStopsAndAttachments() = exerciseShell(UiStyle.MATERIAL3)
     @Test fun miuixSoftwareGlassEditsSendsStopsAndAttachments() = exerciseShell(UiStyle.HYPER)
 
-    @Test fun miuixLightMultiTurnRestStateKeepsNoticeAndOutlineClear() =
+    @Test fun miuixLightMultiTurnRestStateKeepsNoticeAndReplyClear() =
         assertMiuixRestStateClearance(dark = false)
 
-    @Test fun miuixDarkMultiTurnRestStateKeepsNoticeAndOutlineClear() =
+    @Test fun miuixDarkMultiTurnRestStateKeepsNoticeAndReplyClear() =
         assertMiuixRestStateClearance(dark = true)
 
     private fun assertMiuixRestStateClearance(dark: Boolean) = withActivity(UiStyle.HYPER) { activity, view ->
@@ -116,12 +116,9 @@ class ChatDualShellTest {
         view.setContent { ThetaTheme { DefaultChatSurface(current, actions()) } }
 
         val notice = activity.getString(R.string.chat_stopped)
-        val outline = activity.getString(R.string.chat_nav_outline_count, 2)
-        rule.waitUntil(5000) {
-            rule.onAllNodesWithText(notice).fetchSemanticsNodes().isNotEmpty() &&
-                rule.onAllNodesWithText(outline).fetchSemanticsNodes().isNotEmpty()
-        }
+        rule.waitUntil(5000) { rule.onAllNodesWithText(notice).fetchSemanticsNodes().isNotEmpty() }
         rule.waitForIdle()
+        rule.onNodeWithText(activity.getString(R.string.chat_nav_outline)).assertDoesNotExist()
 
         val noticeBounds = rule.onNodeWithText(notice).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val composerBounds = rule.onNodeWithContentDescription(
@@ -133,11 +130,7 @@ class ChatDualShellTest {
         )
 
         val lastTextBounds = rule.onNodeWithText(lastAssistant).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        val outlineBounds = rule.onNodeWithText(outline).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        assertTrue(
-            (if (dark) "dark" else "light") + ": outline pill must clear the last assistant line: " + outlineBounds + " vs " + lastTextBounds,
-            outlineBounds.top >= lastTextBounds.bottom,
-        )
+        assertTrue("Last assistant line must clear the notice", lastTextBounds.bottom <= noticeBounds.top)
     }
 
     private fun exerciseShell(style: UiStyle) = withActivity(style) { activity, view ->

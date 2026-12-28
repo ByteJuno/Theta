@@ -173,15 +173,17 @@ class ThetaMotionTest {
                 LocalDensity provides Density(1f, scale),
                 top.yukonga.miuix.kmp.squircle.LocalSquircleEnabled provides squircleShaderSupported) {
                 MaterialTheme(colorScheme = colors) {
-                    Surface { Column(Modifier.fillMaxSize()) { ChatReadingFlow(snapshot, actions()) } }
+                    Surface { ChatNavigationHost(snapshot, actions()) { _, _, _, trail ->
+                        Column(Modifier.fillMaxSize()) { ChatReadingFlow(snapshot, actions(), trail = trail) }
+                    } }
                 }
             }
         }) { activity ->
             val original = rule.onNodeWithText("Second question").fetchSemanticsNode().id
-            rule.onNodeWithText(activity.getString(R.string.chat_nav_outline_count, 2)).performClick()
+            rule.onRoot().performTouchInput { swipeLeft() }
             rule.onNodeWithText(activity.getString(R.string.chat_nav_qa_only)).performClick()
             // Selecting a turn closes the outline and returns to the same animated timeline.
-            rule.onNode(hasText("Second question") and hasAnyAncestor(isDialog()))
+            rule.onNodeWithText("Second question")
                 .assertIsDisplayed().performClick()
             rule.onNodeWithText(activity.getString(R.string.chat_nav_qa_only_banner)).assertIsDisplayed()
             rule.onNodeWithText("Intermediate reasoning").assertDoesNotExist()

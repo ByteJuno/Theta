@@ -94,7 +94,7 @@ internal fun ColumnScope.ConversationMatches(
             Text(pluralStringResource(if (found.truncated) R.plurals.chat_nav_search_more else R.plurals.chat_nav_search_count,
                 found.items.size, found.items.size), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             LazyColumn(
-                Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 420.dp)
+                Modifier.fillMaxWidth().weight(1f)
                     .then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {

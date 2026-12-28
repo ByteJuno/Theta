@@ -47,14 +47,14 @@ internal fun MiuixChatShell(
     val blurOverhang = if (stageBackdrop != null) ThetaBarBackdropOverhang else 0.dp
     var topHeight by remember { mutableIntStateOf(0) }
     var bottomHeight by remember { mutableIntStateOf(0) }
-    ChatNavigationHost(snapshot, actions, drawerDismissToken = drawerDismissToken) { openDrawer, sidebarDockedOpen, openModel ->
+    ChatNavigationHost(snapshot, actions, drawerDismissToken = drawerDismissToken) { openDrawer, sidebarDockedOpen, openModel, trail ->
         Surface(color = tokens.canvas, modifier = Modifier.fillMaxSize()
             .semantics { contentDescription = strings.get(R.string.chat_shell_miuix) }) {
             CompositionLocalProvider(LocalGlassPageBackdrop provides stageBackdrop) {
                 ChatWindowLayout(horizontalPadding = false) { compact ->
                     Box(Modifier.fillMaxSize()) {
                         Column(Modifier.fillMaxSize()) {
-                            ChatReadingFlow(snapshot, actions,
+                            ChatReadingFlow(snapshot, actions, trail = trail,
                                 listModifier = Modifier.captureThetaBackdrop(stageBackdrop),
                                 chromePadding = PaddingValues(top = with(density) { topHeight.toDp() },
                                     bottom = with(density) { bottomHeight.toDp() } + blurOverhang, start = ChatReadingInset, end = ChatReadingInset),

@@ -101,20 +101,19 @@ class ThetaWindowMotionTest {
                     uiStyle = if (hyper) UiStyle.HYPER else UiStyle.MATERIAL3),
                     LocalDensity provides Density(1f, if (hyper) 1.6f else 1f),
                     top.yukonga.miuix.kmp.squircle.LocalSquircleEnabled provides squircleShaderSupported) {
-                    MaterialTheme(colorScheme = colors) { Surface { Column(Modifier.fillMaxSize()) {
-                        ChatReadingFlow(snapshot, actions().copy(older = { loadedSessions += snapshot.chat.sessionId }))
+                    val callbacks = actions().copy(older = { loadedSessions += snapshot.chat.sessionId })
+                    MaterialTheme(colorScheme = colors) { Surface { ChatNavigationHost(snapshot, callbacks) { _, _, _, trail ->
+                        Column(Modifier.fillMaxSize()) { ChatReadingFlow(snapshot, callbacks, trail = trail) }
                     } } }
                 }
             }) { activity ->
-                rule.onNodeWithText(activity.getString(R.string.chat_nav_outline_count, 2))
-                    .performTouchInput { click() }
+                rule.onRoot().performTouchInput { swipeLeft() }
                 val load = hasText(activity.getString(R.string.chat_nav_load_older_search))
                 rule.onNode(load).assertIsDisplayed().performTouchInput { click() }
                 assertEquals("Active outline still loads the active session", "one", loadedSessions.last())
                 rule.onNode(hasSetTextAction()).performTextInput("question")
-                val dialog = requireNotNull(ShadowDialog.getLatestDialog())
-                assertNotNull("Outline search owns focus", dialog.currentFocus)
-                capture("outline-${if (hyper) "zh-dark-large" else "en-light"}", isDialog())
+                rule.onNode(hasSetTextAction()).assertIsFocused()
+                capture("trail-" + if (hyper) "zh-dark-large" else "en-light", isRoot())
                 loadedSessions.clear()
                 startExit {
                     snapshot = snapshot.copy(chat = snapshot.chat.copy(sessionId = "two", older = null))
@@ -125,7 +124,7 @@ class ThetaWindowMotionTest {
                 rule.onNode(isRoot()).performTouchInput { click(center) }
                 assertTrue("Outgoing outline must never call current-session older: $loadedSessions", loadedSessions.isEmpty())
                 assertEquals("No outgoing window accessibility actions", 0, staleActions)
-                assertFalse("Outline window is immediately dismissed", dialog.isShowing)
+                rule.onNodeWithText(activity.getString(R.string.chat_nav_outline)).assertDoesNotExist()
                 rule.onAllNodes(isDialog()).assertCountEquals(0)
                 rule.onAllNodes(hasSetTextAction()).assertCountEquals(0)
                 rule.onAllNodesWithText("Second answer").assertCountEquals(1)

@@ -42,7 +42,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ArrowDown
-import top.yukonga.miuix.kmp.icon.symbol.ListView
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
@@ -81,7 +80,7 @@ internal val LocalOnChatItemExpand = staticCompositionLocalOf<() -> Unit> { {} }
 internal fun ColumnScope.ChatReadingFlow(snapshot: ChatUiSnapshot, actions: ChatUiActions,
     entryFeedback: (@Composable () -> Unit)? = null,
     listModifier: Modifier = Modifier, chromePadding: PaddingValues = PaddingValues(),
-    compact: Boolean = false) {
+    compact: Boolean = false, trail: ChatTrailState = rememberChatTrail(snapshot.chat.sessionId)) {
     val identity = readingMotionIdentity(snapshot)
     val style = LocalThetaThemeTokens.current.uiStyle
     AnimatedContent(snapshot, modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -89,7 +88,10 @@ internal fun ColumnScope.ChatReadingFlow(snapshot: ChatUiSnapshot, actions: Chat
         ThetaMotionTarget(readingMotionIdentity(page) == identity, Modifier.fillMaxSize()) {
             CompositionLocalProvider(LocalStoryName provides page.chat.character?.card?.name,
                 LocalStoryPortrait provides rememberPortrait(page.chat.characterPortrait)) {
-                Column(Modifier.fillMaxSize()) { ChatReadingTimeline(page, actions, entryFeedback, listModifier, chromePadding, compact) }
+                Column(Modifier.fillMaxSize()) {
+                    ChatReadingTimeline(page, actions, entryFeedback, listModifier, chromePadding, compact,
+                        remember(page.chat.sessionId) { trail })
+                }
             }
         }
     }
@@ -100,13 +102,13 @@ internal fun readingMotionIdentity(snapshot: ChatUiSnapshot) = snapshot.chat.ses
 
 @Composable
 private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatUiActions,
-    entryFeedback: (@Composable () -> Unit)?, listModifier: Modifier, chromePadding: PaddingValues, compact: Boolean) {
+    entryFeedback: (@Composable () -> Unit)?, listModifier: Modifier, chromePadding: PaddingValues, compact: Boolean, trail: ChatTrailState) {
     val strings = uiStrings()
     val current = live.chat
-    var window by remember(current.sessionId, current.acceptedMessages, live.tailAnchorToken) { mutableStateOf<ChatState?>(null) }
-    var target by remember(current.sessionId, current.acceptedMessages, live.tailAnchorToken) { mutableStateOf<Long?>(null) }
-    var searchMatch by remember(current.sessionId, current.acceptedMessages, live.tailAnchorToken) { mutableStateOf<Long?>(null) }
-    var query by remember(current.sessionId) { mutableStateOf(String()) }
+    var window by trail.window
+    var target by trail.target
+    var searchMatch by trail.searchMatch
+    var qaOnly by trail.qaOnly
     val snapshot = window?.let { page ->
         live.copy(chat = page.copy(forkBlocked = current.forkBlocked || current.active || current.pending ||
             current.historyRevision != page.historyRevision, character = current.character),
@@ -120,8 +122,6 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
     val scope = rememberCoroutineScope()
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
 
-    var qaOnly by rememberSaveable(state.sessionId) { mutableStateOf(false) }
-    var showOutline by rememberSaveable(state.sessionId) { mutableStateOf(false) }
     var inspectSummary by remember(state.sessionId) { mutableStateOf(false) }
     val activeModel = snapshot.models.catalog.availableChatModel()
     if (inspectSummary && pageActive) {
@@ -146,33 +146,6 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
         qaOnly, snapshot.messagePartRenderers, state.showingOlder, state.active, state.interruptedTurn, searchMatch, state.messageOffset) {
         buildTimelineEntries(visibleIndices, state, qaOnly, compactThinking = snapshot.messagePartRenderers.isEmpty(),
             revealIndex = searchMatch?.minus(state.messageOffset)?.toInt())
-    }
-    var fullOutline by remember(current.sessionId) { mutableStateOf<io.github.bytejuno.thetacore.agent.run.HistoryOutline?>(null) }
-    LaunchedEffect(current.sessionId, current.historyRevision, current.loading, actions.readOutline) {
-        val reader = actions.readOutline ?: return@LaunchedEffect
-        val sessionId = current.sessionId ?: return@LaunchedEffect
-        if (current.loading) return@LaunchedEffect
-        try {
-            val loaded = reader(sessionId, current.historyRevision)
-            if (loaded.sessionId == current.sessionId) {
-                fullOutline = loaded
-            }
-        } catch (cancel: kotlinx.coroutines.CancellationException) {
-            throw cancel
-        } catch (_: Exception) {
-            // Keep prior outline snapshot if a transient refresh fails.
-        }
-    }
-    val hasFullOutline = fullOutline?.let {
-        it.sessionId == current.sessionId && it.revision == current.historyRevision
-    } == true
-    val turns = remember(fullOutline, current.sessionId, state.messages, state.messageOffset) {
-        val cached = fullOutline
-        if (cached != null && cached.sessionId == current.sessionId) {
-            cached.turns.map { it.toConversationTurnSummary() }
-        } else {
-            buildConversationTurns(state.messages, state.messageOffset)
-        }
     }
     val stream = snapshot.stream
     val liveReasoning = snapshot.liveReasoning
@@ -230,9 +203,8 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
             qaOnly = false
             searchMatch = jump.hit.absoluteIndex
             window = jump.page
-            query = jump.query
+            trail.query = jump.query
             target = jump.hit.absoluteIndex
-            showOutline = false
         }
         actions.consumeConversationJump(jump)
     }
@@ -244,7 +216,7 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
         pendingTailJump++
         if (window != null) window = null else actions.latest()
     }
-    androidx.activity.compose.BackHandler(enabled = window != null && !showOutline && pageActive) { returnToLatest() }
+    androidx.activity.compose.BackHandler(enabled = window != null && pageActive) { returnToLatest() }
     val historyEnd = state.messageOffset + state.messages.size
     var previousEnd by remember(state.sessionId) { mutableLongStateOf(historyEnd) }
     val isAtBottom = !listState.canScrollForward
@@ -345,10 +317,9 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
     // A shrinking viewport is not a user scroll. Avoid briefly inserting the jump pill
     // (and its extra bottom padding) in the middle of the IME animation.
     val readingHistory = !isAtBottom && !tail.following
-    val showOutlinePill = qaOnly || state.showingOlder || state.older != null || turns.size >= 2
     val showJumpBottom = state.showingOlder || (readingHistory && (timelineEntries.isNotEmpty() || stream.isNotEmpty()))
     val bottomChrome = chromePadding.calculateBottomPadding()
-    val navigationClearance = if (showOutlinePill || showJumpBottom) 56.dp else 12.dp
+    val navigationClearance = if (showJumpBottom) 56.dp else 12.dp
 
     LaunchedEffect(listState, tail, pageActive, state.showingOlder) {
         if (!pageActive || state.showingOlder) return@LaunchedEffect
@@ -571,154 +542,70 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
             modifier = Modifier.align(Alignment.TopCenter).padding(top = chromePadding.calculateTopPadding()).padding(top = 6.dp),
         )
 
-        // Bottom-end floating quick-navigation controls: Outline / Search + Jump-to-Bottom
-        if (showOutlinePill || showJumpBottom) {
-            Row(
-                Modifier
-                    .align(Alignment.BottomEnd).padding(bottom = chromePadding.calculateBottomPadding())
-                    .padding(end = maxOf(16.dp, chromePadding.calculateEndPadding(layoutDirection)), bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (showOutlinePill) {
-                    val outlineLabel = if (turns.isNotEmpty() && (hasFullOutline || !state.showingOlder)) {
-                        strings.get(R.string.chat_nav_outline_count, turns.size)
-                    } else {
-                        strings.get(R.string.chat_nav_outline)
-                    }
-                    ReadingNavigationPill(
-                        onClick = {
-                            focus.clearFocus()
-                            showOutline = true
-                        },
-                    ) {
-                        Row(
-                            Modifier.height(34.dp).padding(horizontal = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            if (tokens.hyper) {
-                                Icon(
-                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.ListView),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(15.dp),
-                                    tint = colors.onSurfaceVariant,
-                                )
-                            } else {
-                                Icon(painterResource(R.drawable.ic_chat_menu), null, Modifier.size(14.dp), tint = colors.onSurfaceVariant)
+        androidx.compose.animation.AnimatedVisibility(
+            visible = showJumpBottom,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = bottomChrome)
+                .padding(end = maxOf(16.dp, chromePadding.calculateEndPadding(layoutDirection)), bottom = 8.dp),
+            enter = thetaFloatingEnter(tokens.uiStyle), exit = thetaFloatingExit(tokens.uiStyle),
+        ) {
+            val jumpDesc = strings.get(R.string.chat_nav_jump_bottom)
+            Box {
+                ReadingNavigationPill(
+                    onClick = {
+                        if (state.showingOlder) returnToLatest() else scope.launch {
+                            tail.following = true
+                            listState.revealChatTail(animated = true)
+                            if (tail.following && listState.canScrollForward) {
+                                listState.revealChatTail(animated = false)
                             }
-                            Text(outlineLabel, style = MaterialTheme.typography.labelSmall)
+                        }
+                    },
+                    modifier = Modifier.height(34.dp).semantics { contentDescription = jumpDesc },
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        if (state.showingOlder) Text(strings.get(R.string.chat_nav_latest), style = MaterialTheme.typography.labelSmall)
+                        if (tokens.hyper) {
+                            Icon(
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.ArrowDown),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        } else {
+                            Icon(painterResource(R.drawable.ic_chat_chevron_down), null, Modifier.size(16.dp))
                         }
                     }
                 }
-                AnimatedVisibility(visible = showJumpBottom, enter = thetaFloatingEnter(tokens.uiStyle), exit = thetaFloatingExit(tokens.uiStyle)) {
-                    val jumpDesc = strings.get(R.string.chat_nav_jump_bottom)
-                    Box {
-                        ReadingNavigationPill(
-                            onClick = {
-                                if (state.showingOlder) returnToLatest() else scope.launch {
-                                    tail.following = true
-                                    listState.revealChatTail(animated = true)
-                                    if (tail.following && listState.canScrollForward) {
-                                        listState.revealChatTail(animated = false)
-                                    }
-                                }
-                            },
-                            modifier = Modifier.height(34.dp).semantics { contentDescription = jumpDesc },
-                        ) {
-                            Row(
-                                Modifier.padding(horizontal = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                if (state.showingOlder) Text(strings.get(R.string.chat_nav_latest), style = MaterialTheme.typography.labelSmall)
-                                if (tokens.hyper) {
-                                    Icon(
-                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.ArrowDown),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                } else {
-                                    Icon(painterResource(R.drawable.ic_chat_chevron_down), null, Modifier.size(16.dp))
-                                }
-                            }
-                        }
-                        if (current.active || live.stream.isNotEmpty() || current.pendingWakeups.isNotEmpty()) {
-                            Box(
-                                Modifier
-                                    .align(Alignment.TopEnd)
-                                    .offset(x = 1.dp, y = (-1).dp)
-                                    .size(9.dp)
-                                    .background(tokens.canvas, CircleShape)
-                                    .padding(1.5.dp)
-                                    .background(colors.primary, CircleShape),
-                            )
-                        }
-                    }
+                if (current.active || live.stream.isNotEmpty() || current.pendingWakeups.isNotEmpty()) {
+                    Box(
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = 1.dp, y = (-1).dp)
+                            .size(9.dp)
+                            .background(tokens.canvas, CircleShape)
+                            .padding(1.5.dp)
+                            .background(colors.primary, CircleShape),
+                    )
                 }
             }
         }
     }
 
-    val currentTurnNumber by remember(turns, timelineEntries, state.messageOffset, headerItemCount, state.showingOlder) {
-        derivedStateOf {
-            if (turns.isEmpty()) return@derivedStateOf null
-            if (!listState.canScrollForward && !state.showingOlder) {
-                return@derivedStateOf turns.last().turnNumber
-            }
-            val firstTimeline = listState.layoutInfo.visibleItemsInfo
-                .firstOrNull { it.index in headerItemCount until (headerItemCount + timelineEntries.size) }
-                ?: return@derivedStateOf turns.last().turnNumber
-            val entry = timelineEntries[firstTimeline.index - headerItemCount]
-            val msgIndex = when (entry) {
+    LaunchedEffect(trail, pageActive, listState, timelineEntries, state.messageOffset, headerItemCount, state.showingOlder) {
+        if (!pageActive) return@LaunchedEffect
+        snapshotFlow {
+            if (!listState.canScrollForward && !state.showingOlder) return@snapshotFlow null
+            val first = listState.layoutInfo.visibleItemsInfo.firstOrNull {
+                it.index in headerItemCount until (headerItemCount + timelineEntries.size)
+            } ?: return@snapshotFlow null
+            state.messageOffset + when (val entry = timelineEntries[first.index - headerItemCount]) {
                 is ReadingTimelineEntry.Single -> entry.messageIndex
                 is ReadingTimelineEntry.WorkGroup -> entry.messageIndices.first()
             }
-            resolveCurrentTurnNumber(turns, state.messageOffset + msgIndex)
-        }
-    }
-    val loadedRange = state.messageOffset until (state.messageOffset + state.messages.size.toLong())
-
-    if (showOutline && pageActive) {
-        ChatOutlineSheet(
-            session = current.sessionId,
-            revision = current.historyRevision,
-            query = query,
-            onQuery = { query = it },
-            search = actions.searchHistory,
-            read = actions.readMatch,
-            onMatch = { hit, page ->
-                if (hit.sessionId == current.sessionId && hit.revision == current.historyRevision) {
-                    tail.following = false
-                    qaOnly = false
-                    searchMatch = hit.absoluteIndex
-                    window = page
-                    target = hit.absoluteIndex
-                    showOutline = false
-                }
-            },
-            turns = turns,
-            qaOnly = qaOnly,
-            hasOlder = !hasFullOutline && state.older != null,
-            loadingOlder = state.loadingOlder,
-            onToggleQaOnly = { qaOnly = !qaOnly },
-            onLoadOlder = { actions.older() },
-            onSelectTurn = { selected ->
-                tail.following = false
-                target = selected.absoluteIndex
-            },
-            currentTurnNumber = currentTurnNumber,
-            loadedRange = loadedRange,
-            readTurn = actions.readOutlineTurn,
-            onTurnPage = { selected, page ->
-                tail.following = false
-                searchMatch = null
-                window = page
-                target = selected.absoluteIndex
-                showOutline = false
-            },
-            onDismiss = { showOutline = false },
-        )
+        }.collect { trail.visibleIndex = it }
     }
     if (showArchivedTimeline && pageActive && archivedTask != null && actions.taskArchive != null) {
         io.github.bytejuno.thetacore.automation.TaskArchiveSheet(

@@ -64,7 +64,7 @@ internal fun ChatNavigationHost(
     snapshot: ChatUiSnapshot,
     actions: ChatUiActions,
     drawerDismissToken: Int = 0,
-    content: @Composable (openDrawer: () -> Unit, sidebarDockedOpen: Boolean, openModel: () -> Unit) -> Unit,
+    content: @Composable (openDrawer: () -> Unit, sidebarDockedOpen: Boolean, openModel: () -> Unit, trail: ChatTrailState) -> Unit,
 ) {
     val state = snapshot.chat
     val strings = uiStrings()
@@ -76,6 +76,7 @@ internal fun ChatNavigationHost(
     var modelSheet by rememberSaveable { mutableStateOf(false) }
     val board = rememberTaskBoard(state, actions)
     val goal = rememberGoalSheet(state, actions)
+    val trail = rememberChatTrail(state.sessionId)
     val canInspect = state.sessionId != null && !state.loading
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     val navEnabled = !state.loading && !snapshot.models.saving && !snapshot.persona.busy
@@ -98,11 +99,12 @@ internal fun ChatNavigationHost(
             else drawer.openDetails()
         } }
         val closeInspector: () -> Unit = {
+            focus.clearFocus()
             if (isDocked) dockedDetails = false
             else drawer.close()
         }
         val inspector: @Composable () -> Unit = {
-            key(drawer) { SessionInspector(snapshot, actions, goal, board, isDocked, closeInspector) }
+            key(drawer) { SessionInspector(snapshot, actions, goal, board, trail, isDocked, closeInspector) }
         }
         LaunchedEffect(drawer, drawer.visible) {
             if (drawer.visible) focus.clearFocus()
@@ -132,7 +134,6 @@ internal fun ChatNavigationHost(
                     ::closeDrawer, delete = { deleting = it }, navigateFromDrawer = ::navigateFromDrawer)
             }
         }
-        BackHandler((dockedDetails || drawer.visible) && LocalThetaPageActive.current, closeInspector)
         if (isDocked) {
             val sidebarWidth = dockedChatSidebarWidthDp(maxWidth.value).dp
             val animatedSidebarWidth by animateDpAsState(
@@ -156,7 +157,7 @@ internal fun ChatNavigationHost(
                 }
                 Box(Modifier.weight(1f).fillMaxHeight().dockedInspectorSwipe(openInspector.takeUnless { dockedDetails })) {
                     CompositionLocalProvider(LocalOpenInspector provides openInspector) {
-                        content(toggleDrawer, showLeft, { modelSheet = true })
+                        content(toggleDrawer, showLeft, { modelSheet = true }, trail)
                     }
                 }
                 if (animatedDetailsWidth > .5.dp && canInspect) {
@@ -171,10 +172,11 @@ internal fun ChatNavigationHost(
         } else {
             ChatSlidingDrawers(drawer, modalChatSidebarWidthDp(maxWidth.value).dp, dim, canInspect, sessions, inspector) {
                 CompositionLocalProvider(LocalOpenInspector provides openInspector) {
-                    content(toggleDrawer, false, { modelSheet = true })
+                    content(toggleDrawer, false, { modelSheet = true }, trail)
                 }
             }
         }
+        BackHandler((dockedDetails || drawer.visible) && LocalThetaPageActive.current, closeInspector)
     }
     if (modelSheet) ChatModelSheet(snapshot, actions) { modelSheet = false }
     deleting?.let { id ->
