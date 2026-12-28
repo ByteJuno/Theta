@@ -2,6 +2,7 @@ package io.github.bytejuno.thetacore.chat
 
 import android.app.Application
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ComposeView
@@ -36,6 +37,34 @@ class ChatReadingDesignTest {
         { _, _, _ -> }, { _, _, _ -> }, { _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> null }, { _, _ -> null })
 
     @Test fun englishLightReadingFlow() = exercise(false, false, 1f)
+    @Test fun inspectorSwipeTabsAndTerminalAction() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val state = ChatState(loading = false, sessionId = "s", sessions = listOf(
+                io.github.bytejuno.thetacore.agent.run.SessionPreview("s", "Current project")))
+            var terminals = 0
+            val callbacks = actions().copy(openTerminal = { terminals++ })
+            val snapshot = ChatUiSnapshot(state, ModelSelectionState(), ChatApprovalSettings(), ChatPersonaState(busy = false),
+                "", ChatDraftSnapshot("", emptyList(), null), 2)
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                ThetaTheme { ChatNavigationHost(snapshot, callbacks) { _, _, _ ->
+                    androidx.compose.material3.Text("Reading area", androidx.compose.ui.Modifier.fillMaxSize())
+                } }
+            } })
+            rule.onNodeWithText("Reading area").performTouchInput { swipeLeft(startX = right - 12f, endX = centerX) }
+            rule.onNodeWithText("Current project").assertIsDisplayed()
+            rule.onNodeWithText("No usage reported yet").assertExists()
+            rule.onNodeWithText("Tasks").performClick()
+            rule.onNodeWithText("No background task events in this conversation.").assertExists()
+            rule.onNodeWithText("Tools").performClick()
+            rule.onNodeWithText("2 enabled").assertExists()
+            rule.onNodeWithText("Terminal").performClick()
+            rule.waitForIdle()
+            assertEquals(1, terminals)
+            rule.onNodeWithText("Conversation details").assertDoesNotExist()
+        } finally { controller.pause().stop().destroy() }
+    }
     @Test @Config(qualifiers = "zh-w360dp-h760dp-mdpi")
     fun chineseDarkReadingFlow() = exercise(true, true, 1f)
     @Test @Config(qualifiers = "zh-w320dp-h640dp-mdpi")

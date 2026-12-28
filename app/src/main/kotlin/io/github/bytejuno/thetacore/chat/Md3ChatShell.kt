@@ -123,7 +123,8 @@ private fun Md3ChatTopBar(
         val board = rememberTaskBoard(snapshot.chat, actions)
         if (board != null) SubagentBoardButton(snapshot.chat.sessionId, actions.subagentReports, board)
         val goal = rememberGoalSheet(snapshot.chat, actions)
-        if (goal != null || board != null || snapshot.chat.hasReplyArchive || snapshot.chat.taskTrail.isNotEmpty()) {
+        val inspector = LocalOpenInspector.current
+        if (inspector != null || goal != null || board != null || snapshot.chat.hasReplyArchive || snapshot.chat.taskTrail.isNotEmpty()) {
             var trail by remember(snapshot.chat.sessionId) { mutableStateOf(false) }
             if (trail) TaskTrailSheet(snapshot.chat.taskTrail) { trail = false }
             var menu by remember(snapshot.chat.sessionId) { mutableStateOf(false) }
@@ -133,6 +134,8 @@ private fun Md3ChatTopBar(
                     Icon(painterResource(R.drawable.ic_session_more), strings.get(R.string.chat_top_more_actions))
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    if (inspector != null) DropdownMenuItem(text = { Text(strings.get(R.string.inspector_title)) },
+                        onClick = { menu = false; inspector() })
                     if (goal != null) DropdownMenuItem(text = { Text(strings.get(R.string.goal_title)) },
                         onClick = { menu = false; goal() })
                     if (board != null) DropdownMenuItem(text = { Text(strings.get(R.string.subagents_board)) },

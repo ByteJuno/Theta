@@ -65,6 +65,11 @@ internal fun ChatNavigationHost(
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     var modelSheet by rememberSaveable { mutableStateOf(false) }
+    var inspecting by remember(state.sessionId, drawerDismissToken) { mutableStateOf(false) }
+    val openInspector: (() -> Unit)? = if (state.sessionId == null || state.loading) null else remember(state.sessionId, drawerDismissToken, focus) { {
+        focus.clearFocus()
+        inspecting = true
+    } }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     val navEnabled = !state.loading && !snapshot.models.saving && !snapshot.persona.busy
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -140,7 +145,9 @@ internal fun ChatNavigationHost(
                     }
                 }
                 Box(Modifier.weight(1f).fillMaxHeight()) {
-                    content(toggleDrawer, dockedOpen, { modelSheet = true })
+                    CompositionLocalProvider(LocalOpenInspector provides openInspector) {
+                        content(toggleDrawer, dockedOpen, { modelSheet = true })
+                    }
                 }
             }
         } else {
@@ -159,8 +166,10 @@ internal fun ChatNavigationHost(
                         }
                     }
                     Box(Modifier.fillMaxSize()) {
-                        Box(if (visible) Modifier.clearAndSetSemantics {} else Modifier) {
-                            content(toggleDrawer, false, { modelSheet = true })
+                        Box(if (visible || inspecting) Modifier.clearAndSetSemantics {} else Modifier.inspectorSwipe(openInspector)) {
+                            CompositionLocalProvider(LocalOpenInspector provides openInspector) {
+                                content(toggleDrawer, false, { modelSheet = true })
+                            }
                         }
                         if (visible) {
                             Box(Modifier.matchParentSize().drawBehind {
@@ -189,6 +198,7 @@ internal fun ChatNavigationHost(
             }
         }
     }
+    if (inspecting && openInspector != null) SessionInspector(snapshot, actions, { modelSheet = true }) { inspecting = false }
     if (modelSheet) ChatModelSheet(snapshot, actions) { modelSheet = false }
     deleting?.let { id ->
         val deleteEnabled = navEnabled && id !in state.activeSessionIds && !(id == state.sessionId && (state.active || state.pending))
@@ -204,4 +214,3 @@ internal fun ChatNavigationHost(
         )
     }
 }
-
