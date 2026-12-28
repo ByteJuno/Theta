@@ -252,7 +252,7 @@ internal fun TerminalScreen(executor: TerminalBridge, back: () -> Unit, settings
                     onConfirm = { launchCommand(edited, session.label, session.mode, original) },
                     dismissLabel = strings.get(R.string.cancel), dismissEnabled = !busy) {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SettingsHintText(strings.get(R.string.console_detail, session.mode.name, original.folder.path))
+                        SettingsHintText(strings.get(R.string.console_detail, strings.terminalModeLabel(session.mode), original.folder.path))
                         ThetaTextField(edited, { edited = it.take(8192) }, Modifier.fillMaxWidth(), enabled = !busy, maxLines = 6)
                         if (failed) SettingsHintText(strings.get(R.string.console_error))
                         folderIssue?.let { SettingsHintText(strings.get(it.messageId)) }

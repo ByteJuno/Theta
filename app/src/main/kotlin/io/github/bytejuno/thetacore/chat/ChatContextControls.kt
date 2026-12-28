@@ -105,12 +105,12 @@ internal fun ChatThinkingEffortChip(
             option == null -> if (hasExplicitOff) strings.get(R.string.reasoning_level_default)
             else strings.get(R.string.chat_reasoning_option_off)
             isExplicitOffReasoningLevel(option) -> strings.get(R.string.reasoning_level_none)
-            else -> formatReasoningEffortLabel(option)
+            else -> formatReasoningEffortLabel(strings, option)
         }
     }
     val displayLevel = currentLevel?.let {
         if (isExplicitOffReasoningLevel(it)) null
-        else formatReasoningEffortLabel(it)
+        else formatReasoningEffortLabel(strings, it)
     }
     val labelText = when {
         isCurrentOff -> strings.get(R.string.chat_reasoning_chip_off)

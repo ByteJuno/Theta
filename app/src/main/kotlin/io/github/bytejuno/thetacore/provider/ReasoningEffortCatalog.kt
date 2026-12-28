@@ -14,7 +14,7 @@ internal val DEFAULT_SEED_REASONING_LEVELS: List<String> =
     listOf("low", "medium", "high")
 
 internal fun isExplicitOffReasoningLevel(level: String?): Boolean =
-    level != null && level.equals(REASONING_LEVEL_OFF_WIRE, ignoreCase = true)
+    level != null && (level.equals(REASONING_LEVEL_OFF_WIRE, ignoreCase = true) || level.equals("off", ignoreCase = true))
 
 internal fun protocolReasoningLevelOptions(protocol: String): List<String> = when (protocol) {
     ProviderTemplateProtocol.ANTHROPIC.wire -> listOf("low", "medium", "high", "max")
@@ -24,7 +24,7 @@ internal fun protocolReasoningLevelOptions(protocol: String): List<String> = whe
 
 internal fun reasoningLevelLabelRes(level: String?): Int? = when (level?.lowercase(Locale.ROOT)) {
     null -> R.string.reasoning_level_default
-    "none" -> R.string.reasoning_level_none
+    "none", "off" -> R.string.reasoning_level_none
     "minimal" -> R.string.reasoning_level_minimal
     "low" -> R.string.reasoning_level_low
     "medium" -> R.string.reasoning_level_medium

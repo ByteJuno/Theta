@@ -7,6 +7,8 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.provider.openai.OpenAiRunSnapshot
 import io.github.bytejuno.thetacore.agent.provider.openai.ReasoningLevelAdjustment
 import io.github.bytejuno.thetacore.provider.AnthropicEffort
+import io.github.bytejuno.thetacore.provider.GeminiEffort
+import io.github.bytejuno.thetacore.provider.reasoningLevelLabelRes
 import io.github.bytejuno.thetacore.uiStrings
 
 internal fun ChatState.withReasoningAdjustment(snapshot: OpenAiRunSnapshot?): ChatState =
@@ -15,9 +17,17 @@ internal fun ChatState.withReasoningAdjustment(snapshot: OpenAiRunSnapshot?): Ch
 @Composable
 internal fun ChatReasoningNotice(adjustment: ReasoningLevelAdjustment) {
     val strings = uiStrings()
-    fun level(value: String?): String = AnthropicEffort.entries.firstOrNull { it.wire == value }
-        ?.let { strings.get(it.label) } ?: io.github.bytejuno.thetacore.provider.GeminiEffort.entries.firstOrNull { it.wire == value }
-        ?.let { strings.get(it.label) } ?: value.orEmpty()
+    fun level(value: String?): String {
+        val anthropic = AnthropicEffort.entries.firstOrNull { entry ->
+            if (entry.wire == null) value == null else entry.wire.equals(value, ignoreCase = true)
+        }
+        if (anthropic != null) return strings.get(anthropic.label)
+        val gemini = GeminiEffort.entries.firstOrNull { entry ->
+            if (entry.wire == null) value == null else entry.wire.equals(value, ignoreCase = true)
+        }
+        if (gemini != null) return strings.get(gemini.label)
+        return reasoningLevelLabelRes(value)?.let(strings::get) ?: value.orEmpty()
+    }
     Text(strings.get(R.string.reasoning_level_adjusted, level(adjustment.requested), level(adjustment.effective)),
         style = MaterialTheme.typography.bodyMedium)
 }

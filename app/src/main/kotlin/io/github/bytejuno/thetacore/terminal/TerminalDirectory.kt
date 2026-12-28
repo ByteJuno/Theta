@@ -9,6 +9,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.UiStrings
+import io.github.bytejuno.thetacore.sdk.TerminalMode
 import io.github.bytejuno.thetacore.sdk.TerminalSessionInfo
 import io.github.bytejuno.thetacore.settings.*
 import io.github.bytejuno.thetacore.ui.theme.*
@@ -29,11 +31,21 @@ internal fun List<TerminalSessionInfo>.matchingSessions(query: String, filter: T
     }
 }
 
+internal fun UiStrings.terminalModeLabel(mode: TerminalMode): String = get(
+    when (mode) {
+        TerminalMode.SHELL -> R.string.console_shell
+        TerminalMode.LINUX -> R.string.console_linux
+        TerminalMode.ROOT -> R.string.tool_rules_risk_root
+        TerminalMode.SHIZUKU -> R.string.plugin_status_shizuku
+    },
+)
+
 @Composable
 internal fun sessionStatus(session: TerminalSessionInfo): String {
     val strings = uiStrings()
-    return if (session.running) strings.get(R.string.console_running, session.mode.name)
-    else strings.get(R.string.console_finished, session.mode.name, session.exitCode?.toString().orEmpty())
+    val modeLabel = strings.terminalModeLabel(session.mode)
+    return if (session.running) strings.get(R.string.console_running, modeLabel)
+    else strings.get(R.string.console_finished, modeLabel, session.exitCode?.toString().orEmpty())
 }
 
 @Composable
