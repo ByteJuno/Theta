@@ -23,4 +23,21 @@
     <string name="console_count">终端会话 · %1$d</string>
     <string name="console_edit_again">编辑后重新运行</string>
     <string name="console_run_again">重新运行</string>
+    <string name="pty_keyboard">键盘</string>
+    <string name="pty_paste">粘贴</string>
+    <string name="pty_overflow">终端输入已满，请分段粘贴。</string>
+    <string name="pty_retry">终端显示异常，点按重试。</string>
+    <string name="pty_tab_name">%1$s %2$d</string>
+    <string name="pty_smaller">缩小字号</string>
+    <string name="pty_larger">放大字号</string>
+    <string name="pty_ctrl">Ctrl</string>
+    <string name="pty_alt">Alt</string>
+    <string name="pty_interrupt">Ctrl+C</string>
+    <string name="pty_home">Home</string>
+    <string name="pty_end">End</string>
+    <string name="pty_pgup">PgUp</string>
+    <string name="pty_pgdn">PgDn</string>
+    <string name="pty_delete">Del</string>
+    <string name="pty_enter">↵</string>
+    <string name="pty_new_tab">＋</string>
 </resources>

@@ -24,7 +24,7 @@ PACKAGES = ('kotlin', 'kotlinx.coroutines', 'kotlinx.serialization',
             'androidx.compose', 'androidx.collection', 'androidx.lifecycle', 'androidx.savedstate')
 RULES = tuple(f'-keep public class {p}.** {{ public protected *; }}' for p in PACKAGES)
 KEEP = 'app/proguard-rules.pro'
-SKIP_DIRS = {'.git', '.gradle', '.kotlin', 'build', '__pycache__', '.idea', '.venv', 'node_modules'}
+SKIP_DIRS = {'.git', '.gradle', '.kotlin', '.cxx', 'build', '__pycache__', '.idea', '.venv', 'node_modules'}
 SKIP_FILES = {'local.properties', '.DS_Store'}
 RELEASE_ENV = ('THETA_RELEASE_STORE_FILE', 'THETA_RELEASE_STORE_PASSWORD',
                'THETA_RELEASE_KEY_ALIAS', 'THETA_RELEASE_KEY_PASSWORD')

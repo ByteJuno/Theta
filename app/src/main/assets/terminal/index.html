@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <link rel="stylesheet" href="vendor/xterm.css">
+  <style>
+    html, body { width:100%; height:100%; margin:0; background:#10151e; overflow:hidden; }
+    #screen { position:absolute; inset:6px; touch-action:none; }
+    .xterm { height:100%; }
+  </style>
+  <script defer src="vendor/xterm.js"></script>
+  <script defer src="vendor/addon-fit.js"></script>
+  <script defer src="console.js"></script>
+</head>
+<body><div id="screen"></div></body>
+</html>

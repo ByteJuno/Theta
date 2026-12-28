@@ -30,6 +30,11 @@ val thetaVersionCode = if (thetaBuildEpoch == 0L) 1 else (thetaBuildEpoch - 1704
 
 android {
     namespace = "io.github.bytejuno.thetacore"
+    ndkVersion = "27.2.12479018"
+    externalNativeBuild.cmake {
+        path = file("src/main/cpp/CMakeLists.txt")
+        version = "3.22.1"
+    }
     compileSdk {
         version = release(libs.versions.android.compileSdk.get().toInt()) {
             minorApiLevel = 2

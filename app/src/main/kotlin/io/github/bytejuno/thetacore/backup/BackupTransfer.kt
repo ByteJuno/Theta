@@ -39,7 +39,7 @@ internal class BackupTransfer(private val context: Context) {
             io.github.bytejuno.thetacore.plugin.script.ScriptRuntime.get(context).setRecoverySuspended(true)
             io.github.bytejuno.thetacore.remote.RemoteControlRuntime.get(context).setRecoverySuspended(true)
             io.github.bytejuno.thetacore.terminal.TerminalRuntime.get(context).setRecoverySuspended(true)
-            io.github.bytejuno.thetacore.terminal.TerminalRuntime.get(context).executor.stopAllSessions()
+            io.github.bytejuno.thetacore.terminal.TerminalRuntime.get(context).executor.stopAllConsoleSessions()
             BackupRestart.request(context, archive, selected)
         } catch (error: Throwable) {
             val safeMode = (context.applicationContext as io.github.bytejuno.thetacore.ThetaApplication).crashRecovery.policy.skipCode
