@@ -6,6 +6,7 @@ import io.github.bytejuno.thetacore.ThetaApplication
 import io.github.bytejuno.thetacore.provider.ModelRef
 import io.github.bytejuno.thetacore.provider.ProviderCatalog
 import io.github.bytejuno.thetacore.provider.reasoningChoices
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -70,9 +71,9 @@ internal fun createSubagents(host: ThetaApplication): BuiltinSubagents {
     }
 }
 
-internal fun reasoningResource(level: String?): Int? = when (level) {
+internal fun reasoningResource(level: String?): Int? = when (level?.lowercase(Locale.ROOT)) {
     null -> R.string.subagents_default
-    "none" -> R.string.subagents_none
+    "none", "off" -> R.string.subagents_none
     "minimal" -> R.string.subagents_minimal
     "low" -> R.string.subagents_low
     "medium" -> R.string.subagents_medium

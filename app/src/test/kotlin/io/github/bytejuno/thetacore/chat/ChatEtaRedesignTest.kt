@@ -18,6 +18,9 @@ import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.agent.provider.openai.OpenAiParameters
 import io.github.bytejuno.thetacore.agent.run.*
 import io.github.bytejuno.thetacore.provider.*
+import io.github.bytejuno.thetacore.sdk.TerminalMode
+import io.github.bytejuno.thetacore.subagent.reasoningResource
+import io.github.bytejuno.thetacore.terminal.terminalModeLabel
 import io.github.bytejuno.thetacore.ui.theme.ThetaTheme
 import io.github.bytejuno.thetacore.ui.theme.UiStyle
 import io.github.bytejuno.thetacore.ui.theme.themePreferenceStore
@@ -532,5 +535,45 @@ class ChatEtaRedesignTest {
         rule.onNodeWithText(activity.getString(R.string.chat_err_apply_window, "131K")).assertIsDisplayed().performClick()
         rule.onNodeWithText(activity.getString(R.string.chat_err_window_applied, "131K")).assertIsDisplayed()
         rule.runOnIdle { assertEquals(131_072, applied) }
+    }
+
+    @Test @Config(qualifiers = "zh-w400dp-h900dp-mdpi")
+    fun chineseReasoningEffortAndTerminalModeLabelsAreLocalized() = withActivity(UiStyle.MATERIAL3) { activity, view ->
+        var selectedLevel: String? = null
+        var shellLabel = ""
+        view.setContent {
+            ThetaTheme {
+                val strings = io.github.bytejuno.thetacore.uiStrings()
+                shellLabel = strings.terminalModeLabel(TerminalMode.SHELL)
+                Column {
+                    ChatThinkingEffortChip(
+                        currentLevel = "medium",
+                        choices = listOf("none", "off", "low", "medium", "high", "xhigh"),
+                        enabled = true,
+                        onSelect = { selectedLevel = it },
+                    )
+                    ChatReasoningNotice(
+                        io.github.bytejuno.thetacore.agent.provider.openai.ReasoningLevelAdjustment("none", null),
+                    )
+                    ChatReasoningNotice(
+                        io.github.bytejuno.thetacore.agent.provider.openai.ReasoningLevelAdjustment("XHIGH", "high"),
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+        assertEquals("本机 Shell", shellLabel)
+        assertEquals(R.string.subagents_high, reasoningResource("High"))
+        assertEquals(R.string.subagents_none, reasoningResource("OFF"))
+        rule.onNodeWithText("思考 · 中").assertIsDisplayed()
+        rule.onNodeWithText("Medium", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("此模型不支持“关闭”思考档位，本次运行使用“模型默认”。").assertIsDisplayed()
+        rule.onNodeWithText("此模型不支持“极高”思考档位，本次运行使用“高”。").assertIsDisplayed()
+        rule.onNodeWithText("思考 · 中").performClick()
+        rule.onNodeWithText("低").assertIsDisplayed()
+        rule.onNodeWithText("高").assertIsDisplayed()
+        rule.onAllNodesWithText("关闭").assertCountEquals(2)
+        rule.onNodeWithText("超高").assertIsDisplayed().performClick()
+        rule.runOnIdle { assertEquals("xhigh", selectedLevel) }
     }
 }

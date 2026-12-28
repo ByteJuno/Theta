@@ -1,7 +1,9 @@
 package io.github.bytejuno.thetacore.chat
 
+import io.github.bytejuno.thetacore.UiStrings
 import io.github.bytejuno.thetacore.provider.availableChatModel
 import io.github.bytejuno.thetacore.provider.inferKnownContextWindow
+import io.github.bytejuno.thetacore.provider.reasoningLevelLabelRes
 import io.github.bytejuno.thetacore.agent.protocol.ModelEvent
 import io.github.bytejuno.thetacore.agent.protocol.TokenUsage
 import io.github.bytejuno.thetacore.agent.run.RequestUsage
@@ -222,16 +224,8 @@ internal fun formatTokensPerSecond(tps: Double): String {
 
 internal fun formatTurnSpeedValue(tps: Double): String = "${formatTokensPerSecond(tps)} tok/s"
 
-internal fun formatReasoningEffortLabel(level: String): String = when (level.lowercase(Locale.ROOT)) {
-    "none" -> "Off"
-    "minimal" -> "Minimal"
-    "low" -> "Low"
-    "medium" -> "Medium"
-    "high" -> "High"
-    "xhigh" -> "XHigh"
-    "max" -> "Max"
-    else -> level
-}
+internal fun formatReasoningEffortLabel(strings: UiStrings, level: String): String =
+    reasoningLevelLabelRes(level)?.let(strings::get) ?: level
 
 private val CANONICAL_REASONING_RANK = listOf("none", "minimal", "low", "medium", "high", "xhigh", "max")
 
