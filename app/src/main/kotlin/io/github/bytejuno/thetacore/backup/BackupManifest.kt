@@ -44,7 +44,11 @@ internal data class BackupManifest(
     }
 }
 
-internal data class BackupPreview(val manifest: BackupManifest) {
+internal data class BackupPreview(
+    val manifest: BackupManifest,
+    /** Entries the app uid could not read; they are absent from the archive and reported to the user. */
+    val skipped: List<String> = emptyList(),
+) {
     val createdAtEpochMs get() = manifest.createdAtEpochMs
     val sections get() = manifest.sections
     val fileCount get() = manifest.files.size

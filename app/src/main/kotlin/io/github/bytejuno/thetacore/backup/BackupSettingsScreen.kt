@@ -52,6 +52,7 @@ private fun backupFailureMessageForCode(code: String?): Int = when (code) {
 }
 
 private fun autoBackupFailureMessage(code: String?): Int? = when (code) {
+    AUTO_BACKUP_ERR_UNREADABLE -> R.string.auto_backup_last_failed_unreadable
     BackupLimit.FILE_SIZE.code -> R.string.auto_backup_last_failed_file_limit
     BackupLimit.TOTAL_SIZE.code -> R.string.auto_backup_last_failed_total_limit
     BackupLimit.ENTRY_COUNT.code -> R.string.auto_backup_last_failed_entry_limit
@@ -303,6 +304,18 @@ internal fun BackupSettingsContent(
                         color = if (auto.lastSuccess == false) MaterialTheme.colorScheme.error
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    val skippedCount = auto.lastSkippedCount ?: 0
+                    if (auto.lastSuccess == true && skippedCount > 0) {
+                        Text(
+                            strings.get(
+                                R.string.auto_backup_skipped_files,
+                                skippedCount,
+                                auto.lastSkippedPath.orEmpty(),
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                 }
             }
             ThetaSecondaryButton(

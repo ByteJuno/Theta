@@ -29,6 +29,7 @@ internal sealed interface AutoBackupRunOutcome {
 
 internal fun autoBackupFailureCode(error: Exception): String = when (error) {
     is BackupLimitException -> error.limit.code
+    is java.nio.file.AccessDeniedException -> AUTO_BACKUP_ERR_UNREADABLE
     else -> error.javaClass.simpleName
 }
 
@@ -91,7 +92,13 @@ internal object AutoBackupScheduler {
             if (!hasWriteGrant) {
                 val reason = AUTO_BACKUP_ERR_PERMISSION_REVOKED
                 store.update {
-                    it.copy(lastRunAtMs = timestamp, lastSuccess = false, lastError = reason)
+                    it.copy(
+                        lastRunAtMs = timestamp,
+                        lastSuccess = false,
+                        lastError = reason,
+                        lastSkippedCount = null,
+                        lastSkippedPath = null,
+                    )
                 }
                 return@withLock AutoBackupRunOutcome.Failed(reason)
             }
@@ -102,7 +109,13 @@ internal object AutoBackupScheduler {
                 val parentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocId)
                 createdUri = DocumentsContract.createDocument(resolver, parentUri, AndroidBackup.MIME, fileName)
                     ?: throw IllegalStateException("create_document_null")
-                BackupTransfer(app).export(createdUri, sections)
+                val preview = BackupTransfer(app).export(createdUri, sections)
+                if (preview.skipped.isNotEmpty()) {
+                    Log.w(
+                        AUTO_BACKUP_LOG_TAG,
+                        "Auto backup skipped ${preview.skipped.size} unreadable entries: ${preview.skipped.take(5)}",
+                    )
+                }
                 val pruned = pruneOldBackups(app, treeUri, treeDocId, settings.retentionCount)
                 store.update {
                     it.copy(
@@ -110,6 +123,8 @@ internal object AutoBackupScheduler {
                         lastSuccess = true,
                         lastFileName = fileName,
                         lastError = null,
+                        lastSkippedCount = preview.skipped.size.takeIf { count -> count > 0 },
+                        lastSkippedPath = preview.skipped.firstOrNull(),
                     )
                 }
                 AutoBackupRunOutcome.Succeeded(fileName, pruned)
@@ -125,6 +140,8 @@ internal object AutoBackupScheduler {
                         lastRunAtMs = timestamp,
                         lastSuccess = false,
                         lastError = code,
+                        lastSkippedCount = null,
+                        lastSkippedPath = null,
                     )
                 }
                 AutoBackupRunOutcome.Failed(code)

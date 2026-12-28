@@ -93,4 +93,35 @@ class AutoBackupTest {
         val tiedPruned = selectAutoBackupFilesToPrune(tied, retentionCount = 1)
         assertEquals(listOf("t2", "t1"), tiedPruned.map { it.documentId })
     }
+
+    @Test fun unreadableSourceFailureCodeAndSkippedNoticeRoundTrip() {
+        assertEquals(
+            AUTO_BACKUP_ERR_UNREADABLE,
+            autoBackupFailureCode(java.nio.file.AccessDeniedException("workspace/powerapk/sign.p12")),
+        )
+        val settings = AutoBackupSettings(
+            enabled = true,
+            treeUri = "content://com.android.externalstorage.documents/tree/primary%3ADownload%2Ftheta",
+            lastRunAtMs = 1_760_000_000_000L,
+            lastSuccess = true,
+            lastFileName = "theta-auto-backup-20261228-040223.zip",
+            lastSkippedCount = 2,
+            lastSkippedPath = "workspace/powerapk/sign.p12",
+        )
+        val encoded = AutoBackupCodec.encode(settings)
+        assertTrue(encoded.toString(Charsets.UTF_8).contains("\"lastSkippedCount\":2"))
+        assertEquals(settings, AutoBackupCodec.decode(encoded))
+
+        // Configs written before the skipped-file fields existed still decode cleanly.
+        val legacy = AutoBackupCodec.decode(
+            "{\"version\":1,\"enabled\":true,\"treeUri\":\"content://tree/x\"}".toByteArray()
+        )
+        assertNull(legacy.lastSkippedCount)
+        assertNull(legacy.lastSkippedPath)
+
+        // Blank/zero values are dropped instead of being persisted.
+        val cleared = AutoBackupSettings(lastSkippedCount = 0, lastSkippedPath = "   ").normalized()
+        assertNull(cleared.lastSkippedCount)
+        assertNull(cleared.lastSkippedPath)
+    }
 }

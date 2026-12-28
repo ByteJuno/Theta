@@ -22,6 +22,7 @@ import java.time.format.DateTimeFormatter
 internal const val AUTO_BACKUP_PREFIX = "theta-auto-backup-"
 internal const val AUTO_BACKUP_SUFFIX = ".zip"
 internal const val AUTO_BACKUP_ERR_PERMISSION_REVOKED = "permission_revoked"
+internal const val AUTO_BACKUP_ERR_UNREADABLE = "unreadable_source"
 internal const val DEFAULT_AUTO_BACKUP_RETENTION = 5
 internal const val MIN_AUTO_BACKUP_RETENTION = 1
 internal const val MAX_AUTO_BACKUP_RETENTION = 30
@@ -46,6 +47,8 @@ internal data class AutoBackupSettings(
     val lastSuccess: Boolean? = null,
     val lastFileName: String? = null,
     val lastError: String? = null,
+    val lastSkippedCount: Int? = null,
+    val lastSkippedPath: String? = null,
 ) {
     val isReadyToSchedule: Boolean
         get() = enabled && !treeUri.isNullOrBlank() && sections.isNotEmpty()
@@ -57,6 +60,8 @@ internal data class AutoBackupSettings(
         sections = sections.ifEmpty { BackupSection.entries.toSet() },
         lastFileName = lastFileName?.trim()?.takeIf { it.isNotEmpty() }?.take(256),
         lastError = lastError?.trim()?.takeIf { it.isNotEmpty() }?.take(240),
+        lastSkippedCount = lastSkippedCount?.takeIf { it > 0 },
+        lastSkippedPath = lastSkippedPath?.trim()?.takeIf { it.isNotEmpty() }?.take(240),
     )
 }
 
@@ -148,6 +153,8 @@ internal object AutoBackupCodec {
             clean.lastSuccess?.let { put("lastSuccess", it) }
             clean.lastFileName?.let { put("lastFileName", it) }
             clean.lastError?.let { put("lastError", it) }
+            clean.lastSkippedCount?.let { put("lastSkippedCount", it) }
+            clean.lastSkippedPath?.let { put("lastSkippedPath", it) }
         }.toString().toByteArray(Charsets.UTF_8)
     }
 
@@ -177,6 +184,8 @@ internal object AutoBackupCodec {
             val lastSuccess = obj["lastSuccess"]?.takeUnless { it == JsonNull }?.jsonPrimitive?.booleanOrNull
             val lastFileName = obj["lastFileName"]?.takeUnless { it == JsonNull }?.jsonPrimitive?.contentOrNull
             val lastError = obj["lastError"]?.takeUnless { it == JsonNull }?.jsonPrimitive?.contentOrNull
+            val lastSkippedCount = obj["lastSkippedCount"]?.takeUnless { it == JsonNull }?.jsonPrimitive?.intOrNull
+            val lastSkippedPath = obj["lastSkippedPath"]?.takeUnless { it == JsonNull }?.jsonPrimitive?.contentOrNull
             AutoBackupSettings(
                 enabled = enabled,
                 treeUri = treeUri,
@@ -188,6 +197,8 @@ internal object AutoBackupCodec {
                 lastSuccess = lastSuccess,
                 lastFileName = lastFileName,
                 lastError = lastError,
+                lastSkippedCount = lastSkippedCount,
+                lastSkippedPath = lastSkippedPath,
             ).normalized()
         } catch (error: Exception) {
             throw CorruptionException("Invalid auto backup settings", error)

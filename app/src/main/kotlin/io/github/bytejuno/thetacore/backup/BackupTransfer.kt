@@ -10,13 +10,14 @@ internal class BackupTransfer(private val context: Context) {
         val root = AndroidBackup.temporaryRoot(context).apply { mkdirs() }
         return File.createTempFile(prefix, ".zip", root)
     }
-    fun export(uri: Uri, selected: Set<BackupSection>) {
+    fun export(uri: Uri, selected: Set<BackupSection>): BackupPreview {
         val archive = temporary("export-")
         try {
-            engine.export(archive, selected)
+            val preview = engine.export(archive, selected)
             requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { output ->
                 archive.inputStream().use { it.copyTo(output) }
             }
+            return preview
         } finally { archive.delete() }
     }
     fun inspect(uri: Uri): Pair<File, BackupPreview> {

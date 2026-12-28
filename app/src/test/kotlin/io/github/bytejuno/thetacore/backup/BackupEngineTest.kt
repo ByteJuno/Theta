@@ -219,4 +219,26 @@ class BackupEngineTest {
         assertFalse(Files.exists(added)); assertFalse(Files.exists(rollback))
         assertFalse(File(root, "temporary/restore-journal").exists())
     }
+
+    @Test fun unreadableWorkspaceEntryIsSkippedAndReportedInsteadOfFailingTheBackup() {
+        seed()
+        val secret = file("workspace/powerapk/sign.p12", "topsecret")
+        secret.setReadable(false, false)
+        try {
+            // Containers running as root ignore file mode bits, so nothing to assert there.
+            org.junit.Assume.assumeFalse("file mode bits not enforced", Files.isReadable(secret.toPath()))
+            val preview = engine().export(archive())
+            assertEquals(listOf("workspace/powerapk/sign.p12"), preview.skipped)
+            assertFalse(preview.manifest.files.any { it.path.endsWith("sign.p12") })
+            assertTrue(preview.manifest.files.any { it.path == "workspace/a/note.txt" })
+            ZipFile(archive()).use { zip ->
+                assertNull(zip.getEntry("workspace/powerapk/sign.p12"))
+                assertNotNull(zip.getEntry("workspace/a/note.txt"))
+            }
+            // A fresh engine still restores the archive: skipped files never poison inspection.
+            assertTrue(engine().inspect(archive()).sections.contains(BackupSection.WORKSPACE))
+        } finally {
+            secret.setReadable(true, false)
+        }
+    }
 }
