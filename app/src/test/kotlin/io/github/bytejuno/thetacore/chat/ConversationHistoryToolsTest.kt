@@ -147,10 +147,13 @@ class ConversationHistoryToolsTest {
                 val normalKeys = host.chatDefinitions("run-normal", story = false).map { it.toolKey }.toSet()
                 assertTrue(CONVERSATION_SEARCH_TOOL_KEY in normalKeys)
                 assertTrue(CONVERSATION_READ_TOOL_KEY in normalKeys)
+                assertTrue(AGENT_PLAN_KEY in normalKeys)
+                assertFalse(host.chatDefinitions("unattended-plan", false, unattended = true).any { it.toolKey == AGENT_PLAN_KEY })
 
                 val storyKeys = host.chatDefinitions("run-story", story = true).map { it.toolKey }.toSet()
                 assertFalse(CONVERSATION_SEARCH_TOOL_KEY in storyKeys)
                 assertFalse(CONVERSATION_READ_TOOL_KEY in storyKeys)
+                assertFalse(AGENT_PLAN_KEY in storyKeys)
 
                 val memScopeKeys = host.chatDefinitions(
                     "run-mem-scope",

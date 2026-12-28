@@ -23,6 +23,57 @@ import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
 
 class ChatSessionOwnerTest {
+    @Test fun agentPlanUpdatesLiveSurvivesReopenAndNeverChecksTheUserGoal() = runBlocking<Unit> {
+        val root = Files.createTempDirectory("agent-plan").toFile()
+        val turns = AtomicInteger()
+        val resume = CompletableDeferred<Unit>()
+        val model = object : ModelProvider {
+            override fun executionMode(request: ChatRequest) = ModelExecutionMode.GENERATION_ONLY
+            override fun chat(request: ChatRequest, auth: Credentials): Flow<ModelEvent> = flow {
+                val n = turns.incrementAndGet()
+                emit(Events.started("plan-$n", request.model))
+                if (n <= 3) {
+                    if (n == 2) resume.await()
+                    val row = when (n) {
+                        1 -> """{"title":"Check","status":"in_progress"}"""
+                        2 -> """{"title":"Check","status":"completed","note":"12 passed"}"""
+                        else -> """{"title":"Ignore","status":"completed"}"""
+                    }
+                    emit(Events.toolStart(0, "wire-$n", "host_conversation_plan"))
+                    emit(Events.toolDelta(0, """{"items":[$row]}""")); emit(Events.end(0))
+                    emit(Events.finished(FinishReason.TOOL_CALLS))
+                } else {
+                    emit(Events.text(0, "Answer")); emit(Events.end(0)); emit(Events.finished(FinishReason.STOP))
+                }
+            }
+        }
+        val goal = ChatGoal("Build", "Verified", plan = listOf(GoalItem("Check")))
+        val f = fixture(root, AtomicInteger(), model, policy = ApprovalPolicy(mode = { ApprovalMode.FULL_AUTO }))
+        try {
+            f.host.catalog.registerHost(AGENT_PLAN_KEY, "1", AgentPlanTool())
+            f.owner.open().join()
+            f.owner.saveGoal(requireNotNull(f.owner.state.value.sessionId), null, goal).join()
+            f.owner.send("Build and verify").join()
+            await { f.owner.state.value.agentPlan?.items?.singleOrNull()?.status == PlanStatus.IN_PROGRESS }
+            assertTrue(f.owner.state.value.active)
+            resume.complete(Unit)
+            await { !f.owner.state.value.active }
+            assertEquals("12 passed", f.owner.state.value.agentPlan?.items?.single()?.note)
+            assertEquals(goal, f.owner.state.value.chatGoal)
+        } finally { resume.complete(Unit); f.close() }
+        val cold = fixture(root, AtomicInteger(), model)
+        try {
+            cold.host.catalog.registerHost(AGENT_PLAN_KEY, "1", AgentPlanTool())
+            cold.owner.open().join()
+            assertEquals(PlanStatus.COMPLETED, cold.owner.state.value.agentPlan?.items?.single()?.status)
+            assertEquals(4, turns.get())
+            cold.owner.send("Unrelated question").join()
+            await { !cold.owner.state.value.active }
+            assertNull(cold.owner.state.value.agentPlan)
+            assertEquals(goal, cold.owner.state.value.chatGoal)
+        } finally { cold.close(); root.deleteRecursively() }
+    }
+
     @Test fun goalRoundsAreExplicitBoundedAndNeverSelfCertify() = runBlocking<Unit> {
         val root = Files.createTempDirectory("goal-rounds").toFile()
         val requests = AtomicInteger()

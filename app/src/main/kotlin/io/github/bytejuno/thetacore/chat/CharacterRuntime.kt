@@ -11,10 +11,12 @@ import kotlinx.serialization.json.put
 
 /** Use the same tool set for execution, request projection and checkpoint comparison. */
 internal fun HostToolExecutionService.chatDefinitions(runId: String, story: Boolean, subagents: Boolean = true,
-    scheduledTools: Set<String> = emptySet(), taskScope: TaskToolScope? = null): List<FrozenDefinition> {
+    scheduledTools: Set<String> = emptySet(), taskScope: TaskToolScope? = null,
+    unattended: Boolean = taskScope != null || scheduledTools.isNotEmpty()): List<FrozenDefinition> {
     catalog.frozen(runId)?.let { return it.values.toList() }
-    val keys = if (story || !subagents || taskScope?.groups != null) {
+    val keys = if (story || !subagents || taskScope?.groups != null || unattended) {
         catalog.registeredDefinitions(scheduledTools.isNotEmpty()).asSequence()
+            .filterNot { unattended && it.toolKey == AGENT_PLAN_KEY }
             .filter { taskScope?.allows(it) != false }
             .filterNot {
                 story && (it.toolKey.startsWith("host/memory_") ||

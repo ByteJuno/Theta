@@ -1,0 +1,14 @@
+<resources>
+    <string name="agent_plan_title">AI execution plan</string>
+    <string name="agent_plan_counts">Completed %1$d / %2$d · Skipped %3$d</string>
+    <string name="agent_plan_source">Progress is reported by the model. It does not mean you have accepted the chat goal.</string>
+    <string name="agent_plan_pending">Pending</string>
+    <string name="agent_plan_running">In progress</string>
+    <string name="agent_plan_completed">Completed</string>
+    <string name="agent_plan_skipped">Skipped</string>
+    <string name="agent_plan_blocked">Blocked</string>
+    <string name="agent_plan_path">%1$s › %2$s</string>
+    <string name="agent_plan_note">Notes and evidence: %1$s</string>
+    <string name="agent_plan_draft">Draft a follow-up for item %1$d: %2$s</string>
+    <string name="agent_plan_prefix">Regarding AI plan item %1$d, “%2$s”:</string>
+</resources>
