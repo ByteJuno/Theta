@@ -175,6 +175,23 @@ class DailyToolsScreenTest {
         }
     }
 
+    @Test fun shortcutOpensProjectShellAndAcceptsKeyboardSendWithoutStartupForm() {
+        val bridge = TestTerminal()
+        val project = temp.newFolder("notes").canonicalFile
+        render({ TerminalScreen(bridge, {}, {}, project.path, directShell = true) }) { activity ->
+            waitText("等待输入")
+            assertEquals(TerminalMode.SHELL, bridge.request?.mode)
+            assertEquals(project.path, bridge.request?.workingDirectory)
+            rule.onNodeWithText(activity.getString(R.string.console_command)).assertDoesNotExist()
+            val line = rule.onNode(hasSetTextAction())
+            line.performTextInput("pwd")
+            line.performImeAction()
+            rule.waitUntil(5000) { bridge.lastInput == Triple("mine", "pwd", true) }
+            assertEquals(1, bridge.starts)
+            capture("terminal-shortcut.png")
+        }
+    }
+
     @Test fun terminalStartsInSelectedModeSendsLineAndStopsOnlyTheChosenSession() {
         val bridge = TestTerminal()
         render({ TerminalScreen(bridge, {}, {}) }) { activity ->

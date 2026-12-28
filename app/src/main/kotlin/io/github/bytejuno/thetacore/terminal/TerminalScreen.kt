@@ -10,7 +10,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import io.github.bytejuno.thetacore.ui.theme.ThetaMonospace
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -50,12 +53,13 @@ private class ManualCommand(val text: String, val folder: File, val selected: Sh
 
 @Composable
 internal fun TerminalScreen(executor: TerminalBridge, back: () -> Unit, settings: () -> Unit,
-    projectDirectory: String? = null, folderStore: SharedFolders? = null) {
+    projectDirectory: String? = null, folderStore: SharedFolders? = null, directShell: Boolean = false) {
     val strings = uiStrings()
     val scope = rememberCoroutineScope()
     val owner = LocalLifecycleOwner.current
     val active = LocalThetaPageActive.current
-    var selected by rememberSaveable(projectDirectory) { mutableStateOf<String?>(null) }
+    var selected by rememberSaveable(projectDirectory, directShell) { mutableStateOf<String?>(null) }
+    var openingShell by remember(executor, projectDirectory, directShell) { mutableStateOf(directShell) }
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
@@ -92,8 +96,8 @@ internal fun TerminalScreen(executor: TerminalBridge, back: () -> Unit, settings
     var sessions by remember { mutableStateOf<List<TerminalSessionInfo>?>(null) }
     var output by remember(executor, selected) { mutableStateOf<ConsoleTail?>(null) }
     val session = sessions?.firstOrNull { it.sessionId == selected }
-    LaunchedEffect(executor, owner, selected, refresh, active) {
-        if (!active) return@LaunchedEffect
+    LaunchedEffect(executor, owner, selected, refresh, active, openingShell) {
+        if (!active || openingShell) return@LaunchedEffect
         val id = selected
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (isActive) {
@@ -128,7 +132,7 @@ internal fun TerminalScreen(executor: TerminalBridge, back: () -> Unit, settings
         }
     }
     fun up() {
-        if (selected == null) back() else { selected = null; failed = false; folderIssue = null }
+        if (directShell || selected == null) back() else { selected = null; failed = false; folderIssue = null }
     }
     fun launchCommand(task: String, label: String?, mode: TerminalMode, previous: ManualCommand? = null) {
         perform {
@@ -159,9 +163,25 @@ internal fun TerminalScreen(executor: TerminalBridge, back: () -> Unit, settings
             selected = created.sessionId
         }
     }
+    LaunchedEffect(active, executor, projectDirectory, directShell) {
+        if (!active || !openingShell) return@LaunchedEffect
+        val label = strings.get(R.string.console_shell)
+        selected = null
+        try {
+            val shell = withContext(Dispatchers.IO) {
+                val request = folders.prepare(terminalExecRequest(CONSOLE_SHELL_COMMAND), projectDirectory?.let(::File), null)
+                if (executor is HostTerminalExecutor) executor.openQuickShell(request, label)
+                else executor.startSession(request, label)
+            }
+            selected = shell.sessionId
+        } catch (cancel: CancellationException) { throw cancel }
+        catch (problem: FolderException) { folderIssue = problem.issue }
+        catch (_: Exception) { failed = true }
+        openingShell = false
+    }
     val hyper = LocalThetaThemeTokens.current.hyper
     ToolsPage(strings.get(R.string.console_title), ::up, actions = {
-        if (!sessions.isNullOrEmpty()) SettingsHeaderIconAction(
+        if (!openingShell && !sessions.isNullOrEmpty()) SettingsHeaderIconAction(
             symbol = MiuixIcons.Symbol.ListView,
             fallbackDrawable = R.drawable.ic_chat_menu,
             description = strings.get(R.string.console_directory),
@@ -179,7 +199,9 @@ internal fun TerminalScreen(executor: TerminalBridge, back: () -> Unit, settings
         ) { settings() }
     }) {
         val sidePadding = settingsContentInset()
-        if (busy || (sessions == null && !failed)) ThetaLinearProgress(Modifier.fillMaxWidth())
+        if (busy || openingShell || (!failed && (sessions == null || (selected != null && session == null)))) {
+            ThetaLinearProgress(Modifier.fillMaxWidth())
+        }
         if (failed && rerun == null) Box(Modifier.padding(horizontal = sidePadding)) {
             SettingsHintText(strings.get(R.string.console_error))
         }
@@ -188,6 +210,8 @@ internal fun TerminalScreen(executor: TerminalBridge, back: () -> Unit, settings
                 SettingsHintText(strings.get(it.messageId))
             }
         }
+        // Avoid briefly animating the command form into view before the first session snapshot.
+        if (openingShell || (directShell && selected != null && session == null && !failed)) return@ToolsPage
         var lastSession by remember { mutableStateOf<TerminalSessionInfo?>(null) }
         var lastOutput by remember { mutableStateOf<ConsoleTail?>(null) }
         SideEffect {
@@ -243,11 +267,11 @@ internal fun TerminalScreen(executor: TerminalBridge, back: () -> Unit, settings
                                 Text(strings.get(R.string.console_add_name))
                             }
                             if (!canUseLinux && folderView != null) SettingsHintText(strings.get(R.string.project_linux_workspace))
-                            ThetaPrimaryButton(enabled = !busy && command.isNotBlank() && (!linux || (canUseLinux && folderView != null)), modifier = Modifier.fillMaxWidth(),
+                            ThetaPrimaryButton(enabled = !busy && (!linux || (canUseLinux && folderView != null)), modifier = Modifier.fillMaxWidth(),
                                 onClick = {
                                     val label = name?.trim()?.ifEmpty { null }
-                                    launchCommand(command, label, if (linux) TerminalMode.LINUX else TerminalMode.SHELL)
-                                }) { Text(strings.get(R.string.console_start)) }
+                                    launchCommand(command.ifBlank { CONSOLE_SHELL_COMMAND }, label, if (linux) TerminalMode.LINUX else TerminalMode.SHELL)
+                                }) { Text(strings.get(if (command.isBlank()) R.string.console_open else R.string.console_start)) }
                         }
                     }
                 }
@@ -404,7 +428,9 @@ private fun ColumnScope.SessionOutput(session: TerminalSessionInfo, output: Cons
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                ThetaTextField(line, edit, Modifier.weight(1f), enabled = !busy, singleLine = true,
+                ThetaTextField(line, edit, Modifier.weight(1f), readOnly = busy, singleLine = true, monospace = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send, autoCorrectEnabled = false),
+                    keyboardActions = KeyboardActions(onSend = { if (!busy) send(line, true, true) }),
                     placeholder = { Text(strings.get(R.string.console_input), maxLines = 1, overflow = TextOverflow.Ellipsis) })
                 ThetaIconButton(enabled = !busy, onClick = { send(line, true, true) }) {
                     Icon(painterResource(R.drawable.ic_chat_send), strings.get(R.string.chat_send))

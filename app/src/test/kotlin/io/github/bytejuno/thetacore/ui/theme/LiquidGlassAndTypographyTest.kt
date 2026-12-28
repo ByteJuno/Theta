@@ -142,19 +142,16 @@ class LiquidGlassAndTypographyTest {
         assertFalse(light.bodyInk == dark.bodyInk)
     }
 
-    @Test fun miuixTopBarOpensInspectorAndNavigatesToSettings() = withHyperActivity { activity, view ->
-        var settingsOpened = 0
-        val callbacks = actions().copy(settings = { settingsOpened++ })
+    @Test fun miuixTopBarOpensTrailAndNavigatesToTerminal() = withHyperActivity { activity, view ->
+        var terminalsOpened = 0
+        val callbacks = actions().copy(openTerminal = { terminalsOpened++ })
         view.setContent { ThetaTheme { DefaultChatSurface(snapshot(), callbacks) } }
         rule.onNodeWithContentDescription(activity.getString(R.string.inspector_title))
             .assertIsDisplayed()
             .performClick()
-        rule.onNodeWithText(activity.getString(R.string.inspector_tools)).assertIsDisplayed().performClick()
-        rule.onAllNodesWithText(activity.getString(R.string.chat_settings))
-            .onLast()
-            .assertIsDisplayed()
-            .performClick()
-        rule.runOnIdle { assertEquals(1, settingsOpened) }
+        rule.onNodeWithText(activity.getString(R.string.chat_nav_outline)).assertIsDisplayed()
+        rule.onNodeWithContentDescription(activity.getString(R.string.inspector_terminal)).assertIsDisplayed().performClick()
+        rule.runOnIdle { assertEquals(1, terminalsOpened) }
     }
 
     @Test fun hyperDialogsAndBottomSheetExposeDialogSemanticsAndHandleActions() = withHyperActivity { _, view ->

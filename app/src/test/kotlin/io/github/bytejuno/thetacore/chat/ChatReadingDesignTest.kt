@@ -55,7 +55,7 @@ class ChatReadingDesignTest {
             val snapshot = ChatUiSnapshot(state, ModelSelectionState(), ChatApprovalSettings(), ChatPersonaState(busy = false),
                 "", ChatDraftSnapshot("", emptyList(), null), 2)
             activity.setContentView(ComposeView(activity).apply { setContent {
-                ThetaTheme { ChatNavigationHost(snapshot, callbacks) { _, _, _ ->
+                ThetaTheme { ChatNavigationHost(snapshot, callbacks) { _, _, _, _ ->
                     androidx.compose.material3.Text("Reading area", androidx.compose.ui.Modifier.fillMaxSize())
                 } }
             } })
@@ -66,12 +66,16 @@ class ChatReadingDesignTest {
             rule.onNodeWithContentDescription(activity.getString(R.string.chat_close)).performClick()
             rule.onNodeWithText("Reading area").assertIsDisplayed()
             rule.onNodeWithText("Reading area").performTouchInput { swipeLeft(startX = right - 12f, endX = centerX) }
+            val trail = rule.onNodeWithText("Trail").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val overview = rule.onNodeWithText("Overview").assertIsDisplayed()
+            assertTrue(trail.left < overview.fetchSemanticsNode().boundsInRoot.left)
+            rule.onNodeWithText(activity.getString(R.string.chat_nav_empty_trail)).assertIsDisplayed()
+            overview.performClick()
             rule.onNodeWithText("No usage reported yet").assertExists()
             rule.onNodeWithText("Tasks").performClick()
             rule.onNodeWithText("No background task events in this conversation.").assertExists()
-            rule.onNodeWithText("Tools").performClick()
-            rule.onNodeWithText("2 enabled").assertExists()
-            rule.onNodeWithText("Terminal").performClick()
+            rule.onNodeWithText("Tools").assertDoesNotExist()
+            rule.onNodeWithContentDescription("Terminal").performClick()
             rule.waitForIdle()
             assertEquals(1, terminals)
             rule.onNodeWithText("Conversation details").assertDoesNotExist()
@@ -90,7 +94,7 @@ class ChatReadingDesignTest {
             activity.setContentView(ComposeView(activity).apply { setContent {
                 val page = ChatUiSnapshot(state.value, ModelSelectionState(), ChatApprovalSettings(), ChatPersonaState(),
                     "", ChatDraftSnapshot("", emptyList(), null), 0)
-                ThetaTheme { ChatNavigationHost(page, callbacks) { _, _, _ -> content() } }
+                ThetaTheme { ChatNavigationHost(page, callbacks) { _, _, _, _ -> content() } }
             } })
             test(activity, state)
         } finally { controller.pause().stop().destroy() }
@@ -206,18 +210,24 @@ class ChatReadingDesignTest {
         val project = SessionGroup("g", "Project", 0, 0, workingDirectory = "/project")
         var opened: SessionGroup? = null
         var workspaces = 0
-        val callbacks = actions().copy(openProjectFiles = { opened = it }, workspace = { workspaces++ }, saveGoal = {})
+        var terminal: SessionGroup? = null
+        val callbacks = actions().copy(openProjectTerminal = { terminal = it }, openProjectFiles = { opened = it }, workspace = { workspaces++ }, saveGoal = {})
         withDrawers(callbacks) { activity, state ->
             fun label(id: Int) = rule.onNodeWithText(activity.getString(id))
             fun reveal() = rule.onRoot().performTouchInput { swipeLeft() }
             rule.runOnIdle { state.value = state.value.copy(currentGroup = project) }
             reveal()
+            rule.onNodeWithContentDescription(activity.getString(R.string.inspector_terminal)).performClick()
+            assertEquals(project, terminal)
+            reveal()
+            label(R.string.inspector_overview).performClick()
             label(R.string.chat_reply_archive).assertDoesNotExist()
             label(R.string.project_files).performClick()
             rule.onNodeWithText("Page").assertIsDisplayed()
             assertEquals(project, opened)
             rule.runOnIdle { state.value = state.value.copy(currentGroup = null, olderJournal = 9L) }
             reveal()
+            label(R.string.inspector_overview).performClick()
             label(R.string.chat_reply_archive).performClick()
             label(R.string.chat_reply_archive_notice).assertIsDisplayed()
             rule.runOnIdle { state.value = state.value.copy(olderJournal = null) }

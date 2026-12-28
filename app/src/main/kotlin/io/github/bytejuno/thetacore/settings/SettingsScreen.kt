@@ -69,7 +69,7 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
     navigate: (SettingsDestination) -> Unit, back: () -> Unit, personaEnabled: Boolean, onPlugins: (() -> Unit)? = null,
     onPluginsAll: (() -> Unit)? = onPlugins,
     onOpenPluginPage: ((io.github.bytejuno.thetacore.sdk.SettingsPage) -> Unit)? = null,
-    galleryActions: GalleryActions? = null, projectDirectory: String? = null,
+    galleryActions: GalleryActions? = null, projectDirectory: String? = null, directTerminal: Boolean = false,
     search: MutableState<String> = rememberSaveable { mutableStateOf(String()) }, onCharacterStarted: () -> Unit = back) {
     val strings = uiStrings()
     when (destination) {
@@ -152,7 +152,7 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
             terminal = { navigate(SettingsDestination.TERMINAL) },
         )
         SettingsDestination.TERMINAL -> io.github.bytejuno.thetacore.terminal.TerminalScreen(
-            io.github.bytejuno.thetacore.terminal.TerminalRuntime.get(host).executor, back,
+            io.github.bytejuno.thetacore.terminal.TerminalRuntime.get(host).executor, back, directShell = directTerminal,
             projectDirectory = projectDirectory,
             settings = { navigate(SettingsDestination.HOST_CAPABILITIES) },
         )

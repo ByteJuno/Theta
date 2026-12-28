@@ -44,10 +44,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import rikka.shizuku.Shizuku
 
 internal const val TERMINAL_OUTPUT_BUFFER_BYTES = 512 * 1024
+// A pipe-backed shell reads successive lines from stdin, preserving cwd and shell variables.
+internal const val CONSOLE_SHELL_COMMAND = "pwd; exec sh -s"
 internal const val TERMINAL_MAX_BG_SESSIONS = 16
 internal const val TERMINAL_EXIT_TAIL_CHARS = 4_000
 private const val TERMINAL_COMPLETED_EXIT_LIMIT = 64
@@ -550,6 +554,7 @@ private class ManagedBackgroundSession(
     val workingDirectory: String,
     val startedAtMillis: Long,
     val process: ManagedTerminalProcess,
+    val quickShell: Boolean,
 ) {
     fun toInfo(): TerminalSessionInfo = terminalSessionInfo(
         sessionId = sessionId,
@@ -831,10 +836,22 @@ internal class HostTerminalExecutor(
         return executor.execute(wrappedCommand, workDir.absolutePath, request.timeoutMs)
     }
 
+    private val quickShellLock = Mutex()
+
+    // Only resume shells created by this shortcut, never a tool process with a matching label.
+    internal suspend fun openQuickShell(request: ManualTerminalRequest, label: String): TerminalSessionInfo =
+        quickShellLock.withLock {
+            require(request.mode == TerminalMode.SHELL)
+            val path = resolveWorkingDirectory(request.workingDirectory).absolutePath
+            sessions.values.firstOrNull { it.quickShell && it.workingDirectory == path && it.process.isAlive }
+                ?.toInfo() ?: startSession(request, label, null, quickShell = true)
+        }
+
     override suspend fun startSession(request: TerminalExecRequest, label: String?): TerminalSessionInfo =
         startSession(request, label, null)
 
-    internal suspend fun startSession(request: TerminalExecRequest, label: String?, plan: TerminalToolPlan?): TerminalSessionInfo =
+    internal suspend fun startSession(request: TerminalExecRequest, label: String?, plan: TerminalToolPlan?,
+        quickShell: Boolean = false): TerminalSessionInfo =
         withContext(Dispatchers.IO) {
             if (mutableRecoverySuspended.value) {
                 throw IllegalStateException("Background terminal sessions are suspended in crash recovery mode")
@@ -876,6 +893,7 @@ internal class HostTerminalExecutor(
                 workingDirectory = workDir.absolutePath,
                 startedAtMillis = System.currentTimeMillis(),
                 process = process,
+                quickShell = quickShell,
             )
             sessions[id] = session
             // Reap completed sessions without waiting for the user to press Stop.

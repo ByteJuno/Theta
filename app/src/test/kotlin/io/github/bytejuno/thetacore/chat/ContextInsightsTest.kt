@@ -66,8 +66,9 @@ class ContextInsightsTest {
             activity.setContentView(ComposeView(activity).apply { setContent {
                 val snapshot = ChatUiSnapshot(state.value, ModelSelectionState(), ChatApprovalSettings(), ChatPersonaState(busy = false),
                     "", ChatDraftSnapshot("", emptyList(), null), 0)
-                ThetaTheme { SessionInspector(snapshot, callbacks, goal = null, board = null, docked = false) {} }
+                ThetaTheme { SessionInspector(snapshot, callbacks, goal = null, board = null, trail = rememberChatTrail(state.value.sessionId), docked = false) {} }
             } })
+            rule.onNodeWithText("Overview").performClick()
             rule.onNodeWithText("No usage reported yet").assertExists()
             rule.onNodeWithText("Last reported usage").assertDoesNotExist()
             assertTrue(calls.isEmpty())

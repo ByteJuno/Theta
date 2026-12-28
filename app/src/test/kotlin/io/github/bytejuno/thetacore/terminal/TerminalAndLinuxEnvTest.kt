@@ -22,6 +22,7 @@ import io.github.bytejuno.thetacore.root.RootOutcome
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertNotEquals
 import org.junit.Assume.assumeTrue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -108,6 +109,41 @@ class TerminalAndLinuxEnvTest {
         assertEquals(ConsoleTail("done!", true), buffer.tail())
         assertTrue(buffer.truncated)
         assertEquals("12345678汉字ab", buffer.text())
+    }
+
+    @Test fun realShortcutShellKeepsDirectoryBetweenLines() = runBlocking {
+        assumeTrue(File("/bin/sh").canExecute() && File("/usr/bin/setsid").canExecute())
+        val root = tempFolder.newFolder("workspace").canonicalFile
+        val child = File(root, "notes").apply { mkdir() }
+        val executor = HostTerminalExecutor({ root }, PosixProcessGroupBackend(tempFolder.newFolder("scratch")),
+            LinuxEnvironmentManager(tempFolder.newFolder("linux")))
+        val request = ManualTerminalRequest(terminalExecRequest(CONSOLE_SHELL_COMMAND), emptyList())
+        val id = executor.openQuickShell(request, "shell").sessionId
+        try {
+            executor.writeSessionInput(id, "cd notes", true)
+            executor.writeSessionInput(id, "pwd", true)
+            kotlinx.coroutines.withTimeout(5000) {
+                while (!executor.readSessionOutput(id).output.contains(child.path)) delay(20)
+            }
+            assertEquals(id, executor.openQuickShell(request, "shell").sessionId)
+        } finally { executor.stopSession(id) }
+    }
+
+    @Test fun shortcutResumesOnlyItsOwnRunningShellInTheSameDirectory() = runBlocking {
+        val root = tempFolder.newFolder("shell").canonicalFile
+        val executor = HostTerminalExecutor({ root }, LocalShellBackend { FakeManagedProcess(stayAliveUntilStopped = true) },
+            LinuxEnvironmentManager(tempFolder.newFolder("env-shell")))
+        val request = ManualTerminalRequest(terminalExecRequest("sh"), emptyList())
+        try {
+            val unrelated = executor.startSession(request, "shell")
+            val shell = executor.openQuickShell(request, "shell")
+            assertNotEquals(unrelated.sessionId, shell.sessionId)
+            assertEquals(shell.sessionId, executor.openQuickShell(request, "shell").sessionId)
+            val project = ManualTerminalRequest(request.inProject(tempFolder.newFolder("project")), emptyList())
+            assertNotEquals(shell.sessionId, executor.openQuickShell(project, "shell").sessionId)
+            executor.stopSession(shell.sessionId)
+            assertNotEquals(shell.sessionId, executor.openQuickShell(request, "shell").sessionId)
+        } finally { executor.stopAllSessions() }
     }
 
     @Test fun rawKeysAndLineEndingsReachManagedProcessIntact() = runBlocking {

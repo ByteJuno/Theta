@@ -180,7 +180,7 @@ class SubagentCardTest {
                     val snapshot = ChatUiSnapshot(ChatState(loading = false, sessionId = session.value),
                         io.github.bytejuno.thetacore.provider.ModelSelectionState(), ChatApprovalSettings(), ChatPersonaState(busy = false),
                         "", ChatDraftSnapshot("", emptyList(), null), 0)
-                    ChatNavigationHost(snapshot, callbacks) { _, _, _ -> ChatTopBarActions(snapshot, callbacks) }
+                    ChatNavigationHost(snapshot, callbacks) { _, _, _, _ -> ChatTopBarActions(snapshot, callbacks) }
                 }
             } })
             settle()

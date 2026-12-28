@@ -59,7 +59,7 @@ internal fun Modifier.dockedInspectorSwipe(open: (() -> Unit)?): Modifier {
 }
 
 private enum class InspectorTab(val label: Int) {
-    Overview(R.string.inspector_overview), Tasks(R.string.inspector_tasks), Tools(R.string.inspector_tools)
+    Trail(R.string.chat_nav_outline), Overview(R.string.inspector_overview), Tasks(R.string.inspector_tasks)
 }
 
 @Composable
@@ -68,6 +68,7 @@ internal fun SessionInspector(
     actions: ChatUiActions,
     goal: (() -> Unit)?,
     board: (() -> Unit)?,
+    trail: ChatTrailState,
     docked: Boolean,
     close: () -> Unit,
 ) {
@@ -76,7 +77,7 @@ internal fun SessionInspector(
     val style = LocalThetaThemeTokens.current.uiStyle
     val title = state.sessions.firstOrNull { it.sessionId == state.sessionId }?.title?.takeIf { it.isNotBlank() }
     val heading = strings.get(R.string.inspector_title)
-    var tab by rememberSaveable(state.sessionId) { mutableStateOf(InspectorTab.Overview) }
+    var tab by rememberSaveable(state.sessionId) { mutableStateOf(InspectorTab.Trail) }
     var context by remember(state.sessionId) { mutableStateOf(false) }
     var showSummary by remember(state.sessionId) { mutableStateOf(false) }
     var archive by remember(state.sessionId) { mutableStateOf(false) }
@@ -97,6 +98,17 @@ internal fun SessionInspector(
                     if (title != null) Text(title, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                val project = state.currentGroup?.takeIf { it.workingDirectory.isNotBlank() }
+                val terminal = if (project != null && actions.openProjectTerminal != null) {
+                    { actions.openProjectTerminal.invoke(project) }
+                } else actions.openTerminal
+                if (terminal != null) {
+                    DrawerCircleIconButton(strings.get(R.string.inspector_terminal), enabled = true, size = 44.dp,
+                        onClick = { navigate(terminal) }) {
+                        Icon(painterResource(R.drawable.ic_theta_terminal), null, Modifier.size(21.dp))
+                    }
+                    Spacer(Modifier.width(6.dp))
+                }
                 DrawerCircleIconButton(strings.get(R.string.chat_close), enabled = true, size = 44.dp, onClick = close) {
                     Icon(painterResource(R.drawable.ic_chat_remove_image), null, Modifier.size(20.dp))
                 }
@@ -107,14 +119,13 @@ internal fun SessionInspector(
             AnimatedContent(targetState = tab, modifier = Modifier.weight(1f).fillMaxWidth(),
                 transitionSpec = { thetaSessionCrossfade(style) }, label = "") { page ->
                 ThetaMotionTarget(page == tab) {
-                    Column(Modifier.fillMaxSize().verticalScroll(scroll[page.ordinal]).padding(vertical = 8.dp),
+                    if (page == InspectorTab.Trail) {
+                        ChatTrailPanel(state, actions, trail, close)
+                    } else Column(Modifier.fillMaxSize().verticalScroll(scroll[page.ordinal]).padding(vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        when (page) {
-                            InspectorTab.Overview -> InspectorOverview(snapshot, actions, ::navigate,
-                                openContext = { summary -> showSummary = summary; context = true }, openArchive = { archive = true })
-                            InspectorTab.Tasks -> InspectorTasks(state, actions, goal, board, ::navigate)
-                            InspectorTab.Tools -> InspectorTools(snapshot, actions, ::navigate)
-                        }
+                        if (page == InspectorTab.Overview) InspectorOverview(snapshot, actions, ::navigate,
+                            openContext = { summary -> showSummary = summary; context = true }, openArchive = { archive = true })
+                        else InspectorTasks(state, actions, goal, board, ::navigate)
                     }
                 }
             }
@@ -205,27 +216,6 @@ private fun InspectorTasks(
         Text(strings.get(R.string.inspector_no_tasks), Modifier.padding(vertical = 8.dp),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-}
-
-@Composable
-private fun InspectorTools(snapshot: ChatUiSnapshot, actions: ChatUiActions, navigate: (() -> Unit) -> Unit) {
-    val strings = uiStrings()
-    val project = snapshot.chat.currentGroup?.takeIf { it.workingDirectory.isNotBlank() }
-    if (project != null && actions.openProjectFiles != null) {
-        InspectorRow(R.drawable.ic_settings_workspace, R.string.drawer_workspace) { navigate(actions.workspace) }
-    }
-    if (project != null && actions.openProjectTerminal != null) {
-        InspectorRow(R.drawable.ic_theta_terminal, R.string.inspector_terminal, project.name) {
-            navigate { actions.openProjectTerminal.invoke(project) }
-        }
-    } else if (actions.openTerminal != null) {
-        InspectorRow(R.drawable.ic_theta_terminal, R.string.inspector_terminal) { navigate(actions.openTerminal) }
-    }
-    InspectorRow(R.drawable.ic_drawer_plugins, R.string.inspector_plugins,
-        strings.get(R.string.inspector_enabled, snapshot.enabledPlugins)) { navigate(actions.plugins) }
-    InspectorRow(R.drawable.ic_settings_automation, R.string.inspector_automation) { navigate(actions.automation) }
-    InspectorRow(R.drawable.ic_settings_device, R.string.inspector_permissions) { navigate(actions.devicePermissions) }
-    InspectorRow(R.drawable.ic_drawer_settings, R.string.chat_settings) { navigate(actions.settings) }
 }
 
 @Composable

@@ -388,6 +388,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
                             onPluginsAll = onPlugins,
                             onOpenPluginPage = onOpenPluginPage,
                             projectDirectory = settings.navigation.projectDirectory, search = settingsSearch,
+                            directTerminal = settings.navigation.stack.firstOrNull() == SettingsDestination.TERMINAL,
                             onCharacterStarted = { drawerDismissToken++; settings.returnToChat(); persona.load() },
                             galleryActions = if (page == SettingsDestination.GALLERY && destination == page) {
                                 val currentId = state.sessionId

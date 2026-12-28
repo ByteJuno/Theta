@@ -142,8 +142,8 @@ class ChatEtaRedesignTest {
         rule.runOnIdle { chat = chat.copy(notice = R.string.chat_context_compacted) }
         rule.waitForIdle()
         val marker = rule.onNodeWithText(activity.getString(R.string.insights_open_summary)).assertIsDisplayed()
-        val outline = rule.onNodeWithText(activity.getString(R.string.chat_nav_outline_count, 2))
-        assertTrue(marker.fetchSemanticsNode().boundsInRoot.bottom <= outline.fetchSemanticsNode().boundsInRoot.top)
+        val composer = rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_glass_bottom))
+        assertTrue(marker.fetchSemanticsNode().boundsInRoot.bottom <= composer.fetchSemanticsNode().boundsInRoot.top)
         marker.performClick()
         rule.onNodeWithText("Next, review the journal.").assertIsDisplayed()
         rule.onAllNodesWithText(activity.getString(R.string.insights_unknown)).assertCountEquals(2)
@@ -225,6 +225,7 @@ class ChatEtaRedesignTest {
         val summary = requireNotNull(formatContextSummary(18_000L, 128_000L))
         rule.onNodeWithContentDescription(activity.getString(R.string.chat_context_usage_cd, summary)).assertDoesNotExist()
         rule.onNodeWithContentDescription(activity.getString(R.string.inspector_title)).performClick()
+        rule.onNodeWithText(activity.getString(R.string.inspector_overview)).performClick()
         rule.onNodeWithText(summary).assertIsDisplayed().performClick()
         rule.onNodeWithText(activity.getString(R.string.chat_context_compact_action)).assertIsDisplayed().performClick()
         rule.runOnIdle { assertEquals(1, compacted) }

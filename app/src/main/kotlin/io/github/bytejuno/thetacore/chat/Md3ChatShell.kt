@@ -31,7 +31,7 @@ internal fun Md3ChatShell(
     drawerDismissToken: Int = 0,
 ) {
     val strings = uiStrings()
-    ChatNavigationHost(snapshot, actions, drawerDismissToken = drawerDismissToken) { openDrawer, sidebarDockedOpen, openModel ->
+    ChatNavigationHost(snapshot, actions, drawerDismissToken = drawerDismissToken) { openDrawer, sidebarDockedOpen, openModel, trail ->
         Surface(color = LocalThetaThemeTokens.current.canvas, modifier = Modifier.fillMaxSize()
             .semantics { contentDescription = strings.get(R.string.chat_shell_md3) }) {
             ChatWindowLayout(horizontalPadding = false) { compact ->
@@ -42,7 +42,7 @@ internal fun Md3ChatShell(
                 }
                 LocalMemoryNoticeContent.current()
                 Column(Modifier.weight(1f).fillMaxWidth()) {
-                    ChatReadingFlow(snapshot, actions, chromePadding = PaddingValues(horizontal = ChatReadingInset), compact = compact)
+                    ChatReadingFlow(snapshot, actions, trail = trail, chromePadding = PaddingValues(horizontal = ChatReadingInset), compact = compact)
                     io.github.bytejuno.thetacore.browser.BrowserChatStage(
                         currentSessionId = snapshot.chat.sessionId,
                         isTurnActive = snapshot.chat.active,
