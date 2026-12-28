@@ -3,6 +3,13 @@ package io.github.bytejuno.thetacore.chat
 import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.semantics.SemanticsProperties
+import io.github.bytejuno.thetacore.chat.markdown.MarkdownText
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ComposeView
@@ -54,6 +61,11 @@ class ChatReadingDesignTest {
             } })
             rule.onNodeWithText("Reading area").performTouchInput { swipeLeft(startX = right - 12f, endX = centerX) }
             rule.onNodeWithText("Current project").assertIsDisplayed()
+            rule.onNode(isDialog()).assertDoesNotExist()
+            rule.onNodeWithText("Reading area").assertDoesNotExist()
+            rule.onNodeWithContentDescription(activity.getString(R.string.chat_close)).performClick()
+            rule.onNodeWithText("Reading area").assertIsDisplayed()
+            rule.onNodeWithText("Reading area").performTouchInput { swipeLeft(startX = right - 12f, endX = centerX) }
             rule.onNodeWithText("No usage reported yet").assertExists()
             rule.onNodeWithText("Tasks").performClick()
             rule.onNodeWithText("No background task events in this conversation.").assertExists()
@@ -65,6 +77,161 @@ class ChatReadingDesignTest {
             rule.onNodeWithText("Conversation details").assertDoesNotExist()
         } finally { controller.pause().stop().destroy() }
     }
+    private fun withDrawers(
+        callbacks: ChatUiActions = actions(),
+        content: @Composable () -> Unit = { androidx.compose.material3.Text("Page", Modifier.fillMaxSize()) },
+        test: (ComponentActivity, MutableState<ChatState>) -> Unit,
+    ) {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val state = mutableStateOf(ChatState(loading = false, sessionId = "s", sessions = listOf(
+                io.github.bytejuno.thetacore.agent.run.SessionPreview("s", "Alpha session"))))
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                val page = ChatUiSnapshot(state.value, ModelSelectionState(), ChatApprovalSettings(), ChatPersonaState(),
+                    "", ChatDraftSnapshot("", emptyList(), null), 0)
+                ThetaTheme { ChatNavigationHost(page, callbacks) { _, _, _ -> content() } }
+            } })
+            test(activity, state)
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun phoneDrawersPushTheWholePageByTheRevealedWidth() {
+        var pageX = 0f
+        var pageWidth = 0
+        withDrawers(content = {
+            androidx.compose.material3.Text("Page", Modifier.fillMaxSize().onGloballyPositioned {
+                pageX = it.positionInRoot().x
+                pageWidth = it.size.width
+            })
+        }) { activity, _ ->
+            val root = rule.onRoot()
+            val details = rule.onNodeWithText(activity.getString(R.string.inspector_title))
+            val sessions = rule.onNodeWithText(activity.getString(R.string.app_name))
+            fun checkOffset(expected: Float) = rule.runOnIdle {
+                assertEquals(expected, pageX, 1f)
+                assertEquals(360, pageWidth)
+            }
+            checkOffset(0f)
+            root.performTouchInput { down(Offset(260f, centerY)); moveBy(Offset(-185f, 0f)) }
+            val rightPartial = details.fetchSemanticsNode().positionInRoot.x
+            rule.runOnIdle { assertTrue(pageX in -185f..-140f) }
+            val partialX = pageX
+            root.performTouchInput { moveBy(Offset(-42f, 0f), 120L); advanceEventTime(120L); up() }
+            val rightOpen = details.fetchSemanticsNode().positionInRoot.x
+            checkOffset(-302f)
+            assertEquals(rightOpen - rightPartial, pageX - partialX, 1f)
+            root.performTouchInput { click(Offset(20f, centerY)) }
+            checkOffset(0f)
+            root.performTouchInput { down(Offset(75f, centerY)); moveBy(Offset(185f, 0f)) }
+            val leftPartial = sessions.fetchSemanticsNode().positionInRoot.x
+            checkOffset(-partialX)
+            root.performTouchInput { moveBy(Offset(42f, 0f), 120L); advanceEventTime(120L); up() }
+            val leftOpen = sessions.fetchSemanticsNode().positionInRoot.x
+            checkOffset(302f)
+            assertEquals(leftOpen - leftPartial, pageX + partialX, 1f)
+            root.performTouchInput { click(Offset(340f, centerY)) }
+            checkOffset(0f)
+            // A short, fast fling settles by velocity, even below half the travel.
+            root.performTouchInput { swipe(Offset(270f, centerY), Offset(155f, centerY), 100L) }
+            checkOffset(-302f)
+            root.performTouchInput { swipe(Offset(140f, centerY), Offset(255f, centerY), 100L) }
+            checkOffset(0f)
+            root.performTouchInput { swipe(Offset(80f, centerY), Offset(195f, centerY), 100L) }
+            checkOffset(302f)
+            root.performTouchInput { swipe(Offset(210f, centerY), Offset(95f, centerY), 100L) }
+            checkOffset(0f)
+        }
+    }
+
+    @Test fun drawersTrackTheFingerAndReverseWithoutCrossingThroughChat() = withDrawers { activity, state ->
+        val root = rule.onRoot()
+        val details = rule.onNodeWithText(activity.getString(R.string.inspector_title))
+        val sessions = rule.onNodeWithText(activity.getString(R.string.app_name))
+        val page = rule.onNodeWithText("Page")
+        // Start well inside the reading area and check position before lifting the finger.
+        root.performTouchInput { down(Offset(260f, centerY)); moveBy(Offset(-185f, 0f)) }
+        val partial = details.fetchSemanticsNode().positionInRoot.x
+        assertTrue("Expected a partial reveal, got $partial", partial in 165f..230f)
+        sessions.assertDoesNotExist()
+        root.performTouchInput { moveBy(Offset(250f, 0f)); up() }
+        page.assertIsDisplayed()
+        details.assertDoesNotExist()
+        sessions.assertDoesNotExist()
+        root.performTouchInput { swipeLeft() }
+        assertTrue(details.assertIsDisplayed().fetchSemanticsNode().positionInRoot.x < partial - 80f)
+        root.performTouchInput { click(Offset(20f, centerY)) }
+        page.assertIsDisplayed()
+        root.performTouchInput { down(Offset(75f, centerY)); moveBy(Offset(185f, 0f)) }
+        val leftPartial = sessions.fetchSemanticsNode().positionInRoot.x
+        assertTrue("Expected a partial left drawer, got $leftPartial", leftPartial < -30f)
+        root.performTouchInput { moveBy(Offset(42f, 0f)); up() }
+        assertTrue(sessions.assertIsDisplayed().fetchSemanticsNode().positionInRoot.x > leftPartial + 80f)
+        root.performTouchInput { swipeLeft() }
+        page.assertIsDisplayed()
+        details.assertDoesNotExist()
+        root.performTouchInput { swipeLeft() }
+        details.assertIsDisplayed()
+        rule.runOnIdle { activity.onBackPressedDispatcher.onBackPressed() }
+        page.assertIsDisplayed()
+        rule.runOnIdle { state.value = state.value.copy(sessionId = null) }
+        root.performTouchInput { swipeLeft() }
+        page.assertIsDisplayed()
+        details.assertDoesNotExist()
+    }
+
+    @Test fun horizontalMarkdownScrollAndVerticalDragsDoNotOpenDrawers() = withDrawers(content = {
+        Column(Modifier.fillMaxSize()) {
+            MarkdownText("| First | Second | Third | Fourth | Fifth | Sixth | Seventh |\n" +
+                "|---|---|---|---|---|---|---|\n| apple | pear | peach | plum | lime | mango | banana |\n\n" +
+                "```kt\n" + "val greeting = hello; ".repeat(20) + "\n```")
+        }
+    }) { activity, _ ->
+        val axis = SemanticsProperties.HorizontalScrollAxisRange
+        val scrollers = rule.onAllNodes(SemanticsMatcher.keyIsDefined(axis), useUnmergedTree = true)
+        rule.waitUntil(5000) { scrollers.fetchSemanticsNodes().size == 2 }
+        for (index in 0..1) {
+            val range = scrollers[index].fetchSemanticsNode().config[axis]
+            scrollers[index].performTouchInput { swipeLeft() }
+            assertTrue(range.value() > 0f)
+            rule.onNodeWithText(activity.getString(R.string.inspector_title)).assertDoesNotExist()
+            scrollers[index].performTouchInput { swipeRight() }
+            rule.onNodeWithContentDescription(activity.getString(R.string.chat_drawer_new_chat)).assertDoesNotExist()
+        }
+        rule.onRoot().performTouchInput { swipe(Offset(310f, 510f), Offset(280f, 110f), 300) }
+        rule.onNodeWithText(activity.getString(R.string.inspector_title)).assertDoesNotExist()
+    }
+
+    @Test fun inspectorRoutesProjectsArchivesAndGoalsWithoutCoveringTheDestination() {
+        val project = SessionGroup("g", "Project", 0, 0, workingDirectory = "/project")
+        var opened: SessionGroup? = null
+        var workspaces = 0
+        val callbacks = actions().copy(openProjectFiles = { opened = it }, workspace = { workspaces++ }, saveGoal = {})
+        withDrawers(callbacks) { activity, state ->
+            fun label(id: Int) = rule.onNodeWithText(activity.getString(id))
+            fun reveal() = rule.onRoot().performTouchInput { swipeLeft() }
+            rule.runOnIdle { state.value = state.value.copy(currentGroup = project) }
+            reveal()
+            label(R.string.chat_reply_archive).assertDoesNotExist()
+            label(R.string.project_files).performClick()
+            rule.onNodeWithText("Page").assertIsDisplayed()
+            assertEquals(project, opened)
+            rule.runOnIdle { state.value = state.value.copy(currentGroup = null, olderJournal = 9L) }
+            reveal()
+            label(R.string.chat_reply_archive).performClick()
+            label(R.string.chat_reply_archive_notice).assertIsDisplayed()
+            rule.runOnIdle { state.value = state.value.copy(olderJournal = null) }
+            label(R.string.drawer_workspace).performClick()
+            rule.onNodeWithText("Page").assertIsDisplayed()
+            assertEquals(1, workspaces)
+            reveal()
+            label(R.string.inspector_tasks).performClick()
+            label(R.string.goal_title).performClick()
+            label(R.string.inspector_title).assertDoesNotExist()
+            label(R.string.goal_new).assertIsDisplayed()
+        }
+    }
+
     @Test @Config(qualifiers = "zh-w360dp-h760dp-mdpi")
     fun chineseDarkReadingFlow() = exercise(true, true, 1f)
     @Test @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
@@ -105,7 +272,7 @@ class ChatReadingDesignTest {
             rule.waitUntil(5000) { rule.onAllNodes(hasText("|---|", substring = true)).fetchSemanticsNodes().isEmpty() }
             rule.onNodeWithText("Looks sharp").assertIsDisplayed()
             rule.onAllNodes(hasText("Full auto", substring = true, ignoreCase = true)).assertCountEquals(0)
-            val summary = rule.onNodeWithText(activity.getString(R.string.chat_tool_steps_completed, 2))
+            val summary = rule.onNodeWithText(activity.getString(R.string.timeline_tools, 2))
             summary.assertIsDisplayed()
             rule.onAllNodes(hasText("Step one", substring = true)).assertCountEquals(0)
             summary.performClick()
@@ -200,9 +367,8 @@ class ChatReadingDesignTest {
             val activity = controller.get()
             val view = ComposeView(activity)
             activity.setContentView(view)
-            if (hyper) kotlinx.coroutines.runBlocking {
-                themePreferenceStore(activity).setUiStyle(UiStyle.HYPER)
-            }
+            val style = if (hyper) UiStyle.HYPER else UiStyle.MATERIAL3
+            kotlinx.coroutines.runBlocking { themePreferenceStore(activity).setUiStyle(style) }
             var catalog by mutableStateOf(ProviderCatalog(listOf(ConfiguredProvider(ProviderConnection("local", "Local", "https://example.invalid"),
                 listOf(EnabledModel("Atlas"), EnabledModel("Nova")))), ModelBindings(ModelRef("local", "Atlas"))))
             val binding = callBinding("local", "request", "response", 0, "wire")
@@ -222,7 +388,7 @@ class ChatReadingDesignTest {
             var persona by mutableStateOf(ChatPersonaState(listOf(DataPersona("writer", if (zh) "写作助手" else "Writer", "help")), busy = false))
             var sent = 0
             var stopped = 0
-            var renderedStyle = UiStyle.MATERIAL3
+            var renderedStyle: UiStyle? = null
             var model: ModelRef? = null
             val actions = actions().copy(edit = { draft = it }, send = { sent++ }, stop = { stopped++ },
                 newSession = {
@@ -238,12 +404,15 @@ class ChatReadingDesignTest {
                 CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
                     ThetaTheme(systemDark = dark) {
                         renderedStyle = LocalThetaThemeTokens.current.uiStyle
-                        DefaultChatSurface(ChatUiSnapshot(state, ModelSelectionState(catalog), ChatApprovalSettings(), persona,
-                            "", ChatDraftSnapshot(draft, emptyList(), null), 0), actions)
+                        // Robolectric's API 33 software renderer cannot compile Miuix's progressive blur shader.
+                        CompositionLocalProvider(LocalEnableBlur provides false) {
+                            DefaultChatSurface(ChatUiSnapshot(state, ModelSelectionState(catalog), ChatApprovalSettings(), persona,
+                                "", ChatDraftSnapshot(draft, emptyList(), null), 0), actions)
+                        }
                     }
                 }
             }
-            if (hyper) rule.waitUntil(5000) { renderedStyle == UiStyle.HYPER }
+            rule.waitUntil(5000) { renderedStyle == style }
             fun capture(name: String, node: SemanticsNodeInteraction = rule.onRoot()) {
                 val directory = System.getenv(if (hyper) "THETA_HYPER_EVIDENCE" else "THETA_UI_EVIDENCE") ?: return
                 val config = activity.resources.configuration

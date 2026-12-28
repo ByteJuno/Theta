@@ -13,13 +13,28 @@ import androidx.compose.ui.unit.dp
 internal fun compactChatWindow(availableHeightDp: Float, fontScale: Float): Boolean =
     availableHeightDp < 480f * fontScale.coerceAtLeast(1f)
 
+internal val ChatBarHeight = 60.dp
+internal val ChatDrawerHeaderHeight = 72.dp
+internal val ChatReadingInset = 16.dp
+internal val ChatComposerInset = 12.dp
+internal val ChatChromeGap = 6.dp
+
 internal val TabletSidebarBreakpoint = 600.dp
 
 internal fun useDockedChatSidebar(availableWidthDp: Float): Boolean =
     availableWidthDp >= TabletSidebarBreakpoint.value
 
+internal fun modalChatSidebarWidthDp(availableWidthDp: Float): Float =
+    minOf(340f, availableWidthDp * 0.84f, (availableWidthDp - 56f).coerceAtLeast(0f))
+
 internal fun dockedChatSidebarWidthDp(availableWidthDp: Float): Float =
     minOf(308f, availableWidthDp * 0.42f)
+
+// Preserve at least the chat width available at the two-pane breakpoint.
+internal fun canShowBothChatSidebars(availableWidthDp: Float): Boolean {
+    val minimumChat = TabletSidebarBreakpoint.value - dockedChatSidebarWidthDp(TabletSidebarBreakpoint.value)
+    return availableWidthDp - 2 * dockedChatSidebarWidthDp(availableWidthDp) >= minimumChat
+}
 
 @Composable
 internal fun ChatWindowLayout(

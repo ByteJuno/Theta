@@ -4,8 +4,10 @@
     <string name="inspector_tasks">Tasks</string>
     <string name="inspector_tools">Tools</string>
     <string name="inspector_no_usage">No usage reported yet</string>
-    <string name="inspector_duration">Last turn · %1$s</string>
-    <string name="inspector_speed">Output · %1$s</string>
+    <string name="inspector_duration">Last turn %1$s</string>
+    <string name="inspector_speed">Output %1$s</string>
+    <string name="inspector_board_summary">%1$d recent · %2$d running or queued</string>
+    <string name="inspector_pair">%1$s · %2$s</string>
     <string name="inspector_no_tasks">No background task events in this conversation.</string>
     <string name="inspector_terminal">Terminal</string>
     <string name="inspector_plugins">Plugins</string>

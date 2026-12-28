@@ -66,14 +66,13 @@ class ContextInsightsTest {
             activity.setContentView(ComposeView(activity).apply { setContent {
                 val snapshot = ChatUiSnapshot(state.value, ModelSelectionState(), ChatApprovalSettings(), ChatPersonaState(busy = false),
                     "", ChatDraftSnapshot("", emptyList(), null), 0)
-                ThetaTheme { SessionInspector(snapshot, callbacks, {}) {} }
+                ThetaTheme { SessionInspector(snapshot, callbacks, goal = null, board = null, docked = false) {} }
             } })
             rule.onNodeWithText("No usage reported yet").assertExists()
             rule.onNodeWithText("Last reported usage").assertDoesNotExist()
             assertTrue(calls.isEmpty())
             rule.onNodeWithText("About 400 fewer tokens", substring = true).performScrollTo().assertIsDisplayed().performClick()
-            // Drain both the dialog dismissal and the native bottom-sheet transition before
-            // checking the actual rendered content, not just a mutable callback counter.
+            // Wait for the native sheet transition before checking the rendered content.
             rule.mainClock.advanceTimeBy(850)
             rule.waitForIdle()
             rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Verified digest 1"))

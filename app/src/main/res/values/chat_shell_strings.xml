@@ -7,18 +7,23 @@
     <string name="chat_shell_commands">Commands</string>
     <string name="chat_shell_command_prefix">/</string>
     <string name="chat_shell_assistant_model">%1$s · %2$s</string>
-    <string name="chat_shell_steps">Thinking and tools · %1$d steps</string>
+    <string name="timeline_pair">%1$s · %2$s</string>
+    <string name="timeline_tool">%1$d tool call</string>
+    <string name="timeline_tools">%1$d tool calls</string>
+    <string name="timeline_note">%1$d update</string>
+    <string name="timeline_notes">%1$d updates</string>
+    <string name="timeline_thought">%1$d thought</string>
+    <string name="timeline_thoughts">%1$d thoughts</string>
+    <string name="timeline_reasoning">Reasoning</string>
     <string name="chat_shell_working">Working · %1$d steps</string>
     <string name="timeline_finished_calls">Working · Completed calls: %1$d</string>
     <string name="timeline_earlier">Earlier steps · %1$d</string>
     <string name="timeline_issue_preview">%1$s: %2$s</string>
     <string name="timeline_task_progress">%1$s · %2$d%%</string>
-    <string name="timeline_task_range">%1$s → %2$s</string>
     <string name="timeline_repeats">%1$s · %2$d completed</string>
     <string name="timeline_call_number">%1$s · Call %2$d</string>
     <string name="timeline_action">Needs attention · %1$d tools</string>
     <string name="timeline_issues">%1$d of %2$d tools did not complete successfully</string>
-    <string name="timeline_total">Task: %1$.1f s</string>
     <string name="timeline_duration">About %1$.2f s</string>
     <string name="timeline_background">Running in background</string>
 </resources>

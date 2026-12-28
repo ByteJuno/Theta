@@ -184,7 +184,7 @@ class ThetaMotionTest {
             rule.onNode(hasText("Second question") and hasAnyAncestor(isDialog()))
                 .assertIsDisplayed().performClick()
             rule.onNodeWithText(activity.getString(R.string.chat_nav_qa_only_banner)).assertIsDisplayed()
-            rule.onNodeWithText(activity.getString(R.string.chat_show_reasoning)).assertDoesNotExist()
+            rule.onNodeWithText("Intermediate reasoning").assertDoesNotExist()
             assertEquals(original, rule.onNodeWithText("Second question").fetchSemanticsNode().id)
             System.getenv("THETA_MOTION_EVIDENCE")?.let { directory ->
                 File(directory, "reading-${if (dark) "zh-dark-large" else "en-light"}.png").outputStream().use {
@@ -204,7 +204,7 @@ class ThetaMotionTest {
             rule.runOnIdle { snapshot = snapshot.copy(chat = snapshot.chat.copy(sessionId = "two")) }
             rule.onNodeWithText(activity.getString(R.string.chat_nav_qa_only_banner)).assertDoesNotExist()
             rule.onAllNodesWithText("Second answer").assertCountEquals(1)
-            rule.onNodeWithText(activity.getString(R.string.chat_show_reasoning)).assertIsDisplayed()
+            rule.onNodeWithText("Intermediate reasoning").assertIsDisplayed()
             assertNotEquals(original, rule.onNodeWithText("Second question").fetchSemanticsNode().id)
         }
     }
@@ -215,15 +215,15 @@ class ThetaMotionTest {
         var stops = 0
         screen(content = {
             MaterialTheme { Column {
-                ChatReasoning("Reasoning details")
+                ChatReasoning("**Plan**\nReasoning details")
                 ChatComposerSurface(false, snapshot().copy(chat = snapshot().chat.copy(active = active), models = readyChatModel()),
                     actions().copy(send = { sends++ }, stop = { stops++ }))
             } }
         }) { activity ->
-            rule.onNodeWithText(activity.getString(R.string.chat_show_reasoning)).performClick()
-            rule.onNodeWithText("Reasoning details").assertIsDisplayed()
-            rule.onNodeWithText(activity.getString(R.string.chat_hide_reasoning)).performClick()
-            rule.onNodeWithText("Reasoning details").assertDoesNotExist()
+            rule.onNodeWithText("Plan").performClick()
+            rule.onNodeWithText("**Plan**\nReasoning details").assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.timeline_reasoning)).performClick()
+            rule.onNodeWithText("**Plan**\nReasoning details").assertDoesNotExist()
             rule.onNodeWithContentDescription(activity.getString(R.string.chat_send)).assertIsEnabled().performClick()
             rule.mainClock.autoAdvance = false
             update { active = true }

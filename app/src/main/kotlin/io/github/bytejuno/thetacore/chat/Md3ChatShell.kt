@@ -42,15 +42,15 @@ internal fun Md3ChatShell(
                 }
                 LocalMemoryNoticeContent.current()
                 Column(Modifier.weight(1f).fillMaxWidth()) {
-                    ChatReadingFlow(snapshot, actions, chromePadding = PaddingValues(horizontal = 16.dp), compact = compact)
+                    ChatReadingFlow(snapshot, actions, chromePadding = PaddingValues(horizontal = ChatReadingInset), compact = compact)
                     io.github.bytejuno.thetacore.browser.BrowserChatStage(
                         currentSessionId = snapshot.chat.sessionId,
                         isTurnActive = snapshot.chat.active,
                         isAssistantStreamingText = snapshot.chat.draft.isNotEmpty(),
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = ChatComposerInset, vertical = ChatChromeGap),
                     )
                     Md3ComposerIsland(compact, snapshot, actions, autoStartVoiceToken, openModel,
-                        Modifier.navigationBarsPadding().padding(start = 14.dp, end = 14.dp, bottom = 8.dp))
+                        Modifier.navigationBarsPadding().padding(horizontal = ChatComposerInset, vertical = ChatChromeGap))
                 }
             }
         }
@@ -73,7 +73,7 @@ private fun Md3ChatTopBar(
     val modelLabel = model?.label ?: strings.get(if (snapshot.models.loading) R.string.chat_models_loading else R.string.chat_profile_unconfigured)
     val otherRunning = !sidebarDockedOpen && snapshot.chat.activeSessionIds.any { it != snapshot.chat.sessionId }
     val roleTitle = chatTopBarRoleTitle(snapshot, strings.get(R.string.app_name))
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = ChatBarHeight).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Box {
             FilledTonalIconButton(onClick = openDrawer) {
                 Icon(
@@ -120,35 +120,7 @@ private fun Md3ChatTopBar(
                 Icon(painterResource(R.drawable.ic_chat_chevron_down), null, Modifier.size(14.dp), tint = colors.onSurfaceVariant)
             }
         }
-        val board = rememberTaskBoard(snapshot.chat, actions)
-        if (board != null) SubagentBoardButton(snapshot.chat.sessionId, actions.subagentReports, board)
-        val goal = rememberGoalSheet(snapshot.chat, actions)
-        val inspector = LocalOpenInspector.current
-        if (inspector != null || goal != null || board != null || snapshot.chat.hasReplyArchive || snapshot.chat.taskTrail.isNotEmpty()) {
-            var trail by remember(snapshot.chat.sessionId) { mutableStateOf(false) }
-            if (trail) TaskTrailSheet(snapshot.chat.taskTrail) { trail = false }
-            var menu by remember(snapshot.chat.sessionId) { mutableStateOf(false) }
-            var archive by remember(snapshot.chat.sessionId) { mutableStateOf(false) }
-            Box {
-                IconButton(onClick = { menu = true }) {
-                    Icon(painterResource(R.drawable.ic_session_more), strings.get(R.string.chat_top_more_actions))
-                }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    if (inspector != null) DropdownMenuItem(text = { Text(strings.get(R.string.inspector_title)) },
-                        onClick = { menu = false; inspector() })
-                    if (goal != null) DropdownMenuItem(text = { Text(strings.get(R.string.goal_title)) },
-                        onClick = { menu = false; goal() })
-                    if (board != null) DropdownMenuItem(text = { Text(strings.get(R.string.subagents_board)) },
-                        onClick = { menu = false; board() })
-                    if (snapshot.chat.taskTrail.isNotEmpty()) DropdownMenuItem(text = { Text(strings.get(R.string.task_history_title)) },
-                        onClick = { menu = false; trail = true })
-                    if (snapshot.chat.hasReplyArchive) DropdownMenuItem(text = { Text(strings.get(R.string.chat_reply_archive)) },
-                        onClick = { menu = false; archive = true })
-                }
-            }
-            if (archive) ReplyArchiveSheet(snapshot.chat, actions) { archive = false }
-        }
-        NewConversationButton(chatShellSessionEnabled(snapshot), strings.get(R.string.chat_new), onClick = actions.newSession)
+        ChatTopBarActions(snapshot, actions)
     }
 }
 

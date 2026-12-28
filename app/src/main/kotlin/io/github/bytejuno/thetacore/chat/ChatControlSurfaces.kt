@@ -263,6 +263,7 @@ internal fun ChatMessageActions(
     actions: ChatUiActions,
     showTurnStats: Boolean = false,
     onEdit: (() -> Unit)? = null,
+    prompt: (@Composable (() -> Unit) -> Unit)? = null,
 ) {
     if (message.role !in setOf(Role.USER, Role.ASSISTANT)) return
     val strings = uiStrings()
@@ -297,12 +298,10 @@ internal fun ChatMessageActions(
         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
         scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(String(), text))); copied = true }
     }
-    // Let the whole timing label move to a second line before it crowds the actions.
-    FlowRow(
-        modifier = if (isAssistant) Modifier.padding(top = 4.dp) else Modifier,
-        itemVerticalAlignment = Alignment.CenterVertically,
+    Row(
+        modifier = if (isAssistant) Modifier.fillMaxWidth() else Modifier,
+        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (isAssistant && text.isNotEmpty()) ThetaIconButton(
             onClick = ::copyText,
@@ -350,8 +349,10 @@ internal fun ChatMessageActions(
                 }
             }
         }
-        Box {
-            ThetaIconButton(
+        // Regenerate already has a direct button. Keep overflow only when it adds an action or explains a lock.
+        if (!isAssistant || !enabled || canAddNote) Box {
+            if (prompt != null) prompt { menu = true }
+            else ThetaIconButton(
                 onClick = { menu = true },
                 modifier = Modifier.size(40.dp),
             ) {
@@ -403,10 +404,9 @@ internal fun ChatMessageActions(
             }
         }
         if (message.role == Role.ASSISTANT && showTurnStats && !snapshot.chat.active && snapshot.chat.usageStats.hasPerformanceStats) {
-            ChatTurnStatsPill(
-                stats = snapshot.chat.usageStats,
-                modifier = Modifier.padding(start = 2.dp),
-            )
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                ChatTurnStatsPill(stats = snapshot.chat.usageStats)
+            }
         }
     }
 }

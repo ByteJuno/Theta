@@ -1,8 +1,6 @@
 package io.github.bytejuno.thetacore.chat
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -10,19 +8,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
-import io.github.bytejuno.thetacore.ui.theme.ThetaBottomSheet
 import io.github.bytejuno.thetacore.uiStrings
 import java.text.DateFormat
 import java.util.Date
-
-@Composable
-internal fun TaskTrailSheet(trail: List<TaskCheckpoint>, close: () -> Unit) {
-    ThetaBottomSheet(onDismissRequest = close, skipPartiallyExpanded = true) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
-            TaskTrailRows(trail)
-        }
-    }
-}
 
 @Composable
 internal fun TaskTrailRows(trail: List<TaskCheckpoint>) {

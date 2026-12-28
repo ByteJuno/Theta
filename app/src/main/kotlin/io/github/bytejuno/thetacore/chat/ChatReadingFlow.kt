@@ -4,18 +4,17 @@ import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
 import io.github.bytejuno.thetacore.ui.theme.*
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -51,6 +50,27 @@ import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
+private val ReadingColumnWidth = 760.dp
+
+private fun LazyListScope.readingItem(key: Int, gap: Dp = 8.dp, content: @Composable () -> Unit) {
+    item(key = key) {
+        Column(Modifier.widthIn(max = ReadingColumnWidth).fillMaxWidth().padding(top = gap)) { content() }
+    }
+}
+
+private fun ReadingTimelineEntry.isProcess(state: ChatState): Boolean =
+    this !is ReadingTimelineEntry.Single || (role == Role.ASSISTANT && state.messages[messageIndex].parts.none {
+        it is ContentPart.Media || (it is ContentPart.Text && it.text.isNotBlank())
+    })
+
+internal fun timelineGap(previous: ReadingTimelineEntry?, entry: ReadingTimelineEntry, state: ChatState, compact: Boolean): Dp =
+    when {
+        previous == null -> 0.dp
+        entry.role == Role.USER && previous.role != Role.USER -> if (compact) 16.dp else 24.dp
+        entry.isProcess(state) && previous.isProcess(state) -> 0.dp
+        else -> if (compact) 4.dp else 8.dp
+    }
+
 private const val STREAM_ITEM_KEY = -13
 private const val WAKEUP_ITEM_KEY = -20
 private const val THINKING_ITEM_KEY = -23
@@ -85,6 +105,7 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
     val current = live.chat
     var window by remember(current.sessionId, current.acceptedMessages, live.tailAnchorToken) { mutableStateOf<ChatState?>(null) }
     var target by remember(current.sessionId, current.acceptedMessages, live.tailAnchorToken) { mutableStateOf<Long?>(null) }
+    var searchMatch by remember(current.sessionId, current.acceptedMessages, live.tailAnchorToken) { mutableStateOf<Long?>(null) }
     var query by remember(current.sessionId) { mutableStateOf(String()) }
     val snapshot = window?.let { page ->
         live.copy(chat = page.copy(forkBlocked = current.forkBlocked || current.active || current.pending ||
@@ -103,12 +124,9 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
     var showOutline by rememberSaveable(state.sessionId) { mutableStateOf(false) }
     var inspectSummary by remember(state.sessionId) { mutableStateOf(false) }
     val activeModel = snapshot.models.catalog.availableChatModel()
-    val effectiveContextWindow = state.contextWindowTokens
-        ?: activeModel?.contextWindow?.toLong()
-        ?: activeModel?.modelId?.let { io.github.bytejuno.thetacore.provider.inferKnownContextWindow(it) }?.toLong()
     if (inspectSummary && pageActive) {
-        ChatContextSheet(state, actions, state.usageStats, effectiveContextWindow,
-            canCompact = !state.active && !state.pending && !state.loading && state.messages.size >= 2,
+        ChatContextSheet(state, actions, state.contextStats, snapshot.contextWindow,
+            canCompact = state.canCompactContext,
             openSummary = true) { inspectSummary = false }
     }
     var highlightedAbsoluteIndex by remember(state.sessionId) { mutableStateOf<Long?>(null) }
@@ -124,9 +142,10 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
     val visibleIndices = remember(state.messages) {
         state.messages.indices.filter { state.messages[it].taskEventId == null && state.messages[it].parts.any(ContentPart::isTimelineContent) }
     }
-    val timelineEntries = remember(state.messages, visibleIndices, state.records, state.toolInputs, state.recoveries, qaOnly, tokens.uiStyle, snapshot.messagePartRenderers, state.showingOlder) {
-        buildTimelineEntries(visibleIndices, state, qaOnly,
-            compactThinking = !state.showingOlder && snapshot.messagePartRenderers.isEmpty())
+    val timelineEntries = remember(state.messages, visibleIndices, state.records, state.toolInputs, state.recoveries,
+        qaOnly, snapshot.messagePartRenderers, state.showingOlder, state.active, state.interruptedTurn, searchMatch, state.messageOffset) {
+        buildTimelineEntries(visibleIndices, state, qaOnly, compactThinking = snapshot.messagePartRenderers.isEmpty(),
+            revealIndex = searchMatch?.minus(state.messageOffset)?.toInt())
     }
     var fullOutline by remember(current.sessionId) { mutableStateOf<io.github.bytejuno.thetacore.agent.run.HistoryOutline?>(null) }
     LaunchedEffect(current.sessionId, current.historyRevision, current.loading, actions.readOutline) {
@@ -158,11 +177,18 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
     val stream = snapshot.stream
     val liveReasoning = snapshot.liveReasoning
     val listState = rememberLazyListState()
-    val latestAssistantEntryIndex = remember(timelineEntries, state.messages) {
-        timelineEntries.indexOfLast { entry ->
-            entry is ReadingTimelineEntry.Single &&
-                state.messages[entry.messageIndex].role == Role.ASSISTANT &&
-                state.messages[entry.messageIndex].parts.any(ContentPart::isVisibleReplyContent)
+    val answerPositions = remember(timelineEntries, state.messages) {
+        buildSet {
+            var lastAnswer: Int? = null
+            timelineEntries.forEachIndexed { index, entry ->
+                if (entry.role == Role.USER) {
+                    lastAnswer?.let { add(it) }
+                    lastAnswer = null
+                } else if (entry is ReadingTimelineEntry.Single && state.messages[entry.messageIndex].hasAnswerBody()) {
+                    lastAnswer = index
+                }
+            }
+            lastAnswer?.let { add(it) }
         }
     }
     val activeAssistantTurnStart = remember(timelineEntries, state.active, state.showingOlder) {
@@ -190,6 +216,7 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
         if (tokenChanged || acceptedChanged) {
             target = null
             highlightedAbsoluteIndex = null
+            searchMatch = null
             if (window != null) window = null
             tail.following = true
             pendingTailJump++
@@ -201,6 +228,7 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
         if (jump.hit.sessionId == current.sessionId && jump.hit.revision == current.historyRevision) {
             tail.following = false
             qaOnly = false
+            searchMatch = jump.hit.absoluteIndex
             window = jump.page
             query = jump.query
             target = jump.hit.absoluteIndex
@@ -209,6 +237,7 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
         actions.consumeConversationJump(jump)
     }
     fun returnToLatest() {
+        searchMatch = null
         target = null
         highlightedAbsoluteIndex = null
         tail.following = true
@@ -271,7 +300,11 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                 )
             }
         }.distinctUntilChanged().collect { snap ->
-            if (snap != null && tail.following && !listState.isScrollInProgress && listState.canScrollForward) {
+            if (snap == null) return@collect
+            // Layout snapshots can arrive during measure. Scrolling synchronously would
+            // force a nested remeasure. Recheck the anchor after yielding to the next frame.
+            withFrameNanos { }
+            if (tail.following && !listState.isScrollInProgress && listState.canScrollForward) {
                 listState.revealChatTail()
             }
         }
@@ -320,7 +353,9 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
     LaunchedEffect(listState, tail, pageActive, state.showingOlder) {
         if (!pageActive || state.showingOlder) return@LaunchedEffect
         var previous = listState.layoutInfo.viewportSize.height
-        snapshotFlow { listState.layoutInfo.viewportSize.height }.collect { height ->
+        snapshotFlow { listState.layoutInfo.viewportSize.height }.collect { measuredHeight ->
+            if (measuredHeight < previous) withFrameNanos { }
+            val height = listState.layoutInfo.viewportSize.height
             val delta = chatViewportFollowDelta(previous, height, initialScrollDone && tail.following,
                 listState.isScrollInProgress)
             previous = height
@@ -347,7 +382,7 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                 bottom = bottomChrome + navigationClearance,
                 start = chromePadding.calculateStartPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
                 end = chromePadding.calculateEndPadding(androidx.compose.ui.platform.LocalLayoutDirection.current)),
-            verticalArrangement = Arrangement.spacedBy(if (tokens.messageStyle == MessageStyle.COMPACT) 4.dp else 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (state.personaUnavailable) item(key = -1) { TimelineNotice(strings.get(R.string.chat_persona_unavailable)) }
             if (state.personaRecovered) item(key = -2) { TimelineNotice(strings.get(R.string.chat_persona_recovered)) }
@@ -404,21 +439,18 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                 items = timelineEntries,
                 key = { _, entry -> entry.stableKey(state.messageOffset) },
             ) { position, entry ->
-                val previousRole = timelineEntries.getOrNull(position - 1)?.role
+                val previous = timelineEntries.getOrNull(position - 1)
+                val previousRole = previous?.role
                 val isHighlighted = highlightedAbsoluteIndex != null &&
                     entry is ReadingTimelineEntry.Single &&
                     (state.messageOffset + entry.messageIndex) == highlightedAbsoluteIndex
                 val highlightBg by animateColorAsState(
                     targetValue = if (isHighlighted) colors.primary.copy(alpha = 0.12f) else Color.Transparent,
                 )
-                val topSpacing = when {
-                    position == 0 -> 0.dp
-                    entry.role == Role.USER -> if (tokens.messageStyle == MessageStyle.COMPACT) 8.dp else 14.dp
-                    previousRole == Role.USER -> if (tokens.messageStyle == MessageStyle.COMPACT) 2.dp else 6.dp
-                    else -> 0.dp
-                }
+                val topSpacing = if (previous == null && headerItemCount > 0) 12.dp
+                    else timelineGap(previous, entry, state, tokens.messageStyle == MessageStyle.COMPACT)
                 Box(
-                    Modifier
+                    Modifier.widthIn(max = ReadingColumnWidth)
                         .fillMaxWidth()
                         .padding(top = topSpacing)
                         .background(highlightBg, thetaShape(Corner.TILE)),
@@ -427,29 +459,26 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                         is ReadingTimelineEntry.WorkGroup -> ChatCompactThinkingCard(entry.messageIndices, snapshot, actions,
                             showAssistantLabel = previousRole != Role.ASSISTANT, qaOnly = qaOnly,
                             atLiveEdge = position == timelineEntries.lastIndex && !state.showingOlder,
-                            activeAssistant = position == activeAssistantTurnStart)
+                            activeAssistant = position == activeAssistantTurnStart,
+                            answerReasoningIndex = entry.answerReasoningIndex, keepOpen = entry.keepOpen,
+                            hasAnswer = entry.hasAnswer)
                         is ReadingTimelineEntry.Single -> ChatMessage(
                             state.messages[entry.messageIndex],
                             snapshot,
                             actions,
                             showAssistantLabel = previousRole != Role.ASSISTANT,
-                            hideIntermediateReasoning = qaOnly,
-                            isLatestAssistant = !state.showingOlder && position == latestAssistantEntryIndex,
+                            hideIntermediateReasoning = qaOnly || entry.reasoningInProcess,
+                            showReplyActions = position in answerPositions,
+                            isLatestAssistant = !state.showingOlder && position == timelineEntries.lastIndex &&
+                                !state.interruptedTurn,
                             revealText = isHighlighted,
                             messageIndex = entry.messageIndex,
-                            activeAssistant = position == activeAssistantTurnStart,
-                        )
-                        is ReadingTimelineEntry.CompletedToolGroup -> CompletedToolGroupRow(
-                            entry = entry,
-                            snapshot = snapshot,
-                            actions = actions,
-                            showAssistantLabel = previousRole != Role.ASSISTANT,
                             activeAssistant = position == activeAssistantTurnStart,
                         )
                     }
                 }
             }
-            if (state.recoveries.isNotEmpty()) item(key = -10) { io.github.bytejuno.thetacore.entry.QuickCaptureRecoveryCards(snapshot, actions) }
+            if (state.recoveries.isNotEmpty()) readingItem(key = -10, gap = 12.dp) { io.github.bytejuno.thetacore.entry.QuickCaptureRecoveryCards(snapshot, actions) }
 
             val showUnifiedErrorCard = !state.active && !state.pending && (
                 state.checkpoint != null ||
@@ -457,7 +486,7 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                     state.result?.state in setOf(RunState.PAUSED, RunState.FAILED) ||
                     state.error != null
                 )
-            if (showUnifiedErrorCard) item(key = -12) {
+            if (showUnifiedErrorCard) readingItem(key = -12, gap = 12.dp) {
                 if (state.journal.lastOrNull()?.historyRevision == state.historyRevision) {
                     var archive by remember(state.sessionId) { mutableStateOf(false) }
                     if (archive) ReplyArchiveSheet(state, actions) { archive = false }
@@ -477,24 +506,27 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                     actions.recover(token, action, window, confirmed)
                 }
             }
-            if (state.active && liveReasoning.isNotBlank() && stream.isEmpty()) item(key = THINKING_ITEM_KEY) {
+            val tailProcess = timelineEntries.lastOrNull() as? ReadingTimelineEntry.WorkGroup
+            if (!qaOnly && state.active && liveReasoning.isNotBlank() && stream.isEmpty()) readingItem(
+                key = THINKING_ITEM_KEY, gap = if (tailProcess == null) 8.dp else 0.dp,
+            ) {
                 ChatThinkingTail(
                     reasoningText = liveReasoning,
                     modelLabel = state.streamingModel,
-                    showAssistantLabel = visibleIndices.lastOrNull()?.let { state.messages[it].role } != Role.ASSISTANT,
+                    showAssistantLabel = timelineEntries.lastOrNull()?.role != Role.ASSISTANT,
                 )
             }
-            if (stream.isNotEmpty()) item(key = STREAM_ITEM_KEY) {
-                if (visibleIndices.lastOrNull()?.let { state.messages[it].role } != Role.ASSISTANT) ChatAssistantLabel(state.streamingModel, active = state.active)
+            if (stream.isNotEmpty()) readingItem(key = STREAM_ITEM_KEY) {
+                if (timelineEntries.lastOrNull()?.role != Role.ASSISTANT) ChatAssistantLabel(state.streamingModel, active = state.active)
                 ChatAssistantBody { MarkdownText(stream) }
             }
-            if (!state.active && state.scheduledRecoveries.isNotEmpty()) item(key = -14) { ScheduledRecoveryCards(state, actions.resolve) }
-            state.reasoningAdjustment?.let { adjustment -> item(key = -15) { ChatReasoningNotice(adjustment) } }
+            if (!state.active && state.scheduledRecoveries.isNotEmpty()) readingItem(key = -14, gap = 12.dp) { ScheduledRecoveryCards(state, actions.resolve) }
+            state.reasoningAdjustment?.let { adjustment -> readingItem(key = -15) { ChatReasoningNotice(adjustment) } }
             val visibleNotice = state.notice?.takeUnless { n ->
                 n == R.string.chat_complete ||
                     (showUnifiedErrorCard && n in setOf(R.string.chat_model_failed, R.string.chat_paused, R.string.chat_stopped))
             }
-            if (visibleNotice != null || (!showUnifiedErrorCard && chatDiagnostic(state) != null)) item(key = -16) {
+            if (visibleNotice != null || (!showUnifiedErrorCard && chatDiagnostic(state) != null)) readingItem(key = -16, gap = 4.dp) {
                 Column {
                     if (visibleNotice == R.string.chat_context_compacted && actions.readSummary != null) {
                         ThetaFilterChip(false, { inspectSummary = true }, strings.get(R.string.insights_open_summary),
@@ -503,12 +535,14 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                     if (!showUnifiedErrorCard) ChatDiagnostics(state)
                 }
             }
-            if (!state.showingOlder && entryFeedback != null) item(key = -17) { entryFeedback() }
-            chatRunIndicatorLabel(state)?.takeUnless { state.active && (liveReasoning.isNotBlank() || stream.isNotEmpty()) }?.let { label ->
-                item(key = -18) { ChatRunIndicator(label, useMascot = activeAssistantTurnStart < 0) }
+            if (!state.showingOlder && entryFeedback != null) readingItem(key = -17) { entryFeedback() }
+            chatRunIndicatorLabel(state)?.takeUnless {
+                stream.isNotEmpty() || (!qaOnly && (liveReasoning.isNotBlank() || tailProcess?.keepOpen == true))
+            }?.let { label ->
+                readingItem(key = -18) { ChatRunIndicator(label, useMascot = activeAssistantTurnStart < 0) }
             }
             if (!state.showingOlder && (state.pendingWakeups.isNotEmpty() || state.wakeupLimitReached)) {
-                item(key = WAKEUP_ITEM_KEY) {
+                readingItem(key = WAKEUP_ITEM_KEY, gap = 12.dp) {
                     ChatAssistantBody {
                         ChatWaitingBanner(
                             wakeups = state.pendingWakeups,
@@ -522,8 +556,8 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                     }
                 }
             }
-            if (!showUnifiedErrorCard) state.error?.let { error -> item(key = -19) { TimelineNotice(strings.get(error), error = true) } }
-            snapshot.draft.error?.let { error -> item(key = -21) {
+            if (!showUnifiedErrorCard) state.error?.let { error -> readingItem(key = -19) { TimelineNotice(strings.get(error), error = true) } }
+            snapshot.draft.error?.let { error -> readingItem(key = -21) {
                 TimelineNotice(if (error == R.string.chat_image_limit) strings.get(error, MAX_USER_IMAGES_PER_MESSAGE) else strings.get(error), error = true)
             } }
         }
@@ -638,7 +672,6 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
             val entry = timelineEntries[firstTimeline.index - headerItemCount]
             val msgIndex = when (entry) {
                 is ReadingTimelineEntry.Single -> entry.messageIndex
-                is ReadingTimelineEntry.CompletedToolGroup -> entry.messageIndices.first()
                 is ReadingTimelineEntry.WorkGroup -> entry.messageIndices.first()
             }
             resolveCurrentTurnNumber(turns, state.messageOffset + msgIndex)
@@ -657,6 +690,8 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
             onMatch = { hit, page ->
                 if (hit.sessionId == current.sessionId && hit.revision == current.historyRevision) {
                     tail.following = false
+                    qaOnly = false
+                    searchMatch = hit.absoluteIndex
                     window = page
                     target = hit.absoluteIndex
                     showOutline = false
@@ -677,6 +712,7 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
             readTurn = actions.readOutlineTurn,
             onTurnPage = { selected, page ->
                 tail.following = false
+                searchMatch = null
                 window = page
                 target = selected.absoluteIndex
                 showOutline = false
@@ -753,64 +789,6 @@ private fun ArchivedTaskPreviewBanner(
                 ThetaTextButton(onClick = onPromote) {
                     Text(strings.get(R.string.task_timeline_promote))
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CompletedToolGroupRow(
-    entry: ReadingTimelineEntry.CompletedToolGroup,
-    snapshot: ChatUiSnapshot,
-    actions: ChatUiActions,
-    showAssistantLabel: Boolean,
-    activeAssistant: Boolean = false,
-) {
-    val strings = uiStrings()
-    val colors = MaterialTheme.colorScheme
-    val isDark = colors.surface.luminance() < 0.5f
-    val tokens = io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens.current
-    val state = snapshot.chat
-    var expanded by rememberSaveable(state.sessionId, state.messageOffset + entry.messageIndices.first()) { mutableStateOf(false) }
-    ChatAssistantBody {
-        Column(verticalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
-            if (showAssistantLabel) ChatAssistantLabel(state.replyModel(entry.messageIndices.first()), active = activeAssistant)
-            val summaryRow: @Composable () -> Unit = {
-                Row(
-                    Modifier.heightIn(min = 48.dp).padding(horizontal = if (tokens.hyper) 14.dp else 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(painterResource(R.drawable.ic_chat_task), null, Modifier.size(15.dp), tint = tokens.onCapsule)
-                    Text(
-                        strings.get(R.string.chat_tool_steps_completed, entry.toolCount),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                    ThetaExpandChevron(expanded, Modifier.size(14.dp))
-                }
-            }
-            if (tokens.hyper) {
-                val source = remember { MutableInteractionSource() }
-                WithSafeSquircle {
-                    Box(
-                        Modifier.hyperPressScale(true, source)
-                            .squircleSurface(color = tokens.capsuleContainer, cornerRadius = tokens.statusCorner)
-                            .clickable(role = SemanticsRole.Button, interactionSource = source, indication = null, onClick = { expanded = !expanded }),
-                    ) {
-                        CompositionLocalProvider(LocalContentColor provides tokens.onCapsule) { summaryRow() }
-                    }
-                }
-            } else {
-                Surface(
-                    onClick = { expanded = !expanded },
-                    shape = tokens.capsule,
-                    color = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest,
-                    border = BorderStroke(0.7.dp, colors.outlineVariant.copy(alpha = if (isDark) 0.36f else 0.5f)),
-                    contentColor = tokens.onCapsule,
-                ) { summaryRow() }
-            }
-            ThetaExpandable(expanded, spacing = tokens.smallGap) {
-                ChatStepTimeline(entry.messageIndices.flatMap { state.messages[it].parts }, snapshot, actions)
             }
         }
     }

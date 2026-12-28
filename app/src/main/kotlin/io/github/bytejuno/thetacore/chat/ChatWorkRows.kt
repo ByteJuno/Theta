@@ -25,11 +25,13 @@ internal fun earlierWorkRows(rows: List<WorkRow>, parts: List<ContentPart>, stat
 
 private data class CompletedOperation(val runId: String, val name: String, val toolKey: String?, val owner: String?)
 
+internal fun ContentPart.ToolCall.canFoldInHistory(state: ChatState): Boolean = completedOperation(this, state) != null
+
 private fun completedOperation(part: ContentPart, state: ChatState): CompletedOperation? {
     val call = part as? ContentPart.ToolCall ?: return null
     val id = call.binding.callId
     val record = state.records[id] ?: return null
-    if (record.state != Status.SUCCEEDED || id in state.recoveries ||
+    if (!record.isTimelineSuccess() || record.restartRequired || id in state.recoveries ||
         forceToolExpanded(record, id in state.toolInputs)) return null
     val result = record.result ?: return null
     if (result.inconsistentRead || result.output?.warning != null || !result.output?.media.isNullOrEmpty()) return null
@@ -40,12 +42,18 @@ private fun completedOperation(part: ContentPart, state: ChatState): CompletedOp
 /** Only merge adjacent, successful calls. A note, thought or actionable step always breaks a run. */
 internal fun workRows(parts: List<ContentPart>, state: ChatState): List<WorkRow> = buildList<WorkRow> {
     var previous: CompletedOperation? = null
+    var streak = 0
     parts.forEachIndexed { index, part ->
         val operation = completedOperation(part, state)
-        if (operation != null && operation == previous) {
-            val row = last()
-            this[lastIndex] = row.copy(size = row.size + 1)
-        } else add(WorkRow(index))
+        streak = if (operation != null && operation == previous) streak + 1 else 1
+        when {
+            streak < 3 -> add(WorkRow(index))
+            streak == 3 -> {
+                removeAt(lastIndex)
+                this[lastIndex] = WorkRow(index - 2, 3)
+            }
+            else -> this[lastIndex] = WorkRow(index - streak + 1, streak)
+        }
         previous = operation
     }
 }

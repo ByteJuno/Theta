@@ -314,19 +314,16 @@ class ChatDualShellTest {
             message(Role.ASSISTANT, reasoningPart("First thought", null)),
             message(Role.ASSISTANT, reasoningPart("Second thought", null), call)), records = mapOf(binding.callId to record(binding)))
         view.setContent { ThetaTheme { ChatCompactThinkingCard(listOf(0, 1), snapshot(state), actions()) } }
-        val summary = rule.onNodeWithText(activity.getString(R.string.chat_shell_steps, 3))
+        val summary = rule.onNodeWithText(activity.getString(R.string.timeline_tool, 1) + " · " + activity.getString(R.string.timeline_thoughts, 2))
         rule.onNodeWithText("First thought").assertDoesNotExist()
         rule.onNodeWithText("Tool output").assertDoesNotExist()
         summary.performClick()
-        rule.onNodeWithText("First thought").assertDoesNotExist()
-        rule.onAllNodesWithText(activity.getString(R.string.chat_show_reasoning)).assertCountEquals(2)
-        rule.onAllNodesWithText(activity.getString(R.string.chat_show_reasoning))[0].performClick()
-        rule.onNodeWithText("First thought").assertIsDisplayed()
-        rule.onNodeWithText("Second thought").assertDoesNotExist()
+        rule.onNodeWithText("First thought").assertIsDisplayed().performClick()
+        rule.onNodeWithText(activity.getString(R.string.timeline_reasoning)).assertIsDisplayed()
+        rule.onNodeWithText("Second thought").assertIsDisplayed()
         rule.onNodeWithText(call.argsJson).assertDoesNotExist()
         rule.onNodeWithText("Tool output").assertDoesNotExist()
-        rule.onNodeWithText(activity.getString(R.string.chat_tool_capsule, "Read",
-            activity.getString(R.string.chat_tool_complete))).performClick()
+        rule.onNodeWithText("Read").performClick()
         rule.onNodeWithText(call.argsJson).assertIsDisplayed()
         rule.onNodeWithText("Tool output").assertIsDisplayed()
         summary.performClick()
@@ -340,18 +337,17 @@ class ChatDualShellTest {
             records = mapOf(binding.callId to record(binding, Status.RUNNING)))))
         view.setContent { ThetaTheme { ChatCompactThinkingCard(listOf(0), current, actions()) } }
         rule.onNodeWithText(activity.getString(R.string.chat_shell_working, 2)).assertIsDisplayed()
-        rule.onNodeWithText(activity.getString(R.string.chat_show_reasoning)).assertIsDisplayed().performClick()
+        rule.onNodeWithText("Working thought").assertIsDisplayed().performClick()
         rule.onNodeWithText("Working thought").assertIsDisplayed()
         rule.runOnIdle { current = current.copy(chat = current.chat.copy(active = false, records = mapOf(binding.callId to record(binding)))) }
-        val completed = rule.onNodeWithText(activity.getString(R.string.chat_shell_steps, 2))
+        val completed = rule.onNodeWithText(activity.getString(R.string.timeline_tool, 1) + " · " + activity.getString(R.string.timeline_thought, 1))
         completed.assertIsDisplayed()
         rule.onNodeWithText("Working thought").assertDoesNotExist()
         completed.performClick()
-        rule.onNodeWithText(activity.getString(R.string.chat_show_reasoning)).assertIsDisplayed().performClick()
+        rule.onNodeWithText("Working thought").assertIsDisplayed().performClick()
         rule.onNodeWithText("Working thought").assertIsDisplayed()
         rule.onNodeWithText("Tool output").assertDoesNotExist()
-        rule.onNodeWithText(activity.getString(R.string.chat_tool_capsule, "Read",
-            activity.getString(R.string.chat_tool_complete))).performClick()
+        rule.onNodeWithText("Read").performClick()
         rule.onNodeWithText("Tool output").assertIsDisplayed()
     }
 
@@ -368,8 +364,7 @@ class ChatDualShellTest {
         view.setContent { ThetaTheme { ChatCompactThinkingCard(calls.indices.toList(), current, actions()) } }
         val summary = rule.onNodeWithText(activity.getString(R.string.timeline_finished_calls, 4))
         val earlier = rule.onNodeWithText(activity.getString(R.string.timeline_earlier, 2))
-        val first = rule.onNodeWithText(activity.getString(R.string.chat_tool_capsule, "Step0",
-            activity.getString(R.string.chat_tool_complete)))
+        val first = rule.onNodeWithText("Step0")
         summary.assertIsDisplayed()
         first.assertDoesNotExist()
         earlier.performClick()
@@ -380,11 +375,11 @@ class ChatDualShellTest {
         title.assertIsDisplayed()
         rule.runOnIdle { current = snapshot(state.copy(toolProgress = emptyMap())) }
         title.assertDoesNotExist()
-        rule.onNodeWithText("Step4").assertIsDisplayed()
-        summary.performClick()
+        rule.onNodeWithText("Step4").assertIsDisplayed().performClick()
+        summary.assertIsDisplayed()
         rule.runOnIdle { current = snapshot(state.copy(active = false, records = bindings.associate { it.callId to record(it) })) }
         first.assertDoesNotExist()
-        rule.onNodeWithText(activity.getString(R.string.timeline_task_range, "Step0", "Step4")).performClick()
+        rule.onNodeWithText(activity.getString(R.string.timeline_tools, 5)).performClick()
         first.assertIsDisplayed()
     }
 
@@ -486,7 +481,10 @@ class ChatDualShellTest {
         fun bounds(text: String) = rule.onNodeWithText(text).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val question = bounds("Prompt")
         val answer = bounds("Reply")
-        assertTrue(bounds(activity.getString(R.string.chat_you)).bottom <= question.top)
+        rule.onNodeWithText(activity.getString(R.string.chat_you), useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithText(activity.getString(R.string.app_name)).assertDoesNotExist()
+        rule.onNodeWithText("Prompt").assertHasClickAction()
+        assertTrue(question.width <= with(rule.density) { 200.dp.toPx() * .82f + 1f })
         assertTrue(question.left > answer.left && question.bottom <= answer.top)
         val copy = rule.onNodeWithContentDescription(activity.getString(R.string.chat_controls_copy))
             .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
@@ -494,6 +492,17 @@ class ChatDualShellTest {
         val timing = activity.getString(R.string.chat_turn_stats_cd, requireNotNull(formatTurnStatsPill(stats)))
         rule.onNodeWithContentDescription(timing).assertIsDisplayed().performClick()
         rule.onNodeWithText(activity.getString(R.string.chat_context_perf_title)).assertIsDisplayed()
+    }
+
+    @Test fun currentModelDoesNotRepeatInEveryAnswerButOlderModelsStayAttributed() = withActivity { activity, view ->
+        val answer = message(Role.ASSISTANT, textPart("Answer"))
+        var current by mutableStateOf(snapshot(ChatState(loading = false, sessionId = "models",
+            messages = listOf(answer), replyModels = mapOf(0L to "Alpha"))))
+        view.setContent { ThetaTheme { ChatMessage(answer, current, actions(), messageIndex = 0) } }
+        val name = activity.getString(R.string.app_name)
+        rule.onNodeWithText(activity.getString(R.string.chat_shell_assistant_model, name, "Alpha")).assertDoesNotExist()
+        rule.runOnIdle { current = current.copy(chat = current.chat.copy(replyModels = mapOf(0L to "Earlier"))) }
+        rule.onNodeWithText(activity.getString(R.string.chat_shell_assistant_model, name, "Earlier")).assertIsDisplayed()
     }
 
     @Test fun expandingLongPromptKeepsShortPartsAndDetachesFromTail() = withActivity { activity, view ->
@@ -589,18 +598,20 @@ class ChatDualShellTest {
         assertEquals(listOf(3, 4), entries.drop(1).map { (it as ReadingTimelineEntry.Single).messageIndex })
     }
 
-    @Test fun finishedFailureStaysCollapsedUntilUserOpensSummary() = withActivity { activity, view ->
+    @Test fun finishedFailureReopensEvenIfLiveSummaryWasClosed() = withActivity { activity, view ->
         val binding = callBinding("one", "request", "response", 0, "wire")
         var current by mutableStateOf(snapshot(ChatState(active = true, messages = listOf(
             message(Role.ASSISTANT, reasoningPart("Checking", null), toolCallPart(binding, "Read", "{}"))),
             records = mapOf(binding.callId to record(binding, Status.RUNNING)))))
         view.setContent { ThetaTheme { ChatCompactThinkingCard(listOf(0), current, actions()) } }
         rule.onNodeWithText(activity.getString(R.string.chat_shell_working, 2)).performClick()
-        rule.onNodeWithText(activity.getString(R.string.chat_show_reasoning)).assertDoesNotExist()
+        rule.onNodeWithText("Checking").assertDoesNotExist()
         rule.runOnIdle { current = current.copy(chat = current.chat.copy(active = false,
             records = mapOf(binding.callId to record(binding, Status.FAILED)))) }
         val issueSummary = rule.onNodeWithText(activity.getString(R.string.timeline_issues, 1, 1))
         issueSummary.assertIsDisplayed()
+        rule.onNodeWithText(activity.getString(R.string.chat_tool_details)).assertIsDisplayed()
+        issueSummary.performClick()
         rule.onNodeWithText(activity.getString(R.string.timeline_issue_preview, "Read", "Tool output")).assertIsDisplayed()
         rule.onNodeWithText(activity.getString(R.string.chat_tool_details)).assertDoesNotExist()
         issueSummary.performClick()
@@ -628,8 +639,7 @@ class ChatDualShellTest {
             messages = calls.map { message(Role.ASSISTANT, it) },
             records = bindings.associate { it.callId to record(it) }))
         view.setContent { ThetaTheme { ChatCompactThinkingCard(listOf(0, 1, 2), current, actions()) } }
-        fun callLabel(n: Int) = activity.getString(R.string.chat_tool_capsule,
-            activity.getString(R.string.timeline_call_number, "Read", n), activity.getString(R.string.chat_tool_complete))
+        fun callLabel(n: Int) = activity.getString(R.string.timeline_call_number, "Read", n)
         rule.onNodeWithText(callLabel(2)).assertDoesNotExist()
         rule.onNodeWithText(activity.getString(R.string.timeline_repeats, "Read", 3)).performClick()
         rule.onNodeWithText(callLabel(2)).performClick()
@@ -645,12 +655,12 @@ class ChatDualShellTest {
             messages = listOf(message(Role.ASSISTANT, reasoningPart("Previous step", null),
                 toolCallPart(binding, "Read", "{}"))))))
         view.setContent { ThetaTheme { ChatCompactThinkingCard(listOf(0), current, actions()) } }
-        rule.onNodeWithText(activity.getString(R.string.chat_show_reasoning)).assertIsDisplayed()
+        rule.onNodeWithText("Previous step").assertIsDisplayed()
         rule.runOnIdle { current = current.copy(stream = "Answer") }
-        rule.onNodeWithText(activity.getString(R.string.chat_show_reasoning)).assertDoesNotExist()
-        rule.onNodeWithText(activity.getString(R.string.chat_shell_steps, 2)).performClick()
+        rule.onNodeWithText("Previous step").assertDoesNotExist()
+        rule.onNodeWithText(activity.getString(R.string.timeline_tool, 1) + " · " + activity.getString(R.string.timeline_thought, 1)).performClick()
         rule.runOnIdle { current = current.copy(stream = "", chat = current.chat.copy(active = false)) }
-        rule.onNodeWithText(activity.getString(R.string.chat_show_reasoning)).assertIsDisplayed()
+        rule.onNodeWithText("Previous step").assertIsDisplayed()
     }
 
     @Test fun longThoughtHasAnIndependentPreviewToggle() = withActivity { activity, view ->
@@ -658,13 +668,13 @@ class ChatDualShellTest {
             messages = listOf(message(Role.ASSISTANT, reasoningPart("Line\n".repeat(6) + "End", null)),
                 message(Role.ASSISTANT, reasoningPart("Short note", null)))))
         view.setContent { ThetaTheme { ChatCompactThinkingCard(listOf(0, 1), current, actions()) } }
-        rule.onNodeWithText(activity.getString(R.string.chat_shell_steps, 2)).performClick()
-        rule.onNodeWithText("Short note").assertDoesNotExist()
-        rule.onAllNodesWithText(activity.getString(R.string.chat_show_reasoning)).assertCountEquals(2)
-        rule.onAllNodesWithText(activity.getString(R.string.chat_show_reasoning))[1].performClick()
+        rule.onNodeWithText(activity.getString(R.string.timeline_thoughts, 2)).performClick()
         rule.onNodeWithText("Short note").assertIsDisplayed()
-        rule.onNodeWithText(activity.getString(R.string.chat_hide_reasoning)).performClick()
-        rule.onNodeWithText("Short note").assertDoesNotExist()
+        rule.onNodeWithText("Line").assertIsDisplayed().performClick()
+        rule.onNodeWithText("Line\n".repeat(6) + "End").assertIsDisplayed()
+        rule.onNodeWithText(activity.getString(R.string.timeline_reasoning)).performClick()
+        rule.onNodeWithText("Line\n".repeat(6) + "End").assertDoesNotExist()
+        rule.onNodeWithText("Short note").assertIsDisplayed()
     }
 
     @Test fun mixedNarrationAndToolCallFoldsIntoSingleWorkGroup() {
@@ -683,6 +693,44 @@ class ChatDualShellTest {
         assertEquals(2, entries.size)
         assertEquals(listOf(0, 1), (entries[0] as ReadingTimelineEntry.WorkGroup).messageIndices)
         assertEquals(2, (entries[1] as ReadingTimelineEntry.Single).messageIndex)
+    }
+
+    @Test fun finalMessageOwnsOneFooterAndProcessExpandsInOrder() = withActivity { activity, view ->
+        val binding = callBinding("p", "id", "response", 0, "w")
+        val messages = listOf(
+            message(Role.USER, textPart("Question")),
+            message(Role.ASSISTANT, textPart("First update")),
+            message(Role.ASSISTANT, toolCallPart(binding, "Read", "{}")),
+            message(Role.ASSISTANT, textPart("Second update")),
+            message(Role.ASSISTANT, reasoningPart("**Verified**\nLonger explanation", null), textPart("Answer")),
+        )
+        val state = ChatState(sessionId = "s", loading = false, messages = messages,
+            records = mapOf(binding.callId to record(binding)), usageStats = ChatUsageStats(lastTurnDurationMs = 1500))
+        view.setContent { ThetaTheme { Column { ChatReadingFlow(snapshot(state), actions()) } } }
+        val summary = rule.onNodeWithText(activity.getString(R.string.timeline_pair,
+            activity.getString(R.string.timeline_tool, 1), activity.getString(R.string.timeline_notes, 2)))
+        val copy = rule.onNodeWithContentDescription(activity.getString(R.string.chat_controls_copy))
+        val answer = rule.onNodeWithText("Answer")
+        rule.onNodeWithText("First update").assertDoesNotExist()
+        rule.onNodeWithText("Verified").assertDoesNotExist()
+        copy.assertIsDisplayed()
+        val start = summary.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
+        summary.performClick()
+        assertEquals(start, summary.fetchSemanticsNode().boundsInRoot.top, 1f)
+        val tops = listOf("First update", "Read", "Second update", "Verified", "Answer").map {
+            rule.onNodeWithText(it).assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
+        }
+        assertEquals(tops.sorted(), tops)
+        assertTrue(copy.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top >= answer.fetchSemanticsNode().boundsInRoot.bottom)
+        rule.onNodeWithText("1.5s").assertIsDisplayed()
+        copy.performClick()
+        rule.runOnIdle {
+            assertEquals("Answer", (activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+                .primaryClip?.getItemAt(0)?.text.toString())
+        }
+        summary.performClick()
+        rule.onNodeWithText("Second update").assertDoesNotExist()
+        answer.assertIsDisplayed()
     }
 
     @Test fun completedRunSuppressesCompleteAndContextPillsInTimeline() = withActivity(UiStyle.HYPER) { activity, view ->

@@ -30,7 +30,6 @@
 
     <!-- Live thinking tail window -->
     <string name="chat_thinking_live">Thinking…</string>
-    <string name="chat_thinking_tap_expand">Tap to read full reasoning</string>
 
     <!-- Context usage ring, popover & manual compaction -->
     <string name="chat_context_usage_title">Context &amp; usage</string>

@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -92,6 +93,45 @@ class TabletSidebarTest {
         assertEquals(252f, dockedChatSidebarWidthDp(600f), 0.01f)
         assertEquals(308f, dockedChatSidebarWidthDp(800f), 0.01f)
         assertEquals(308f, dockedChatSidebarWidthDp(1200f), 0.01f)
+    }
+
+    @Test fun inspectorWidthsRespectTheChatColumn() {
+        assertEquals(264f, modalChatSidebarWidthDp(320f), 0.01f)
+        assertEquals(302.4f, modalChatSidebarWidthDp(360f), 0.01f)
+        assertEquals(340f, modalChatSidebarWidthDp(590f), 0.01f)
+        assertFalse(canShowBothChatSidebars(963f))
+        assertTrue(canShowBothChatSidebars(964f))
+        for (width in 600..1280) {
+            val panels = if (canShowBothChatSidebars(width.toFloat())) 2 else 1
+            assertTrue(width - panels * dockedChatSidebarWidthDp(width.toFloat()) >= 348f)
+        }
+    }
+
+    @Test fun inspectorTemporarilyReplacesLeftPanel() = exerciseInspector(UiStyle.HYPER, both = false)
+
+    @Test @Config(qualifiers = "en-w1100dp-h700dp-mdpi")
+    fun inspectorAndSessionsCanStayOpenTogether() = exerciseInspector(UiStyle.MATERIAL3, both = true)
+
+    private fun exerciseInspector(style: UiStyle, both: Boolean) = withActivity(style) { activity, view ->
+        var current by mutableStateOf(sampleSnapshot())
+        view.setContent { ThetaTheme { DefaultChatSurface(current, actions()) } }
+        val details = activity.getString(R.string.inspector_title)
+        val collapse = activity.getString(R.string.chat_collapse_drawer)
+        val menu = activity.getString(R.string.chat_open_drawer)
+        rule.onNodeWithContentDescription(collapse).assertIsDisplayed()
+        rule.onNodeWithContentDescription(details).performClick()
+        rule.onNodeWithText(details).assertIsDisplayed()
+        rule.onNode(isDialog()).assertDoesNotExist()
+        rule.onNodeWithContentDescription(if (both) collapse else menu).assertIsDisplayed()
+        rule.onNode(hasSetTextAction()).assertIsDisplayed()
+        rule.onNodeWithContentDescription(activity.getString(R.string.chat_close)).performClick()
+        rule.onNodeWithText(details).assertDoesNotExist()
+        rule.onNodeWithContentDescription(collapse).assertIsDisplayed()
+        rule.onNodeWithContentDescription(details).performClick()
+        rule.onNodeWithText(details).assertIsDisplayed()
+        rule.runOnIdle { current = sampleSnapshot("beta") }
+        rule.onNodeWithText(details).assertDoesNotExist()
+        rule.onNodeWithContentDescription(collapse).assertIsDisplayed()
     }
 
     @Test fun hyperTabletSidebarStaysDockedAndCollapsesCleanly() = exerciseTablet(UiStyle.HYPER)

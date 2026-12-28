@@ -644,6 +644,12 @@ internal fun ThetaSegmentedTabs(
                         onClick = { onSelect(index) },
                         enabled = enabled,
                         shape = SegmentedButtonDefaults.itemShape(index = index, count = count),
+                        // Compact tabs omit the check mark, so give their selection a distinct fill.
+                        colors = if (compact) SegmentedButtonDefaults.colors(
+                            activeContainerColor = colors.onSurface.copy(alpha = 0.16f),
+                            activeContentColor = colors.onSurface,
+                            inactiveContentColor = colors.onSurfaceVariant,
+                        ) else SegmentedButtonDefaults.colors(),
                         icon = { if (!compact) SegmentedButtonDefaults.Icon(selected) },
                         contentPadding = if (compact) PaddingValues(horizontal = 4.dp) else SegmentedButtonDefaults.ContentPadding,
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { role = Role.Tab },
@@ -715,7 +721,7 @@ internal fun ThetaSegmentedTabs(
                                         onSelect(index)
                                     },
                                 )
-                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                                .padding(horizontal = if (compact) 4.dp else 10.dp, vertical = 7.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(

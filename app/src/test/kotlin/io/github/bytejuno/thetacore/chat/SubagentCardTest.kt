@@ -171,22 +171,31 @@ class SubagentCardTest {
             val activity = controller.get()
             activity.setContentView(ComposeView(activity).apply { setContent {
                 ThetaTheme {
-                    var open by remember { mutableStateOf(false) }
-                    SubagentBoardButton(session.value, reports) { open = true }
-                    if (open) SubagentBoard(session.value, emptyMap(), reports, {
-                        if (accept) drafts.add(it)
-                        accept
-                    }) { open = false }
+                    val callbacks = ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
+                        { _, _, _ -> }, { _, _, _ -> }, { _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> null }, { _, _ -> null },
+                        subagentReports = reports, appendQueueEdit = {
+                            if (accept) drafts.add(it)
+                            accept
+                        })
+                    val snapshot = ChatUiSnapshot(ChatState(loading = false, sessionId = session.value),
+                        io.github.bytejuno.thetacore.provider.ModelSelectionState(), ChatApprovalSettings(), ChatPersonaState(busy = false),
+                        "", ChatDraftSnapshot("", emptyList(), null), 0)
+                    ChatNavigationHost(snapshot, callbacks) { _, _, _ -> ChatTopBarActions(snapshot, callbacks) }
                 }
             } })
             settle()
             val label = "多智能体工作台 · 最近 3 个任务，运行或等待中 1 个"
-            rule.onNodeWithContentDescription(label).assertIsDisplayed()
+            rule.onNode(hasStateDescription(label)).assertIsDisplayed()
             session.value = "other"
             settle()
-            rule.onNodeWithContentDescription(label).assertDoesNotExist()
-            rule.onNodeWithContentDescription("多智能体工作台").performClick()
+            rule.onNode(hasStateDescription(label)).assertDoesNotExist()
+            rule.onNodeWithContentDescription("对话详情").performClick()
             settle()
+            text("任务").performClick()
+            settle()
+            text("多智能体工作台").performClick()
+            settle()
+            text("对话详情").assertDoesNotExist()
             text("派发任务").assertDoesNotExist()
             preferences.value = SubagentPreferences(enabled = true)
             settle()

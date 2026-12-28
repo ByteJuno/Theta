@@ -39,7 +39,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 
-private val TimelineRowHeight = 34.dp
+internal val TimelineRowHeight = 32.dp
 private val TimelineGutterWidth = 18.dp
 private val TimelineGutterGap = 8.dp
 private val TimelineHaloSize = 18.dp
@@ -48,11 +48,30 @@ private val TimelineDoneIconSize = 13.5.dp
 @Composable
 internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapshot, actions: ChatUiActions,
     showAssistantLabel: Boolean = true, qaOnly: Boolean = false, atLiveEdge: Boolean = true,
-    activeAssistant: Boolean = false) {
+    activeAssistant: Boolean = false, answerReasoningIndex: Int? = null, keepOpen: Boolean = false,
+    hasAnswer: Boolean = false) {
     val state = snapshot.chat
-    val parts = indices.flatMap { state.messages[it].parts }.filter {
-        it.isTimelineContent() && (!qaOnly || it !is ContentPart.Reasoning)
+    val parts = remember(indices, state.messages, answerReasoningIndex, qaOnly, state.records, state.toolInputs, state.recoveries) {
+        buildList {
+            indices.forEach { index ->
+                if (index != answerReasoningIndex) {
+                    state.messages[index].parts.filterTo(this) { part ->
+                        part.isTimelineContent() && (!qaOnly || when (part) {
+                            is ContentPart.Reasoning -> false
+                            is ContentPart.ToolCall -> !part.canFoldInHistory(state)
+                            else -> true
+                        })
+                    }
+                }
+            }
+            if (answerReasoningIndex != null && !qaOnly) {
+                state.messages[answerReasoningIndex].parts.filterTo(this) {
+                    it is ContentPart.Reasoning && it.isTimelineContent()
+                }
+            }
+        }
     }
+    if (parts.isEmpty()) return
     val calls = parts.filterIsInstance<ContentPart.ToolCall>()
     val current = calls.firstOrNull { state.records[it.binding.callId]?.state == Status.RUNNING }
         ?: calls.firstOrNull { state.records[it.binding.callId]?.state?.terminal == false }
@@ -70,42 +89,31 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
     }
     val failures = issues.size
     val completed = records.count(InvocationRecord::isTimelineSuccess)
-    val timing = state.timelineTiming?.takeIf { t -> records.any { it.input.runId == t.runId } }
-    // A finished call is not the end of the work section. Keep it steady between calls,
-    // but yield to incoming answer text, even before the run has finished publishing.
-    val waitingForNextStep = atLiveEdge && snapshot.stream.isBlank() && timing != null && timing.endedAt == null
-    val working = state.active && (current != null || waitingForNextStep)
+    val working = state.active && (current != null || (atLiveEdge && !hasAnswer && snapshot.stream.isBlank()))
     val unresolved = current != null && !state.active
+    val needsReview = failures > 0 || unresolved || calls.any { call ->
+        val record = state.records[call.binding.callId]
+        record?.restartRequired == true || record?.result?.inconsistentRead == true || record?.result?.output?.warning != null
+    }
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
-    val tokens = LocalThetaThemeTokens.current
-    val onExpandItem = LocalOnChatItemExpand.current
-    fun name(call: ContentPart.ToolCall) =
-        builtinToolTitle(call.name, state.records[call.binding.callId])?.let { strings.get(it) } ?: call.name
-    // A reader's live disclosure choice shouldn't hold the whole history open after the answer.
-    var manual by rememberSaveable(state.sessionId, state.messageOffset + indices.first(), unresolved, working) {
-        mutableStateOf<Boolean?>(null)
-    }
-    val expanded = requiresAction || (manual ?: (working || unresolved))
     val rows = remember(parts, state.records, state.toolInputs, state.recoveries) { workRows(parts, state) }
     val repeated = rows.singleOrNull()?.takeIf { it.size > 1 }
-    val taskTitle = when {
-        requiresAction -> null
-        current != null -> {
-            val fraction = state.toolProgress[current.binding.callId]?.fraction
-                ?.takeIf { state.records[current.binding.callId]?.state == Status.RUNNING && it in 0f..1f }
-            if (fraction == null) name(current)
-            else strings.get(R.string.timeline_task_progress, name(current), (fraction * 100).toInt())
-        }
-        // Keep short completed traces fully folded. Long ranges are useful only while collapsed.
-        failures > 0 || repeated != null || calls.size <= 2 || expanded -> null
-        working -> null
-        else -> {
-            val first = name(calls.first())
-            val last = name(calls.last())
-            if (first == last) first else strings.get(R.string.timeline_task_range, first, last)
-        }
+    val openByDefault = working || needsReview || (keepOpen && snapshot.stream.isBlank())
+    // A new failure or pending approval must surface even after the reader hid the live trace.
+    var manual by rememberSaveable(state.sessionId, state.messageOffset + indices.first(),
+        openByDefault, working, needsReview, requiresAction, failures) {
+        mutableStateOf<Boolean?>(null)
     }
+    val expanded = requiresAction || (manual ?: openByDefault)
+    fun name(call: ContentPart.ToolCall) =
+        builtinToolTitle(call.name, state.records[call.binding.callId])?.let { strings.get(it) } ?: call.name
+    val taskTitle = if (working && !expanded && current != null) {
+        val fraction = state.toolProgress[current.binding.callId]?.fraction
+            ?.takeIf { state.records[current.binding.callId]?.state == Status.RUNNING && it in 0f..1f }
+        if (fraction == null) name(current)
+        else strings.get(R.string.timeline_task_progress, name(current), (fraction * 100).toInt())
+    } else null
     val issuePreview = if (!expanded && issues.isNotEmpty()) {
         val call = issues.first()
         val issue = state.records.getValue(call.binding.callId)
@@ -116,132 +124,94 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
     } else null
     val summary = when {
         requiresAction -> strings.get(R.string.timeline_action, calls.size)
+        failures > 0 -> strings.get(R.string.timeline_issues, failures, calls.size)
         working && completed > 0 -> strings.get(R.string.timeline_finished_calls, completed)
         working -> strings.get(R.string.chat_shell_working, parts.size)
-        failures > 0 -> strings.get(R.string.timeline_issues, failures, calls.size)
         unresolved -> strings.get(R.string.chat_tool_pending)
         repeated != null -> repeatedTitle(calls.first(), repeated.size, state)
-        parts.all { it is ContentPart.ToolCall } -> strings.get(R.string.chat_tool_steps_completed, calls.size)
-        else -> strings.get(R.string.chat_shell_steps, parts.size)
+        else -> {
+            val notes = indices.count { index -> index != answerReasoningIndex &&
+                state.messages[index].parts.any { it is ContentPart.Text && it.text.isNotBlank() } }
+            val thoughts = parts.count { it is ContentPart.Reasoning }
+            val tools = if (calls.isEmpty()) null else strings.get(
+                if (calls.size == 1) R.string.timeline_tool else R.string.timeline_tools, calls.size)
+            val detail = when {
+                notes > 0 -> strings.get(if (notes == 1) R.string.timeline_note else R.string.timeline_notes, notes)
+                thoughts > 0 -> strings.get(if (thoughts == 1) R.string.timeline_thought else R.string.timeline_thoughts, thoughts)
+                else -> null
+            }
+            if (tools != null && detail != null) strings.get(R.string.timeline_pair, tools, detail)
+            else tools ?: detail.orEmpty()
+        }
     }
-    val elapsed = timing?.let { t -> t.endedAt?.minus(t.startedAt) }
-    val toggle: () -> Unit = {
-        if (!expanded) onExpandItem()
-        manual = !expanded
-    }
-    val hasFailure = failures > 0 && !working && !requiresAction
     val headerIcon = when {
+        failures > 0 -> R.drawable.ic_chat_error
         working -> R.drawable.ic_chat_thinking
-        hasFailure -> R.drawable.ic_chat_error
-        else -> R.drawable.ic_chat_task
+        requiresAction || needsReview || keepOpen -> R.drawable.ic_chat_task
+        else -> R.drawable.ic_chat_check
     }
-    val headerTint = when {
+    val tint = when {
+        failures > 0 -> colors.error
         working || requiresAction -> colors.primary
-        hasFailure -> colors.error
         else -> colors.onSurfaceVariant
     }
     ChatAssistantBody {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (showAssistantLabel) ChatAssistantLabel(state.replyModel(indices.first()), active = (activeAssistant && !requiresAction) || working)
-            if (parts.size == 1 && calls.size == 1) {
-                ChatStepTimeline(parts, snapshot, actions, inlineSummary = true)
+        Column {
+            if (showAssistantLabel) ChatAssistantLabel(snapshot.historicalModel(indices.first()), active = activeAssistant)
+            val single = parts.singleOrNull()
+            if (single is ContentPart.Reasoning) {
+                ChatReasoning(single.summary.orEmpty())
                 return@Column
             }
-            val headerContent: @Composable () -> Unit = {
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = TimelineRowHeight).padding(vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.width(TimelineGutterWidth), contentAlignment = Alignment.Center) {
-                        val pulse = rememberPulseAlpha(working)
-                        Icon(
-                            painter = painterResource(headerIcon),
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp).graphicsLayer { alpha = pulse },
-                            tint = headerTint,
-                        )
-                    }
-                    Spacer(Modifier.width(TimelineGutterGap))
-                    Column(Modifier.weight(1f)) {
-                        if (taskTitle != null) Text(
-                            taskTitle,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = colors.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            summary,
-                            style = if (taskTitle == null) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelSmall,
-                            color = headerTint,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if ((working || requiresAction) && failures > 0) {
-                            Text(
-                                strings.get(R.string.timeline_issues, failures, calls.size),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.error,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        if (issuePreview != null) {
-                            Text(
-                                issuePreview,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.error,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    if (elapsed != null && elapsed > 0) {
-                        Text(
-                            strings.get(R.string.timeline_total, elapsed / 1000.0),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 8.dp),
-                        )
-                    }
-                    if (!requiresAction) {
-                        ThetaExpandChevron(
-                            expanded,
-                            Modifier.padding(start = 4.dp, end = 4.dp).size(14.dp),
-                        )
-                    }
+            if (single is ContentPart.ToolCall && (needsReview || requiresAction ||
+                    (!hasAnswer && (!working || current != null)))) {
+                ChatStepTimeline(parts, snapshot, actions, rows = rows)
+                return@Column
+            }
+            val toggle = if (requiresAction) Modifier else Modifier.timelineToggle(expanded) { manual = !expanded }
+            Row(Modifier.fillMaxWidth().then(toggle).heightIn(min = TimelineRowHeight).padding(vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TimelineGutterGap)) {
+                val pulse = rememberPulseAlpha(working && !requiresAction)
+                Box(Modifier.width(TimelineGutterWidth), contentAlignment = Alignment.Center) {
+                    Icon(painterResource(headerIcon), null, Modifier.size(15.dp).graphicsLayer { alpha = pulse }, tint = tint)
                 }
-            }
-            val headerModifier = Modifier.fillMaxWidth().semantics {
-                stateDescription = strings.get(if (expanded) R.string.chat_diagnostic_expanded else R.string.chat_diagnostic_collapsed)
-            }
-            if (requiresAction) {
-                Box(headerModifier) { headerContent() }
-            } else {
-                val source = remember { MutableInteractionSource() }
-                Box(
-                    headerModifier
-                        .clip(thetaShape(Corner.TAG))
-                        .hyperPressScale(true, source)
-                        .clickable(
-                            role = Role.Button,
-                            onClickLabel = strings.get(if (expanded) R.string.chat_collapse else R.string.chat_expand),
-                            interactionSource = source,
-                            indication = if (tokens.hyper) null else ripple(),
-                            onClick = toggle,
-                        ),
-                ) { headerContent() }
+                Column(Modifier.weight(1f)) {
+                    Text(taskTitle ?: summary, style = MaterialTheme.typography.labelLarge, color = tint,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (issuePreview != null) Text(issuePreview, style = MaterialTheme.typography.bodySmall,
+                        color = colors.error, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                if (!requiresAction) ThetaExpandChevron(expanded, Modifier.padding(end = 4.dp).size(14.dp))
             }
             ThetaExpandable(expanded) {
-                // A homogeneous batch needs only one disclosure, not another identical header.
-                ChatStepTimeline(parts, snapshot, actions, inlineSummary = true, rows = rows, live = working && !requiresAction)
+                ChatStepTimeline(parts, snapshot, actions, rows = rows, live = working && !requiresAction)
             }
         }
     }
 }
 
 @Composable
-private fun rememberPulseAlpha(working: Boolean): Float {
+internal fun Modifier.timelineToggle(expanded: Boolean, onClick: () -> Unit): Modifier {
+    val strings = uiStrings()
+    val source = remember { MutableInteractionSource() }
+    val onExpandItem = LocalOnChatItemExpand.current
+    return clip(thetaShape(Corner.TAG)).hyperPressScale(true, source)
+        .semantics {
+            stateDescription = strings.get(if (expanded) R.string.chat_diagnostic_expanded else R.string.chat_diagnostic_collapsed)
+        }
+        .clickable(
+            role = Role.Button,
+            onClickLabel = strings.get(if (expanded) R.string.chat_collapse else R.string.chat_expand),
+            interactionSource = source,
+            indication = if (LocalThetaThemeTokens.current.hyper) null else ripple(),
+        ) {
+            if (!expanded) onExpandItem()
+            onClick()
+        }
+}
+
+@Composable
+internal fun rememberPulseAlpha(working: Boolean): Float {
     val motionScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
     if (!working || motionScale <= 0f) return 1f
     val transition = rememberInfiniteTransition()
@@ -255,7 +225,7 @@ private fun rememberPulseAlpha(working: Boolean): Float {
 /** Groups disclose the sequence; each call owns its own arguments and results. */
 @Composable
 internal fun ChatStepTimeline(
-    parts: List<ContentPart>, snapshot: ChatUiSnapshot, actions: ChatUiActions, inlineSummary: Boolean = false,
+    parts: List<ContentPart>, snapshot: ChatUiSnapshot, actions: ChatUiActions,
     rows: List<WorkRow>? = null, live: Boolean = false,
 ) {
     val state = snapshot.chat
@@ -264,7 +234,7 @@ internal fun ChatStepTimeline(
     val railColor = colors.onSurface.copy(alpha = if (isDark) 0.14f else 0.09f)
     val steps = if (rows == null) parts.filter(ContentPart::isTimelineContent) else parts
     val groups = rows ?: workRows(steps, state)
-    val numbered = groups.singleOrNull()?.let { it.size > 1 } == true
+    val numbered = !live && groups.singleOrNull()?.let { it.size > 1 } == true
     val allRows = if (numbered) steps.indices.map { WorkRow(it) } else groups
     val earlier = if (live) earlierWorkRows(allRows, steps, state) else 0
     var showEarlier by rememberSaveable(state.sessionId) { mutableStateOf(false) }
@@ -273,13 +243,9 @@ internal fun ChatStepTimeline(
     Column(Modifier.fillMaxWidth()) {
         if (earlier > 0) {
             val strings = uiStrings()
-            val onExpandItem = LocalOnChatItemExpand.current
             Row(
-                Modifier.fillMaxWidth().clip(thetaShape(Corner.TAG))
-                    .clickable(role = Role.Button, onClickLabel = strings.get(if (showEarlier) R.string.chat_collapse else R.string.chat_expand)) {
-                        if (!showEarlier) onExpandItem()
-                        showEarlier = !showEarlier
-                    }.heightIn(min = TimelineRowHeight),
+                Modifier.fillMaxWidth().timelineToggle(showEarlier) { showEarlier = !showEarlier }
+                    .heightIn(min = TimelineRowHeight),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(TimelineGutterGap),
             ) {
@@ -292,7 +258,7 @@ internal fun ChatStepTimeline(
             val part = steps[row.first]
             val tool = part as? ContentPart.ToolCall
             val record = tool?.let { state.records[it.binding.callId] }
-            val active = tool != null && record?.state?.terminal != true
+            val active = state.active && tool != null && record?.state?.terminal != true
             val success = record?.isTimelineSuccess() == true
             val issue = record != null && record.state.terminal && !success
             val segment = when {
@@ -352,17 +318,11 @@ internal fun ChatStepTimeline(
                 Spacer(Modifier.width(TimelineGutterGap))
                 Box(Modifier.weight(1f)) {
                     when (part) {
-                        is ContentPart.Text -> Box(Modifier.padding(vertical = 4.dp)) {
-                            CompositionLocalProvider(LocalContentColor provides colors.onSurfaceVariant) {
-                                Text(
-                                    part.text.trim(),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onSurfaceVariant,
-                                )
-                            }
+                        is ContentPart.Text -> SelectionContainer {
+                            Text(part.text.trim(), Modifier.heightIn(min = TimelineRowHeight).padding(vertical = 6.dp),
+                                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                         }
-                        is ContentPart.Reasoning -> if (inlineSummary) InlineThought(part.summary.orEmpty())
-                            else ChatReasoning(part.summary.orEmpty())
+                        is ContentPart.Reasoning -> ChatReasoning(part.summary.orEmpty(), inline = true)
                         is ContentPart.ToolCall -> key(part.binding.callId) {
                             if (row.size == 1) TimelineCall(part, snapshot, actions, if (numbered) row.first + 1 else null)
                             else RepeatedCalls(steps.subList(row.first, row.first + row.size)
@@ -386,15 +346,10 @@ private fun repeatedTitle(call: ContentPart.ToolCall, count: Int, state: ChatSta
 @Composable
 private fun RepeatedCalls(calls: List<ContentPart.ToolCall>, snapshot: ChatUiSnapshot, actions: ChatUiActions) {
     val strings = uiStrings()
-    val onExpandItem = LocalOnChatItemExpand.current
     var open by rememberSaveable(snapshot.chat.sessionId, calls.first().binding.callId) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().clip(thetaShape(Corner.TAG))
-                .clickable(role = Role.Button, onClickLabel = strings.get(if (open) R.string.chat_collapse else R.string.chat_expand)) {
-                    if (!open) onExpandItem()
-                    open = !open
-                }
+            Modifier.fillMaxWidth().timelineToggle(open) { open = !open }
                 .heightIn(min = TimelineRowHeight),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -424,45 +379,4 @@ private fun TimelineCall(call: ContentPart.ToolCall, snapshot: ChatUiSnapshot, a
     ToolCard(call, state.records[id], state.toolProgress[id], state.toolInputs[id],
         state.recoveries[id], snapshot.approval.allowRootLongTerm, actions,
         inTimeline = true, durationMillis = state.timelineTiming?.durations?.get(id), callNumber = number)
-}
-
-/** Single-row collapsed reasoning inside the work timeline; full text expands on demand. */
-@Composable
-private fun InlineThought(summary: String) {
-    val strings = uiStrings()
-    val colors = MaterialTheme.colorScheme
-    val onExpandItem = LocalOnChatItemExpand.current
-    var full by rememberSaveable(summary) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().clip(thetaShape(Corner.TAG))
-                .clickable(role = Role.Button) {
-                    if (!full) onExpandItem()
-                    full = !full
-                }
-                .heightIn(min = TimelineRowHeight),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(
-                strings.get(if (full) R.string.chat_hide_reasoning else R.string.chat_show_reasoning),
-                Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
-                color = colors.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            ThetaExpandChevron(full, Modifier.padding(end = 4.dp).size(13.dp))
-        }
-        ThetaExpandable(full) {
-            SelectionContainer {
-                Text(
-                    summary,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
-                )
-            }
-        }
-    }
 }

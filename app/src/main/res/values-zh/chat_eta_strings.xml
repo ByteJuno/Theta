@@ -30,7 +30,6 @@
 
     <!-- Live thinking tail window -->
     <string name="chat_thinking_live">正在思考…</string>
-    <string name="chat_thinking_tap_expand">点击展开完整思考</string>
 
     <!-- Context usage ring, popover & manual compaction -->
     <string name="chat_context_usage_title">上下文与用量</string>

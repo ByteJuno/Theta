@@ -114,8 +114,12 @@ class ChatEtaRedesignTest {
             }
         }
         rule.onNodeWithText(activity.getString(R.string.chat_thinking_live)).assertIsDisplayed()
-        rule.onNodeWithText(activity.getString(R.string.chat_thinking_tap_expand)).assertIsDisplayed().performClick()
-        rule.onNodeWithText(activity.getString(R.string.chat_thinking_tap_expand)).assertDoesNotExist()
+        val title = rule.onNodeWithText(activity.getString(R.string.chat_thinking_live))
+        val previewHeight = rule.onNodeWithText(longThought).fetchSemanticsNode().boundsInRoot.height
+        title.performClick()
+        assertTrue(rule.onNodeWithText(longThought).fetchSemanticsNode().boundsInRoot.height > previewHeight)
+        title.performClick()
+        assertEquals(previewHeight, rule.onNodeWithText(longThought).fetchSemanticsNode().boundsInRoot.height, 1f)
     }
 
     @Test fun compactionNoticeOpensSummaryWithoutAnotherModelCall() = withActivity(UiStyle.HYPER) { activity, view ->
@@ -214,11 +218,11 @@ class ChatEtaRedesignTest {
                 ),
             )
         }
-        // Context usage ring popover opens and triggers manual compaction.
+        // Normal usage belongs to the overview. Its card still opens manual compaction.
         val summary = requireNotNull(formatContextSummary(18_000L, 128_000L))
-        rule.onNodeWithContentDescription(activity.getString(R.string.chat_context_usage_cd, summary))
-            .assertIsDisplayed()
-            .performClick()
+        rule.onNodeWithContentDescription(activity.getString(R.string.chat_context_usage_cd, summary)).assertDoesNotExist()
+        rule.onNodeWithContentDescription(activity.getString(R.string.inspector_title)).performClick()
+        rule.onNodeWithText(summary).assertIsDisplayed().performClick()
         rule.onNodeWithText(activity.getString(R.string.chat_context_compact_action)).assertIsDisplayed().performClick()
         rule.runOnIdle { assertEquals(1, compacted) }
     }
@@ -454,7 +458,7 @@ class ChatEtaRedesignTest {
         assertEquals("Permission denied", toolTimelineOutcomeLine(doneRecord("error: Permission denied", Status.FAILED)))
     }
 
-    @Test fun contextUsageRingHidesWhenSessionHasNoTokenUsageAndAppearsWhenMeasured() = withActivity(UiStyle.MATERIAL3) { activity, view ->
+    @Test fun contextUsageRingAppearsOnlyAtWarningThresholdOrDuringCompaction() = withActivity(UiStyle.MATERIAL3) { activity, view ->
         var chatState by mutableStateOf(
             ChatState(
                 loading = false,
@@ -489,7 +493,13 @@ class ChatEtaRedesignTest {
                 usageStats = ChatUsageStats(lastInputTokens = 4_000L, lastOutputTokens = 500L),
             )
         }
-        val summary = requireNotNull(formatContextSummary(4_500L, 128_000L))
+        rule.onAllNodesWithContentDescription(cdPrefix, substring = true).assertCountEquals(0)
+        rule.runOnIdle { chatState = chatState.copy(compacting = true) }
+        rule.onAllNodesWithContentDescription(cdPrefix, substring = true).assertCountEquals(1)
+        rule.runOnIdle {
+            chatState = chatState.copy(compacting = false, usageStats = ChatUsageStats(lastInputTokens = 96_000L))
+        }
+        val summary = requireNotNull(formatContextSummary(96_000L, 128_000L))
         rule.onNodeWithContentDescription(activity.getString(R.string.chat_context_usage_cd, summary)).assertIsDisplayed()
     }
 

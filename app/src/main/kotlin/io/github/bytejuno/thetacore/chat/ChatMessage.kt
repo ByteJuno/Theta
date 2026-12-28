@@ -1,39 +1,31 @@
 package io.github.bytejuno.thetacore.chat
 
-import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role as SemanticsRole
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.SessionGroup
-import io.github.bytejuno.thetacore.provider.ChatModelAccess
 import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.chat.markdown.MarkdownText
+import io.github.bytejuno.thetacore.provider.ChatModelAccess
 import io.github.bytejuno.thetacore.ui.theme.*
 import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.squircle.squircleSurface
@@ -55,6 +47,7 @@ internal fun ChatMessage(
     showAssistantLabel: Boolean = true,
     hideIntermediateReasoning: Boolean = false,
     isLatestAssistant: Boolean = false,
+    showReplyActions: Boolean = true,
     messageIndex: Int = -1,
     revealText: Boolean = false,
     activeAssistant: Boolean = false,
@@ -71,7 +64,6 @@ internal fun ChatMessage(
     }
     val isLongUserText = remember(prompts) { prompts.values.any { needsUserPreview(it.text) } }
     val onExpandItem = LocalOnChatItemExpand.current
-    val editorialUser = message.role == Role.USER && tokens.messageStyle != MessageStyle.BUBBLE
     var userExpanded by rememberSaveable(state.sessionId, message.hashCode()) { mutableStateOf(false) }
     LaunchedEffect(revealText) { if (revealText && isLongUserText) userExpanded = true }
 
@@ -84,10 +76,9 @@ internal fun ChatMessage(
     }
 
     val renderParts: @Composable (List<ContentPart>) -> Unit = { parts ->
-        Column(verticalArrangement = Arrangement.spacedBy(tokens.smallGap),
-            horizontalAlignment = if (editorialUser) Alignment.End else Alignment.Start) {
+        Column(verticalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
             parts.forEachIndexed { index, part ->
-                if (!part.isTimelineContent()) return@forEachIndexed
+                if (!part.isTimelineContent() || (hideIntermediateReasoning && part is ContentPart.Reasoning)) return@forEachIndexed
                 val partRecord = (part as? ContentPart.ToolCall)?.let { state.records[it.binding.callId] }
                 val customPartView = if (snapshot.messagePartRenderers.isNotEmpty()) {
                     buildChatMessagePartView(state.sessionId, message, part, partRecord)
@@ -101,7 +92,7 @@ internal fun ChatMessage(
                     } else if (isAnswer) MarkdownText(part.text) { parsedParts[index] = it }
                     else MarkdownText(part.text)
                     is ContentPart.Media -> UserChatImage(part.blob, state.sessionId, actions.attachFromHistory, actions.userImage)
-                    is ContentPart.Reasoning -> if (!hideIntermediateReasoning) part.summary?.let { ChatReasoning(it) }
+                    is ContentPart.Reasoning -> part.summary?.let { ChatReasoning(it) }
                     is ContentPart.ToolCall -> ToolCard(
                         part,
                         state.records[part.binding.callId],
@@ -118,7 +109,7 @@ internal fun ChatMessage(
                 Text(
                     strings.get(if (userExpanded) R.string.chat_nav_collapse_message else R.string.chat_nav_expand_message),
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (editorialUser) MaterialTheme.colorScheme.primary else LocalContentColor.current.copy(alpha = 0.85f),
+                    color = LocalContentColor.current.copy(alpha = 0.85f),
                     modifier = Modifier
                         .clip(thetaShape(Corner.CONTROL))
                         .clickable(role = SemanticsRole.Button) {
@@ -131,112 +122,55 @@ internal fun ChatMessage(
             }
         }
     }
-    val showActions = message.parts.any(ContentPart::isVisibleReplyContent)
+    val showActions = showReplyActions && message.hasAnswerBody()
     if (message.role == Role.USER) {
         var editing by remember(state.sessionId, message) { mutableStateOf(false) }
+        val you = strings.get(R.string.chat_you)
+        val menuLabel = strings.get(R.string.chat_message_actions)
+        val promptWidth = Modifier.fillMaxWidth(.82f).wrapContentWidth(Alignment.End).widthIn(max = 560.dp)
         Column(
             Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (editorialUser) {
-                val colors = MaterialTheme.colorScheme
-                val accent = colors.primary.copy(alpha = 0.48f)
-                Column(
-                    Modifier.widthIn(max = 560.dp).padding(start = 24.dp),
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (showActions) ChatMessageActions(message, snapshot, actions) { editing = true }
-                        Text(strings.get(R.string.chat_you), style = MaterialTheme.typography.labelMedium,
-                            color = colors.primary, fontWeight = FontWeight.SemiBold)
-                    }
-                    userMediaParts.forEach { media ->
-                        UserChatImage(media.blob, state.sessionId, actions.attachFromHistory, actions.userImage)
-                    }
-                    if (userNonMediaParts.isNotEmpty()) Box(Modifier.drawBehind {
-                        val stroke = 2.dp.toPx()
-                        val x = if (layoutDirection == LayoutDirection.Ltr) size.width - stroke / 2 else stroke / 2
-                        drawLine(accent, Offset(x, 0f), Offset(x, size.height), stroke)
-                    }.padding(end = 12.dp)) {
-                        CompositionLocalProvider(LocalContentColor provides colors.onSurface) { renderParts(userNonMediaParts) }
-                    }
-                }
-            } else if (userMediaParts.isNotEmpty() && userNonMediaParts.isNotEmpty()) {
-                Column(
-                    modifier = Modifier.widthIn(max = 520.dp).padding(start = 48.dp),
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
+            if (userMediaParts.isNotEmpty()) Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                // A photo's own tap target opens its preview. Keep a menu for photo-only messages.
+                if (userNonMediaParts.isEmpty()) ChatMessageActions(message, snapshot, actions, onEdit = { editing = true })
+                Column(promptWidth, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     userMediaParts.forEach { media ->
                         UserChatImage(media.blob, state.sessionId, actions.attachFromHistory, actions.userImage)
                     }
                 }
             }
-            if (!editorialUser) Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                if (showActions) ChatMessageActions(message, snapshot, actions) { editing = true }
-                // Reserve the menu target before measuring the bubble. Short prompts wrap to content.
-                val bubbleWidth = Modifier.weight(1f, fill = false).widthIn(max = if (tokens.hyper) 316.dp else 520.dp)
-                if (userNonMediaParts.isNotEmpty()) {
-                    if (tokens.hyper) {
-                        WithSafeSquircle {
-                            Box(
-                                bubbleWidth
-                                    .squircleSurface(
-                                        color = tokens.userBubbleContainer,
-                                        topStart = tokens.bubbleCorner,
-                                        topEnd = tokens.bubbleCorner,
-                                        bottomStart = tokens.bubbleCorner,
-                                        bottomEnd = tokens.bubbleTail,
-                                    )
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                            ) {
-                                CompositionLocalProvider(
-                                    LocalContentColor provides tokens.onUserBubble,
-                                    LocalTextStyle provides MaterialTheme.typography.bodyLarge.copy(
-                                        lineHeight = 23.sp,
-                                        lineHeightStyle = EditorialLineHeightStyle,
-                                    ),
-                                ) {
-                                    renderParts(userNonMediaParts)
-                                }
-                            }
-                        }
-                    } else {
-                        Surface(
-                            color = tokens.userBubbleContainer,
-                            contentColor = tokens.onUserBubble,
-                            shape = tokens.bubbleShape,
-                            modifier = bubbleWidth,
-                        ) {
-                            Box(Modifier.padding(horizontal = 15.dp, vertical = 10.dp)) {
-                                renderParts(userNonMediaParts)
-                            }
-                        }
-                    }
-                } else if (userMediaParts.isNotEmpty()) {
-                    Column(
-                        modifier = bubbleWidth,
-                        horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+            if (userNonMediaParts.isNotEmpty()) Box(promptWidth) {
+                ChatMessageActions(message, snapshot, actions, onEdit = { editing = true }, prompt = { openMenu ->
+                    // A tap opens actions. Text selection still owns a long press inside the prompt.
+                    val source = remember { MutableInteractionSource() }
+                    Box(
+                        Modifier.hyperPressScale(true, source)
+                            .clip(tokens.bubbleShape)
+                            .background(tokens.userBubbleContainer)
+                            .semantics { stateDescription = you }
+                            .clickable(onClickLabel = menuLabel, interactionSource = source,
+                                indication = if (tokens.hyper) null else ripple(), onClick = openMenu)
+                            .heightIn(min = 40.dp)
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.CenterStart,
                     ) {
-                        userMediaParts.forEach { media ->
-                            UserChatImage(media.blob, state.sessionId, actions.attachFromHistory, actions.userImage)
-                        }
+                        CompositionLocalProvider(LocalContentColor provides tokens.onUserBubble) { renderParts(userNonMediaParts) }
                     }
-                }
+                })
             }
             if (editing) ChatResendEditor(message, snapshot, actions) { editing = false }
         }
     } else ChatAssistantBody {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (showAssistantLabel && message.role == Role.ASSISTANT) ChatAssistantLabel(
-                state.replyModel(messageIndex),
+                snapshot.historicalModel(messageIndex),
                 active = activeAssistant,
             )
             renderParts(message.parts)
@@ -247,68 +181,6 @@ internal fun ChatMessage(
                 ReplySources(state.sessionId, parsedParts.toMap(), web, actions.readWebResult)
             }
             if (showActions) ChatMessageActions(message, snapshot, actions, showTurnStats = isLatestAssistant)
-        }
-    }
-}
-
-@Composable
-internal fun ChatReasoning(summary: String) {
-    val strings = uiStrings()
-    val colors = MaterialTheme.colorScheme
-    val tokens = LocalThetaThemeTokens.current
-    val onExpandItem = LocalOnChatItemExpand.current
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    val source = remember { MutableInteractionSource() }
-    Column(Modifier.fillMaxWidth().animateContentSize(thetaContentSizeSpec(tokens.uiStyle))) {
-        Row(
-            Modifier.fillMaxWidth()
-                .clip(thetaShape(Corner.TAG))
-                .hyperPressScale(true, source)
-                .clickable(
-                    role = SemanticsRole.Button,
-                    interactionSource = source,
-                    indication = if (tokens.hyper) null else ripple(),
-                ) {
-                    if (!expanded) onExpandItem()
-                    expanded = !expanded
-                }
-                .heightIn(min = 34.dp)
-                .padding(vertical = 3.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_chat_thinking),
-                contentDescription = null,
-                modifier = Modifier.size(14.dp),
-                tint = colors.onSurfaceVariant,
-            )
-            Text(
-                strings.get(if (expanded) R.string.chat_hide_reasoning else R.string.chat_show_reasoning),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
-                color = colors.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            ThetaExpandChevron(expanded, Modifier.size(13.dp))
-        }
-        ThetaExpandable(expanded) {
-            Row(
-                Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(start = 6.dp, top = 4.dp, bottom = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Box(
-                    Modifier.width(2.dp).fillMaxHeight()
-                        .background(colors.outlineVariant.copy(alpha = 0.55f), CircleShape),
-                )
-                SelectionContainer {
-                    Text(
-                        summary,
-                        style = MaterialTheme.typography.bodySmall.copy(lineHeightStyle = EditorialLineHeightStyle),
-                        color = colors.onSurfaceVariant,
-                    )
-                }
-            }
         }
     }
 }
