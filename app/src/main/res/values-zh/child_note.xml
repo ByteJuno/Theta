@@ -1,0 +1,9 @@
+<resources>
+    <string name="child_note_open">补充任务要求</string>
+    <string name="child_note_hint">只发给这个排队任务，限一次，最多 %1$d 字。任务启动时才会带上补充，不改变工具权限。</string>
+    <string name="child_note_send">发送给此任务</string>
+    <string name="child_note_pending">补充已排队，等待任务启动。</string>
+    <string name="child_note_included">启动请求已包含补充，不代表任务已完成。</string>
+    <string name="child_note_discarded">任务未带上补充，补充已丢弃。</string>
+    <string name="child_note_rejected">未发送：任务已启动、不可用或已有补充。</string>
+</resources>

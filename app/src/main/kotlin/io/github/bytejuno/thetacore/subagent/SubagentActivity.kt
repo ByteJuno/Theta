@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.*
 import kotlinx.serialization.json.*
 
 internal enum class TaskStage { QUEUED, RUNNING, COMPLETED, PAUSED, FAILED, CANCELLED }
+internal enum class SupplementState { AVAILABLE, QUEUED, INCLUDED, DISCARDED }
 
 internal data class Subtask(
     val prompt: String,
@@ -23,6 +24,7 @@ internal data class Subtask(
     val reason: String = "",
     val childId: String = "",
     val elapsedMs: Long = 0,
+    val supplement: SupplementState? = null,
 ) {
     val active get() = stage == TaskStage.RUNNING || stage == TaskStage.QUEUED
     val problem get() = !active && stage != TaskStage.COMPLETED
@@ -84,7 +86,20 @@ internal class TaskProgress(private var state: Subtask, private val publish: (Su
         return state
     }
 
-    fun running() { update { it.copy(stage = TaskStage.RUNNING) } }
+    // A queue note is not worker activity and must never extend a deadline. No parent
+    // callbacks here: offer() and worker admission can race with cancellation.
+    @Synchronized fun noteAvailable() {
+        if (state.stage != TaskStage.QUEUED || state.supplement != null) return
+        state = state.copy(supplement = SupplementState.AVAILABLE)
+        publish(state)
+    }
+    @Synchronized fun noteAccepted() {
+        if (state.supplement == SupplementState.INCLUDED) return
+        state = state.copy(supplement = if (state.active) SupplementState.QUEUED else SupplementState.DISCARDED)
+        publish(state)
+    }
+    fun running(included: Boolean = false) { update { it.copy(stage = TaskStage.RUNNING,
+        supplement = if (included) SupplementState.INCLUDED else null) } }
 
     fun hooks(delegate: AgentRunHooks): AgentRunHooks = object : AgentRunHooks by delegate {
         override suspend fun beforeModelRequest(identity: RunIdentity, step: Int, request: ChatRequest): ChatRequest {
@@ -118,6 +133,10 @@ internal class TaskProgress(private var state: Subtask, private val publish: (Su
             SubagentStatus.CANCELLED -> TaskStage.CANCELLED
             SubagentStatus.FAILED -> TaskStage.FAILED
             SubagentStatus.PAUSED -> TaskStage.PAUSED
+        }, supplement = when (it.supplement) {
+            SupplementState.AVAILABLE -> null
+            SupplementState.QUEUED -> SupplementState.DISCARDED
+            else -> it.supplement
         }, childId = result.sessionId.ifBlank { it.childId }, steps = result.steps, currentTool = null, output = result.outputText.take(4096), reason = result.reason.take(512)) }
         return TrackedResult(result, completed)
     }
@@ -131,5 +150,6 @@ internal class TrackedResult(result: SubagentRunResult, private val row: Subtask
         row.tokens?.let { put("tokens", it) }
         put("toolCalls", row.tools)
         put("elapsedMs", row.elapsedMs)
+        row.supplement?.let { put("supplement", it.name) }
     }
 }

@@ -218,7 +218,13 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         subagentReports = remember(host, owner, settings) {
             SubagentReports(host.builtinSubagents::reports, owner::readSubagentResult,
                 host.builtinSubagents::stop, host.builtinSubagents::board, host.builtinSubagents.preferences,
-                settings = { settings.open(SettingsDestination.SUBAGENTS) })
+                settings = { settings.open(SettingsDestination.SUBAGENTS) },
+                sendNote = { session, call, number, text ->
+                    val current = owner.state.value
+                    current.sessionId == session && !current.loading && !current.pendingUnattended &&
+                        current.archivedTask == null && !current.showingOlder &&
+                        host.builtinSubagents.offerNote(session, call, number, text)
+                })
         },
         readUsage = owner::readUsage,
         readSummary = owner::readSummary,

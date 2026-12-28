@@ -55,9 +55,13 @@ internal class BuiltinSubagents(
         require(note.length in 1..SUBAGENT_NOTE_LIMIT && note.isNotBlank()) {
             "message must be nonblank and at most $SUBAGENT_NOTE_LIMIT UTF-16 code units"
         }
-        return synchronized(activeBatches) {
-            settings.value.enabled && activeBatches[session to call]?.offer(number - 1, note) == true
+        val tracker = synchronized(activeBatches) {
+            val batch = activeBatches[session to call] ?: return false
+            if (!settings.value.enabled || !batch.offer(number - 1, note)) return false
+            batch.trackers[number - 1]
         }
+        tracker.noteAccepted()
+        return true
     }
     fun forget(session: String) {
         background?.stopSession(session)
@@ -128,6 +132,7 @@ internal class BuiltinSubagents(
         resumeSessions: List<String?>,
         progress: (String) -> Unit = {},
         dependencies: List<List<Int>> = emptyList(),
+        attended: Boolean = true,
         execute: suspend TaskProgress.(SubagentTaskRequest, String?) -> SubagentRunResult): List<SubagentRunResult> {
         val ancestry = currentCoroutineContext()[ToolCallAncestry]
         synchronized(parents) {
@@ -146,7 +151,7 @@ internal class BuiltinSubagents(
             val models = catalog(session)
             val prepared = tasks.map { policy.applyTo(it, models) }
             val trackers = monitor.start(session, callId, prepared)
-            val current = DelegationBatch(session, callId, trackers)
+            val current = DelegationBatch(session, callId, trackers, attended)
             batch = current
             synchronized(activeBatches) { activeBatches[session to callId] = current }
             return supervisorScope {
@@ -175,8 +180,9 @@ internal class BuiltinSubagents(
                                 try {
                                     val note = current.takeNoteForStart(index)
                                     currentCoroutineContext().ensureActive()
-                                    tracker.running()
-                                    tracker.execute(task.withParentNote(note).withUpstream(outputs), resume)
+                                    val request = task.withParentNote(note).withUpstream(outputs)
+                                    tracker.running(included = note != null)
+                                    tracker.execute(request, resume)
                                 } finally {
                                     if (resume != null) synchronized(resuming) { resuming.remove(resume) }
                                 }
