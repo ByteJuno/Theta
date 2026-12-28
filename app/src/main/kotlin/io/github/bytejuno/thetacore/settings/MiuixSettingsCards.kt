@@ -74,10 +74,8 @@ internal fun MiuixSettingsCard(
 @Composable
 internal fun MiuixItemGroup(size: Int, item: @Composable (Int) -> Unit) {
     MiuixSettingsCard {
-        repeat(size) { index ->
-            if (index > 0) MiuixCardDivider()
-            item(index)
-        }
+        // Contiguous preferences share a surface. Form sections can still request a divider.
+        repeat(size) { index -> item(index) }
     }
 }
 
@@ -201,7 +199,7 @@ internal fun MiuixEmptyStateCard(
     Column(
         Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = 440.dp).padding(horizontal = 24.dp, vertical = 40.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         WithSafeSquircle {
             Box(
@@ -212,7 +210,13 @@ internal fun MiuixEmptyStateCard(
             }
         }
         Spacer(Modifier.height(6.dp))
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+        Text(
+            title,
+            style = if (message == null) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,
+            fontWeight = if (message == null) FontWeight.Normal else FontWeight.Medium,
+            color = if (message == null) colors.onSurfaceVariant else colors.onSurface,
+            textAlign = TextAlign.Center,
+        )
         if (message != null) Text(
             message,
             style = MaterialTheme.typography.bodyMedium,

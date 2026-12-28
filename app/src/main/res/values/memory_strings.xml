@@ -59,4 +59,7 @@
     <string name="memory_importance">Importance: %1$d/5</string>
     <string name="memory_expires_days">Expires in %1$d days</string>
     <string name="memory_notice_preview">%1$s: %2$s</string>
+    <string name="memory_tab_records">Memories</string>
+    <string name="memory_tab_profile">Profile</string>
+    <string name="memory_tab_manage">Manage</string>
 </resources>

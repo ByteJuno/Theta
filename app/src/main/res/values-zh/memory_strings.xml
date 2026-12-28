@@ -59,4 +59,7 @@
     <string name="memory_importance">重要性：%1$d/5</string>
     <string name="memory_expires_days">%1$d 天后到期</string>
     <string name="memory_notice_preview">%1$s：%2$s</string>
+    <string name="memory_tab_records">情景记忆</string>
+    <string name="memory_tab_profile">核心画像</string>
+    <string name="memory_tab_manage">智能维护</string>
 </resources>

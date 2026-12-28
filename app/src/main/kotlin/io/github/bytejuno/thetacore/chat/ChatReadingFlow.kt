@@ -49,7 +49,7 @@ import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
-private val ReadingColumnWidth = 760.dp
+internal val ReadingColumnWidth = 820.dp
 
 private fun LazyListScope.readingItem(key: Int, gap: Dp = 8.dp, content: @Composable () -> Unit) {
     item(key = key) {
@@ -392,10 +392,12 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                     }
                 }
             }
-            if (!state.loading && !snapshot.models.loading && state.messages.isEmpty()) item(key = -5) {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    // Center in a tall viewport, but let the entire welcome page scroll in a short one.
-                    Spacer(Modifier.fillParentMaxHeight(0.85f))
+            // An empty archive still has its own preview and actions. A full-height welcome
+            // below it would push those actions out of view when the timeline follows its tail.
+            if (archivedTask == null && !state.loading && !snapshot.models.loading && state.messages.isEmpty()) item(key = -5) {
+                // A spacer sets a minimum, so a long project or a short window still scrolls.
+                Box(Modifier.fillMaxWidth(), contentAlignment = androidx.compose.ui.BiasAlignment(0f, -.08f)) {
+                    if (headerItemCount == 0) Spacer(Modifier.fillParentMaxHeight())
                     var choosing by remember { mutableStateOf(false) }
                     if (choosing) ChatModelSheet(snapshot, actions) { choosing = false }
                     val draft = snapshot.draft

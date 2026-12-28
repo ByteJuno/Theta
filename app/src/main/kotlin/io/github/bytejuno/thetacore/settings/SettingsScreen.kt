@@ -193,9 +193,8 @@ internal fun SettingsHome(navigate: (SettingsDestination) -> Unit, back: () -> U
             )
         }
         sections.forEach { section ->
-            val sectionIndex = hubSections.indexOfFirst { it.title == section.title }.coerceAtLeast(0)
             key(section.title) {
-                SettingsGroup(sectionIndex, section.title, section.entries, { destination ->
+                SettingsGroup(section.title, section.entries, { destination ->
                     focus.clearFocus()
                     navigate(destination)
                 }, results, mode, uiStyle)
@@ -223,10 +222,10 @@ internal fun SettingsHome(navigate: (SettingsDestination) -> Unit, back: () -> U
 }
 
 @Composable
-private fun SettingsGroup(sectionIndex: Int, title: Int, entries: List<SettingsEntry>, navigate: (SettingsDestination) -> Unit,
+private fun SettingsGroup(title: Int, entries: List<SettingsEntry>, navigate: (SettingsDestination) -> Unit,
     summaries: Map<SettingsDestination, String>, mode: ThemeMode? = null, uiStyle: UiStyle? = null) {
     val strings = uiStrings()
-    val tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
+    val directoryIcons = LocalThetaThemeTokens.current.uiStyle == UiStyle.MATERIAL3
     SettingsSectionTitle(strings.get(title))
     SettingsItemGroup(entries.size) { index ->
         val (label, destination, icon) = entries[index]
@@ -255,15 +254,9 @@ private fun SettingsGroup(sectionIndex: Int, title: Int, entries: List<SettingsE
         SettingsLink(
             title = strings.get(label),
             summary = (resolvedSummary ?: summaries[destination])?.takeIf { it.isNotBlank() },
-            icon = icon,
-            iconTint = tint,
-            leadingContent = if (destination == SettingsDestination.ABOUT) {
-                {
-                    val modifier = if (LocalThetaThemeTokens.current.hyper) {
-                        Modifier.size(24.dp)
-                    } else Modifier.size(36.dp)
-                    ThetaMascot(modifier)
-                }
+            icon = icon.takeIf { directoryIcons },
+            leadingContent = if (directoryIcons && destination == SettingsDestination.ABOUT) {
+                { ThetaMascot(Modifier.size(36.dp)) }
             } else null,
             onClick = { navigate(destination) },
         )

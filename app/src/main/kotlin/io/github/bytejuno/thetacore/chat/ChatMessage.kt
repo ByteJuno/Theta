@@ -21,6 +21,10 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import java.time.LocalTime
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.SessionGroup
 import io.github.bytejuno.thetacore.agent.protocol.*
@@ -192,6 +196,48 @@ internal fun ChatMessage(
     }
 }
 
+internal fun homeGreeting(hour: Int): Int = when (hour) {
+    in 6..8 -> R.string.reading_early
+    in 9..11 -> R.string.reading_morning
+    in 12..13 -> R.string.reading_noon
+    in 14..17 -> R.string.reading_afternoon
+    in 18..22 -> R.string.reading_evening
+    else -> R.string.reading_night
+}
+
+@Composable
+private fun WelcomeHeader(compact: Boolean, active: Boolean) {
+    val strings = uiStrings()
+    if (!LocalThetaThemeTokens.current.hyper) {
+        if (!compact) ThetaMascot(Modifier.size(56.dp), active = active)
+        Text(strings.get(R.string.reading_welcome),
+            style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        return
+    }
+
+    var hour by remember { mutableIntStateOf(LocalTime.now().hour) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { hour = LocalTime.now().hour }
+    Column(
+        Modifier.padding(horizontal = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        ThetaMascot(Modifier.size(if (compact) 52.dp else 72.dp), active = active)
+        Text(
+            text = strings.get(homeGreeting(hour)),
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontSize = if (compact) 19.sp else 21.sp,
+                lineHeight = if (compact) 25.sp else 28.sp,
+                letterSpacing = (-0.2).sp,
+            ),
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = .88f),
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
 @Composable
 internal fun ChatWelcome(access: ChatModelAccess, actions: ChatUiActions, compact: Boolean,
     showSuggestions: Boolean, chooseModel: () -> Unit, project: SessionGroup? = null,
@@ -204,7 +250,7 @@ internal fun ChatWelcome(access: ChatModelAccess, actions: ChatUiActions, compac
     val focus = LocalFocusManager.current
     val haptic = LocalHapticFeedback.current
     Column(
-        Modifier.widthIn(max = 460.dp).fillMaxWidth().padding(horizontal = 4.dp, vertical = if (compact) 8.dp else 20.dp),
+        Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(horizontal = 4.dp, vertical = if (compact) 12.dp else 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 16.dp),
     ) {
@@ -213,10 +259,7 @@ internal fun ChatWelcome(access: ChatModelAccess, actions: ChatUiActions, compac
         } else if (project != null && actions.saveProject != null) {
             ProjectWelcome(project, compact, actions.openProjectFiles, actions.openProjectTerminal, actions.saveProject)
         } else {
-            if (!compact) ThetaMascot(Modifier.size(56.dp), active = active)
-            Text(strings.get(R.string.reading_welcome),
-                style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            WelcomeHeader(compact, active)
         }
         if (access != ChatModelAccess.READY) {
             val connect = access == ChatModelAccess.CONNECT
@@ -228,6 +271,16 @@ internal fun ChatWelcome(access: ChatModelAccess, actions: ChatUiActions, compac
                 Text(strings.get(if (connect) R.string.providers_connect else R.string.chat_profile_unconfigured))
             }
         } else if (!compact && showSuggestions && character == null) {
+            // Keep Theta's one-tap prompts available without filling an idle home with cards.
+            var expanded by rememberSaveable { mutableStateOf(false) }
+            if (hyper) {
+                ThetaTextButton(onClick = { expanded = !expanded }) {
+                    Text(strings.get(R.string.reading_prompts), color = colors.onSurfaceVariant)
+                    Spacer(Modifier.width(4.dp))
+                    ThetaExpandChevron(expanded)
+                }
+            }
+            if (hyper && !expanded) return@Column
             val suggestions = listOf(
                 Triple(R.drawable.ic_chat_task, R.string.chat_welcome_card_1_title, R.string.chat_welcome_card_1_prompt),
                 Triple(R.drawable.ic_chat_edit, R.string.chat_welcome_card_2_title, R.string.chat_welcome_card_2_prompt),

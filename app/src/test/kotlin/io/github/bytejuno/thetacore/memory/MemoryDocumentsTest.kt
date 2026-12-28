@@ -82,6 +82,7 @@ class MemoryDocumentsTest {
     }
 
     @Test fun disablingMemoryPausesExtractionAndRestoresThePriorChoice() = screen(seed = {}) { store ->
+        text("智能维护").performScrollTo().performClick()
         val extraction = text("对话后自动提炼记忆")
         for (previous in listOf(true, false)) {
             if (!previous) {
@@ -103,6 +104,7 @@ class MemoryDocumentsTest {
     @Test fun swipeBackFromAnEditedDocumentKeepsTheDraftUntilDiscardIsConfirmed() = screen(seed = {
         it.saveBlock("preferences", "原来的偏好")
     }) { store ->
+        text("核心画像").performScrollTo().performClick()
         rule.onNodeWithTag(MemoryUiKeys.BLOCK_PREFIX + "preferences").performScrollTo().performClick()
         val value = "本地编辑中的偏好"
         field(MemoryUiKeys.BLOCK_CONTENT).performTextReplacement(value)
@@ -117,6 +119,7 @@ class MemoryDocumentsTest {
         it.saveBlock("preferences", "原来的偏好")
     }) { store ->
         text("清空全部记忆").assertExists()
+        text("核心画像").performScrollTo().performClick()
         rule.onNodeWithTag(MemoryUiKeys.BLOCK_PREFIX + "preferences").performScrollTo().performClick()
         val value = "## 写作偏好\n\n- 使用中文\n- 先给结论，随后附上来源"
         field(MemoryUiKeys.BLOCK_CONTENT).performTextReplacement(value)
@@ -161,6 +164,7 @@ class MemoryDocumentsTest {
     @Test @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
     fun largeTextMaterialPreservesOverLimitPasteUntilShortened() = screen(dark = true, scale = 1.6f,
         style = UiStyle.MATERIAL3, seed = {}) { store ->
+        text("核心画像").performScrollTo().performClick()
         rule.onNodeWithTag(MemoryUiKeys.BLOCK_PREFIX + "user_profile").performScrollTo().performClick()
         val long = "字".repeat(1201)
         field(MemoryUiKeys.BLOCK_CONTENT).performTextReplacement(long)

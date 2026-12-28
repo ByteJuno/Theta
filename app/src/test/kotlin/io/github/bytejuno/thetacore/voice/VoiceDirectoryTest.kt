@@ -32,7 +32,7 @@ class VoiceDirectoryTest {
     private fun capture(name: String) {
         val dir = System.getenv("THETA_UI_EVIDENCE") ?: return
         File(dir, "speech-$name.png").outputStream().use {
-            check(rule.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+            check(rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
         }
     }
 
@@ -46,7 +46,7 @@ class VoiceDirectoryTest {
             activity.setContent {
                 ThetaTheme(systemDark = true) {
                     Column {
-                        OpenAiVoiceSettingsContent(VoiceConfigState(loaded = true)) { service, _, config, key ->
+                        VoiceTestDirectory(VoiceConfigState(loaded = true)) { service, _, config, key ->
                             assertEquals(VoiceService.READING, service)
                             saved = config
                             credential = key
@@ -99,7 +99,7 @@ class VoiceDirectoryTest {
             activity.setContent {
                 ThetaTheme(systemDark = true) {
                     Column {
-                        OpenAiVoiceSettingsContent(VoiceConfigState(loaded = true)) { service, _, config, _ ->
+                        VoiceTestDirectory(VoiceConfigState(loaded = true)) { service, _, config, _ ->
                             assertEquals(VoiceService.INPUT, service)
                             saved = config
                         }
@@ -122,7 +122,7 @@ class VoiceDirectoryTest {
             node(R.string.dictation_online).assertIsDisplayed()
             assertNull(saved)
             capture("trial-zh")
-            node(R.string.back).performClick()
+            rule.onNodeWithContentDescription(activity.getString(R.string.settings_back)).performClick()
             settle()
             node(R.string.dictation_mimo).performScrollTo().performClick()
             settle()
@@ -150,7 +150,7 @@ class VoiceDirectoryTest {
             activity.setContent {
                 ThetaTheme(systemDark = true) {
                     Column {
-                        DictationTrial(defaultInputConfig(VoiceEngineMode.MIMO), {}) {
+                        DictationTrial(defaultInputConfig(VoiceEngineMode.MIMO)) {
                             object : DictationBackend {
                                 override fun start(partial: (String) -> Unit, finish: (String?, Int?) -> Unit) {
                                     complete = finish
@@ -190,7 +190,7 @@ class VoiceDirectoryTest {
                 CompositionLocalProvider(LocalDensity provides Density(1f, 1.3f)) {
                     ThetaTheme(systemDark = false) {
                         Column {
-                            OpenAiVoiceSettingsContent(VoiceConfigState(loaded = true), canPreview = false) { _, _, _, _ -> fail() }
+                            VoiceTestDirectory(VoiceConfigState(loaded = true), canPreview = false) { _, _, _, _ -> fail() }
                         }
                     }
                 }
@@ -208,7 +208,7 @@ class VoiceDirectoryTest {
             rule.onNodeWithText("English Graceful Lady").performScrollTo().assertIsDisplayed()
             rule.onNodeWithContentDescription("Preview English Graceful Lady").assertIsNotEnabled()
             capture("compact-en")
-            node(R.string.back).performClick()
+            rule.onNodeWithContentDescription(activity.getString(R.string.settings_back)).performClick()
             settle()
             node(R.string.voice_api_key).performScrollTo().assertIsDisplayed()
             node(R.string.cancel).assertIsDisplayed().performClick()

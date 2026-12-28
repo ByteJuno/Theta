@@ -22,8 +22,12 @@ internal fun settingsContentInset(): Dp = LocalSettingsSidePadding.current + Set
 @Composable
 internal fun settingsPagePadding(): PaddingValues {
     val inset = settingsContentInset()
-    return PaddingValues(start = inset, end = inset, top = 8.dp, bottom = 32.dp)
+    return PaddingValues(start = inset, end = inset, top = 4.dp, bottom = 24.dp)
 }
+
+/** The reference keeps two columns on phones and caps large panes at four. */
+internal fun settingsGridColumns(width: Dp, target: Dp): Int =
+    (width / target).toInt().coerceIn(2, 4)
 
 internal val SettingsWideBreakpoint = 600.dp
 internal val SettingsShortHeightBreakpoint = 480.dp

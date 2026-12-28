@@ -106,12 +106,15 @@ class MemoryScreenTest {
     }
 
     @Test fun coreBlockEditingAndAutoExtractionToggle() = screen { activity, store ->
+        click(activity, R.string.memory_tab_profile)
         rule.onNodeWithTag(MemoryUiKeys.BLOCK_PREFIX + "user_profile").performScrollTo().performClick()
         rule.onNodeWithTag(MemoryUiKeys.BLOCK_CONTENT).performTextInput("Prefers concise explanations")
         click(activity, R.string.memory_save); saved()
         assertEquals("Prefers concise explanations", store.getBlock("user_profile")!!.content)
+        click(activity, R.string.memory_tab_manage)
         rule.onNodeWithText(activity.getString(R.string.memory_auto_extract)).performScrollTo().performClick(); saved()
         assertFalse(store.autoExtractEnabled())
+        click(activity, R.string.memory_tab_profile)
         rule.onNodeWithTag(MemoryUiKeys.BLOCK_PREFIX + "user_profile").performScrollTo().performClick()
         rule.onNodeWithTag(MemoryUiKeys.BLOCK_CONTENT).performTextClearance()
         click(activity, R.string.memory_save); saved(); assertNull(store.getBlock("user_profile"))
@@ -132,6 +135,7 @@ class MemoryScreenTest {
             rule.waitUntil(10_000) { rule.onAllNodesWithTag(MemoryUiKeys.ENTRY).fetchSemanticsNodes().isNotEmpty() }
             rule.onNodeWithText(activity.getString(R.string.memory_source, "Tea discussion")).performScrollTo().assertIsDisplayed()
             rule.onNodeWithText("raw-session-id", substring = true).assertDoesNotExist()
+            click(activity, R.string.memory_tab_manage)
             click(activity, R.string.memory_extract_recent)
             rule.waitUntil(10_000) { extracted }
             rule.waitUntil(10_000) { rule.onAllNodesWithTag(MemoryUiKeys.MAINTENANCE_FEEDBACK).fetchSemanticsNodes().isNotEmpty() }

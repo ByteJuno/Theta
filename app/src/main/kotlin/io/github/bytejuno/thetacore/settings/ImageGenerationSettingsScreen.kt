@@ -121,16 +121,17 @@ internal fun ImageGenerationSettingsContent(
                 provider.models.filter { it.image }.map { model -> Triple(provider.connection, model, ModelRef(provider.connection.providerId, model.modelId)) }
             }.orEmpty()
         SettingsSectionTitle(strings.get(R.string.image_settings_model_section))
-        SettingsCard {
-            SettingsRadioRow(
-                label = strings.get(R.string.image_settings_model_none),
-                subtitle = strings.get(R.string.image_settings_model_none_hint),
-                selected = activeRef == null,
-                enabled = enabled,
-                onClick = { onSelectModel(null) },
-            )
-            imageEntries.forEach { (connection, model, ref) ->
-                SettingsCardDivider()
+        SettingsItemGroup(imageEntries.size + 1) { index ->
+            if (index == 0) {
+                SettingsRadioRow(
+                    label = strings.get(R.string.image_settings_model_none),
+                    subtitle = strings.get(R.string.image_settings_model_none_hint),
+                    selected = activeRef == null,
+                    enabled = enabled,
+                    onClick = { onSelectModel(null) },
+                )
+            } else {
+                val (connection, model, ref) = imageEntries[index - 1]
                 SettingsRadioRow(
                     label = model.label,
                     subtitle = connection.displayName,
@@ -139,16 +140,11 @@ internal fun ImageGenerationSettingsContent(
                     onClick = { onSelectModel(ref) },
                 )
             }
-            if (catalog != null && imageEntries.isEmpty()) {
-                SettingsCardDivider()
-                Text(
-                    strings.get(R.string.image_settings_model_empty),
-                    Modifier.fillMaxWidth().padding(tokens.pageInset),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            SettingsCardDivider()
+        }
+        if (catalog != null && imageEntries.isEmpty()) {
+            SettingsHintText(strings.get(R.string.image_settings_model_empty))
+        }
+        SettingsCard {
             SettingsLink(
                 strings.get(R.string.image_settings_manage_providers),
                 strings.get(R.string.image_settings_manage_providers_hint),

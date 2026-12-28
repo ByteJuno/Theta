@@ -6,7 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import io.github.bytejuno.thetacore.ui.theme.ThetaMonospace
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -122,10 +122,9 @@ private fun WorkspaceFiles(browser: WorkspaceBrowser, back: () -> Unit, settings
         }
         key(path, query) {
             LazyColumn(Modifier.weight(1f),
-                contentPadding = PaddingValues(start = sidePadding, end = sidePadding, top = 8.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                contentPadding = PaddingValues(start = sidePadding, end = sidePadding, top = 8.dp, bottom = 24.dp)) {
                 item {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         ThetaPrimaryButton(enabled = !busy, onClick = { importer.launch(arrayOf(WORKSPACE_MIME)) }) {
                             Text(strings.get(R.string.files_import))
                         }
@@ -135,9 +134,15 @@ private fun WorkspaceFiles(browser: WorkspaceBrowser, back: () -> Unit, settings
                     }
                 }
                 notice?.let { message -> item { SettingsHintText(message) } }
-                item { SettingsSectionTitle(path.ifEmpty { projectDirectory ?: strings.get(R.string.files_root) }) }
+                item {
+                    Column(Modifier.padding(bottom = 8.dp)) {
+                        SettingsSectionTitle(path.ifEmpty { projectDirectory ?: strings.get(R.string.files_root) })
+                    }
+                }
                 if (path.isNotEmpty()) item {
-                    SettingsCard { SettingsLink(strings.get(R.string.files_up), null, R.drawable.ic_settings_back, !busy, onClick = ::up) }
+                    SettingsCard(Modifier.padding(bottom = 12.dp)) {
+                        SettingsLink(strings.get(R.string.files_up), null, R.drawable.ic_settings_back, !busy, onClick = ::up)
+                    }
                 }
                 if (failed) item {
                     SettingsEmptyStateCard(R.drawable.ic_chat_file, strings.get(R.string.files_unavailable),
@@ -150,8 +155,8 @@ private fun WorkspaceFiles(browser: WorkspaceBrowser, back: () -> Unit, settings
                             query, strings.get(R.string.chat_search_clear)) { query = String() }
                     }
                 }
-                items(shown, key = { it.path }) { entry ->
-                    SettingsCard {
+                itemsIndexed(shown, key = { _, entry -> entry.path }) { index, entry ->
+                    SettingsListItem(index, shown.size) {
                         SettingsLink(
                             title = entry.name,
                             summary = if (entry.folder) null else Formatter.formatShortFileSize(context, entry.size),

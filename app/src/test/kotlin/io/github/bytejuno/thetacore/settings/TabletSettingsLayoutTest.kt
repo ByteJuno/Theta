@@ -81,7 +81,7 @@ class TabletSettingsLayoutTest {
 
         assertEquals(0.dp, settingsHorizontalCenterPadding(360.dp))
         assertEquals(0.dp, settingsHorizontalCenterPadding(800.dp))
-        assertEquals(200.dp, settingsHorizontalCenterPadding(1200.dp))
+        assertEquals(180.dp, settingsHorizontalCenterPadding(1200.dp))
     }
 
     @Test fun hyperSettingsHomeCentersContentWithFullWidthScroll() = verifySettingsHome(UiStyle.HYPER)
@@ -94,7 +94,7 @@ class TabletSettingsLayoutTest {
         val searchBounds = rule.onNode(hasSetTextAction()).fetchSemanticsNode().boundsInRoot
         assertTrue("Expected left gutter >= 180dp, got ${searchBounds.left}", searchBounds.left >= 180f)
         assertTrue("Expected right gutter >= 180dp, got ${1200f - searchBounds.right}", (1200f - searchBounds.right) >= 180f)
-        assertTrue("Expected centered width <= 800dp, got ${searchBounds.width}", searchBounds.width <= 800f)
+        assertTrue("Expected centered width <= 840dp, got ${searchBounds.width}", searchBounds.width <= 840f)
 
         val scrollMatcher = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
         val scrollBounds = rule.onNode(scrollMatcher).fetchSemanticsNode().boundsInRoot
@@ -213,7 +213,7 @@ class TabletSettingsLayoutTest {
         val rightTab = rule.onNodeWithText(activity.getString(R.string.identity_personas)).fetchSemanticsNode().boundsInRoot
         assertTrue("Expected left tab inset >= 180dp, got ${leftTab.left}", leftTab.left >= 180f)
         assertTrue("Expected right tab inset >= 180dp, got ${1200f - rightTab.right}", (1200f - rightTab.right) >= 180f)
-        assertTrue("Expected tab strip width <= 800dp, got ${rightTab.right - leftTab.left}", (rightTab.right - leftTab.left) <= 800f)
+        assertTrue("Expected tab strip width <= 840dp, got ${rightTab.right - leftTab.left}", (rightTab.right - leftTab.left) <= 840f)
     }
 
     @Test fun hyperPluginsAndMarketCenterOnTablet() = verifyPluginsAndMarket(UiStyle.HYPER)

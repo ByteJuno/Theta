@@ -2,7 +2,7 @@ package io.github.bytejuno.thetacore.mcp
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -69,10 +69,9 @@ internal fun McpCallsScreen(calls: McpCalls, names: Map<String, String>, incomin
     ToolsPage(strings.get(R.string.mcp_calls_title), close, actions = {
         if (rows.isNotEmpty()) SettingsHeaderTextAction(label = strings.get(R.string.mcp_calls_clear)) { clearing = true }
     }) {
-        LazyColumn(Modifier.weight(1f).imePadding(), contentPadding = settingsPagePadding(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(Modifier.weight(1f).imePadding(), contentPadding = settingsPagePadding()) {
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SettingsHintText(strings.get(R.string.mcp_calls_hint, McpCalls.LIMIT))
                     if (rows.isNotEmpty() || query.isNotEmpty()) {
                         ThetaSearchField(query, { query = it.take(128) }, strings.get(R.string.mcp_calls_query))
@@ -81,14 +80,16 @@ internal fun McpCallsScreen(calls: McpCalls, names: Map<String, String>, incomin
                 }
             }
             if (visible.isEmpty()) item {
-                SettingsCard {
-                    Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
-                        Text(strings.get(if (rows.isEmpty()) R.string.mcp_calls_none else R.string.mcp_calls_miss),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                SettingsEmptyStateCard(
+                    R.drawable.ic_settings_mcp,
+                    strings.get(if (rows.isEmpty()) R.string.mcp_calls_none else R.string.mcp_calls_miss),
+                )
+            } else item {
+                Column(Modifier.padding(bottom = 8.dp)) {
+                    SettingsSectionTitle(strings.get(R.string.mcp_calls_counts, visible.size, visible.count { it.issue }))
                 }
-            } else item { SettingsSectionTitle(strings.get(R.string.mcp_calls_counts, visible.size, visible.count { it.issue })) }
-            items(visible, key = { it.sequence }) { row ->
+            }
+            itemsIndexed(visible, key = { _, row -> row.sequence }) { index, row ->
                 val status = when (row.outcome) {
                     CallOutcome.OK -> R.string.mcp_calls_ok
                     CallOutcome.RUNNING -> R.string.mcp_calls_running
@@ -99,8 +100,8 @@ internal fun McpCallsScreen(calls: McpCalls, names: Map<String, String>, incomin
                 val origin = if (row.connection == null) strings.get(R.string.mcp_calls_host) else
                     strings.get(R.string.mcp_calls_outgoing, names[row.connection] ?: strings.get(R.string.mcp_calls_other))
                 val time = remember(strings, row.started) { strings.dateTime(row.started) }
-                SettingsCard {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                SettingsListItem(index, visible.size) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(row.tool ?: strings.get(R.string.mcp_calls_unknown_tool), Modifier.weight(1f),
                                 style = MaterialTheme.typography.titleMedium)

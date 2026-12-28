@@ -11,7 +11,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -53,7 +52,7 @@ internal fun RecognitionFields(config: OpenAiVoiceConfig, enabled: Boolean, chan
 }
 
 @Composable
-internal fun ColumnScope.DictationTrial(config: OpenAiVoiceConfig, back: () -> Unit, create: () -> DictationBackend) {
+internal fun ColumnScope.DictationTrial(config: OpenAiVoiceConfig, create: () -> DictationBackend) {
     val strings = uiStrings()
     val context = LocalContext.current
     var result by remember { mutableStateOf("") }
@@ -61,10 +60,6 @@ internal fun ColumnScope.DictationTrial(config: OpenAiVoiceConfig, back: () -> U
     ReleaseVoiceOnExit(trial, trial::close, onPause = true)
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         trial.start(granted)
-    }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        ThetaTextButton(onClick = { trial.close(); back() }) { Text(strings.get(R.string.back)) }
-        Text(strings.get(R.string.dictation_trial_title), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
     }
     Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {

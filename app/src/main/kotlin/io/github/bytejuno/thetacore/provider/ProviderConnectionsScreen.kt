@@ -7,6 +7,7 @@ import io.github.bytejuno.thetacore.settings.SettingsHeaderTextAction
 import io.github.bytejuno.thetacore.settings.SettingsLink
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.settings.SettingsItemGroup
+import io.github.bytejuno.thetacore.settings.SettingsGroupSpacing
 import io.github.bytejuno.thetacore.settings.SettingsHintText
 import io.github.bytejuno.thetacore.settings.SettingsChoiceTiles
 import io.github.bytejuno.thetacore.settings.SettingsEmptyStateCard
@@ -219,7 +220,7 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
             }
         },
         content = {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(SettingsGroupSpacing)) {
                 if (loading || busy) ThetaLinearProgress(Modifier.fillMaxWidth())
                 error?.let { Text(strings.get(it), color = MaterialTheme.colorScheme.error) }
                 if (saved) Text(strings.get(R.string.settings_provider_saved))
@@ -262,7 +263,7 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                             val p = matches[index]
                             SettingsLink(if (p.connection.enabled) p.connection.displayName else strings.get(R.string.provider_disabled_name, p.connection.displayName),
                                 strings.get(R.string.providers_count, p.connection.baseUrl.toUri().host.orEmpty(), p.models.size),
-                                leadingContent = { LlmBrandBadge(resolveProviderBrand(p.connection), size = 36.dp) },
+                                leadingContent = { LlmBrandBadge(resolveProviderBrand(p.connection), size = 24.dp, framed = false) },
                                 enabled = editable) { edit(p) }
                         }
                     }
@@ -275,7 +276,7 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                                 val preset = presets[index]
                                 SettingsLink(strings.get(preset.displayNameRes),
                                     strings.get(R.string.providers_count, preset.baseUrl.toUri().host.orEmpty(), preset.starterModels.size),
-                                    leadingContent = { LlmBrandBadge(preset.brand, size = 34.dp) }, enabled = editable) {
+                                    leadingContent = { LlmBrandBadge(preset.brand, size = 24.dp, framed = false) }, enabled = editable) {
                                     edit(null)
                                     protocol = preset.protocol
                                     form = ProviderSettingsForm(profileName = strings.get(preset.displayNameRes), endpoint = preset.baseUrl, noAuth = preset.noAuth).withCompat(preset.compat)
@@ -288,7 +289,7 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                             SettingsCard {
                                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        LlmBrandBadge(resolveProviderBrand(t.protocol.wire, t.host, t.name), size = 30.dp)
+                                        LlmBrandBadge(resolveProviderBrand(t.protocol.wire, t.host, t.name), size = 24.dp, framed = false)
                                         Text(t.name, style = MaterialTheme.typography.titleSmall)
                                     }
                                     Text(strings.get(R.string.chat_provider_template_source, t.pluginName))

@@ -3,11 +3,8 @@ package io.github.bytejuno.thetacore.voice
 import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -51,8 +48,8 @@ class VoiceSettingsTest {
         fun save() = node(R.string.voice_save_config).performClick()
         try {
             context.setContent {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    OpenAiVoiceSettingsContent(state) { service, revision, config, key ->
+                Column {
+                    VoiceTestDirectory(state) { service, revision, config, key ->
                         replacement = key
                         val profile = VoiceServiceState(config, key?.isNotEmpty() ?: state[service].hasKey, revision + 1)
                         state = if (service == VoiceService.INPUT) state.copy(input = profile) else state.copy(reading = profile)
@@ -95,8 +92,8 @@ class VoiceSettingsTest {
         val context = activity.get()
         val state = VoiceConfigState(input = VoiceServiceState(OpenAiVoiceConfig(asrEngine = VoiceEngineMode.OPENAI_COMPATIBLE)), loaded = true)
         try {
-            context.setContent { Column(Modifier.verticalScroll(rememberScrollState())) {
-                OpenAiVoiceSettingsContent(state) { _, _, _, _ -> throw VoiceFailure(R.string.voice_invalid_config) }
+            context.setContent { Column {
+                VoiceTestDirectory(state) { _, _, _, _ -> throw VoiceFailure(R.string.voice_invalid_config) }
             } }
             compose.onNodeWithText(context.getString(R.string.voice_asr_engine)).performClick()
             compose.onNodeWithText(context.getString(R.string.voice_no_auth)).assertExists()
@@ -105,5 +102,18 @@ class VoiceSettingsTest {
             compose.onNodeWithText(context.getString(R.string.voice_no_auth)).performScrollTo().performClick()
             compose.onNodeWithText(context.getString(R.string.voice_api_key)).assertDoesNotExist()
         } finally { activity.pause().stop().destroy() }
+    }
+}
+
+@Composable
+internal fun VoiceTestDirectory(state: VoiceConfigState, canPreview: Boolean = true,
+    save: suspend (VoiceService, Long, OpenAiVoiceConfig, String?) -> Unit,
+) {
+    var editing by remember { mutableStateOf<VoiceService?>(null) }
+    val selected = editing
+    if (selected == null) {
+        VoiceServiceLinks(state) { editing = it }
+    } else {
+        VoiceServicePage(state, selected, { editing = null }, "Test", 1f, canPreview, save)
     }
 }

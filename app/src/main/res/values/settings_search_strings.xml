@@ -3,4 +3,10 @@
     <string name="hub_empty">No settings found. Try a different keyword.</string>
     <string name="hub_tools">Tools and automation</string>
     <string name="hub_data">Data and backup</string>
+    <string name="hub_providers">Model providers</string>
+    <string name="hub_conversations">Conversations and memory</string>
+    <string name="hub_extensions">Extensions</string>
+    <string name="hub_utilities">Tools</string>
+    <string name="hub_general">General</string>
+    <string name="hub_assistant">System assistant</string>
 </resources>

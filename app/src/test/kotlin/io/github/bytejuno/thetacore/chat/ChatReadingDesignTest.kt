@@ -504,7 +504,16 @@ class ChatReadingDesignTest {
             // A persisted selection closes the sheet, leaving model and persona in the toolbar.
             rule.waitUntil(5000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
             rule.onNodeWithContentDescription(activity.getString(R.string.chat_new)).performClick()
-            rule.onNodeWithText(activity.getString(R.string.reading_welcome)).assertIsDisplayed()
+            if (hyper) {
+                val greetings = (0..23).map { activity.getString(homeGreeting(it)) }.distinct()
+                val greeting = greetings.map { hasText(it) }.reduce { a, b -> a or b }
+                rule.onNode(greeting).assertIsDisplayed()
+                rule.onNodeWithText(activity.getString(R.string.reading_prompts)).assertIsDisplayed().performClick()
+                rule.onNodeWithText(activity.getString(R.string.chat_welcome_card_1_title)).assertIsDisplayed()
+                rule.onNodeWithText(activity.getString(R.string.reading_prompts)).performClick()
+            } else {
+                rule.onNodeWithText(activity.getString(R.string.reading_welcome)).assertIsDisplayed()
+            }
             capture("welcome")
         } finally { controller.pause().stop().destroy() }
     }

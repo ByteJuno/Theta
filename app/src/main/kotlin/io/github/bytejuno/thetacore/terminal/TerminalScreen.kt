@@ -1,19 +1,14 @@
 package io.github.bytejuno.thetacore.terminal
 
 import android.content.ClipData
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.interaction.DragInteraction
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import io.github.bytejuno.thetacore.ui.theme.ThetaMonospace
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -24,7 +19,10 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -33,16 +31,17 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.sdk.*
 import io.github.bytejuno.thetacore.settings.*
 import io.github.bytejuno.thetacore.ui.theme.*
+import io.github.bytejuno.thetacore.ui.theme.ThetaMonospace
+import io.github.bytejuno.thetacore.uiStrings
+import io.github.bytejuno.thetacore.workspace.WorkspaceManager
+import java.io.File
+import kotlinx.coroutines.*
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Folder
 import top.yukonga.miuix.kmp.icon.symbol.ListView
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
-import io.github.bytejuno.thetacore.uiStrings
-import io.github.bytejuno.thetacore.workspace.WorkspaceManager
-import java.io.File
-import kotlinx.coroutines.*
 
 private sealed interface TerminalRoute {
     data object List : TerminalRoute
@@ -229,62 +228,65 @@ internal fun TerminalScreen(executor: TerminalBridge, back: () -> Unit, settings
         ) { activeRoute ->
             Column(Modifier.fillMaxSize()) {
                 if (activeRoute is TerminalRoute.List) {
-                    LazyColumn(Modifier.weight(1f),
-                contentPadding = PaddingValues(start = sidePadding, end = sidePadding, top = 8.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                item {
-                    SettingsCard {
-                        SettingsLink(
-                            title = strings.get(R.string.shared_folders),
-                            summary = strings.get(R.string.shared_summary, chosen?.name ?: project?.path ?: strings.get(R.string.drawer_workspace),
-                                folderView?.enabled?.size ?: 0),
-                            icon = if (hyper) null else R.drawable.ic_session_groups,
-                            enabled = !busy,
-                            leadingContent = if (hyper) {
-                                {
-                                    Icon(
-                                        rememberSymbolPainter(MiuixIcons.Symbol.Folder),
-                                        null,
-                                        Modifier.size(22.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+                    LazyColumn(Modifier.weight(1f), contentPadding = settingsPagePadding()) {
+                        item {
+                            SettingsCard {
+                                SettingsLink(
+                                    title = strings.get(R.string.shared_folders),
+                                    summary = strings.get(R.string.shared_summary, chosen?.name ?: project?.path ?: strings.get(R.string.drawer_workspace),
+                                        folderView?.enabled?.size ?: 0),
+                                    icon = if (hyper) null else R.drawable.ic_session_groups,
+                                    enabled = !busy,
+                                    leadingContent = if (hyper) {
+                                        {
+                                            Icon(
+                                                rememberSymbolPainter(MiuixIcons.Symbol.Folder),
+                                                null,
+                                                Modifier.size(22.dp),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    } else null,
+                                ) {
+                                    folderIssue = null
+                                    folderSheet = true
                                 }
-                            } else null,
-                        ) {
-                            folderIssue = null
-                            folderSheet = true
-                        }
-                        Column(Modifier.padding(horizontal = 14.dp).padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            ThetaTextField(command, { command = it.take(8192) }, Modifier.fillMaxWidth(), enabled = !busy,
-                                placeholder = { Text(strings.get(R.string.console_command)) }, maxLines = 5)
-                            if (name != null) ThetaTextField(name.orEmpty(), { name = it.take(64) },
-                                Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
-                                placeholder = { Text(strings.get(R.string.console_name)) })
-                            SettingsChoiceTiles(
-                                choices = listOf(false to strings.get(R.string.console_shell), true to strings.get(R.string.console_linux)),
-                                selected = linux, enabled = !busy, available = { !it || canUseLinux },
-                            ) { linux = it }
-                            if (name == null) ThetaTextButton(onClick = { name = "" }, enabled = !busy) {
-                                Text(strings.get(R.string.console_add_name))
+                                Column(Modifier.padding(horizontal = 14.dp).padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    ThetaTextField(command, { command = it.take(8192) }, Modifier.fillMaxWidth(), enabled = !busy,
+                                        placeholder = { Text(strings.get(R.string.console_command)) }, maxLines = 5)
+                                    if (name != null) ThetaTextField(name.orEmpty(), { name = it.take(64) },
+                                        Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
+                                        placeholder = { Text(strings.get(R.string.console_name)) })
+                                    SettingsChoiceTiles(
+                                        choices = listOf(false to strings.get(R.string.console_shell), true to strings.get(R.string.console_linux)),
+                                        selected = linux, enabled = !busy, available = { !it || canUseLinux },
+                                    ) { linux = it }
+                                    if (name == null) ThetaTextButton(onClick = { name = "" }, enabled = !busy) {
+                                        Text(strings.get(R.string.console_add_name))
+                                    }
+                                    if (!canUseLinux && folderView != null) SettingsHintText(strings.get(R.string.project_linux_workspace))
+                                    ThetaPrimaryButton(enabled = !busy && (!linux || (canUseLinux && folderView != null)), modifier = Modifier.fillMaxWidth(),
+                                        onClick = {
+                                            val label = name?.trim()?.ifEmpty { null }
+                                            launchCommand(command.ifBlank { CONSOLE_SHELL_COMMAND }, label, if (linux) TerminalMode.LINUX else TerminalMode.SHELL)
+                                        }) { Text(strings.get(if (command.isBlank()) R.string.console_open else R.string.console_start)) }
+                                }
                             }
-                            if (!canUseLinux && folderView != null) SettingsHintText(strings.get(R.string.project_linux_workspace))
-                            ThetaPrimaryButton(enabled = !busy && (!linux || (canUseLinux && folderView != null)), modifier = Modifier.fillMaxWidth(),
-                                onClick = {
-                                    val label = name?.trim()?.ifEmpty { null }
-                                    launchCommand(command.ifBlank { CONSOLE_SHELL_COMMAND }, label, if (linux) TerminalMode.LINUX else TerminalMode.SHELL)
-                                }) { Text(strings.get(if (command.isBlank()) R.string.console_open else R.string.console_start)) }
+                        }
+                        item {
+                            Box(Modifier.padding(vertical = SettingsGroupSpacing)) {
+                                SettingsSectionTitle(strings.get(R.string.console_count, sessions.orEmpty().size))
+                            }
+                        }
+                        if (sessions?.isEmpty() == true) item { SettingsHintText(strings.get(R.string.console_empty)) }
+                        val rows = sessions.orEmpty()
+                        itemsIndexed(rows, key = { _, row -> row.sessionId }) { index, row ->
+                            TerminalSessionCard(row, false, !busy, index, rows.size) {
+                                failed = false
+                                selected = row.sessionId
+                            }
                         }
                     }
-                }
-                item { SettingsSectionTitle(strings.get(R.string.console_count, sessions.orEmpty().size)) }
-                if (sessions?.isEmpty() == true) item { SettingsHintText(strings.get(R.string.console_empty)) }
-                items(sessions.orEmpty(), key = { it.sessionId }) { row ->
-                    TerminalSessionCard(row, false, !busy) {
-                        failed = false
-                        selected = row.sessionId
-                    }
-                }
-            }
                 } else {
                     val activeId = (activeRoute as TerminalRoute.Session).id
                     val activeSession = session?.takeIf { it.sessionId == activeId }

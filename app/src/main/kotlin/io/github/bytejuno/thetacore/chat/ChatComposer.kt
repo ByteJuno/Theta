@@ -352,7 +352,7 @@ internal fun ChatComposerContent(
     Column(
         Modifier
             .onGloballyPositioned { composerTopInWindowPx.intValue = it.positionInWindow().y.roundToInt() }
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .padding(horizontal = 10.dp, vertical = if (compact) 4.dp else 8.dp),
     ) {
             if (!compact && state.chatGoal != null &&
                 (state.chatGoal.phase != io.github.bytejuno.thetacore.agent.run.GoalPhase.COMPLETED || LocalOpenInspector.current == null)
@@ -563,11 +563,11 @@ internal fun ChatComposerContent(
                         minLines = 1,
                         maxLines = if (compact) 2 else 6,
                         decorationBox = { innerTextField ->
-                            Box(Modifier.padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 2.dp),
+                            Box(Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
                                 contentAlignment = Alignment.TopStart) {
                                 if (draft.text.isEmpty()) Text(
                                     if (state.active && edit) strings.get(R.string.chat_running_hint)
-                                    else quickHint ?: strings.get(R.string.chat_message),
+                                    else quickHint ?: strings.get(if (tokens.hyper) R.string.reading_input_hint else R.string.chat_message),
                                     style = inputStyle, color = colors.onSurfaceVariant,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 innerTextField()
