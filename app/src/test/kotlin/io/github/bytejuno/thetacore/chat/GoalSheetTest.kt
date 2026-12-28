@@ -8,6 +8,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import io.github.bytejuno.thetacore.agent.run.ChatGoal
 import io.github.bytejuno.thetacore.agent.run.GoalPhase
+import io.github.bytejuno.thetacore.agent.run.GoalPlan
 import io.github.bytejuno.thetacore.agent.run.GoalCheckpoint
 import io.github.bytejuno.thetacore.ui.theme.ThetaTheme
 import org.junit.Assert.assertEquals
@@ -43,6 +44,48 @@ class GoalSheetTest {
             assertEquals(0, decisions.size)
             rule.onAllNodesWithText("继续目标").onLast().performClick()
             assertEquals(listOf(true), decisions)
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun checklistCountsLeavesAndCannotChangeDuringExecution() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val plan = mutableStateOf(requireNotNull(GoalPlan.parse("构建\n  [x] 编译\n  测试\n发布")))
+            val editable = mutableStateOf(true)
+            val activity = controller.get()
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                ThetaTheme { GoalTree(plan.value, editable.value) { plan.value = GoalPlan.toggle(plan.value, it) } }
+            } })
+            rule.onNodeWithText("任务清单 · 已完成 1 / 3").assertExists()
+            rule.onNodeWithText("测试").performClick()
+            rule.onNodeWithText("任务清单 · 已完成 2 / 3").assertExists()
+            rule.onNodeWithText("构建").assertIsOn()
+            rule.runOnIdle { editable.value = false }
+            rule.onNodeWithText("发布").assertIsNotEnabled()
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun inspectorUsesExistingDraftAndHidesSteeringWhenQueued() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val goal = ChatGoal("验收", "通过", plan = requireNotNull(GoalPlan.parse("构建\n  [x] 编译\n  测试")))
+            val state = mutableStateOf(ChatState(loading = false, sessionId = "s", active = true, executionId = "run", chatGoal = goal))
+            val notes = mutableListOf<String>()
+            var closed = 0
+            val activity = controller.get()
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                ThetaTheme { InspectorGoalPlan(state.value, { notes.add(it) }) { closed++ } }
+            } })
+            rule.onNodeWithText("下一项：测试").assertExists()
+            rule.onNodeWithText("任务清单 · 已完成 1 / 2").performClick()
+            rule.onNodeWithText("编译").assertIsNotEnabled()
+            rule.onNodeWithText("起草补充要求").performClick()
+            rule.runOnIdle {
+                assertEquals(listOf("关于「测试」，补充要求："), notes)
+                assertEquals(1, closed)
+                state.value = state.value.copy(queued = QueuedChatMessage("q", "s", "wait", emptyList(), emptyList(), null, "run", false))
+            }
+            rule.onNodeWithText("起草补充要求").assertDoesNotExist()
         } finally { controller.pause().stop().destroy() }
     }
 

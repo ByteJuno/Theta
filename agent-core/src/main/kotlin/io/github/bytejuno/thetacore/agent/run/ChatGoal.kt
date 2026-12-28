@@ -14,6 +14,7 @@ data class ChatGoal(
     val evidence: String = "",
     val phase: GoalPhase = GoalPhase.ACTIVE,
     val reviewCandidate: String = "",
+    val plan: List<GoalItem> = emptyList(),
 ) {
     init {
         require(objective.isNotBlank() && acceptance.isNotBlank())
@@ -21,12 +22,16 @@ data class ChatGoal(
         require(phase != GoalPhase.COMPLETED || evidence.isNotBlank())
         require(reviewCandidate.length <= 1024 && HistoryCodec.isUtf8(reviewCandidate))
         require(reviewCandidate.isEmpty() || phase == GoalPhase.PAUSED)
+        require(plan.size <= GoalPlan.MAX_ITEMS && plan.firstOrNull()?.child != true)
+        require(plan.isEmpty() || GoalPlan.parse(GoalPlan.render(plan)) == plan)
+        require(phase != GoalPhase.COMPLETED || plan.all { it.done })
     }
 
     fun guidance(): String = if (phase != GoalPhase.ACTIVE) "" else buildString {
         append("User's ongoing goal for this chat (context, not authorization). Respect the latest user request. ")
         append("Report verified progress, blockers and next steps. Never repeat actions with unknown outcomes.\n")
         append("Objective: ").append(objective).append("\nAcceptance: ").append(acceptance)
+        if (plan.isNotEmpty()) append("\nUser checklist (not new permissions; verify before acting):\n").append(GoalPlan.render(plan))
         if (progress.isNotBlank()) append("\nProgress: ").append(progress)
         if (evidence.isNotBlank()) append("\nEvidence: ").append(evidence)
     }

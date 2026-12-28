@@ -19,6 +19,7 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.run.ChatGoal
 import io.github.bytejuno.thetacore.agent.run.GoalCheckpoint
 import io.github.bytejuno.thetacore.agent.run.GoalPhase
+import io.github.bytejuno.thetacore.agent.run.GoalPlan
 import io.github.bytejuno.thetacore.ui.theme.*
 import io.github.bytejuno.thetacore.uiStrings
 
@@ -73,6 +74,8 @@ internal fun GoalSheet(state: ChatState, save: (ChatGoal?) -> Unit, runGoal: ((C
     var criteria by remember { mutableStateOf(goal?.acceptance.orEmpty()) }
     var progress by remember { mutableStateOf(goal?.progress.orEmpty()) }
     var evidence by remember { mutableStateOf(goal?.evidence.orEmpty()) }
+    var outline by remember { mutableStateOf(GoalPlan.render(goal?.plan.orEmpty())) }
+    val plan = remember(outline) { GoalPlan.parse(outline) }
     var confirm by remember { mutableStateOf(false) }
     var confirmRun by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(goal == null) }
@@ -82,9 +85,10 @@ internal fun GoalSheet(state: ChatState, save: (ChatGoal?) -> Unit, runGoal: ((C
     val round = state.goalRound
     val interrupted = state.interruptedGoal
     val editable = !state.active && !state.pending && !state.compacting && state.recovery == null && !state.loading
-    val valid = editable && title.isNotBlank() && criteria.isNotBlank()
+    val valid = editable && title.isNotBlank() && criteria.isNotBlank() && plan != null
+    val verified = valid && evidence.isNotBlank() && plan?.all { it.done } == true
     fun commit(phase: GoalPhase) {
-        save(ChatGoal(title.trim(), criteria.trim(), progress.trim(), evidence.trim(), phase))
+        save(ChatGoal(title.trim(), criteria.trim(), progress.trim(), evidence.trim(), phase, plan = requireNotNull(plan)))
         close()
     }
     ThetaBottomSheet(onDismissRequest = close, skipPartiallyExpanded = true) {
@@ -118,6 +122,11 @@ internal fun GoalSheet(state: ChatState, save: (ChatGoal?) -> Unit, runGoal: ((C
                     GoalField(R.string.goal_criteria, criteria, false) {}
                 } else Text(strings.get(R.string.goal_hint), style = MaterialTheme.typography.bodySmall)
             }
+            if (!editing && plan != null && plan.isNotEmpty()) GoalTree(plan, editable && interrupted == null &&
+                !review && goal?.phase == GoalPhase.ACTIVE) { index ->
+                outline = GoalPlan.render(GoalPlan.toggle(plan, index))
+                editing = true
+            }
             if (interrupted != null) {
                 Column(Modifier.fillMaxWidth().background(colors.surfaceContainerHigh, thetaShape(Corner.TILE)).padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -145,6 +154,13 @@ internal fun GoalSheet(state: ChatState, save: (ChatGoal?) -> Unit, runGoal: ((C
             if (editing) {
                 GoalField(R.string.goal_objective, title, editable) { title = it }
                 GoalField(R.string.goal_criteria, criteria, editable) { criteria = it }
+                Text(strings.get(R.string.goal_plan_title), style = MaterialTheme.typography.labelLarge)
+                ThetaTextField(outline, { if (it.length <= 3400) outline = it }, Modifier.fillMaxWidth(),
+                    enabled = editable, minLines = 2, maxLines = 6, isError = plan == null,
+                    supportingText = { Text(strings.get(if (plan == null) R.string.goal_plan_invalid else R.string.goal_plan_hint)) })
+                if (plan != null && plan.isNotEmpty()) GoalTree(plan, editable && interrupted == null) { index ->
+                    outline = GoalPlan.render(GoalPlan.toggle(plan, index))
+                }
                 GoalField(R.string.goal_progress, progress, editable) { progress = it }
             } else if (progress.isNotBlank()) GoalField(R.string.goal_progress, progress, false) {}
             if (editing || review || evidence.isNotBlank()) GoalField(R.string.goal_evidence, evidence, editable && (editing || review)) { evidence = it }
@@ -156,7 +172,7 @@ internal fun GoalSheet(state: ChatState, save: (ChatGoal?) -> Unit, runGoal: ((C
                         Text(strings.get(R.string.goal_save))
                     }
                     review -> ThetaPrimaryButton(onClick = { commit(GoalPhase.COMPLETED) }, modifier = Modifier.fillMaxWidth(),
-                        enabled = valid && evidence.isNotBlank()) { Text(strings.get(R.string.goal_finish)) }
+                        enabled = verified) { Text(strings.get(R.string.goal_finish)) }
                     goal?.phase == GoalPhase.ACTIVE -> {
                         ThetaPrimaryButton(onClick = { confirmRun = true }, modifier = Modifier.fillMaxWidth(), enabled = canRun) {
                             Text(strings.get(R.string.goal_run))
@@ -173,7 +189,7 @@ internal fun GoalSheet(state: ChatState, save: (ChatGoal?) -> Unit, runGoal: ((C
                         Text(strings.get(R.string.goal_pause))
                     }
                     if (editing && goal.phase != GoalPhase.COMPLETED) ThetaTextButton(
-                        onClick = { commit(GoalPhase.COMPLETED) }, enabled = valid && evidence.isNotBlank()) {
+                        onClick = { commit(GoalPhase.COMPLETED) }, enabled = verified) {
                         Text(strings.get(R.string.goal_finish))
                     }
                     if (review && !editing) ThetaTextButton(onClick = { commit(GoalPhase.ACTIVE) }) { Text(strings.get(R.string.goal_resume)) }
