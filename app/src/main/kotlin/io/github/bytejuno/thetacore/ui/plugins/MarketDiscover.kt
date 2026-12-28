@@ -109,7 +109,7 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf<MarketPluginType?>(null) }
     var sortOrder by remember { mutableStateOf(MarketSortOrder.DEFAULT) }
-    val displayIndex = index ?: cachedIndex?.takeIf { loading || failure == R.string.market_network_failed }
+    val displayIndex = index ?: cachedIndex?.takeIf { failure == null || failure == R.string.market_network_failed }
     val expired by produceState(displayIndex != null && System.currentTimeMillis() > displayIndex.expiresAtEpochMs, displayIndex) {
         value = false
         if (displayIndex != null) {
@@ -180,7 +180,7 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
                     ) { Text(stringResource(R.string.market_configure), maxLines = 1, softWrap = false) }
                     ThetaTextButton(
                         onClick = refresh,
-                        enabled = !loading && !staging,
+                        enabled = !loading && !refreshing && !staging,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                     ) { Text(stringResource(R.string.market_refresh), maxLines = 1, softWrap = false) }
                 }
@@ -191,7 +191,7 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
                 Text(stringResource(R.string.market_loading))
                 ThetaLinearProgress(Modifier.fillMaxWidth())
             }
-        } else if (refreshing && displayIndex != null) item {
+        } else if (refreshing) item {
             ThetaLinearProgress(Modifier.fillMaxWidth())
         }
         if (staleFailure != null && index == null && displayIndex != null && !expired) item {
@@ -223,7 +223,7 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
                 )
                 Text(stringResource(resolvedFailure), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
-                    ThetaTonalButton(onClick = refresh, enabled = !loading && !staging) {
+                    ThetaTonalButton(onClick = refresh, enabled = !loading && !refreshing && !staging) {
                         Text(stringResource(R.string.market_retry_action))
                     }
                 }

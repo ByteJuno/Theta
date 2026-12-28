@@ -1,9 +1,15 @@
 package io.github.bytejuno.thetacore.browser
 
+import android.app.Activity
 import android.content.ClipData
+import android.content.Intent
+import android.net.Uri
+import android.webkit.WebChromeClient
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -27,6 +33,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -54,11 +61,55 @@ import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
+internal fun parseBrowserFileChooserResult(resultCode: Int, data: Intent?): Array<Uri>? {
+    if (resultCode != Activity.RESULT_OK || data == null) return null
+    val clip = data.clipData
+    if (clip != null && clip.itemCount > 0) {
+        val uris = (0 until clip.itemCount).mapNotNull { clip.getItemAt(it)?.uri }
+        if (uris.isNotEmpty()) return uris.toTypedArray()
+    }
+    data.data?.let { return arrayOf(it) }
+    data.dataString?.takeIf { it.isNotBlank() }?.let { return arrayOf(Uri.parse(it)) }
+    return runCatching { WebChromeClient.FileChooserParams.parseResult(resultCode, data) }.getOrNull()
+}
+
 /** Keep the same WebView mounted while editing, searching, and navigating between pages. */
 @Composable
 internal fun BrowserTakeoverOverlay(controller: SharedBrowserController) {
     val state by controller.state.collectAsState()
     if (!state.takeoverActive) return
+    val isCompactPhone = LocalConfiguration.current.smallestScreenWidthDp < 600
+    LaunchedEffect(controller, state.takeoverId) {
+        if (isCompactPhone) {
+            runCatching { controller.enterTakeoverViewport(BrowserViewportPreset.MOBILE) }
+        }
+    }
+    var pendingFileResult by remember { mutableStateOf<((Array<Uri>?) -> Unit)?>(null) }
+    val fileChooserLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val callback = pendingFileResult
+        pendingFileResult = null
+        callback?.invoke(parseBrowserFileChooserResult(result.resultCode, result.data))
+    }
+    DisposableEffect(controller) {
+        controller.setFileChooserHandler { intent, onResult ->
+            pendingFileResult?.invoke(null)
+            pendingFileResult = onResult
+            try {
+                fileChooserLauncher.launch(intent)
+                true
+            } catch (_: Exception) {
+                pendingFileResult = null
+                false
+            }
+        }
+        onDispose {
+            pendingFileResult?.invoke(null)
+            pendingFileResult = null
+            controller.setFileChooserHandler(null)
+        }
+    }
     BrowserReader(controller, state) {
         AndroidView(modifier = Modifier.fillMaxSize(), factory = { context ->
             FrameLayout(context).also(controller::attachToContainer)
@@ -193,6 +244,13 @@ internal fun BrowserReader(controller: SharedBrowserController, state: BrowserCo
                         ThetaDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             ThetaMenuItem(text = { Text(strings.get(R.string.browser_read_find)) }, enabled = !blank,
                                 onClick = { menu = false; find = true })
+                            val siteModeLabel = if (state.viewportPreset == BrowserViewportPreset.DESKTOP) {
+                                R.string.browser_read_mobile_site
+                            } else {
+                                R.string.browser_read_desktop_site
+                            }
+                            ThetaMenuItem(text = { Text(strings.get(siteModeLabel)) }, enabled = !busy,
+                                onClick = { menu = false; launch { controller.toggleViewportPreset() } })
                             ThetaMenuItem(text = { Text(strings.get(R.string.browser_read_copy)) }, enabled = address != null,
                                 onClick = {
                                     menu = false

@@ -456,15 +456,18 @@ internal class MarketCatalog(
     suspend fun refresh(selection: MarketSource) = refreshes.withLock {
         val active = engine ?: return@withLock
         if (source != selection) return@withLock
-        if (cachedIndex == null) {
-            hydrateCachedIndex()
-        }
+        val hadCache = cachedIndex != null
         // Fail-closed: live index is cleared on every refresh attempt until verified.
-        loading = cachedIndex == null
+        // Mark loading/refreshing before disk hydration so cold-start never renders a blank idle frame.
+        loading = !hadCache
         refreshing = true
         index = null
         failure = null
         try {
+            if (!hadCache) {
+                hydrateCachedIndex()
+                loading = cachedIndex == null
+            }
             val (raw, signature) = readMarketIndex(selection, cache, transport)
             val verifiedPrimary = withContext(Dispatchers.Default) { active.accept(raw, signature) }
             saveDiskCache(selection.url, raw, signature)

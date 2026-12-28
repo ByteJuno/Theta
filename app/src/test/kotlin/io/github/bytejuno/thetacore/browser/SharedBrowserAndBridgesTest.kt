@@ -77,6 +77,17 @@ class SharedBrowserAndBridgesTest {
             return closePage()
         }
         override fun observePage(listener: (BrowserPageInfo) -> Unit) { pageListener = listener }
+        val viewportUpdates = mutableListOf<Pair<BrowserViewportPreset, Boolean>>()
+        var boundFileChooserHandler: BrowserFileChooserHandler? = null
+        override suspend fun setViewportPreset(preset: BrowserViewportPreset) {
+            viewportUpdates += preset to true
+        }
+        override suspend fun setViewportPreset(preset: BrowserViewportPreset, reload: Boolean) {
+            viewportUpdates += preset to reload
+        }
+        override fun setFileChooserHandler(handler: BrowserFileChooserHandler?) {
+            boundFileChooserHandler = handler
+        }
         override suspend fun stopLoading(): BrowserPageInfo { stops++; return currentPage() }
         var url: String = ""
         var title: String = ""
@@ -314,5 +325,49 @@ class SharedBrowserAndBridgesTest {
         val page = browserBridge.open("https://theta.dev")
         assertEquals("https://theta.dev", page.url)
         assertEquals("EVAL:1+1", browserBridge.evalJs("1+1"))
+    }
+
+    @Test
+    fun takeoverViewportAutoSwitchesRestoresWithoutReloadAndForwardsFileChooser() = runBlocking {
+        val backend = FakeBrowserBackend()
+        val controller = SharedBrowserController(backend)
+
+        // Default is DESKTOP; entering takeover without active flag is a no-op
+        assertEquals(BrowserViewportPreset.DESKTOP, controller.state.value.viewportPreset)
+        controller.enterTakeoverViewport(BrowserViewportPreset.MOBILE)
+        assertTrue(backend.viewportUpdates.isEmpty())
+
+        // Enter manual takeover -> switch to MOBILE with reload
+        controller.requestManualTakeover("configure")
+        controller.enterTakeoverViewport(BrowserViewportPreset.MOBILE)
+        assertEquals(BrowserViewportPreset.MOBILE, controller.state.value.viewportPreset)
+        assertEquals(listOf(BrowserViewportPreset.MOBILE to true), backend.viewportUpdates)
+
+        // Manual toggle inside takeover works (MOBILE -> DESKTOP -> MOBILE)
+        controller.toggleViewportPreset()
+        assertEquals(BrowserViewportPreset.DESKTOP, controller.state.value.viewportPreset)
+        controller.toggleViewportPreset()
+        assertEquals(BrowserViewportPreset.MOBILE, controller.state.value.viewportPreset)
+
+        // Finish manual takeover -> restores DESKTOP without reloading live page
+        controller.finishManualTakeover()
+        assertEquals(BrowserViewportPreset.DESKTOP, controller.state.value.viewportPreset)
+        assertEquals(BrowserViewportPreset.DESKTOP to false, backend.viewportUpdates.last())
+
+        // Recovery suspension clears saved pre-takeover preset
+        val updatesBeforeSuspend = backend.viewportUpdates.size
+        controller.requestManualTakeover("suspended-test")
+        controller.enterTakeoverViewport(BrowserViewportPreset.MOBILE)
+        controller.setRecoverySuspended(true)
+        controller.finishManualTakeover()
+        assertEquals(updatesBeforeSuspend + 1, backend.viewportUpdates.size)
+        assertEquals(BrowserViewportPreset.MOBILE, controller.state.value.viewportPreset)
+
+        // File chooser handler forwards cleanly and clears on null
+        val handler: BrowserFileChooserHandler = { _, _ -> true }
+        controller.setFileChooserHandler(handler)
+        assertTrue(backend.boundFileChooserHandler === handler)
+        controller.setFileChooserHandler(null)
+        assertTrue(backend.boundFileChooserHandler == null)
     }
 }

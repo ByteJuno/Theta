@@ -168,6 +168,24 @@ class MarketHttpTest {
         }
     }
 
+    @Test fun sendsConnectionCloseAndDoesNotPopulateCallerConnectionPool() = runBlocking {
+        Https().use { h ->
+            h.server.enqueue(MockResponse.Builder().body("fresh-socket-1").build())
+            h.server.enqueue(MockResponse.Builder().body("fresh-socket-2").build())
+            val first = temp.newFile()
+            val second = temp.newFile()
+            h.http().download("https://market.test/index.json", first, 1024)
+            h.http().download("https://market.test/index.json.sig", second, 1024)
+            assertEquals("fresh-socket-1", first.readText())
+            assertEquals("fresh-socket-2", second.readText())
+            repeat(2) {
+                val req = h.server.takeRequest(2, TimeUnit.SECONDS)!!
+                assertEquals("close", req.headers["Connection"]?.lowercase())
+            }
+            assertEquals(0, h.client.connectionPool.connectionCount())
+        }
+    }
+
     private class ConnectTunnel(private val upstreamPort: Int) : AutoCloseable {
         private val listener = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
         val port: Int = listener.localPort

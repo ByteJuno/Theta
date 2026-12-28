@@ -299,4 +299,42 @@ class MarketDiscoverTest {
             assertTrue("Expected Alpha Pack before Beta Pack when sorted by downloads: $alphaTopDownloads vs $betaTopDownloads", alphaTopDownloads < betaTopDownloads)
         }
     }
+
+    @Test fun cachedIndexDisplaysReadOnlyWhileRefreshingAndHidesOnSignatureFailure() {
+        val cached = fixtureIndex()
+        var refreshing by mutableStateOf(true)
+        var failure by mutableStateOf<Int?>(null)
+        render(content = {
+            MarketDiscoverContent(
+                source = source,
+                isCustomSource = false,
+                index = null,
+                loading = false,
+                failure = failure,
+                inventory = emptyList(),
+                notices = emptyList(),
+                reenable = {},
+                staging = false,
+                blocked = false,
+                error = null,
+                stage = { _, _ -> },
+                cancel = {},
+                configure = {},
+                refresh = {},
+                refreshing = refreshing,
+                cachedIndex = cached,
+            )
+        }) { activity ->
+            rule.onNodeWithText("Test").assertExists()
+            rule.onNodeWithText(activity.getString(R.string.install)).assertExists().assertIsNotEnabled()
+            rule.onNodeWithText(activity.getString(R.string.market_refresh)).assertIsNotEnabled()
+
+            rule.runOnIdle {
+                refreshing = false
+                failure = R.string.market_signature_failed
+            }
+            rule.onNodeWithText("Test").assertDoesNotExist()
+            rule.onNodeWithText(activity.getString(R.string.market_refresh)).assertIsEnabled()
+        }
+    }
 }

@@ -60,6 +60,7 @@ internal class SharedBrowserController(
     val state: StateFlow<BrowserControllerState> = mutableState.asStateFlow()
     private val agentDepth = AtomicInteger(0)
     @Volatile private var previewSurface: Surface? = null
+    @Volatile private var preTakeoverViewportPreset: BrowserViewportPreset? = null
 
     init {
         backend.observePage { publishPage(it) }
@@ -131,6 +132,28 @@ internal class SharedBrowserController(
         mutableState.update { it.copy(viewportPreset = next) }
     }
 
+    fun setFileChooserHandler(handler: BrowserFileChooserHandler?) {
+        backend.setFileChooserHandler(handler)
+    }
+
+    suspend fun enterTakeoverViewport(preferred: BrowserViewportPreset) {
+        val current = mutableState.value
+        if (!current.takeoverActive) return
+        checkAvailable()
+        if (preTakeoverViewportPreset == null) {
+            preTakeoverViewportPreset = current.viewportPreset
+        }
+        if (current.viewportPreset == preferred) return
+        backend.setViewportPreset(preferred, reload = true)
+        mutableState.update {
+            if (it.takeoverActive && it.takeoverId == current.takeoverId) {
+                it.copy(viewportPreset = preferred)
+            } else {
+                it
+            }
+        }
+    }
+
     fun openTakeoverFromStage() {
         val current = mutableState.value
         if (current.recoverySuspended || current.clearingData || current.takeoverActive) return
@@ -141,7 +164,10 @@ internal class SharedBrowserController(
     }
 
     fun setRecoverySuspended(suspended: Boolean) {
-        if (suspended) detachPreviewSurface()
+        if (suspended) {
+            detachPreviewSurface()
+            preTakeoverViewportPreset = null
+        }
         mutableState.update { it.copy(
             recoverySuspended = suspended,
             takeoverActive = !suspended && it.takeoverActive,
@@ -277,7 +303,17 @@ internal class SharedBrowserController(
     }
 
     override suspend fun finishManualTakeover() {
+        val restore = preTakeoverViewportPreset
+        preTakeoverViewportPreset = null
         mutableState.update { it.copy(takeoverActive = false, takeoverReason = null, fromSources = false) }
+        if (restore != null && restore != mutableState.value.viewportPreset &&
+            !mutableState.value.recoverySuspended && !mutableState.value.clearingData
+        ) {
+            runCatching {
+                backend.setViewportPreset(restore, reload = false)
+                mutableState.update { it.copy(viewportPreset = restore) }
+            }
+        }
         runCatching { publishPage(backend.currentPage()) }
     }
 
