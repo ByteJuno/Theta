@@ -19,7 +19,6 @@ import io.github.bytejuno.thetacore.settings.SettingsEmptyStateCard
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
@@ -113,7 +112,6 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
     var preview by rememberSaveable { mutableStateOf(false) }
     var showProposals by rememberSaveable { mutableStateOf(false) }
     val proposalBook = proposals?.store?.data?.collectAsState(initial = LearningProposalBook())?.value
-    val pages = rememberSaveableStateHolder()
     var maintenance by remember { mutableStateOf<MemoryMaintenanceResult?>(null) }
     val revision by store.changes.collectAsState()
 

@@ -443,6 +443,34 @@ class ThetaMotionTest {
         }
     }
 
+    private sealed interface TestSubpageRoute {
+        data object Root : TestSubpageRoute
+        data class Child(val id: String) : TestSubpageRoute
+    }
+
+    @Test fun subpageTransitionAcceptsNonSerializableSealedRouteKeys() {
+        var route: TestSubpageRoute by mutableStateOf(TestSubpageRoute.Root)
+        screen(content = {
+            ThetaSubpageTransition(
+                targetState = route,
+                depthOf = { if (it is TestSubpageRoute.Root) 0 else 1 },
+            ) { activeRoute ->
+                when (activeRoute) {
+                    TestSubpageRoute.Root -> Button(onClick = { route = TestSubpageRoute.Child("alpha") }) {
+                        Text("Root route")
+                    }
+                    is TestSubpageRoute.Child -> Button(onClick = { route = TestSubpageRoute.Root }) {
+                        Text("Child:${activeRoute.id}")
+                    }
+                }
+            }
+        }) {
+            rule.onNodeWithText("Root route").assertIsDisplayed().performClick()
+            rule.onNodeWithText("Child:alpha").assertIsDisplayed().performClick()
+            rule.onNodeWithText("Root route").assertIsDisplayed()
+        }
+    }
+
     @Test fun hoistedHostStateHolderPreservesSettingsStackAcrossPluginOverlay() {
         var showOverlay by mutableStateOf(false)
         var showPlugins by mutableStateOf(false)

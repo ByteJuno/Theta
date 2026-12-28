@@ -229,6 +229,15 @@ internal fun ThetaHostRoutes(
     }
 }
 
+private fun saveableSubpageKey(rawKey: Any): Any = when (rawKey) {
+    is Boolean, is Int, is Long, is String, is Enum<*> -> rawKey
+    else -> buildString {
+        append(rawKey::class.java.name)
+        append(':')
+        append(rawKey.toString())
+    }
+}
+
 /** Unified push/pop page transition for nested (level 3+) settings and tool subpages. */
 @Composable
 internal fun <T : Any> ThetaSubpageTransition(
@@ -251,8 +260,9 @@ internal fun <T : Any> ThetaSubpageTransition(
             }
         },
     ) { page ->
-        ThetaMotionTarget(contentKey(page) == contentKey(targetState)) {
-            stateHolder.SaveableStateProvider(contentKey(page)) {
+        val key = contentKey(page)
+        ThetaMotionTarget(key == contentKey(targetState)) {
+            stateHolder.SaveableStateProvider(saveableSubpageKey(key)) {
                 content(page)
             }
         }
