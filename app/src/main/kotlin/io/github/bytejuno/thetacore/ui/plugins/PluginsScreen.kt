@@ -113,12 +113,20 @@ internal fun PluginsScreen(
         }
         runCatching { io.github.bytejuno.thetacore.hook.HookHost.refreshRuntimeStatus(context) }
     }
-    val activeMarket = remember(manager) { runCatching { manager.market }.getOrNull() }
-    LaunchedEffect(activeMarket) {
-        activeMarket?.let { runCatching { it.hydrateCachedIndex() } }
+    val activeMarket = if (discovering) manager.market else manager.peekMarket()
+    var cachedIcons by remember(context) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    LaunchedEffect(activeMarket, context) {
+        if (activeMarket != null) {
+            runCatching { activeMarket.hydrateCachedIndex() }
+        } else {
+            cachedIcons = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                io.github.bytejuno.thetacore.plugin.market.loadCachedMarketIcons(context)
+            }
+        }
     }
-    val marketIcons: Map<String, String> = remember(activeMarket?.stats) {
-        activeMarket?.stats.orEmpty().mapNotNull { (id, s) -> s.iconBase64?.let { id to it } }.toMap()
+    val marketIcons: Map<String, String> = remember(activeMarket?.stats, cachedIcons) {
+        val live = activeMarket?.stats.orEmpty().mapNotNull { (id, s) -> s.iconBase64?.let { id to it } }.toMap()
+        if (live.isNotEmpty()) live else cachedIcons
     }
 
     val inventory = marketInventory(plugins, dataInventory, dataRecoveryBlocked, publishedHooks, scriptEntries)

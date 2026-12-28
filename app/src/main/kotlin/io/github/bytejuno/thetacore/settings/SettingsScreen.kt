@@ -76,12 +76,20 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
         SettingsDestination.HOME -> {
             val theme = LocalThemePreferenceState.current
             val inSafeMode = runCatching { host.crashRecovery.policy.skipCode || host.crashRecovery.policy.skipData }.getOrDefault(false)
-            val activeMarket = remember(host.plugins) { runCatching { host.plugins.market }.getOrNull() }
-            LaunchedEffect(activeMarket) {
-                activeMarket?.let { runCatching { it.hydrateCachedIndex() } }
+            val activeMarket = host.plugins.peekMarket()
+            var cachedIcons by remember(host) { mutableStateOf<Map<String, String>>(emptyMap()) }
+            LaunchedEffect(activeMarket, host) {
+                if (activeMarket != null) {
+                    runCatching { activeMarket.hydrateCachedIndex() }
+                } else {
+                    cachedIcons = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        io.github.bytejuno.thetacore.plugin.market.loadCachedMarketIcons(host)
+                    }
+                }
             }
-            val marketIcons = remember(activeMarket?.stats) {
-                activeMarket?.stats.orEmpty().mapNotNull { (id, s) -> s.iconBase64?.let { id to it } }.toMap()
+            val marketIcons = remember(activeMarket?.stats, cachedIcons) {
+                val live = activeMarket?.stats.orEmpty().mapNotNull { (id, s) -> s.iconBase64?.let { id to it } }.toMap()
+                if (live.isNotEmpty()) live else cachedIcons
             }
             val pluginPages = collectHostPluginSettingsPages(host.plugins.plugins, inSafeMode, marketIcons)
             SettingsHome(

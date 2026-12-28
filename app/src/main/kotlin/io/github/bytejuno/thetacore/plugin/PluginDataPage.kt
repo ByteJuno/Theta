@@ -39,11 +39,20 @@ internal fun PluginDataPage(manager: PluginManager, page: ManagedPluginData, onB
     val strings = uiStrings()
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
-    val activeMarket = remember(manager) { runCatching { manager.market }.getOrNull() }
-    LaunchedEffect(activeMarket) {
-        activeMarket?.let { runCatching { it.hydrateCachedIndex() } }
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val activeMarket = manager.peekMarket()
+    var cachedIcons by remember(context) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    LaunchedEffect(activeMarket, context) {
+        if (activeMarket != null) {
+            runCatching { activeMarket.hydrateCachedIndex() }
+        } else {
+            cachedIcons = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                io.github.bytejuno.thetacore.plugin.market.loadCachedMarketIcons(context)
+            }
+        }
     }
     val dataIconPreview = activeMarket?.stats?.get(page.selection.manifest.id)?.iconBase64
+        ?: cachedIcons[page.selection.manifest.id]
     var path by remember(page) { mutableStateOf<String?>(null) }
     var content by remember(page) { mutableStateOf<PluginDataContent?>(null) }
     var error by remember(page) { mutableStateOf<UiText?>(null) }

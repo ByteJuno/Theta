@@ -60,6 +60,79 @@ internal suspend fun readMarketIndex(source: MarketSource, cache: File, transpor
         read(source.url, MARKET_INDEX_MAX_BYTES) to read(signatureUrl.toString(), 64, PluginFailureReason.SIGNATURE_INVALID)
     }
 
+private fun readExtraSourcesFromPrefs(prefs: android.content.SharedPreferences): List<MarketSource> {
+    val raw = prefs.getString("extra_sources", null) ?: return emptyList()
+    return runCatching {
+        val arr = JSONArray(raw)
+        val result = mutableListOf<MarketSource>()
+        val seen = mutableSetOf<String>()
+        for (i in 0 until arr.length().coerceAtMost(MAX_EXTRA_MARKET_SOURCES)) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val parsed = MarketSource.parse(obj.optString("url", ""), obj.optString("key", "")) ?: continue
+            if (seen.add(parsed.url)) result += parsed
+        }
+        result
+    }.getOrDefault(emptyList())
+}
+
+private fun verifyCachedIndexFiles(diskCacheDir: File, selection: MarketSource): MarketIndex? {
+    val key = marketDigest(selection.url.toByteArray(Charsets.UTF_8))
+    val jsonFile = File(diskCacheDir, "index-$key.json")
+    val sigFile = File(diskCacheDir, "index-$key.json.sig")
+    if (!jsonFile.isFile || !sigFile.isFile) return null
+    val raw = runCatching { jsonFile.readBytes() }.getOrNull() ?: return null
+    val sig = runCatching { sigFile.readBytes() }.getOrNull() ?: return null
+    if (raw.size > MARKET_INDEX_MAX_BYTES || sig.size != 64) return null
+    return runCatching {
+        VerifiedMarketIndex.verify(
+            raw = raw,
+            signature = sig,
+            trustedKeys = listOf(selection.publicKey()),
+            now = System.currentTimeMillis(),
+        ).index
+    }.getOrNull()
+}
+
+private fun readCachedStatsFile(diskCacheDir: File, selection: MarketSource): MarketStatsSnapshot? {
+    val key = marketDigest(selection.url.toByteArray(Charsets.UTF_8))
+    val file = File(diskCacheDir, "stats-$key.json")
+    if (!file.isFile) return null
+    val raw = runCatching { file.readBytes() }.getOrNull() ?: return null
+    if (raw.size > MARKET_STATS_MAX_BYTES) return null
+    return runCatching { parseMarketStats(raw) }.getOrNull()
+}
+
+/**
+ * Pure disk-only read of signature-owned cached market icons without initializing [MarketCatalog].
+ * Preserves lazy [MarketCatalog] initialization and makes zero network requests.
+ */
+internal fun loadCachedMarketIcons(
+    context: Context,
+    defaultSource: MarketSource? = OFFICIAL_MARKET_SOURCE,
+): Map<String, String> = runCatching {
+    val prefs = context.getSharedPreferences("market-source", Context.MODE_PRIVATE)
+    val saved = prefs.all
+    val isCustom = saved.containsKey("url") || saved.containsKey("key")
+    val primary = if (isCustom) {
+        MarketSource.parse((saved["url"] as? String).orEmpty(), (saved["key"] as? String).orEmpty())
+    } else defaultSource
+    primary ?: return@runCatching emptyMap()
+    val diskCacheDir = File(context.filesDir, "market-cache")
+    val primaryIndex = verifyCachedIndexFiles(diskCacheDir, primary) ?: return@runCatching emptyMap()
+    val extras = readExtraSourcesFromPrefs(prefs)
+    val extraIndexes = extras.mapNotNull { src -> verifyCachedIndexFiles(diskCacheDir, src)?.let { src to it } }
+    val owners = primaryIndex.entries.associate { it.id to primary.url }.toMutableMap()
+    extraIndexes.forEach { (src, idx) -> idx.entries.forEach { owners.putIfAbsent(it.id, src.url) } }
+    val icons = linkedMapOf<String, String>()
+    (listOf(primary) + extraIndexes.map { it.first }).forEach { src ->
+        val snapshot = readCachedStatsFile(diskCacheDir, src) ?: return@forEach
+        snapshot.plugins.forEach { (id, value) ->
+            if (owners[id] == src.url && value.iconBase64 != null) icons[id] = value.iconBase64
+        }
+    }
+    icons
+}.getOrDefault(emptyMap())
+
 /** One catalog per manager, shared by all plugin screens.
  * - [index] is strictly fail-closed: cleared on refresh start and remains null on ANY refresh error
  *   so staging/installation can never reuse a failed, invalid, or expired index.
