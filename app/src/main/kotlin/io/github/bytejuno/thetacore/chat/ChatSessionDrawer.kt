@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -370,18 +371,29 @@ internal fun ColumnScope.ChatSessionDrawer(
             }
         }
         if (!selecting) item(key = DrawerNavKey.HISTORY_HEADING) {
+            val showRunningFilter = !searchActive && runningRows.isNotEmpty()
+            val largeText = LocalDensity.current.fontScale >= 1.25f
             Column(Modifier.fillMaxWidth()) {
                 Row(
                     Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        strings.get(R.string.chat_drawer_history),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.onSurface,
-                        modifier = Modifier.weight(1f).semantics { heading() },
-                    )
+                    FlowRow(
+                        Modifier.weight(1f),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            strings.get(R.string.chat_drawer_history),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onSurface,
+                            modifier = Modifier.semantics { heading() },
+                        )
+                        if (showRunningFilter && !largeText) {
+                            RunningChatsFilter(runningRows.size, runningOnly) { filterRunning = it }
+                        }
+                    }
                     SessionGroupManager(state.groups, enabled, actions) { manage ->
                         val groupSource = remember { MutableInteractionSource() }
                         Row(
@@ -415,7 +427,7 @@ internal fun ColumnScope.ChatSessionDrawer(
                         }
                     }
                 }
-                if (!searchActive && runningRows.isNotEmpty()) {
+                if (showRunningFilter && largeText) {
                     RunningChatsFilter(runningRows.size, runningOnly) { filterRunning = it }
                 }
                 if (!searchActive && !enabled) {
@@ -1238,7 +1250,7 @@ private fun RunningChatsFilter(count: Int, selected: Boolean, onChange: (Boolean
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             Box(Modifier.size(6.dp).background(tint, CircleShape))
-            Text(label, style = MaterialTheme.typography.labelMedium.tabularNums(), color = tint, maxLines = 1)
+            Text(label, style = MaterialTheme.typography.labelMedium.tabularNums(), color = tint)
         }
     }
 }

@@ -13,7 +13,6 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.agent.run.SessionPreview
 import io.github.bytejuno.thetacore.provider.ModelSelectionState
-import io.github.bytejuno.thetacore.ui.theme.ThetaTheme
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -48,7 +47,7 @@ class SessionGroupDrawerTest {
                 assignSessionGroup = { ids, dest -> moves.add(ids to dest) }, createGroup = { name, ids -> created = name to ids })
             activity.setContentView(ComposeView(activity).apply {
                 setContent {
-                    ThetaTheme {
+                    ChatDrawerTestTheme {
                         DefaultChatSurface(ChatUiSnapshot(ChatState(loading = false, sessions = rows, groups = groups),
                             ModelSelectionState(), ChatApprovalSettings(), ChatPersonaState(busy = false), "",
                             ChatDraftSnapshot("", emptyList(), null), 0), callbacks)
@@ -122,7 +121,7 @@ class SessionGroupDrawerTest {
             activity.setContentView(ComposeView(activity).apply {
                 setContent {
                     CompositionLocalProvider(LocalDensity provides Density(1f, if (zh) 1f else 1.4f)) {
-                        ThetaTheme(systemDark = zh) {
+                        ChatDrawerTestTheme(systemDark = zh) {
                             val state = ChatState(loading = false, sessions = rows.map { it.copy(pinned = it.sessionId in pinned) },
                                 activeSessionIds = active)
                             DefaultChatSurface(ChatUiSnapshot(state, ModelSelectionState(), ChatApprovalSettings(),
@@ -185,7 +184,7 @@ class SessionGroupDrawerTest {
             val actions = actions().copy(selectGroup = { filter = it },
                 assignSessionGroup = { ids, id -> assertEquals(setOf("one"), ids); moved = id }, renameGroup = { id, _ -> rename = id })
             view.setContent {
-                ThetaTheme {
+                ChatDrawerTestTheme {
                     DefaultChatSurface(ChatUiSnapshot(ChatState(loading = false, groups = groups, selectedGroup = filter,
                         sessions = listOf(SessionPreview("one", "History"))), ModelSelectionState(), ChatApprovalSettings(),
                         ChatPersonaState(busy = false), "", ChatDraftSnapshot("", emptyList(), null), 0), actions)
@@ -260,7 +259,7 @@ class SessionGroupDrawerTest {
                 } }
                 val state = ChatState(loading = false, sessions = visible, groups = groups, selectedGroup = filter)
                 CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
-                    ThetaTheme(systemDark = scale > 1f) {
+                    ChatDrawerTestTheme(systemDark = scale > 1f) {
                         DefaultChatSurface(ChatUiSnapshot(state, ModelSelectionState(), ChatApprovalSettings(mode = ApprovalMode.BALANCED),
                             ChatPersonaState(busy = false), "", ChatDraftSnapshot("", emptyList(), null), 0), callbacks)
                     }
@@ -337,7 +336,7 @@ class SessionGroupDrawerTest {
             )
             activity.setContentView(ComposeView(activity).apply {
                 setContent {
-                    ThetaTheme {
+                    ChatDrawerTestTheme {
                         DefaultChatSurface(
                             ChatUiSnapshot(
                                 ChatState(

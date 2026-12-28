@@ -7,7 +7,9 @@ import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.Density
 import io.github.bytejuno.thetacore.R
@@ -15,7 +17,6 @@ import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.agent.run.SessionPreview
 import io.github.bytejuno.thetacore.provider.ModelSelectionState
-import io.github.bytejuno.thetacore.ui.theme.ThetaTheme
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -59,7 +60,7 @@ class ChatPolishTest {
             var created = 0
             view.setContent {
                 CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
-                    ThetaTheme(systemDark = scale > 1f) {
+                    ChatDrawerTestTheme(systemDark = scale > 1f) {
                         DefaultChatSurface(ChatUiSnapshot(state, ModelSelectionState(), ChatApprovalSettings(mode = ApprovalMode.FULL_AUTO),
                             ChatPersonaState(busy = false), "", ChatDraftSnapshot("", emptyList(), null), 0),
                             actions().copy(stop = { stopped++ }, newSession = { created++ }))
@@ -102,6 +103,11 @@ class ChatPolishTest {
             rule.onNodeWithText(text(R.string.chat_new_wait_for_run)).assertDoesNotExist()
             rule.onNodeWithText(text(R.string.drawer_running), substring = true).assertIsDisplayed()
             rule.onNodeWithContentDescription(text(R.string.chat_drawer_new_chat)).assertIsEnabled()
+            val labels = mutableListOf<TextLayoutResult>()
+            rule.onNodeWithText(activity.getString(R.string.drawer_active_section, 1), useUnmergedTree = true)
+                .assertIsDisplayed()
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(labels)) }
+            assertFalse(labels.single().hasVisualOverflow)
             capture("drawer-running")
             rule.runOnIdle { state = state.copy(active = false, pending = true) }
             rule.onNodeWithText(text(R.string.chat_new_wait_for_run)).assertDoesNotExist()

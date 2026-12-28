@@ -364,7 +364,7 @@ internal fun ChatWaitingBanner(
             }
         }
 
-        val bgColor = if (isLiveMonitor && primary?.held != true) {
+        val bgColor = if (isLiveMonitor && !primary.held) {
             colors.primary.copy(alpha = if (isDark) 0.09f else 0.055f)
         } else colors.onSurface.copy(alpha = if (isDark) 0.05f else 0.03f)
         if (tokens.hyper) {

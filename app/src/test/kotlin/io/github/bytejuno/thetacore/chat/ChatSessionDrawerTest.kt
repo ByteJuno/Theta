@@ -24,6 +24,19 @@ import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
 import java.time.ZoneId
 
+// Robolectric API 33 cannot compile the Hyper progressive blur shader on screenshot capture.
+// Exercise the regular theme, including blur, in non-capture test runs.
+@Composable
+internal fun ChatDrawerTestTheme(
+    systemDark: Boolean = androidx.compose.foundation.isSystemInDarkTheme(),
+    content: @Composable () -> Unit,
+) {
+    ThetaTheme(systemDark = systemDark) {
+        if (System.getenv("THETA_UI_EVIDENCE") == null) content()
+        else CompositionLocalProvider(LocalEnableBlur provides false, content = content)
+    }
+}
+
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [33], qualifiers = "en-w360dp-h760dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -54,7 +67,7 @@ class ChatSessionDrawerTest {
             var selected: String? = null
             val callbacks = actions().copy(selectSession = { selected = it })
             view.setContent {
-                ThetaTheme(systemDark = false) {
+                ChatDrawerTestTheme(systemDark = false) {
                     ChatDrawerSheet {
                         ChatSessionDrawer(ChatUiSnapshot(state, ModelSelectionState(), ChatApprovalSettings(),
                             ChatPersonaState(busy = false), "", ChatDraftSnapshot("", emptyList(), null), 0),
