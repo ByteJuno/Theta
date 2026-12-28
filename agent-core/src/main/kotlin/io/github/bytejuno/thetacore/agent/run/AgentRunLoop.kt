@@ -419,28 +419,57 @@ class AgentRunLoop(
         return false
     }
 
+    /** Only advance an already validated view. Checkpoint digests and ledger evidence always
+     * refer to the original messages, not the synthetic summary prefix sent to the model. */
+    private fun summaryDelta(source: HistorySnapshot, end: Int): List<Message>? {
+        val base = contextView?.sourceCount ?: 0
+        if (end <= base) return null
+        val prefix = source.messages.subList(0, end)
+        return contextView?.messages(prefix) ?: prefix
+    }
+
     /** Old-history compaction only; the active run's prefix is never partly stripped. */
     private suspend fun compactPrior(source: HistorySnapshot): Boolean {
         val policy = contextPolicy ?: return false
         val disk = history as? SqliteRunHistory ?: return false
-        if (summaryFailed || contextView != null || policy.priorMessageCount == 0 || serverLoopOpen || serverUnknown) return false
+        if (summaryFailed || serverLoopOpen || serverUnknown) return false
+        val delta = summaryDelta(source, policy.priorMessageCount) ?: return false
         val records = tools.checkpointRecords(source.messages)
         // Only live/undecided local execution blocks ordinary compaction; accepted UNKNOWN effects
         // stay in the ledger and still gate later writes. Checkpoint continuation remains stricter.
         if (tools.compactionBlocked(records)) return false
-        val summary = summarize(source, source.messages.subList(0, policy.priorMessageCount), records,
-            "${identity.sessionId}@${source.revision}") ?: return false
+        val beforeMessages = requestMessages(source)
+        val fitsMemory = requestViewLimit.admits(beforeMessages)
+        val before = if (fitsMemory) budget.tokens(copyRequest(config, beforeMessages)) ?: return false else null
+        recordCompactionStatus(CompactionStatus.RUNNING, beforeTokens = before)
+        val summary = try {
+            summarize(source, delta, records, "${identity.sessionId}@${source.revision}")
+        } catch (e: CancellationException) {
+            recordCompactionStatus(CompactionStatus.FAILED, "Cancelled", before)
+            throw e
+        } catch (e: UncertainSummaryResponse) {
+            recordCompactionStatus(CompactionStatus.FAILED, "Summary response uncertain", before)
+            throw e
+        } ?: run {
+            recordCompactionStatus(CompactionStatus.FAILED, "Summary unavailable or rejected", before)
+            return false
+        }
         val saved = checkpoint(source, policy.priorMessageCount, summary, "VIEW", "Prior history summary", false,
             tools.currentCheckpointRecords(records))
         val summarized = toolView(saved.messages(source.messages))
-        if (!requestViewLimit.admits(summarized)) return false
-        val after = budget.tokens(copyRequest(config, summarized))
-        if (requestViewLimit.admits(source.messages)) {
-            val before = budget.tokens(copyRequest(config, requestMessages(source))) ?: return false
-            if (after == null || after >= before) return false
+        if (!requestViewLimit.admits(summarized)) {
+            recordCompactionStatus(CompactionStatus.FAILED, "Summary exceeds memory limit", before)
+            return false
         }
-        disk.saveCheckpoint(saved)
+        val after = budget.tokens(copyRequest(config, summarized))
+        if (before != null && (after == null || after >= before)) {
+            recordCompactionStatus(CompactionStatus.FAILED, "No token reduction", before, after)
+            return false
+        }
+        disk.saveCheckpoint(saved, CompactionEstimates(saved.id, before, after))
         contextView = saved
+        recordCompactionStatus(CompactionStatus.SUCCEEDED, beforeTokens = before, afterTokens = after,
+            summarized = policy.priorMessageCount)
         return true
     }
 
@@ -502,8 +531,7 @@ class AgentRunLoop(
                 }
             }
         }
-        val toSummarize = if (existing == null) source.messages.subList(0, splitIndex)
-            else listOf(existing.prefixMessage()) + source.messages.subList(existing.sourceCount, splitIndex)
+        val toSummarize = summaryDelta(source, splitIndex) ?: return false
         val beforeMessages = requestMessages(source)
         val beforeTokens = if (requestViewLimit.admits(beforeMessages)) budget.tokens(copyRequest(config, beforeMessages)) else null
         recordCompactionStatus(CompactionStatus.RUNNING, beforeTokens = beforeTokens)
@@ -532,7 +560,7 @@ class AgentRunLoop(
             recordCompactionStatus(CompactionStatus.FAILED, reason = "No token reduction", beforeTokens = beforeTokens, afterTokens = afterTokens)
             return false
         }
-        disk.saveCheckpoint(saved)
+        disk.saveCheckpoint(saved, CompactionEstimates(saved.id, beforeTokens, afterTokens))
         contextView = saved
         if (!identity.unattended && completedToolBoundary && splitIndex > baseCount && summarySteps > attemptsBefore) {
             rollingCredits++
@@ -558,7 +586,9 @@ class AgentRunLoop(
         disk.saveCheckpoint(checkpoint(source, source.messages.size, null, "PAUSED", reason, remoteBlocked, records)
             .copy(pauseClass = if (localBlocked && !remoteBlocked) "LOCAL_WAIT" else "REVIEW"))
         val summary = if (blocked || serverLoopOpen || summaryFailed || irreducible(source)) null
-            else summarize(source, source.messages, records, "${identity.sessionId}@${source.revision}")
+            else summaryDelta(source, source.messages.size)?.let { delta ->
+                summarize(source, delta, records, "${identity.sessionId}@${source.revision}")
+            }
         val budgetPause = !blocked && (reason.contains("budget", ignoreCase = true) || reason.contains("CONTEXT_TOO_LONG") ||
             reason.contains("Truncated response"))
         val saved = checkpoint(source, source.messages.size, summary,
