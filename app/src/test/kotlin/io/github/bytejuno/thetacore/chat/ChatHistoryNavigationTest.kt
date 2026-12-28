@@ -157,6 +157,12 @@ class ChatHistoryNavigationTest {
             records = mapOf(binding.callId to succeededRecord(binding, "Read")))
         val indices = listOf(0, 1, 2, 4, 5)
         val entries = buildTimelineEntries(indices, state, compactThinking = true)
+        val live = buildTimelineEntries(indices, state.copy(active = true))
+        assertEquals(2, live.size)
+        val running = live.last() as ReadingTimelineEntry.WorkGroup
+        assertTrue(running.keepOpen)
+        assertFalse(running.hasAnswer)
+        assertEquals(listOf(1, 2, 4, 5), running.messageIndices)
         assertEquals(3, entries.size)
         val work = entries[1] as ReadingTimelineEntry.WorkGroup
         assertEquals(listOf(1, 2, 4), work.messageIndices)

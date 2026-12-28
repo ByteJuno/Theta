@@ -139,7 +139,9 @@ internal fun buildTimelineEntries(
             cursor++
         }
         val last = indices[cursor - 1]
-        val answer = last.takeIf { state.messages[it].hasAnswerBody() }
+        val latest = cursor == indices.size && !state.showingOlder
+        // While a run is still publishing, its last text may be an intermediate update.
+        val answer = last.takeIf { !(latest && state.active) && state.messages[it].hasAnswerBody() }
         val process = indices.subList(start, if (answer == null) cursor else cursor - 1)
         // Determine the answer before filtering. A successful tool hidden in Q&A must never
         // promote an earlier progress note to a second answer, nor hide a pending sibling.
@@ -153,8 +155,7 @@ internal fun buildTimelineEntries(
         }
         val split = thoughts > 0 && (work.isNotEmpty() || thoughts > 1)
         if (work.isNotEmpty() || split) {
-            val latest = cursor == indices.size && !state.showingOlder
-            val unfinished = latest && (state.interruptedTurn || (state.active && answer == null))
+            val unfinished = latest && (state.interruptedTurn || state.active)
             // Without a final reply, preserve the only readable narration even after a restart.
             val narration = answer == null && work.any { i ->
                 state.messages[i].parts.any { it is ContentPart.Text && it.text.isNotBlank() }

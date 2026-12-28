@@ -136,12 +136,16 @@ class ThetaWindowMotionTest {
 
     @Test fun sessionSwitchRemovesMessagePopupBeforeExitCompletes() {
         val answer = message(Role.ASSISTANT, textPart("Answer"))
+        // Story notes give this answer a real overflow action in addition to direct regeneration.
+        val story = io.github.bytejuno.thetacore.agent.ledger.CharacterChat("jun",
+            io.github.bytejuno.thetacore.agent.ledger.CharacterCard("Jun"), "Kai", notes = "First day.")
         var snapshot by mutableStateOf(snapshot().copy(chat = ChatState(loading = false, sessionId = "one",
-            messages = listOf(answer))))
+            messages = listOf(answer), character = story)))
         val forks = mutableListOf<ChatForkPoint>()
         screen(content = {
             MaterialTheme { Column(Modifier.fillMaxSize()) {
-                ChatReadingFlow(snapshot, actions().copy(fork = { point, _ -> forks += point }))
+                ChatReadingFlow(snapshot, actions().copy(fork = { point, _ -> forks += point },
+                    saveStory = { _, _, _, _, _ -> true }))
             } }
         }) { activity ->
             val more = activity.getString(R.string.chat_message_actions)

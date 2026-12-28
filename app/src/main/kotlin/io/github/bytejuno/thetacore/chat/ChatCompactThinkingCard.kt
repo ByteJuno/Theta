@@ -101,7 +101,8 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
     val repeated = rows.singleOrNull()?.takeIf { it.size > 1 }
     val openByDefault = working || needsReview || (keepOpen && snapshot.stream.isBlank())
     // A new failure or pending approval must surface even after the reader hid the live trace.
-    var manual by rememberSaveable(state.sessionId, state.messageOffset + indices.first(), openByDefault, needsReview, requiresAction) {
+    var manual by rememberSaveable(state.sessionId, state.messageOffset + indices.first(),
+        openByDefault, working, needsReview, requiresAction, failures) {
         mutableStateOf<Boolean?>(null)
     }
     val expanded = requiresAction || (manual ?: openByDefault)
@@ -162,7 +163,8 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
                 ChatReasoning(single.summary.orEmpty())
                 return@Column
             }
-            if (single is ContentPart.ToolCall && (!hasAnswer || needsReview || requiresAction)) {
+            if (single is ContentPart.ToolCall && (needsReview || requiresAction ||
+                    (!hasAnswer && (!working || current != null)))) {
                 ChatStepTimeline(parts, snapshot, actions, rows = rows)
                 return@Column
             }
