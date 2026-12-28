@@ -14,6 +14,7 @@ import io.github.bytejuno.thetacore.sdk.ToolSpec
 import io.github.bytejuno.thetacore.sdk.protocol.BlobRef
 import io.github.bytejuno.thetacore.sdk.protocol.blobRef
 import io.github.bytejuno.thetacore.sdk.subagentTask
+import io.github.bytejuno.thetacore.subagent.SUBAGENT_NOTE_LIMIT
 import io.github.bytejuno.thetacore.subagent.TrackedResult
 import io.github.bytejuno.thetacore.subagent.manage
 import kotlinx.coroutines.CancellationException
@@ -74,7 +75,12 @@ internal class HostSubagentRunTool(
                 if (builtin != null) {
                     putJsonObject("action") {
                         put("type", "string")
-                        put("description", "run (default), list, status, result or cancel. For resume use run with resume_session_id. Management is restricted to this conversation.")
+                        put("description", "run (default), list, status, result, cancel or send. For resume use run with resume_session_id. Management is restricted to this conversation.")
+                    }
+                    putJsonObject("message") {
+                        put("type", "string")
+                        put("maxLength", SUBAGENT_NOTE_LIMIT)
+                        put("description", "Only with action=send, batch_id and 1-based task_number. One nonblank supplement per QUEUED task, appended to its initial prompt if it starts. Live chat only; cannot interrupt a running child.")
                     }
                     putJsonObject("background") {
                         put("type", "boolean")
@@ -171,6 +177,27 @@ internal class HostSubagentRunTool(
 
     override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult {
         val action = args["action"]?.jsonPrimitive?.contentOrNull ?: "run"
+        if (action == "send") {
+            requireNotNull(builtin)
+            require(!env.unattended) { "Sending a supplement requires a live chat" }
+            require(args.keys == setOf("action", "batch_id", "task_number", "message")) {
+                "send requires only batch_id, task_number and message"
+            }
+            val batch = requireNotNull((args["batch_id"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }) {
+                "batch_id must be a nonblank string"
+            }.content
+            val number = requireNotNull((args["task_number"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull) {
+                "task_number must be an integer"
+            }
+            val note = requireNotNull((args["message"] as? JsonPrimitive)?.takeIf { it.isString }) { "message must be a string" }.content
+            currentCoroutineContext().ensureActive()
+            if (!builtin.offerNote(env.sessionId, batch, number, note)) return ToolResult(
+                text = "Not accepted: task unavailable, no longer queued, or already has a supplement. Check status; use resume_session_id only after the child stops.",
+                isError = true, effect = ToolEffect.NONE)
+            return ToolResult(text = "Supplement queued for task #$number only if it starts. Delivery and completion are not confirmed.",
+                effect = ToolEffect.APPLIED)
+        }
+        require("message" !in args) { "message requires action=send" }
         if (action != "run") {
             requireNotNull(builtin)
             return builtin.manage(env.sessionId, action, args["batch_id"]?.jsonPrimitive?.contentOrNull,

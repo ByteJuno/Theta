@@ -8,6 +8,23 @@ import java.util.concurrent.ConcurrentHashMap
 internal class DelegationBatch(val session: String, val call: String, val trackers: List<TaskProgress>) {
     private val workers = ConcurrentHashMap<Int, Job>()
     private val stopped = ConcurrentHashMap.newKeySet<Int>()
+    // One slot per live worker. Closing a slot and accepting a note are mutually exclusive;
+    // neither operation takes the progress lock or calls out to the parent.
+    private class Inbox(var note: String? = null)
+    private val inboxes = arrayOfNulls<Inbox>(trackers.size)
+
+    fun offer(index: Int, note: String): Boolean = synchronized(inboxes) {
+        val inbox = inboxes.getOrNull(index) ?: return false
+        if (inbox.note != null || index in stopped || workers[index]?.isActive != true) return false
+        inbox.note = note
+        true
+    }
+
+    fun takeNoteForStart(index: Int): String? = synchronized(inboxes) {
+        if (index in stopped) throw CancellationException("Task stopped before admission")
+        checkNotNull(inboxes[index]).note.also { inboxes[index] = null }
+    }
+
     private val started = System.nanoTime()
     internal fun remainingMs(now: Long, tracker: TaskProgress, limits: SubagentPreferences): Long {
         val total = limits.totalMinutes * 60_000L - (now - started) / 1_000_000L
@@ -25,7 +42,10 @@ internal class DelegationBatch(val session: String, val call: String, val tracke
 
     suspend fun run(index: Int, limits: SubagentPreferences, execute: suspend () -> SubagentRunResult): SubagentRunResult = supervisorScope {
         val tracker = trackers[index]
-        val worker = async(start = CoroutineStart.LAZY) { execute() }
+        val worker = async(start = CoroutineStart.LAZY) {
+            synchronized(inboxes) { inboxes[index] = Inbox() }
+            try { execute() } finally { synchronized(inboxes) { inboxes[index] = null } }
+        }
         workers[index] = worker
         if (index in stopped) worker.cancel()
         val timeout = CompletableDeferred<String>()
