@@ -10,6 +10,7 @@ import org.commonmark.ext.gfm.tables.TableHead
 import org.commonmark.ext.gfm.tables.TableRow
 import org.commonmark.ext.gfm.tables.TablesExtension
 import org.commonmark.node.*
+import org.commonmark.parser.IncludeSourceSpans
 import org.commonmark.parser.Parser
 
 internal data class MarkdownStyle(
@@ -38,7 +39,7 @@ internal sealed interface MarkdownBlock {
     data class Code(val text: String, val language: String) : MarkdownBlock
     data class Math(val source: String) : MarkdownBlock
     data class Quote(val blocks: List<MarkdownBlock>) : MarkdownBlock
-    data class ListEntry(val marker: String, val blocks: List<MarkdownBlock>) : MarkdownBlock
+    data class ListEntry(val marker: String, val blocks: List<MarkdownBlock>, val checked: Boolean? = null) : MarkdownBlock
     data class Table(val headers: List<MarkdownTableCell>, val rows: List<List<MarkdownTableCell>>) : MarkdownBlock
     data object Rule : MarkdownBlock
 }
@@ -97,13 +98,17 @@ internal fun markdownCodeChunks(text: String): List<String> =
 
 /** AST only: no HTML renderer, image loader, transport or persistence side effects. */
 internal object MarkdownParser {
-    private val parser = Parser.builder()
+    private fun newParser(spans: IncludeSourceSpans) = Parser.builder()
+        .includeSourceSpans(spans)
         .extensions(listOf(StrikethroughExtension.create(), TablesExtension.create()))
         .enabledBlockTypes(setOf(Heading::class.java, ThematicBreak::class.java, FencedCodeBlock::class.java,
             IndentedCodeBlock::class.java, BlockQuote::class.java, ListBlock::class.java))
         .maxOpenBlockParsers(MAX_NESTING)
         .maxInlineNesting(MAX_NESTING)
         .build()
+
+    private val parser = newParser(IncludeSourceSpans.NONE)
+    private val checklistParser = newParser(IncludeSourceSpans.BLOCKS)
 
     private const val MATH_OPEN = '\uE000'
     private const val MATH_CLOSE = '\uE001'
@@ -118,7 +123,8 @@ internal object MarkdownParser {
         if (source.length > MAX_MARKDOWN_CHARS) return plainMarkdownDocument(source)
         return try {
             val extracted = extractLatex(source)
-            val root = parser.parse(extracted.text)
+            val hasMarker = "[ ]" in source || source.contains("[x]", ignoreCase = true)
+            val root = (if (hasMarker) checklistParser else parser).parse(extracted.text)
             // A short input can still contain thousands of tiny layout nodes. Keep the full
             // original text instead of building an unbounded Compose tree in one chat item.
             var count = 0
@@ -129,12 +135,13 @@ internal object MarkdownParser {
                 }
             })
             if (count > 2000) plainMarkdownDocument(source)
-            else MarkdownDocument(source, blocks(root, extracted.entries))
+            else MarkdownDocument(source, blocks(root, extracted))
         }
         catch (_: IllegalArgumentException) { plainMarkdownDocument(source) }
     }
 
-    private fun blocks(parent: Node, math: List<MathEntry>): List<MarkdownBlock> = buildList {
+    private fun blocks(parent: Node, extracted: ExtractedLatex): List<MarkdownBlock> = buildList {
+        val math = extracted.entries
         var node = parent.firstChild
         while (node != null) {
             when (node) {
@@ -146,21 +153,45 @@ internal object MarkdownParser {
                 is Heading -> add(MarkdownBlock.Paragraph(inlines(node, math = math), node.level))
                 is FencedCodeBlock -> add(MarkdownBlock.Code(node.literal, node.info.substringBefore(' ').take(80)))
                 is IndentedCodeBlock -> add(MarkdownBlock.Code(node.literal, ""))
-                is BlockQuote -> add(MarkdownBlock.Quote(blocks(node, math)))
+                is BlockQuote -> add(MarkdownBlock.Quote(blocks(node, extracted)))
                 is ListBlock -> {
                     var item = node.firstChild
                     var number = (node as? OrderedList)?.markerStartNumber ?: 1
                     while (item != null) {
-                        add(MarkdownBlock.ListEntry(if (node is OrderedList) "${number++}." else "•", blocks(item, math)))
+                        val children = blocks(item, extracted)
+                        if (node is OrderedList) add(MarkdownBlock.ListEntry("${number++}.", children))
+                        else add(bullet(item, children, extracted.text))
                         item = item.next
                     }
                 }
                 is TableBlock -> parseTable(node, math)?.let(::add)
                 is ThematicBreak -> add(MarkdownBlock.Rule)
-                else -> addAll(blocks(node, math))
+                else -> addAll(blocks(node, extracted))
             }
             node = node.next
         }
+    }
+
+    // Check both the literal source and the parsed text: escapes, entities, links and
+    // inline code can look like a checkbox after Markdown has decoded them.
+    private fun bullet(item: Node, children: List<MarkdownBlock>, source: String): MarkdownBlock.ListEntry {
+        val ordinary = MarkdownBlock.ListEntry("•", children)
+        val node = item.firstChild as? Paragraph ?: return ordinary
+        val start = node.sourceSpans.firstOrNull()?.inputIndex ?: return ordinary
+        val paragraph = children.firstOrNull() as? MarkdownBlock.Paragraph ?: return ordinary
+        val first = paragraph.runs.firstOrNull() ?: return ordinary
+        val text = first.text
+        if (text.length < 4 || text[3] !in " \t" || !source.startsWith(text.take(4), start)) return ordinary
+        val checked = when (text.take(3)) {
+            "[ ]" -> false
+            "[x]", "[X]" -> true
+            else -> return ordinary
+        }
+        val rest = text.drop(4).trimStart()
+        val runs = if (rest.isEmpty()) paragraph.runs.drop(1)
+            else listOf(first.copy(text = rest)) + paragraph.runs.drop(1)
+        if (runs.none { it.text.isNotBlank() }) return ordinary
+        return MarkdownBlock.ListEntry(if (checked) "☑" else "☐", listOf(paragraph.copy(runs = runs)) + children.drop(1), checked)
     }
 
     private fun singleDisplayMath(paragraph: Paragraph, math: List<MathEntry>): String? {

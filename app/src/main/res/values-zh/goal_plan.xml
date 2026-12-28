@@ -1,4 +1,8 @@
 <resources>
+    <string name="reply_task_checked">回复中已勾选</string>
+    <string name="reply_task_unchecked">回复中未勾选</string>
+    <string name="reply_task_import">导入任务清单 · %1$d 项</string>
+    <string name="reply_task_review">来自回复的新任务已放在清单末尾，默认未勾选。请核对后再保存，关闭则放弃本次导入。</string>
     <string name="goal_plan_next">下一项：%1$s</string>
     <string name="goal_plan_note">关于「%1$s」，补充要求：</string>
     <string name="goal_plan_draft">起草补充要求</string>
