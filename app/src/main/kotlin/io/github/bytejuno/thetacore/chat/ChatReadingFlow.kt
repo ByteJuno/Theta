@@ -300,7 +300,11 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                 )
             }
         }.distinctUntilChanged().collect { snap ->
-            if (snap != null && tail.following && !listState.isScrollInProgress && listState.canScrollForward) {
+            if (snap == null) return@collect
+            // Layout snapshots can arrive during measure. Scrolling synchronously would
+            // force a nested remeasure. Recheck the anchor after yielding to the next frame.
+            withFrameNanos { }
+            if (tail.following && !listState.isScrollInProgress && listState.canScrollForward) {
                 listState.revealChatTail()
             }
         }
@@ -349,7 +353,9 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
     LaunchedEffect(listState, tail, pageActive, state.showingOlder) {
         if (!pageActive || state.showingOlder) return@LaunchedEffect
         var previous = listState.layoutInfo.viewportSize.height
-        snapshotFlow { listState.layoutInfo.viewportSize.height }.collect { height ->
+        snapshotFlow { listState.layoutInfo.viewportSize.height }.collect { measuredHeight ->
+            if (measuredHeight < previous) withFrameNanos { }
+            val height = listState.layoutInfo.viewportSize.height
             val delta = chatViewportFollowDelta(previous, height, initialScrollDone && tail.following,
                 listState.isScrollInProgress)
             previous = height

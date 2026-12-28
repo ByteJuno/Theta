@@ -44,6 +44,9 @@
     <string name="auto_backup_last_failed_total_limit">Last auto backup (%1$s) failed: total data exceeds the backup size limit. Choose fewer sections or remove large workspace files.</string>
     <string name="auto_backup_last_failed_entry_limit">Last auto backup (%1$s) failed: there are too many files. Choose fewer sections.</string>
     <string name="auto_backup_last_failed_manifest_limit">Last auto backup (%1$s) failed: the backup file list exceeds its size limit.</string>
+    <string name="auto_backup_last_failed_unreadable">Last auto backup (%1$s) failed: a file could not be read. Check file permissions in the backup sources.</string>
+    <string name="auto_backup_skipped_files">Skipped %1$d unreadable file(s), e.g. %2$s</string>
+    <string name="auto_backup_root_files">Read %1$d file(s) the app cannot access with root access; the backup is complete.</string>
     <string name="auto_backup_never">No automatic backup has run yet.</string>
     <string name="auto_backup_ran_ok">Automatic backup saved.</string>
     <string name="auto_backup_permission_lost">Folder access was revoked. Choose the backup folder again.</string>

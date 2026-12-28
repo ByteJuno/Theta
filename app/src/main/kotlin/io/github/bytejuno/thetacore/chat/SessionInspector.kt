@@ -77,14 +77,16 @@ internal fun SessionInspector(
     val title = state.sessions.firstOrNull { it.sessionId == state.sessionId }?.title?.takeIf { it.isNotBlank() }
     val heading = strings.get(R.string.inspector_title)
     var tab by rememberSaveable(state.sessionId) { mutableStateOf(InspectorTab.Overview) }
-    var context by remember { mutableStateOf(false) }
-    var archive by remember { mutableStateOf(false) }
+    var context by remember(state.sessionId) { mutableStateOf(false) }
+    var showSummary by remember(state.sessionId) { mutableStateOf(false) }
+    var archive by remember(state.sessionId) { mutableStateOf(false) }
     fun navigate(action: () -> Unit) {
         close()
         action()
     }
 
-    if (context) ChatContextSheet(state, actions, state.contextStats, snapshot.contextWindow, state.canCompactContext) { context = false }
+    if (context) ChatContextSheet(state, actions, state.contextStats, snapshot.contextWindow, state.canCompactContext,
+        openSummary = showSummary) { context = false }
     if (archive) ReplyArchiveSheet(state, actions) { archive = false }
     ChatDrawerSheet(docked = docked, end = true) {
         Column(Modifier.fillMaxSize().semantics { paneTitle = heading }.padding(horizontal = ChatReadingInset),
@@ -109,7 +111,7 @@ internal fun SessionInspector(
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         when (page) {
                             InspectorTab.Overview -> InspectorOverview(snapshot, actions, ::navigate,
-                                openContext = { context = true }, openArchive = { archive = true })
+                                openContext = { summary -> showSummary = summary; context = true }, openArchive = { archive = true })
                             InspectorTab.Tasks -> InspectorTasks(state, actions, goal, board, ::navigate)
                             InspectorTab.Tools -> InspectorTools(snapshot, actions, ::navigate)
                         }
@@ -125,7 +127,7 @@ private fun InspectorOverview(
     snapshot: ChatUiSnapshot,
     actions: ChatUiActions,
     navigate: (() -> Unit) -> Unit,
-    openContext: () -> Unit,
+    openContext: (Boolean) -> Unit,
     openArchive: () -> Unit,
 ) {
     val state = snapshot.chat
@@ -138,12 +140,13 @@ private fun InspectorOverview(
     val speed = stats.tokensPerSecond?.let { strings.get(R.string.inspector_speed, formatTurnSpeedValue(it)) }
     val metrics = if (duration != null && speed != null) strings.get(R.string.inspector_pair, duration, speed)
         else duration ?: speed
-    Column(Modifier.inspectorTile(openContext).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.inspectorTile { openContext(false) }.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(strings.get(R.string.chat_context_usage_title), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
             ThetaRowArrow()
         }
         if (summary != null) {
+            Text(strings.get(R.string.context_last_report), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             Text(summary, style = MaterialTheme.typography.titleMedium, color = colors.primary)
             stats.progress(window)?.let { ratio -> ThetaLinearProgress(Modifier.fillMaxWidth(), progress = { ratio }) }
         } else if (metrics == null) {
@@ -151,6 +154,12 @@ private fun InspectorOverview(
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
         if (metrics != null) Text(metrics, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+    }
+    state.compactionLabel()?.let { label ->
+        val reduction = state.compactionStatus?.estimatedReduction()?.takeUnless { state.compacting }
+        InspectorRow(R.drawable.ic_chat_compact, label, reduction?.let {
+            strings.get(R.string.context_estimated_less, formatCompactTokens(it))
+        } ?: strings.get(R.string.context_view_summary)) { openContext(true) }
     }
     val project = state.currentGroup?.takeIf { it.workingDirectory.isNotBlank() }
     if (project != null && actions.openProjectFiles != null) {

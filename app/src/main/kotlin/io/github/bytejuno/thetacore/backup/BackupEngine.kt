@@ -1,9 +1,11 @@
 package io.github.bytejuno.thetacore.backup
 
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.nio.channels.FileChannel
+import java.nio.file.AccessDeniedException
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
@@ -41,6 +43,7 @@ internal class BackupEngine(
     private val appVersion: String,
     private val limits: BackupLimits = BackupLimits(),
     private val beforeReplace: (Int) -> Unit = {},
+    private val rootAccess: BackupRootAccess? = null,
 ) {
     init {
         require(targets.map { it.prefix }.distinct().size == targets.size)
@@ -52,6 +55,9 @@ internal class BackupEngine(
         val stage = newStage()
         try {
             val records = mutableListOf<BackupFile>()
+            val skipped = mutableListOf<String>()
+            val elevated = mutableListOf<String>()
+            val sourceReader = BackupSourceReader(limits, rootAccess)
             var totalBytes = 0L
             fun addRecord(record: BackupFile) {
                 if (records.size >= limits.entries) throw BackupLimitException(BackupLimit.ENTRY_COUNT)
@@ -68,17 +74,23 @@ internal class BackupEngine(
                 }
                 if (target.directory) {
                     require(Files.isDirectory(source, NOFOLLOW_LINKS))
-                    treeFiles(source).forEach { path ->
+                    treeFiles(source, skipped, rootAccess).forEach { path ->
                         val relative = source.relativize(path).joinToString("/")
                         if (allowedTreePath(relative) && target.include(relative)) {
-                            if (Files.size(path) > limits.fileBytes) throw BackupLimitException(BackupLimit.FILE_SIZE)
                             val name = "${target.prefix}/$relative"
                             val destination = stage.resolve(name)
                             Files.createDirectories(destination.parent)
-                            Files.newInputStream(path, NOFOLLOW_LINKS).use { input ->
-                                Files.newOutputStream(destination, CREATE_NEW).use { copyWithinFileLimit(input, it, limits.fileBytes) }
+                            // Host tools (root shell, Linux chroot) can drop files into the workspace that the
+                            // app uid cannot read. Read those through root so the archive stays complete; only
+                            // entries root cannot read either are skipped and reported to the caller.
+                            when (sourceReader.read(path, destination)) {
+                                BackupSourceRead.APP -> addRecord(record(name, target.section, destination))
+                                BackupSourceRead.ROOT -> {
+                                    addRecord(record(name, target.section, destination))
+                                    elevated += name
+                                }
+                                BackupSourceRead.SKIPPED -> skipped += name
                             }
-                            addRecord(record(name, target.section, destination))
                         }
                     }
                 } else {
@@ -105,7 +117,7 @@ internal class BackupEngine(
                     zip.closeEntry()
                 }
             }
-            BackupPreview(manifest)
+            BackupPreview(manifest, skipped.toList(), elevated.toList())
         } finally { deleteTree(stage) }
     }
 
@@ -304,7 +316,8 @@ internal class BackupEngine(
         Files.createDirectories(temporaryRoot.toPath())
         return Files.createTempDirectory(temporaryRoot.toPath(), "stage-")
     }
-    private fun treeFiles(root: Path): List<Path> {
+    private fun treeFiles(root: Path, skipped: MutableList<String>? = null,
+                          rootAccess: BackupRootAccess? = null): List<Path> {
         val files = mutableListOf<Path>()
         Files.walkFileTree(root, object : SimpleFileVisitor<Path>() {
             override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult =
@@ -316,6 +329,36 @@ internal class BackupEngine(
                     if (files.size > limits.entries) throw BackupLimitException(BackupLimit.ENTRY_COUNT)
                 }
                 return FileVisitResult.CONTINUE
+            }
+            override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult {
+                // Only export tolerates unreadable subtrees; restore and verification still fail loudly.
+                if (skipped != null && exc is AccessDeniedException) {
+                    val directory = Files.isDirectory(file)
+                    val relative = root.relativize(file).joinToString("/")
+                    // The app uid cannot reach this entry, so let root enumerate/read it instead of dropping it.
+                    if (rootAccess != null) {
+                        if (directory) {
+                            val listed = rootAccess.listFiles(file.toString(), limits.entries - files.size)
+                            if (listed != null) {
+                                listed.forEach { sub ->
+                                    val resolved = runCatching { safePath(sub); file.resolve(sub) }.getOrNull()
+                                    if (resolved != null) {
+                                        files.add(resolved)
+                                        if (files.size > limits.entries) throw BackupLimitException(BackupLimit.ENTRY_COUNT)
+                                    }
+                                }
+                                return FileVisitResult.CONTINUE
+                            }
+                        } else {
+                            files.add(file)
+                            if (files.size > limits.entries) throw BackupLimitException(BackupLimit.ENTRY_COUNT)
+                            return FileVisitResult.CONTINUE
+                        }
+                    }
+                    skipped += relative + (if (directory) "/" else "")
+                    return FileVisitResult.CONTINUE
+                }
+                throw exc
             }
         })
         return files.sorted()
