@@ -107,8 +107,16 @@ class ChatPolishTest {
             rule.onNodeWithText(activity.getString(R.string.drawer_active_section, 1), useUnmergedTree = true)
                 .assertIsDisplayed()
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(labels)) }
-            assertFalse(labels.single().hasVisualOverflow)
             capture("drawer-running")
+            // Check the actual last glyph, including wrapped lines. Fractional font metrics
+            // can report overflow on an otherwise fully visible, rounded text box.
+            val label = labels.single()
+            val last = label.layoutInput.text.length - 1
+            val bounds = label.getBoundingBox(last)
+            assertEquals(last + 1, label.getLineEnd(label.lineCount - 1, visibleEnd = true))
+            assertTrue("Counter $bounds outside ${label.size}",
+                bounds.width > 0 && bounds.left >= -1f && bounds.right <= label.size.width + 1f &&
+                    bounds.top >= -1f && bounds.bottom <= label.size.height + 1f)
             rule.runOnIdle { state = state.copy(active = false, pending = true) }
             rule.onNodeWithText(text(R.string.chat_new_wait_for_run)).assertDoesNotExist()
             rule.onNodeWithText(text(R.string.drawer_waiting), substring = true).assertIsDisplayed()
