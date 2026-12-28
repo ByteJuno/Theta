@@ -10,18 +10,14 @@ internal data class FloatingTask(
     val toolName: String?,
     val builtinToolKey: String? = null,
     val subtitle: String = "",
-    val virtualDisplay: Boolean = false,
+    val control: ControlTarget? = null,
+    val canSupplement: Boolean = true,
 ) {
+    val virtualDisplay get() = control == ControlTarget.VIRTUAL
     val needsAttention get() = phase == TaskPhase.APPROVAL || phase == TaskPhase.RECOVERY
 }
 
-internal fun isScreenControlTask(task: FloatingTask): Boolean {
-    if (task.virtualDisplay) return true
-    val builtin = task.builtinToolKey.orEmpty()
-    if (builtin.startsWith("host/screen_") || builtin == "host/app_launch") return true
-    val name = task.toolName.orEmpty()
-    return name.startsWith("screen_") || name == "app_launch" || name.contains("screen_")
-}
+internal fun capsuleExample() = FloatingTask("preview", TaskPhase.TOOL, null, "host/screen_tap", control = ControlTarget.MAIN)
 
 /** Main-thread state. Capture nesting never restores an obsolete or disabled task. */
 internal class FloatingProgressState(private val render: (FloatingTask?) -> Boolean) {
@@ -38,65 +34,67 @@ internal class FloatingProgressState(private val render: (FloatingTask?) -> Bool
     fun liveUpdate(taskId: String?) {
         if (liveUpdateTaskId == taskId) return
         liveUpdateTaskId = taskId
-        refresh()
+        if (task?.control == null) refresh() else publishControl()
     }
 
-    private var toolTask = false
     private var captures = 0
+    val capturing get() = captures > 0
     private var subtitle = ""
-    private var virtualRun: String? = null
-    private var virtualDisplayPreferred = false
+    var onPresentationChanged: (ControlNotice?, ControlTarget?) -> Unit = { _, _ -> }
 
-    fun present(progress: TaskProgress?) {
-        if (task?.taskId != progress?.taskId) {
-            toolTask = false
-            subtitle = ""
-        }
+    fun present(progress: TaskProgress?, control: ControlTarget? = null, canSupplement: Boolean = true) {
+        if (task?.taskId != progress?.taskId) subtitle = ""
         task = progress?.takeUnless { it.phase == TaskPhase.COMPLETED }
-            ?.let { FloatingTask(it.taskId, it.phase, it.toolName, (it as? OutputTaskProgress)?.builtinToolKey, subtitle, virtualRun == it.taskId) }
-        // Frozen model names may be namespaced or hashed. Track every tool chain for background glow,
-        // including screen tools, rather than guessing a tool identity from its alias.
-        if (task?.phase == TaskPhase.TOOL) toolTask = true
-        refresh()
-    }
-    fun virtualDisplay(runId: String?) {
-        virtualRun = runId
-        task = task?.let { it.copy(virtualDisplay = it.taskId == runId) }
-        refresh()
-    }
-    fun virtualDisplayPreferred(value: Boolean) {
-        if (virtualDisplayPreferred == value) return
-        virtualDisplayPreferred = value
+            ?.let { progress ->
+                val target = if (progress.waitingUser) null else control?.forForeground(foreground)
+                FloatingTask(progress.taskId, progress.phase, progress.toolName, (progress as? OutputTaskProgress)?.builtinToolKey,
+                    if (target != null || task?.control != null) "" else subtitle, target, canSupplement)
+            }
+        if (task?.control != null) subtitle = ""
         refresh()
     }
     fun subtitle(value: String) {
-        val cleaned = value.trim()
+        val cleaned = if (task?.control != null) "" else value.trim()
         if (subtitle == cleaned) return
         subtitle = cleaned
         task = task?.copy(subtitle = cleaned)
         refresh()
     }
-    fun clear(taskId: String) { if (task?.taskId == taskId) { task = null; toolTask = false; subtitle = ""; refresh() } }
+    fun clear(taskId: String) { if (task?.taskId == taskId) present(null) }
     fun enabled(value: Boolean) { enabled = value; refresh() }
     fun permission(value: Boolean) { permission = value; refresh() }
-    fun foreground(value: Boolean) { foreground = value; refresh() }
+    fun foreground(value: Boolean) {
+        foreground = value
+        task = task?.let { it.copy(control = it.control?.forForeground(value)) }
+        refresh()
+    }
     fun beforeCapture() { captures++; refresh() }
     fun afterCapture() { if (captures > 0) captures--; refresh() }
-    val hadToolTask: Boolean get() = toolTask
     val isForeground: Boolean get() = foreground
     private fun refresh() {
         val eligible = task?.takeIf {
-            enabled && permission && !foreground && (it.taskId != liveUpdateTaskId || isScreenControlTask(it))
+            enabled && permission && (it.control != null || (!foreground && it.taskId != liveUpdateTaskId))
         }
         val shown = eligible?.takeIf { captures == 0 }
         val attached = render(shown)
         setOwned(eligible != null && (attached || (captures > 0 && overlayOwned)))
-        setGlow(attached && shown != null && !shown.needsAttention && toolTask && !shown.virtualDisplay && !virtualDisplayPreferred)
+        // A tool name or a previously closed virtual display is not evidence of physical control.
+        setGlow(attached && (shown?.control == ControlTarget.MAIN || shown?.control == ControlTarget.SELF))
+        publishControl()
+    }
+
+    private fun publishControl() {
+        val current = task
+        val notice = current?.control?.let { ControlNotice(current.taskId, it, overlayOwned) }
+        // System promotion does not imply the capsule is visible over its own app.
+        val inApp = notice?.target?.takeIf { foreground && !capturing && !overlayOwned }
+        onPresentationChanged(notice, inApp)
     }
 
     fun windowLost() {
         setOwned(false)
         setGlow(false)
+        publishControl()
     }
 
     private fun setOwned(owned: Boolean) {

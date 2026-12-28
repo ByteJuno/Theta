@@ -1,6 +1,10 @@
 package io.github.bytejuno.thetacore.overlay
 
 import android.app.Application
+import android.app.Activity
+import io.github.bytejuno.thetacore.screen.virtualdisplay.RequestedDisplay
+import io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime
+import org.robolectric.Robolectric
 import android.os.Looper
 import android.view.WindowManager
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
@@ -37,6 +41,80 @@ class FloatingProgressRuntimeTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val windows get() = (shadowOf(app.getSystemService(WindowManager::class.java)) as ShadowWindowManagerImpl).views
     private val schema = Json.parseToJsonElement("""{"type":"object","additionalProperties":false}""").jsonObject
+
+    @Test fun actualRunShowsSelfAndMainHintsAcrossForegroundPermissionAndCompletion() = scenario {
+        val root = Files.createTempDirectory("control-visibility").toFile()
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val tool = object : Tool {
+            override val id = "write"
+            override val spec = ToolSpec(id, "test write", schema, risk = ToolRisk.WRITE)
+            override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult {
+                VirtualDisplayRuntime.controlRoutes.routed(env.runId, RequestedDisplay.MAIN)
+                entered.complete(Unit)
+                release.await()
+                return ToolResult("done", effect = ToolEffect.APPLIED)
+            }
+        }
+        val f = fixture(root, tool)
+        val activity = withContext(Dispatchers.Main) { Robolectric.buildActivity(Activity::class.java).setup().visible() }
+        val events = CopyOnWriteArrayList<ControlNotice?>()
+        try {
+            withContext(Dispatchers.Main) { f.runtime.observeControl { events += it } }
+            f.owner.open().join(); f.owner.send("goal").join()
+            await { f.owner.state.value.records.values.any { it.pending != null } }
+            assertNull(events.last())
+            val record = f.owner.state.value.records.values.single()
+            f.owner.decide(record.callId, record.pending!!.id, Decision.ALLOW_ONCE).join()
+            withTimeout(10_000) { entered.await() }
+            val execution = requireNotNull(f.owner.state.value.executionId)
+            suspend fun shown(target: ControlTarget) {
+                await { events.last() == ControlNotice(execution, target, true) }
+                withContext(Dispatchers.Main) {
+                    val card = windows.filterIsInstance<FloatingProgressView>().single()
+                    assertEquals(app.getString(target.label), card.status.text.toString())
+                    assertNull(f.runtime.inAppControl.value)
+                }
+            }
+            shown(ControlTarget.SELF)
+            withContext(Dispatchers.Main) { f.runtime.setEnabled(false) }
+            await { f.runtime.inAppControl.value == ControlTarget.SELF }
+            assertEquals(ControlNotice(execution, ControlTarget.SELF, false), events.last())
+            withContext(Dispatchers.Main) {
+                ShadowSettings.setCanDrawOverlays(false)
+                f.runtime.setEnabled(true)
+                assertEquals(ControlTarget.SELF, f.runtime.inAppControl.value)
+                ShadowSettings.setCanDrawOverlays(true)
+                f.runtime.setEnabled(true)
+            }
+            shown(ControlTarget.SELF)
+            withContext(Dispatchers.Main) {
+                f.runtime.setEnabled(false)
+                f.runtime.liveUpdate(execution)
+                assertEquals(ControlTarget.SELF, f.runtime.inAppControl.value)
+                activity.pause().stop()
+                assertNull(f.runtime.inAppControl.value)
+                assertEquals(ControlNotice(execution, ControlTarget.MAIN, false), events.last())
+                activity.restart().start().resume()
+                assertEquals(ControlTarget.SELF, f.runtime.inAppControl.value)
+                f.runtime.liveUpdate(null)
+                f.runtime.setEnabled(true)
+                activity.pause().stop()
+            }
+            shown(ControlTarget.MAIN)
+            release.complete(Unit)
+            await { !f.owner.state.value.active && events.last() == null }
+            withContext(Dispatchers.Main) {
+                assertTrue(windows.none { it is FloatingProgressView })
+                assertNull(f.runtime.inAppControl.value)
+            }
+            assertFalse(execution in VirtualDisplayRuntime.controlRoutes.active.value.main)
+        } finally {
+            release.complete(Unit)
+            withContext(Dispatchers.Main) { activity.destroy() }
+            f.close(); root.deleteRecursively()
+        }
+    }
 
     @Test fun coldApprovalAppearsWithoutProgressAndClearsOnSwitchDecisionAndStop() = scenario {
         val root = Files.createTempDirectory("floating-cold").toFile()

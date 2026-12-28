@@ -23,11 +23,11 @@
     <string name="system_settings_overlay_feature">悬浮进度条功能</string>
     <string name="system_settings_overlay_permission">悬浮窗系统权限</string>
     <string name="system_settings_overlay_when">何时显示</string>
-    <string name="system_settings_overlay_when_detail">控屏、后台运行或需操作时显示；截图与手势期间自动隐藏。</string>
+    <string name="system_settings_overlay_when_detail">操控主屏、虚拟屏或 Theta 时，悬浮条会标明操控目标。截图和模拟手势期间自动隐藏。普通后台任务优先使用流体云。</string>
     <string name="system_settings_overlay_return">如何返回</string>
-    <string name="system_settings_overlay_return_detail">拖动文字可移动悬浮条，点击即可返回 Theta。</string>
+    <string name="system_settings_overlay_return_detail">轻点悬浮条展开控制，点斜箭头返回 Theta。等待审批或恢复时，轻点标题即可处理。</string>
     <string name="system_settings_overlay_stop">如何停止</string>
-    <string name="system_settings_overlay_stop_detail">点击悬浮条或通知中的「停止」即可请求取消任务。</string>
+    <string name="system_settings_overlay_stop_detail">展开悬浮条，点红色叉号即可停止任务。也可以在普通通知中点「停止」。</string>
     <string name="system_settings_background_exempt">已获电池优化豁免</string>
     <string name="system_settings_background_restricted">受电池优化限制</string>
     <string name="system_settings_background_help">后台中断怎么办？</string>

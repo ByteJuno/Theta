@@ -114,11 +114,11 @@
     <string name="device_diag_action_ok">无需处理，当前控屏功能可正常使用。</string>
     <string name="device_diag_action_needed">需要控屏时，可开启无障碍服务或检测 Root 权限。</string>
     <string name="floating_guide_title">悬浮条手势说明</string>
-    <string name="floating_guide_tap">点文字</string>
-    <string name="floating_guide_tap_desc">返回 Theta</string>
-    <string name="floating_guide_drag">拖动文字</string>
-    <string name="floating_guide_drag_desc">移动位置</string>
-    <string name="floating_guide_stop">点停止</string>
+    <string name="floating_guide_tap">点悬浮条</string>
+    <string name="floating_guide_tap_desc">展开或收起</string>
+    <string name="floating_guide_drag">拖到边缘</string>
+    <string name="floating_guide_drag_desc">贴边收起</string>
+    <string name="floating_guide_stop">点红色叉号</string>
     <string name="floating_guide_stop_desc">取消任务</string>
     <string name="background_oem_caveat">已获电池优化豁免不等于不会被厂商后台策略限制。</string>
     <string name="virtual_display_root_recheck_ready">已记录 Root 授权：下次执行后台任务时会自动复核，或点击上方「检测 Root 权限」立即确认。</string>

@@ -86,7 +86,8 @@ internal fun VirtualDisplayChatStatus(runId: String?, compact: Boolean = false) 
     var bitmap by remember(state.generation) { mutableStateOf<ImageBitmap?>(null) }
     var previewError by remember(state.generation) { mutableStateOf(false) }
 
-    val active = state.displayId != null && !state.closing &&
+    val routes by VirtualDisplayRuntime.controlRoutes.active.collectAsState()
+    val active = state.activeFor(routes) &&
         (state.executionId == null || (runId != null && state.executionId == runId))
     val touchEvent by runtime.session.touchEvent.collectAsState()
     val touchPulse = remember { Animatable(0f) }

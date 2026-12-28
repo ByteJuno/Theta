@@ -26,7 +26,7 @@ internal class VirtualDisplayRuntime private constructor(private val context: Co
     val channel = selected.asStateFlow()
     val session = VirtualDisplaySession(SelectingVirtualDisplayTransport({ channel.value },
         RootVirtualDisplayTransport(context), ShizukuVirtualDisplayTransport(context)), scope = scope,
-        executionId = { run -> chatExecutions[run] })
+        executionId = controlRoutes::executionId)
     suspend fun setChannel(value: VirtualDisplayChannel) = withContext(Dispatchers.IO) {
         if (!channelStore.edit().putString("channel", value.name).commit()) throw java.io.IOException("Channel save failed")
         selected.value = value
@@ -37,9 +37,10 @@ internal class VirtualDisplayRuntime private constructor(private val context: Co
         enabled.value = value
         if (!value) { session.requestStop(); session.stop() }
     }
-    // Presentation changes routing only. Explicit main-screen approval belongs to VirtualDisplayRoute.
+    // Publish a successful handoff immediately, without granting consent for future actions.
     private fun markRunOnMain(runId: String) {
         runCanvasOverrides[runId] = RequestedDisplay.MAIN
+        controlRoutes.routed(runId, RequestedDisplay.MAIN)
     }
     fun presentToUserTool(): Tool = PresentToUserTool(
         session = session,
@@ -65,20 +66,21 @@ internal class VirtualDisplayRuntime private constructor(private val context: Co
         confirmMainSwitch = { env -> env.requestApproval(context.getString(R.string.virtual_main_switch_approval), ToolRisk.DEVICE_CONTROL) },
         runCanvasOverrides = runCanvasOverrides,
         approvedMainRuns = approvedMainRuns,
+        routed = controlRoutes::routed,
     )
 
     companion object {
-        private val chatExecutions = ConcurrentHashMap<String, String>()
+        val controlRoutes = ScreenControlRoutes()
         private val runCanvasOverrides = ConcurrentHashMap<String, RequestedDisplay>()
         private val approvedMainRuns: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
-        fun bindExecution(runId: String, executionId: String) { chatExecutions[runId] = executionId }
+        fun bindExecution(runId: String, executionId: String) = controlRoutes.bind(runId, executionId)
         @Volatile private var instance: VirtualDisplayRuntime? = null
         fun get(context: Context) = instance ?: synchronized(this) {
             instance ?: VirtualDisplayRuntime(context.applicationContext).also { instance = it }
         }
         fun finish(runId: String?) {
             if (runId != null) {
-                chatExecutions.remove(runId)
+                controlRoutes.finish(runId)
                 runCanvasOverrides.remove(runId)
                 approvedMainRuns.remove(runId)
                 instance?.session?.requestStop(runId)

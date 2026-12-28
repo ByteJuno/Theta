@@ -13,7 +13,8 @@ import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -116,31 +117,23 @@ internal fun FloatingProgressSettingsContent(enabled: Boolean, permission: Boole
         SettingsSectionTitle(strings.get(R.string.floating_guide_title))
         SettingsCard {
             Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Surface(
-                    shape = CircleShape,
-                    color = colors.surfaceContainerHigh,
-                    contentColor = colors.onSurface,
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text(strings.get(R.string.chat_running), style = MaterialTheme.typography.labelLarge)
-                        Surface(
-                            shape = CircleShape,
-                            color = colors.errorContainer,
-                            contentColor = colors.onErrorContainer,
-                        ) {
-                            Text(
-                                strings.get(R.string.chat_stop),
-                                Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
+                // Use the actual capsule for the gesture guide. The preview never starts a task.
+                var showControls by remember { mutableStateOf(true) }
+                Box(Modifier.align(Alignment.CenterHorizontally)) {
+                    AndroidView(
+                        factory = { context ->
+                            FloatingProgressView(context, {}, {}, {}).apply {
+                                importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                                descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                                bind(capsuleExample())
+                            }
+                        },
+                        update = { it.setExpanded(showControls) },
+                    )
+                    Box(Modifier.matchParentSize().clickable(
+                        role = Role.Button,
+                        onClickLabel = strings.get(R.string.floating_progress_toggle, strings.get(R.string.control_main)),
+                    ) { showControls = !showControls })
                 }
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(
@@ -154,7 +147,8 @@ internal fun FloatingProgressSettingsContent(enabled: Boolean, permission: Boole
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                Text(strings.get(actionLabel), style = MaterialTheme.typography.labelMedium, color = colors.primary)
+                                Text(strings.get(actionLabel), style = MaterialTheme.typography.labelMedium,
+                                    color = colors.primary, textAlign = TextAlign.Center)
                                 Text(strings.get(resultLabel), style = MaterialTheme.typography.bodySmall,
                                     color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
                             }

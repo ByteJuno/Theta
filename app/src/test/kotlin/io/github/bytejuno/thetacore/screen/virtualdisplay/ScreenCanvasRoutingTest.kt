@@ -1,6 +1,8 @@
 package io.github.bytejuno.thetacore.screen.virtualdisplay
 
 import io.github.bytejuno.thetacore.screen.*
+import io.github.bytejuno.thetacore.overlay.ControlTarget
+import io.github.bytejuno.thetacore.overlay.activeControl
 import io.github.bytejuno.thetacore.sdk.*
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
@@ -50,6 +52,70 @@ class ScreenCanvasRoutingTest {
         assertNull(RequestedDisplay.parse("invalid"))
         assertEquals(RequestedDisplay.MAIN, RequestedDisplay.parse("main"))
         assertEquals(RequestedDisplay.AUTO, RequestedDisplay.parse(null))
+    }
+
+    @Test fun actualRouteWinsOverPreferenceAndAnAllocatedDisplayAndLateEventsCannotResurrectIt() = runTest {
+        val routes = ScreenControlRoutes()
+        routes.bind("run-1", "exec")
+        val session = VirtualDisplaySession(FakeTransport(), scope = backgroundScope, executionId = routes::executionId)
+        var allow = false
+        val route = VirtualDisplayRoute({ true }, session, { _, _ -> null }, { "com.example.app/.Main" },
+            ownPackage = "io.test.theta", confirmMainSwitch = { allow }, routed = routes::routed)
+        suspend fun launch(pkg: String, screen: String) = route.execute(ScreenAction("app_launch", buildJsonObject {
+            put("packageName", pkg); put("display", screen)
+        }), env())
+        fun active(vararg ids: String) = activeControl(ids.toSet(), routes.active.value, session.state.value)
+        assertTrue(launch("io.test.theta", "main")!!.isError)
+        assertNull(active("exec"))
+        assertFalse(launch("com.example.app", "virtual")!!.isError)
+        assertEquals("exec" to ControlTarget.VIRTUAL, active("exec"))
+        assertNull(active("other"))
+        assertTrue(launch("io.test.theta", "main")!!.isError)
+        assertEquals("exec" to ControlTarget.VIRTUAL, active("exec"))
+        assertNull(launch("io.test.theta", "auto"))
+        assertNotNull(session.state.value.displayId)
+        assertFalse(session.state.value.activeFor(routes.active.value))
+        assertEquals("exec" to ControlTarget.MAIN, active("other", "exec"))
+        assertFalse(launch("com.example.app", "virtual")!!.isError)
+        assertTrue(session.state.value.activeFor(routes.active.value))
+        assertEquals("exec" to ControlTarget.VIRTUAL, active("exec"))
+        routes.bind("another", "parallel")
+        routes.routed("another", RequestedDisplay.MAIN)
+        assertEquals("parallel" to ControlTarget.MAIN, active("exec", "parallel"))
+        routes.finish("another")
+        assertEquals("exec" to ControlTarget.VIRTUAL, active("exec", "parallel"))
+        session.stop()
+        assertNull(active("exec"))
+        allow = true
+        assertNull(launch("io.test.theta", "main"))
+        assertEquals("exec" to ControlTarget.MAIN, active("exec"))
+        routes.finish("run-1")
+        routes.routed("run-1", RequestedDisplay.MAIN)
+        assertNull(active("exec"))
+        assertEquals(ScreenControlTargets(), routes.active.value)
+    }
+
+    @Test fun latestPhysicalActionOwnsTheIndicatorEvenWhenBothRunsAlreadyUsedMain() {
+        val routes = ScreenControlRoutes()
+        val display = VirtualDisplayState(displayId = 5, executionId = "a")
+        val ids = setOf("a", "b")
+        fun owner() = activeControl(ids, routes.active.value, display)
+        routes.bind("first", "a")
+        routes.bind("second", "b")
+        routes.routed("first", RequestedDisplay.MAIN)
+        routes.routed("second", RequestedDisplay.MAIN)
+        assertEquals("b" to ControlTarget.MAIN, owner())
+        routes.routed("first", RequestedDisplay.MAIN)
+        assertEquals("a" to ControlTarget.MAIN, owner())
+        routes.routed("first", RequestedDisplay.VIRTUAL)
+        assertEquals("b" to ControlTarget.MAIN, owner())
+        assertEquals("a" to ControlTarget.VIRTUAL, activeControl(ids, routes.active.value, display) { it == "b" })
+        assertNull(activeControl(ids, routes.active.value, display) { true })
+        routes.finish("second")
+        assertEquals("a" to ControlTarget.VIRTUAL, owner())
+        routes.finish("first")
+        assertNull(owner())
+        assertFalse(display.activeFor(routes.active.value))
     }
 
     @Test fun explicitMainRequestsApprovalOnceAndSticksUntilSwitchedBackToVirtual() = runTest {

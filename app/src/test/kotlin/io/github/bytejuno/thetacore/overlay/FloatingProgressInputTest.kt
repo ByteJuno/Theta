@@ -40,7 +40,8 @@ class FloatingProgressInputTest {
         val window = FloatingProgressWindow(app, { stops++ }, {})
         val state = FloatingProgressState(window::render)
         state.enabled(true); state.permission(true)
-        state.present(OutputTaskProgress("run", TaskPhase.TOOL, "screen_capture"))
+        state.foreground(true)
+        state.present(OutputTaskProgress("run", TaskPhase.TOOL, "screen_capture"), ControlTarget.MAIN)
         shadowOf(Looper.getMainLooper()).idle()
         val manager = shadowOf(app.getSystemService(WindowManager::class.java)) as ShadowWindowManagerImpl
         val overlay = manager.views.filterIsInstance<FloatingProgressView>().single()

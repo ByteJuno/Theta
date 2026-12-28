@@ -789,6 +789,7 @@ private fun ThetaCoreApp(
             io.github.bytejuno.thetacore.browser.BrowserTakeoverOverlay(
                 io.github.bytejuno.thetacore.browser.BrowserRuntime.get(context).controller,
             )
+            io.github.bytejuno.thetacore.overlay.ForegroundControlHint(application.floatingProgress)
         }
     }
 }

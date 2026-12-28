@@ -16,14 +16,14 @@ class FloatingProgressStateTest {
     private fun state() = FloatingProgressState { visible = it; it != null }.apply { enabled(true); permission(true) }
     private fun task(phase: TaskPhase = TaskPhase.MODEL, tool: String? = null, id: String = "run") = OutputTaskProgress(id, phase, tool)
 
-    @Test fun foregroundHidesEveryPhaseIncludingToolChains() {
+    @Test fun foregroundHidesOrdinaryPhasesAndUnroutedToolNames() {
         val s = state(); assertNull(visible)
         s.foreground(true); s.present(task()); assertNull(visible)
         s.foreground(false); assertEquals(TaskPhase.MODEL, visible?.phase)
         s.foreground(true); assertNull(visible)
         s.present(task(TaskPhase.TOOL, "screen_tap")); assertNull(visible)
         s.foreground(false); assertEquals("screen_tap", visible?.toolName)
-        assertTrue(s.overlayOwned); assertTrue(s.glowVisible)
+        assertTrue(s.overlayOwned); assertFalse(s.glowVisible)
         s.foreground(true); assertNull(visible)
         assertFalse(s.overlayOwned); assertFalse(s.glowVisible)
         s.present(task()); assertNull(visible)
@@ -187,23 +187,71 @@ class FloatingProgressStateTest {
         assertNull(visible)
     }
 
-    @Test fun screenControlAndVirtualDisplayKeepOverlayVisibleDuringLiveUpdate() {
+    @Test fun confirmedControlOverridesLiveUpdateAndForegroundUntilTheRunEnds() {
         val s = state()
-        s.foreground(false)
+        val notices = mutableListOf<ControlNotice?>()
+        s.onPresentationChanged = { notice, _ -> notices += notice }
+        s.foreground(true)
         s.liveUpdate("run")
-        s.present(task(TaskPhase.TOOL, "screen_tap"))
-        assertNotNull(visible)
-        assertTrue(s.overlayOwned)
-        assertTrue(s.glowVisible)
-
-        s.present(task(TaskPhase.TOOL, "web_search"))
+        s.present(task(TaskPhase.TOOL, "plugin_screen_tap"))
         assertNull(visible)
+        s.present(task(TaskPhase.TOOL, "host_screen_tap"), ControlTarget.MAIN)
+        assertEquals(ControlTarget.SELF, visible?.control)
+        assertEquals(ControlNotice("run", ControlTarget.SELF, true), notices.last())
+        assertTrue(s.glowVisible)
+        s.subtitle("sensitive text")
+        assertEquals("", visible?.subtitle)
+        s.beforeCapture(); s.beforeCapture()
+        assertNull(visible); assertFalse(s.glowVisible)
+        assertTrue(notices.last()!!.overlayOwned)
+        s.present(task(), ControlTarget.MAIN)
+        s.foreground(false)
+        s.afterCapture(); assertNull(visible)
+        s.afterCapture(); assertEquals(ControlTarget.MAIN, visible?.control)
+        assertTrue(s.glowVisible)
+        s.foreground(true)
+        s.present(task(), ControlTarget.VIRTUAL)
+        assertEquals(ControlTarget.VIRTUAL, visible?.control)
         assertFalse(s.glowVisible)
+        s.beforeCapture(); s.present(null); s.afterCapture()
+        assertNull(visible); assertNull(notices.last())
+        s.present(task(id = "new")); assertNull(visible)
+    }
 
-        s.virtualDisplay("run")
-        assertNotNull(visible)
-        assertTrue(visible!!.virtualDisplay)
-        assertFalse(s.glowVisible)
+    @Test fun foregroundKeepsItsHintEvenIfTheOsReportsPromotionButHidesTheCapsule() {
+        var attach = false
+        var hint: ControlTarget? = null
+        var control: ControlNotice? = null
+        val s = FloatingProgressState { it != null && attach }.apply {
+            onPresentationChanged = { notice, fallback -> control = notice; hint = fallback }
+        }
+        s.foreground(true)
+        s.present(task(), ControlTarget.MAIN)
+        assertEquals(ControlTarget.SELF, hint)
+        assertEquals(ControlNotice("run", ControlTarget.SELF, false), control)
+        s.enabled(true); s.permission(true); assertEquals(ControlTarget.SELF, hint)
+        s.liveUpdate("other"); assertEquals(ControlTarget.SELF, hint)
+        s.liveUpdate("run"); assertEquals(ControlTarget.SELF, hint)
+        s.present(task(), ControlTarget.VIRTUAL)
+        assertEquals(ControlTarget.VIRTUAL, hint)
+        s.foreground(false); assertNull(hint)
+        s.foreground(true); assertEquals(ControlTarget.VIRTUAL, hint)
+        s.present(task(), ControlTarget.MAIN)
+        s.liveUpdate(null); assertEquals(ControlTarget.SELF, hint)
+        s.beforeCapture(); assertNull(hint)
+        s.afterCapture(); assertEquals(ControlTarget.SELF, hint)
+        attach = true; s.permission(true); assertNull(hint); assertTrue(s.overlayOwned)
+        s.windowLost(); assertEquals(ControlTarget.SELF, hint)
+        s.enabled(false); s.present(task(), ControlTarget.VIRTUAL)
+        assertEquals(ControlTarget.VIRTUAL, hint)
+        s.foreground(false); assertNull(hint)
+        assertEquals(ControlNotice("run", ControlTarget.VIRTUAL, false), control)
+        s.foreground(true); s.present(task(TaskPhase.APPROVAL), ControlTarget.MAIN)
+        assertNull(hint); assertNull(control)
+        s.present(task(TaskPhase.RECOVERY), ControlTarget.VIRTUAL)
+        assertNull(hint); assertNull(control)
+        s.present(task(), ControlTarget.MAIN); s.clear("run")
+        assertNull(hint); assertNull(control)
     }
 
     @Test fun failedPromotionFallsBackOnlyWithPermissionAndOutsideCapture() {
@@ -272,13 +320,15 @@ class FloatingProgressStateTest {
         assertEquals(listOf(true, false), ownedEvents)
     }
 
-    @Test fun ambientGlowShowsOnlyDuringActiveToolTaskAndHidesDuringCaptureOrAttention() {
+    @Test fun ambientGlowRequiresPhysicalControlAndHidesDuringCaptureOrAttention() {
         val glowEvents = mutableListOf<Boolean>()
         val s = FloatingProgressState { it != null }.apply { onGlowVisibleChanged = { glowEvents += it } }
         s.enabled(true); s.permission(true)
         s.present(task(TaskPhase.MODEL))
         assertFalse(s.glowVisible)
-        s.present(task(TaskPhase.TOOL))
+        s.present(task(TaskPhase.TOOL, "web_search"))
+        assertFalse(s.glowVisible)
+        s.present(task(TaskPhase.TOOL), ControlTarget.MAIN)
         assertTrue(s.glowVisible)
         s.beforeCapture()
         assertFalse(s.glowVisible)
@@ -289,30 +339,16 @@ class FloatingProgressStateTest {
         assertEquals(listOf(true, false, true, false), glowEvents)
     }
 
-    @Test fun ambientGlowStaysHiddenWhenUsingVirtualDisplay() {
-        val glowEvents = mutableListOf<Boolean>()
-        val s = FloatingProgressState { it != null }.apply { onGlowVisibleChanged = { glowEvents += it } }
-        s.enabled(true); s.permission(true)
-
-        // When virtual display mode is preferred, glow never turns on for tool tasks.
-        s.virtualDisplayPreferred(true)
-        s.present(task(TaskPhase.TOOL, "app_launch"))
+    @Test fun glowFollowsActualDisplayEvenWhenSwitchingWithinTheSameTask() {
+        val s = state()
+        s.present(task(TaskPhase.TOOL, "app_launch"), ControlTarget.VIRTUAL)
         assertFalse(s.glowVisible)
-        s.virtualDisplay("run")
-        assertFalse(s.glowVisible)
-        assertTrue(glowEvents.isEmpty())
-
-        // Even if preference is off, an active virtual display session on the current task suppresses glow.
-        s.virtualDisplayPreferred(false)
-        assertFalse(s.glowVisible)
-
-        // Switching back to main-screen control restores glow for the active tool task.
-        s.virtualDisplay(null)
+        s.present(task(), ControlTarget.MAIN)
         assertTrue(s.glowVisible)
-
-        // Attaching virtual display mid-task immediately hides glow.
-        s.virtualDisplay("run")
+        s.present(task(), ControlTarget.VIRTUAL)
         assertFalse(s.glowVisible)
-        assertEquals(listOf(true, false), glowEvents)
+        assertTrue(visible!!.virtualDisplay)
+        s.present(task(TaskPhase.TOOL))
+        assertFalse(s.glowVisible)
     }
 }
