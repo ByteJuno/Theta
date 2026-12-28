@@ -92,6 +92,76 @@ class BuiltinSubagentsTest {
         }
     }
 
+    @Test fun oneParentNoteTargetsOnlyTheQueuedMemberAndPreservesItsScope() = runBlocking {
+        withTimeout(5000) {
+            val runtime = runtime()
+            val release = CompletableDeferred<Unit>()
+            val captured = mutableListOf<SubagentTaskRequest>()
+            val tool = HostSubagentRunTool(runtime) { bridgeFor {
+                captured.add(it)
+                if (it.prompt == "first") release.await()
+                result("evidence")
+            } }
+            fun env(session: String = "home", unattended: Boolean = false) =
+                ToolEnv("run", session, "batch", unattended, { _, _ -> })
+            val tasks = Json.parseToJsonElement("""{"tasks":[{"prompt":"first"},
+                {"prompt":"second","depends_on":[1],"allowed_tools":["host/clock"]},
+                {"prompt":"third","depends_on":[1]}]}""").jsonObject
+            val batch = async { tool.call(tasks, env()) }
+            runtime.activity.first { it.running == 1 }
+            val note = "z".repeat(SUBAGENT_NOTE_LIMIT)
+            fun send(number: Int = 2, id: String = "batch", text: String = note) = buildJsonObject {
+                put("action", "send"); put("batch_id", id); put("task_number", number); put("message", text)
+            }
+            assertTrue(tool.call(send(), env("other")).isError)
+            assertTrue(tool.call(send(id = "wrong"), env()).isError)
+            assertTrue(tool.call(send(1), env()).isError)
+            assertTrue(tool.call(send(4), env()).isError)
+            assertTrue(runCatching { tool.call(send(), env(unattended = true)) }.exceptionOrNull() is IllegalArgumentException)
+            for (bad in listOf(send(text = "  "), send(text = note + "!"), send(0),
+                JsonObject(send() - "task_number"), JsonObject(send() + ("task_number" to JsonPrimitive("2"))),
+                JsonObject(send() + ("system_prompt" to JsonPrimitive("override"))))) {
+                assertTrue(runCatching { tool.call(bad, env()) }.exceptionOrNull() is IllegalArgumentException)
+            }
+            val replies = List(8) { async(Dispatchers.Default) { tool.call(send(), env()) } }.awaitAll()
+            assertEquals(1, replies.count { !it.isError && it.effect == ToolEffect.APPLIED })
+            assertEquals(7, replies.count { it.isError && it.effect == ToolEffect.NONE })
+            assertTrue(tool.call(send(text = "replace"), env()).isError)
+            release.complete(Unit)
+            assertFalse(batch.await().isError)
+            val second = captured.single { it.prompt.startsWith("second") }
+            assertEquals(1, second.prompt.split(note).size - 1)
+            assertTrue(second.prompt.endsWith("""{"1":"evidence"}"""))
+            assertEquals(setOf("host/clock"), second.allowedTools)
+            assertNull(second.systemPrompt)
+            assertEquals("home", second.parentSessionId)
+            assertTrue(captured.filterNot { it === second }.none { note in it.prompt })
+            assertTrue(tool.call(send(3), env()).isError)
+        }
+    }
+
+    @Test fun stoppedQueueDiscardsItsNoteWithoutStartingOrReplaying() = runBlocking {
+        withTimeout(5000) {
+            val runtime = runtime()
+            runtime.save(policy.copy(parallel = 1))
+            val release = CompletableDeferred<Unit>()
+            val batch = async {
+                runtime.run("queued", "home", listOf(task, task)) {
+                    release.await()
+                    result(it.prompt)
+                }
+            }
+            runtime.activity.first { it.running == 1 && it.waiting == 1 }
+            assertTrue(runtime.offerNote("home", "queued", 2, "discard"))
+            assertTrue(runtime.stop("home", "queued", 1))
+            assertFalse(runtime.offerNote("home", "queued", 2, "late"))
+            release.complete(Unit)
+            assertEquals(SubagentStatus.CANCELLED, batch.await()[1].status)
+            val next = runtime.run("next", "home", listOf(task, task)) { result(it.prompt) }
+            assertEquals(listOf("draft", "draft"), next.map { it.outputText })
+        }
+    }
+
     @Test fun invalidDependenciesRejectWholeBatchBeforeSubmission() = runBlocking {
         var calls = 0
         val bridge = bridgeFor { calls++; result("unexpected") }

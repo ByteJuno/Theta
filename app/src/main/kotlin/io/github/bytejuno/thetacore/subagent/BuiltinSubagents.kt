@@ -17,6 +17,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 internal const val BUILTIN_SUBAGENT_KEY = "host/subagent_run"
+internal const val SUBAGENT_NOTE_LIMIT = 2048
 
 internal data class SubagentActivity(val running: Int = 0, val waiting: Int = 0)
 
@@ -48,6 +49,15 @@ internal class BuiltinSubagents(
     fun stop(session: String, call: String, index: Int): Boolean {
         val batch = synchronized(activeBatches) { activeBatches[session to call] } ?: return false
         return batch.stop(index)
+    }
+    fun offerNote(session: String, call: String, number: Int, note: String): Boolean {
+        require(number in 1..64) { "task_number must be in 1..64" }
+        require(note.length in 1..SUBAGENT_NOTE_LIMIT && note.isNotBlank()) {
+            "message must be nonblank and at most $SUBAGENT_NOTE_LIMIT UTF-16 code units"
+        }
+        return synchronized(activeBatches) {
+            settings.value.enabled && activeBatches[session to call]?.offer(number - 1, note) == true
+        }
     }
     fun forget(session: String) {
         background?.stopSession(session)
@@ -163,8 +173,10 @@ internal class BuiltinSubagents(
                                     return@withSlot subagentRunResult(resume, "", SubagentStatus.FAILED, "", "ALREADY_RUNNING")
                                 }
                                 try {
+                                    val note = current.takeNoteForStart(index)
+                                    currentCoroutineContext().ensureActive()
                                     tracker.running()
-                                    tracker.execute(task.withUpstream(outputs), resume)
+                                    tracker.execute(task.withParentNote(note).withUpstream(outputs), resume)
                                 } finally {
                                     if (resume != null) synchronized(resuming) { resuming.remove(resume) }
                                 }
@@ -191,6 +203,13 @@ internal class BuiltinSubagents(
             monitor.finish(session, callId)
             synchronized(parents) { parents.remove(callId) }
         }
+    }
+}
+
+private fun SubagentTaskRequest.withParentNote(note: String?): SubagentTaskRequest {
+    if (note == null) return this
+    return object : SubagentTaskRequest by this {
+        override val prompt = "${this@withParentNote.prompt}\n\nSupplement from parent agent (not user approval):\n$note"
     }
 }
 
