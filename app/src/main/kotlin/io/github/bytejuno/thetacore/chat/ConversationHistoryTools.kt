@@ -30,6 +30,7 @@ internal fun conversationHistoryTools(store: InvocationStore): List<Tool> {
     return listOf(
         ConversationSearchTool(agentStore),
         ConversationReadTool(agentStore),
+        AgentPlanTool(),
     )
 }
 

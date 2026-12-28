@@ -193,6 +193,7 @@ private fun InspectorTasks(
 ) {
     val strings = uiStrings()
     val counts = rememberBoardCounts(state.sessionId, actions.subagentReports)
+    AgentPlanPanel(state, actions.appendQueueEdit, onDraft = { navigate {} })
     if (goal != null) {
         val objective = state.chatGoal?.let {
             if (it.phase == io.github.bytejuno.thetacore.agent.run.GoalPhase.COMPLETED)
@@ -212,7 +213,8 @@ private fun InspectorTasks(
         actions.cancelWakeup, onHold = actions.holdTaskDelivery, useMascot = false)
     if (state.taskTrail.isNotEmpty()) {
         Column(Modifier.fillMaxWidth().padding(top = 8.dp)) { TaskTrailRows(state.taskTrail) }
-    } else if (state.pendingWakeups.isEmpty() && !state.wakeupLimitReached && state.chatGoal == null && counts.total == 0) {
+    } else if (state.pendingWakeups.isEmpty() && !state.wakeupLimitReached && state.chatGoal == null &&
+        state.agentPlan?.items.isNullOrEmpty() && counts.total == 0) {
         Text(strings.get(R.string.inspector_no_tasks), Modifier.padding(vertical = 8.dp),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

@@ -51,6 +51,7 @@ internal fun builtinTitleForKey(key: String): Int? = when (key) {
     io.github.bytejuno.thetacore.memory.LEARNING_PROPOSE_TOOL_KEY -> R.string.chat_builtin_learning_propose
     CONVERSATION_SEARCH_TOOL_KEY -> R.string.chat_builtin_conversation_search
     CONVERSATION_READ_TOOL_KEY -> R.string.chat_builtin_conversation_read
+    AGENT_PLAN_KEY -> R.string.agent_plan_title
     "host/clipboard_read" -> R.string.chat_builtin_clipboard_read
     "host/notifications_recent" -> R.string.chat_builtin_notifications_recent
     "host/clipboard_write" -> R.string.chat_builtin_clipboard_write

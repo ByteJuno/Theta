@@ -72,6 +72,7 @@ internal data class ChatState(
     val wakeupLimitReached: Boolean = false,
     val sessionUsage: io.github.bytejuno.thetacore.usage.SessionUsageRecord? = null,
     val chatGoal: ChatGoal? = null,
+    val agentPlan: AgentPlan? = null,
     val goalRound: Int? = null,
     val interruptedGoal: GoalCheckpoint? = null,
     val goalCanResume: Boolean = false,

@@ -1,0 +1,14 @@
+<resources>
+    <string name="agent_plan_title">AI 执行计划</string>
+    <string name="agent_plan_counts">已完成 %1$d / %2$d · 已跳过 %3$d</string>
+    <string name="agent_plan_source">进度由模型自报，不代表你已验收对话目标。</string>
+    <string name="agent_plan_pending">待处理</string>
+    <string name="agent_plan_running">进行中</string>
+    <string name="agent_plan_completed">已完成</string>
+    <string name="agent_plan_skipped">已跳过</string>
+    <string name="agent_plan_blocked">受阻</string>
+    <string name="agent_plan_path">%1$s › %2$s</string>
+    <string name="agent_plan_note">说明与依据：%1$s</string>
+    <string name="agent_plan_draft">为第 %1$d 项「%2$s」起草补充要求</string>
+    <string name="agent_plan_prefix">关于 AI 执行计划第 %1$d 项「%2$s」，补充要求：</string>
+</resources>

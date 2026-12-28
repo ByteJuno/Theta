@@ -4,6 +4,8 @@ import io.github.bytejuno.thetacore.agent.protocol.*
 import kotlinx.serialization.json.*
 import java.util.UUID
 
+const val CHAT_PLAN_TOOL_KEY = "host/conversation_plan"
+
 /** S2 increment on the merged PR8 protocol baseline; not standalone S2 acceptance.
  * No external-side-effect exactly-once guarantee.
  * Integration seam: restore frozen run catalogs, inject real Schema 2020-12 validation, cold-recover,
@@ -32,6 +34,20 @@ class InvocationLedger(
     private val cancellationDeadlines = mutableMapOf<String, () -> Boolean>()
     private val deletedSessions = recordsById.values.map { it.input.sessionId }.distinct()
         .filterTo(mutableSetOf(), store::isSessionDeleted)
+    // Index only plan IDs by chain. Registration order, not worker completion time, wins.
+    private val planCalls = mutableMapOf<Pair<String, String>, MutableList<String>>().apply {
+        recordsById.values.forEach { record ->
+            if (record.input.definition?.builtinToolKey == CHAT_PLAN_TOOL_KEY && !record.input.unattended)
+                getOrPut(record.input.sessionId to record.input.taskChainId) { mutableListOf() }.add(record.callId)
+        }
+    }
+    fun latestChatPlan(sessionId: String, chainId: String): InvocationRecord? = gate.withGate {
+        if (sessionId in deletedSessions) return@withGate null
+        planCalls[sessionId to chainId]?.asReversed()?.firstNotNullOfOrNull { id ->
+            recordsById[id]?.takeIf { it.state == Status.SUCCEEDED && it.result?.effect == Effect.NONE &&
+                !it.recoveryPending && !it.restartRequired }?.detached()
+        }
+    }
     private var blobRoots = BlobReferenceIndex(recordsById.values.filter { it.input.sessionId !in deletedSessions })
     private val stepCalls = StepCallIndex(recordsById.values)
     internal val stepCallVisits get() = stepCalls.callVisits
@@ -78,6 +94,9 @@ class InvocationLedger(
             else store.saveWithBlobs(snapshot, previous?.revision, blobs)
             if (snapshot.input.sessionId !in deletedSessions) blobRoots.replace(previous, snapshot)
             recordsById[next.callId] = snapshot.detached()
+            if (previous == null && next.input.definition?.builtinToolKey == CHAT_PLAN_TOOL_KEY && !next.input.unattended) {
+                planCalls.getOrPut(next.input.sessionId to next.input.taskChainId) { mutableListOf() }.add(next.callId)
+            }
             if (snapshot.state.terminal) cancellationDeadlines.remove(next.callId)
             if (previous == null) stepCalls.add(snapshot, recordsById)
             Mutation.Applied(next.detached(), ticket)
