@@ -58,6 +58,42 @@ class AutoContextCompactionTest {
         Events.finished(FinishReason.STOP),
     )
 
+    @Test fun priorOnlyCompactionAdvancesTheSavedViewWithoutResendingItsOriginalPrefix() = runTest {
+        val fixture = RunFixture()
+        val main = ScriptProvider(listOf(finalAnswer("answer1"), finalAnswer("answer2")))
+        val summaries = ScriptProvider(listOf(finalAnswer("first digest"), finalAnswer("updated digest")))
+        val old = "ORIGINAL_PREFIX_45" + "x".repeat(2400)
+        val delta = "NEW_DELTA_84" + "y".repeat(2100)
+        TestRunHistory.create(root.resolve("incremental-prior"), "session", durability).use { history ->
+            suspend fun turn(id: RunIdentity, prior: Int) {
+                val result = AgentRunLoop(id, ModelTarget("provider", main, Credentials { "test" }),
+                    fixture.request(), history, LedgerToolExecutor(fixture.ledger, fixture.gate, fixture.definitions,
+                        fixture.bridge, RunApprovals { Decision.ALLOW_ONCE }), fixture.journal, budget = budget(1500L),
+                    contextPolicy = ContextPolicy("work", prior, summaryModel(summaries), autoCompactActiveRun = false)).run()
+                assertEquals(RunState.COMPLETED, result.state, result.reason)
+            }
+            history.append(0, listOf(user("initial"), message(Role.ASSISTANT, textPart(old)), user("task1")))
+            turn(identity, 2)
+            history.append(history.revision(), listOf(user("follow up"), message(Role.ASSISTANT, textPart(delta)), user("task2")))
+            turn(identity.copy(taskChainId = "chain2", runId = "run2"), 6)
+            assertEquals(2, summaries.requests.size)
+            val sent = summaries.requests.last().messages.flatMap { it.parts }.filterIsInstance<ContentPart.Text>()
+                .joinToString { it.text }
+            assertContains(sent, "first digest")
+            assertContains(sent, "NEW_DELTA_84")
+            assertFalse(sent.contains("ORIGINAL_PREFIX_45"))
+            assertFalse(sent.contains("task2"))
+            assertEquals(user("task2"), main.requests.last().messages.last())
+            val summary = assertNotNull(history.contextSummary())
+            assertEquals(6, summary.coveredMessages)
+            assertEquals(2, summary.remainingMessages)
+            assertTrue(assertNotNull(summary.beforeEstimatedTokens) > assertNotNull(summary.afterEstimatedTokens))
+            assertEquals(CompactionStatus.SUCCEEDED, history.compactionStatus()?.status)
+            assertEquals(8, history.snapshot().messages.size)
+            assertEquals(old, (history.snapshot().messages[1].parts.single() as ContentPart.Text).text)
+        }
+    }
+
     @Test fun hardMemoryPressureRetainsReservationOnProtocolFailure() = runTest {
         val fixture = RunFixture()
         val main = ScriptProvider(listOf(finalAnswer()))
