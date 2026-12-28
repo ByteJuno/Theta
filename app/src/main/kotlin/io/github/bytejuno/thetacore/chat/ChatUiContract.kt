@@ -133,4 +133,5 @@ internal data class ChatUiActions(
     val saveGoal: ((io.github.bytejuno.thetacore.agent.run.ChatGoal?) -> Unit)? = null,
     val runGoal: ((io.github.bytejuno.thetacore.agent.run.ChatGoal) -> Unit)? = null,
     val resolveGoal: ((io.github.bytejuno.thetacore.agent.run.GoalCheckpoint, Boolean) -> Unit)? = null,
+    val openTerminal: (() -> Unit)? = null,
 )

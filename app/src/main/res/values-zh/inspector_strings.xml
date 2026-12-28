@@ -1,0 +1,15 @@
+<resources>
+    <string name="inspector_title">对话详情</string>
+    <string name="inspector_overview">概览</string>
+    <string name="inspector_tasks">任务</string>
+    <string name="inspector_tools">工具</string>
+    <string name="inspector_no_usage">暂未收到用量数据</string>
+    <string name="inspector_duration">上轮耗时 · %1$s</string>
+    <string name="inspector_speed">输出速度 · %1$s</string>
+    <string name="inspector_no_tasks">当前对话暂无后台任务记录。</string>
+    <string name="inspector_terminal">终端</string>
+    <string name="inspector_plugins">插件</string>
+    <string name="inspector_enabled">已启用 %1$d 个</string>
+    <string name="inspector_permissions">设备权限</string>
+    <string name="inspector_automation">自动化任务</string>
+</resources>

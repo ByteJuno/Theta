@@ -1,0 +1,15 @@
+<resources>
+    <string name="inspector_title">Conversation details</string>
+    <string name="inspector_overview">Overview</string>
+    <string name="inspector_tasks">Tasks</string>
+    <string name="inspector_tools">Tools</string>
+    <string name="inspector_no_usage">No usage reported yet</string>
+    <string name="inspector_duration">Last turn · %1$s</string>
+    <string name="inspector_speed">Output · %1$s</string>
+    <string name="inspector_no_tasks">No background task events in this conversation.</string>
+    <string name="inspector_terminal">Terminal</string>
+    <string name="inspector_plugins">Plugins</string>
+    <string name="inspector_enabled">%1$d enabled</string>
+    <string name="inspector_permissions">Device permissions</string>
+    <string name="inspector_automation">Automation</string>
+</resources>

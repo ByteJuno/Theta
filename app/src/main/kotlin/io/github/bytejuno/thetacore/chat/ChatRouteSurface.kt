@@ -202,6 +202,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         saveStory = owner::saveStory,
         automation = { settings.open(SettingsDestination.AUTOMATION) },
         workspace = { settings.open(SettingsDestination.WORKSPACE) },
+        openTerminal = { settings.open(SettingsDestination.TERMINAL) },
         generatedGallery = { if (!navigationLocked()) settings.open(SettingsDestination.GALLERY) },
         memory = { settings.open(SettingsDestination.MEMORY) },
         openExternalSession = onOpenExternalSession,
