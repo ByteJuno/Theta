@@ -10,7 +10,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -27,7 +26,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.sdk.TerminalSessionInfo
+import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
+import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.delay
 
@@ -38,6 +39,7 @@ internal fun ColumnScope.InteractiveTerminal(
 ) {
     val strings = uiStrings()
     val context = LocalContext.current
+    val controlShape = thetaShape(Corner.CONTROL)
     var revision by remember(pty) { mutableIntStateOf(0) }
     val screen = remember(pty, revision) { pty.screen ?: PtyScreen(context, pty).also { pty.screen = it } }
     var ctrl by remember(screen) { mutableStateOf(false) }
@@ -64,7 +66,7 @@ internal fun ColumnScope.InteractiveTerminal(
                     Text(label, style = MaterialTheme.typography.labelLarge,
                         color = if (active) colors.onSecondaryContainer else colors.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 172.dp).clip(RoundedCornerShape(10.dp))
+                        modifier = Modifier.widthIn(max = 172.dp).clip(controlShape)
                             .background(if (active) colors.secondaryContainer else Color.Transparent)
                             .clickable(enabled = !busy) { switch(session.sessionId) }
                             .semantics { contentDescription = description }.padding(horizontal = 12.dp, vertical = 10.dp))
@@ -104,7 +106,7 @@ internal fun ColumnScope.InteractiveTerminal(
                 ptyKeys.forEach { (id, code) ->
                     val active = (id == R.string.pty_ctrl && ctrl) || (id == R.string.pty_alt && alt)
                     val colors = MaterialTheme.colorScheme
-                    Box(Modifier.height(42.dp).widthIn(min = 40.dp).clip(RoundedCornerShape(9.dp))
+                    Box(Modifier.height(42.dp).widthIn(min = 40.dp).clip(controlShape)
                         .background(if (active) colors.primary else colors.surfaceContainerHigh)
                         .clickable(enabled = ready && !lost) {
                             if (id == R.string.pty_ctrl || id == R.string.pty_alt) {
