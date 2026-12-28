@@ -53,7 +53,7 @@ class ChatSessionDrawerTest {
                         SessionGroup("two", "Second folder", 1, 0L),
                     )
                     key(generation) {
-                        Md3SessionDrawer {
+                        ChatDrawerSheet {
                             ChatSessionDrawer(ChatUiSnapshot(
                                 ChatState(loading = false, sessions = rows, groups = groups),
                                 ModelSelectionState(), ChatApprovalSettings(), ChatPersonaState(busy = false), "",
@@ -110,10 +110,7 @@ class ChatSessionDrawerTest {
                                 ChatApprovalSettings(), ChatPersonaState(busy = false), "",
                                 ChatDraftSnapshot("", emptyList(), null), 2), callbacks, true, { it() }, {})
                         }
-                        when (style) {
-                            UiStyle.HYPER -> MiuixSessionDrawer(content = content)
-                            UiStyle.MATERIAL3 -> Md3SessionDrawer(content = content)
-                        }
+                        ChatDrawerSheet(content = content)
                     }
                 }
             }
@@ -179,7 +176,7 @@ class ChatSessionDrawerTest {
             val callbacks = actions().copy(selectSession = { selected = it }, newSession = { created++ })
             view.setContent {
                 ThetaTheme {
-                    Md3SessionDrawer {
+                    ChatDrawerSheet {
                         ChatSessionDrawer(
                             ChatUiSnapshot(
                                 ChatState(
@@ -236,7 +233,7 @@ class ChatSessionDrawerTest {
             )
             view.setContent {
                 ThetaTheme {
-                    Md3SessionDrawer {
+                    ChatDrawerSheet {
                         ChatSessionDrawer(
                             ChatUiSnapshot(
                                 ChatState(
@@ -295,7 +292,7 @@ class ChatSessionDrawerTest {
             view.setContent {
                 ThetaTheme {
                     key(generation) {
-                        Md3SessionDrawer {
+                        ChatDrawerSheet {
                             ChatSessionDrawer(
                                 ChatUiSnapshot(
                                     ChatState(loading = false, sessions = emptyList()),

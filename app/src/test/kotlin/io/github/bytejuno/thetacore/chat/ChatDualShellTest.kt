@@ -486,7 +486,10 @@ class ChatDualShellTest {
         fun bounds(text: String) = rule.onNodeWithText(text).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val question = bounds("Prompt")
         val answer = bounds("Reply")
-        assertTrue(bounds(activity.getString(R.string.chat_you)).bottom <= question.top)
+        rule.onNodeWithText(activity.getString(R.string.chat_you), useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithText(activity.getString(R.string.app_name)).assertDoesNotExist()
+        rule.onNodeWithText("Prompt").assertHasClickAction()
+        assertTrue(question.width <= with(rule.density) { 200.dp.toPx() * .82f + 1f })
         assertTrue(question.left > answer.left && question.bottom <= answer.top)
         val copy = rule.onNodeWithContentDescription(activity.getString(R.string.chat_controls_copy))
             .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
@@ -494,6 +497,17 @@ class ChatDualShellTest {
         val timing = activity.getString(R.string.chat_turn_stats_cd, requireNotNull(formatTurnStatsPill(stats)))
         rule.onNodeWithContentDescription(timing).assertIsDisplayed().performClick()
         rule.onNodeWithText(activity.getString(R.string.chat_context_perf_title)).assertIsDisplayed()
+    }
+
+    @Test fun currentModelDoesNotRepeatInEveryAnswerButOlderModelsStayAttributed() = withActivity { activity, view ->
+        val answer = message(Role.ASSISTANT, textPart("Answer"))
+        var current by mutableStateOf(snapshot(ChatState(loading = false, sessionId = "models",
+            messages = listOf(answer), replyModels = mapOf(0L to "Alpha"))))
+        view.setContent { ThetaTheme { ChatMessage(answer, current, actions(), messageIndex = 0) } }
+        val name = activity.getString(R.string.app_name)
+        rule.onNodeWithText(activity.getString(R.string.chat_shell_assistant_model, name, "Alpha")).assertDoesNotExist()
+        rule.runOnIdle { current = current.copy(chat = current.chat.copy(replyModels = mapOf(0L to "Earlier"))) }
+        rule.onNodeWithText(activity.getString(R.string.chat_shell_assistant_model, name, "Earlier")).assertIsDisplayed()
     }
 
     @Test fun expandingLongPromptKeepsShortPartsAndDetachesFromTail() = withActivity { activity, view ->

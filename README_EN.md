@@ -29,7 +29,9 @@ If the provider connects but you cannot send a message, check that a chat model 
 | Goal | Where to start |
 |---|---|
 | Organize projects | Use **Groups** in the sidebar for project instructions, working directories and conversations. Tap a folder to toggle it. Theta remembers each group's state across restarts. At a window width of 600 dp or more, the sidebar can sit beside the conversation or collapse. |
-| Check usage | Open **Context & usage** to inspect requests and compaction. **Settings → Usage & cost** shows global token usage. Cost estimates use custom rates first, then manually synced `models.dev` rates and built-in rates. Check the provider's invoice for actual charges. |
+| Inspect a conversation | Tap **Conversation details** at the top right or swipe left on a phone. **Overview** shows usage and project files. **Tasks** contains the conversation goal, agent task board and pending work. **Tools** opens the terminal, plugins and settings. Swipe right to return to chat. |
+| Revise a sent message | Tap your message bubble and choose **Copy** or **Edit and resend**. Long-press the text to select a passage. |
+| Check usage | Open **Conversation details → Overview → Context & usage** to inspect requests and compaction. **Settings → Usage & cost** shows global token usage. Cost estimates use custom rates first, then manually synced `models.dev` rates and built-in rates. Check the provider's invoice for actual charges. |
 | Automate recurring work | In **Settings → Scheduled tasks**, choose a schedule or device event. Each task can have one sidebar timeline. Previewing a result keeps it out of the chat list. See [triggers, retention and troubleshooting](docs/AUTOMATION_EN.md). |
 | Wait for a result | A process exit, timer or local condition can wake the current conversation. Local polling uses no model tokens. Inference after wakeup can incur charges. |
 | Browse or control a device | Preview, expand or take over the shared browser in chat. Device control supports annotated screens, main and virtual displays, touch takeover and `present_to_user`. See [Screen tools](docs/SCREEN_TOOLS.md). |

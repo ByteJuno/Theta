@@ -57,7 +57,7 @@ internal fun MiuixChatShell(
                             ChatReadingFlow(snapshot, actions,
                                 listModifier = Modifier.captureThetaBackdrop(stageBackdrop),
                                 chromePadding = PaddingValues(top = with(density) { topHeight.toDp() },
-                                    bottom = with(density) { bottomHeight.toDp() } + blurOverhang, start = 16.dp, end = 16.dp),
+                                    bottom = with(density) { bottomHeight.toDp() } + blurOverhang, start = ChatReadingInset, end = ChatReadingInset),
                                 compact = compact)
                         }
                         ThetaProgressiveTopBarBackdrop(
@@ -68,7 +68,7 @@ internal fun MiuixChatShell(
                                 .semantics { contentDescription = strings.get(R.string.chat_shell_glass_top) },
                         ) {
                             Column(Modifier.fillMaxWidth().background(tokens.canvas.copy(alpha = 0.96f)).statusBarsPadding()) {
-                                MiuixChatTopBar(snapshot, actions, chatShellSessionEnabled(snapshot), openDrawer, openModel, actions.newSession, backdrop = stageBackdrop, sidebarDockedOpen = sidebarDockedOpen)
+                                MiuixChatTopBar(snapshot, actions, openDrawer, openModel, backdrop = stageBackdrop, sidebarDockedOpen = sidebarDockedOpen)
                                 LocalMemoryNoticeContent.current()
                             }
                         }
@@ -80,7 +80,7 @@ internal fun MiuixChatShell(
                                 currentSessionId = snapshot.chat.sessionId,
                                 isTurnActive = snapshot.chat.active,
                                 isAssistantStreamingText = snapshot.chat.draft.isNotEmpty(),
-                                modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp),
+                                modifier = Modifier.padding(horizontal = ChatComposerInset, vertical = ChatChromeGap),
                             )
                             ThetaProgressiveBottomBarBackdrop(
                                 backdrop = stageBackdrop,
@@ -88,7 +88,7 @@ internal fun MiuixChatShell(
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Box(
-                                    Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)
+                                    Modifier.navigationBarsPadding().padding(horizontal = ChatComposerInset, vertical = ChatChromeGap)
                                         .semantics { contentDescription = strings.get(R.string.chat_shell_glass_bottom) },
                                 ) {
                                     MiuixComposerCabin(compact, snapshot, actions, autoStartVoiceToken, openModel, glass = enableBlur, backdrop = stageBackdrop)

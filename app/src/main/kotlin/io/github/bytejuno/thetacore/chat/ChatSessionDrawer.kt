@@ -202,9 +202,9 @@ internal fun ColumnScope.ChatSessionDrawer(
                     style = MaterialTheme.typography.titleMedium, color = colors.primary)
                 ThetaTextButton(onClick = ::cancelSelection) { Text(strings.get(R.string.cancel)) }
             }
-        } else Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 8.dp)) {
+        } else Column(Modifier.padding(horizontal = ChatReadingInset).padding(bottom = 8.dp)) {
             Row(
-                Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                Modifier.fillMaxWidth().heightIn(min = ChatDrawerHeaderHeight),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThetaMascot(Modifier.size(38.dp), active = open && anyRunning)
@@ -1115,7 +1115,7 @@ private fun DrawerSearch(
 private enum class DrawerNavKey { SHORTCUTS, HISTORY_HEADING }
 
 @Composable
-private fun DrawerCircleIconButton(
+internal fun DrawerCircleIconButton(
     description: String,
     enabled: Boolean,
     size: androidx.compose.ui.unit.Dp,

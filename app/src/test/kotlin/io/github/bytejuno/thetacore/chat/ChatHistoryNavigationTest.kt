@@ -2,10 +2,26 @@ package io.github.bytejuno.thetacore.chat
 
 import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.agent.protocol.*
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.*
 import org.junit.Test
 
 class ChatHistoryNavigationTest {
+    @Test fun conversationGapsSeparateTurnsAndKeepProcessRowsTogether() {
+        val user = ReadingTimelineEntry.Single(0, Role.USER)
+        val answer = ReadingTimelineEntry.Single(1, Role.ASSISTANT)
+        val process = ReadingTimelineEntry.WorkGroup(listOf(2))
+        val state = ChatState(messages = listOf(message(Role.USER, textPart("Hello")),
+            message(Role.ASSISTANT, textPart("Reply")), message(Role.ASSISTANT, reasoningPart("Steps", null))))
+        assertEquals(0.dp, timelineGap(null, user, state, false))
+        assertEquals(8.dp, timelineGap(user, user, state, false))
+        assertEquals(8.dp, timelineGap(user, process, state, false))
+        assertEquals(0.dp, timelineGap(process, process, state, false))
+        assertEquals(8.dp, timelineGap(process, answer, state, false))
+        assertEquals(24.dp, timelineGap(answer, user, state, false))
+        assertEquals(16.dp, timelineGap(answer, user, state, true))
+    }
+
     private fun succeededRecord(binding: CallBinding, name: String) = InvocationRecord(
         2, 1,
         InvocationInput(BindingValue.copyOf(binding), "chain", "s", "run", "step", 0, "{}", null, false, Risk.READ, modelName = name),

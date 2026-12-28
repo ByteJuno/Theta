@@ -263,6 +263,7 @@ internal fun ChatMessageActions(
     actions: ChatUiActions,
     showTurnStats: Boolean = false,
     onEdit: (() -> Unit)? = null,
+    prompt: (@Composable (() -> Unit) -> Unit)? = null,
 ) {
     if (message.role !in setOf(Role.USER, Role.ASSISTANT)) return
     val strings = uiStrings()
@@ -299,7 +300,6 @@ internal fun ChatMessageActions(
     }
     // Let the whole timing label move to a second line before it crowds the actions.
     FlowRow(
-        modifier = if (isAssistant) Modifier.padding(top = 4.dp) else Modifier,
         itemVerticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -351,7 +351,8 @@ internal fun ChatMessageActions(
             }
         }
         Box {
-            ThetaIconButton(
+            if (prompt != null) prompt { menu = true }
+            else ThetaIconButton(
                 onClick = { menu = true },
                 modifier = Modifier.size(40.dp),
             ) {

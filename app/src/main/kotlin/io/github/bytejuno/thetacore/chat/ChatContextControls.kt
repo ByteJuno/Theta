@@ -332,7 +332,7 @@ internal fun ChatContextUsageButton(
     val ringColor = when {
         progress == null -> colors.onSurfaceVariant.copy(alpha = 0.45f)
         progress >= 0.92f -> colors.error
-        progress >= 0.75f -> colors.tertiary
+        progress >= CONTEXT_WARNING_RATIO -> colors.tertiary
         else -> colors.onSurfaceVariant.copy(alpha = 0.65f)
     }
     val trackColor = colors.onSurfaceVariant.copy(alpha = 0.16f)

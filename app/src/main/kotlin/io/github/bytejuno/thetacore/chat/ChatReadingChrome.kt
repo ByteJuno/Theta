@@ -9,7 +9,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
@@ -23,28 +25,15 @@ import io.github.bytejuno.thetacore.provider.availableChatModel
 import io.github.bytejuno.thetacore.provider.resolveModelBrand
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaMascot
-import io.github.bytejuno.thetacore.ui.theme.ThetaOverlayLayer
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
-import io.github.bytejuno.thetacore.ui.theme.rememberThetaSymbolVector
-import io.github.bytejuno.thetacore.ui.theme.thetaOpaquePopupVisuals
 import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
-import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
-import top.yukonga.miuix.kmp.glass.GlassTransformPopup
-import top.yukonga.miuix.kmp.glass.glassPopupAnchor
-import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
-import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
-import top.yukonga.miuix.kmp.icon.symbol.Edit
-import top.yukonga.miuix.kmp.icon.symbol.Folder
-import top.yukonga.miuix.kmp.icon.symbol.ListView
-import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.NewMessage
-import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.Sidebar
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
@@ -85,36 +74,22 @@ internal fun chatTopBarRoleTitle(snapshot: ChatUiSnapshot, defaultName: String):
 internal fun MiuixChatTopBar(
     snapshot: ChatUiSnapshot,
     actions: ChatUiActions,
-    enabled: Boolean,
     openDrawer: () -> Unit,
     openModel: () -> Unit,
-    newSession: () -> Unit,
     backdrop: Backdrop? = null,
     sidebarDockedOpen: Boolean = false,
 ) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
-    val isDark = colors.surface.luminance() < 0.5f
     val activeRef = snapshot.models.catalog.bindings.activeChatModelRef
     val model = snapshot.models.catalog.availableChatModel()
     val modelLabel = model?.label ?: strings.get(if (snapshot.models.loading) R.string.chat_models_loading else R.string.chat_profile_unconfigured)
     val otherRunning = !sidebarDockedOpen && snapshot.chat.activeSessionIds.any { it != snapshot.chat.sessionId }
     val roleTitle = chatTopBarRoleTitle(snapshot, strings.get(R.string.app_name))
-    var showMenu by remember { mutableStateOf(false) }
-    var archive by remember(snapshot.chat.sessionId) { mutableStateOf(false) }
-    var trail by remember(snapshot.chat.sessionId) { mutableStateOf(false) }
-    if (trail) TaskTrailSheet(snapshot.chat.taskTrail) { trail = false }
-    if (archive) ReplyArchiveSheet(snapshot.chat, actions) { archive = false }
-    val archiveVec = rememberThetaSymbolVector(MiuixIcons.Symbol.ListView)
-    val board = rememberTaskBoard(snapshot.chat, actions)
-    val inspector = LocalOpenInspector.current
-    val goal = rememberGoalSheet(snapshot.chat, actions)
-    val moreAnchor = rememberGlassPopupAnchor()
-
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(60.dp)
+            .heightIn(min = ChatBarHeight)
             .padding(horizontal = GlassTopAppBarDefaults.HorizontalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -154,7 +129,7 @@ internal fun MiuixChatTopBar(
                     .hyperPressScale(enabledModel, source)
                     .clickable(enabled = enabledModel, role = Role.Button, interactionSource = source, indication = null, onClick = openModel)
                     .widthIn(max = 228.dp)
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = 48.dp)
                     .padding(horizontal = 10.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -191,93 +166,49 @@ internal fun MiuixChatTopBar(
                 )
             }
         }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            if (board != null) SubagentBoardButton(snapshot.chat.sessionId, actions.subagentReports, board)
-            NewConversationButton(enabled, strings.get(R.string.chat_new), backdrop, newSession)
-            GlassIconButton(
-                onClick = { showMenu = true },
-                backdrop = backdrop,
-                modifier = Modifier.glassPopupAnchor(
-                    anchor = moreAnchor,
-                    cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
-                    floating = true,
-                ),
-            ) {
+        ChatTopBarActions(snapshot, actions, backdrop)
+    }
+}
+
+@Composable
+internal fun ChatTopBarActions(snapshot: ChatUiSnapshot, actions: ChatUiActions, backdrop: Backdrop? = null) {
+    val strings = uiStrings()
+    val hyper = LocalThetaThemeTokens.current.hyper
+    val open = LocalOpenInspector.current
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (hyper) 6.dp else 0.dp)) {
+        NewConversationButton(chatShellSessionEnabled(snapshot), strings.get(R.string.chat_new), backdrop, actions.newSession)
+        if (open != null) {
+            val counts = rememberBoardCounts(snapshot.chat.sessionId, actions.subagentReports)
+            val status = counts.description()
+            val icon: @Composable () -> Unit = {
                 Icon(
-                    painter = rememberSymbolPainter(MiuixIcons.Symbol.More),
-                    contentDescription = strings.get(R.string.chat_top_more_actions),
-                    modifier = Modifier.size(26.dp).glassPopupAnchorContent(moreAnchor),
-                    tint = colors.onSurface,
+                    painter = painterResource(R.drawable.ic_chat_inspector),
+                    contentDescription = strings.get(R.string.inspector_title),
+                    modifier = Modifier.size(if (hyper) 24.dp else 22.dp)
+                        .semantics { if (counts.active > 0) stateDescription = status },
+                    tint = MaterialTheme.colorScheme.onSurface,
                 )
+            }
+            Box(contentAlignment = Alignment.Center) {
+                if (hyper) GlassIconButton(onClick = open, backdrop = backdrop) { icon() }
+                else FilledTonalIconButton(onClick = open) { icon() }
+                if (counts.active > 0) {
+                    Badge(Modifier.align(Alignment.TopEnd).clearAndSetSemantics {},
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary) {
+                        Text(if (counts.active > 99) strings.get(R.string.subagents_many) else counts.active.toString())
+                    }
+                }
             }
         }
     }
+}
 
-    // Keep popup mounted so morph-back animation runs smoothly.
-    val newMsgVec = rememberThetaSymbolVector(MiuixIcons.Symbol.NewMessage)
-    val modelVec = rememberThetaSymbolVector(MiuixIcons.Symbol.Edit)
-    val workspaceVec = rememberThetaSymbolVector(MiuixIcons.Symbol.Folder)
-    val settingsVec = rememberThetaSymbolVector(MiuixIcons.Symbol.Settings)
-    val popupVisuals = thetaOpaquePopupVisuals(colors, isDark)
-    ThetaOverlayLayer {
-        GlassTransformPopup(
-            show = showMenu,
-            onDismissRequest = { showMenu = false },
-            anchor = moreAnchor,
-            backdrop = null,
-            visuals = popupVisuals,
-            anchorContent = {
-                Icon(
-                    painter = rememberSymbolPainter(MiuixIcons.Symbol.More),
-                    contentDescription = null,
-                    modifier = Modifier.size(26.dp),
-                    tint = colors.onSurface,
-                )
-            },
-        ) {
-            GlassPopupItem(
-                text = strings.get(R.string.chat_new),
-                icon = newMsgVec,
-                enabled = enabled,
-                onClick = { showMenu = false; newSession() },
-            )
-            GlassPopupItem(
-                text = strings.get(R.string.drawer_models),
-                icon = modelVec,
-                onClick = { showMenu = false; openModel() },
-            )
-            if (inspector != null) GlassPopupItem(text = strings.get(R.string.inspector_title), icon = archiveVec,
-                onClick = { showMenu = false; inspector() })
-            if (goal != null) GlassPopupItem(text = strings.get(R.string.goal_title), icon = archiveVec,
-                onClick = { showMenu = false; goal() })
-            if (board != null) GlassPopupItem(
-                text = strings.get(R.string.subagents_board), icon = archiveVec,
-                onClick = { showMenu = false; board() },
-            )
-            if (snapshot.chat.taskTrail.isNotEmpty()) GlassPopupItem(
-                text = strings.get(R.string.task_history_title), icon = archiveVec,
-                onClick = { showMenu = false; trail = true },
-            )
-            if (snapshot.chat.hasReplyArchive) GlassPopupItem(
-                text = strings.get(R.string.chat_reply_archive),
-                icon = archiveVec,
-                onClick = { showMenu = false; archive = true },
-            )
-            GlassPopupItem(
-                text = strings.get(R.string.drawer_workspace),
-                icon = workspaceVec,
-                onClick = { showMenu = false; actions.workspace() },
-            )
-            GlassPopupItem(
-                text = strings.get(R.string.chat_settings),
-                icon = settingsVec,
-                onClick = { showMenu = false; actions.settings() },
-            )
-        }
-    }
+// The current model is already in the toolbar. Keep attribution on replies from other models.
+internal fun ChatUiSnapshot.historicalModel(index: Int): String? {
+    val recorded = chat.replyModel(index) ?: return null
+    val current = models.catalog.availableChatModel()
+    return recorded.takeUnless { it == current?.modelId || it == current?.label }
 }
 
 internal val LocalStoryName = androidx.compose.runtime.compositionLocalOf<String?> { null }
@@ -286,6 +217,7 @@ internal val LocalStoryName = androidx.compose.runtime.compositionLocalOf<String
 internal fun ChatAssistantLabel(modelLabel: String? = null, active: Boolean = false) {
     val strings = uiStrings()
     val storyName = LocalStoryName.current
+    if (!active && storyName == null && modelLabel.isNullOrBlank()) return
     val appName = storyName ?: strings.get(R.string.app_name)
     val label = if (modelLabel.isNullOrBlank()) appName
         else strings.get(R.string.chat_shell_assistant_model, appName, modelLabel)

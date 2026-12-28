@@ -1,19 +1,13 @@
 package io.github.bytejuno.thetacore.chat
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.subagent.Subtask
@@ -22,32 +16,22 @@ import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
-// Count current and recent tasks, not historical receipts or other chats. Do not redraw on every pulse.
+internal data class BoardCounts(val total: Int = 0, val active: Int = 0) {
+    @Composable
+    fun description() = uiStrings().get(R.string.subagents_board_count, total, active)
+}
+
+// Subscribe only to this conversation. Changes in task output do not redraw the toolbar.
 @Composable
-internal fun SubagentBoardButton(session: String?, reports: SubagentReports?, open: () -> Unit) {
-    val board = reports?.board ?: return
-    if (session == null) return
-    key(session, reports) {
-        val counts by remember {
+internal fun rememberBoardCounts(session: String?, reports: SubagentReports?): BoardCounts {
+    val board = reports?.board ?: return BoardCounts()
+    if (session == null) return BoardCounts()
+    return key(session, reports) {
+        remember {
             board(session).map { batches ->
-                batches.values.sumOf { it.size } to batches.values.sumOf { it.count(Subtask::active) }
+                BoardCounts(batches.values.sumOf { it.size }, batches.values.sumOf { it.count(Subtask::active) })
             }.distinctUntilChanged()
-        }.collectAsState(0 to 0)
-        val (total, active) = counts
-        val strings = uiStrings()
-        val label = if (total == 0) strings.get(R.string.subagents_board)
-            else strings.get(R.string.subagents_board_count, total, active)
-        val colors = MaterialTheme.colorScheme
-        ThetaIconButton(onClick = open) {
-            Box(Modifier.size(36.dp).clearAndSetSemantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.ic_theta_agent), null, Modifier.size(22.dp))
-                if (total > 0) Text(if (total > 99) strings.get(R.string.subagents_many) else total.toString(),
-                    Modifier.align(Alignment.TopEnd).background(if (active > 0) colors.primary else colors.surfaceVariant, CircleShape)
-                        .padding(horizontal = 4.dp), maxLines = 1, style = MaterialTheme.typography.labelSmall,
-                    color = if (active > 0) colors.onPrimary else colors.onSurfaceVariant)
-                if (active > 0) Box(Modifier.align(Alignment.BottomEnd).size(7.dp).background(colors.primary, CircleShape))
-            }
-        }
+        }.collectAsState(BoardCounts()).value
     }
 }
 

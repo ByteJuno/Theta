@@ -1,5 +1,7 @@
 package io.github.bytejuno.thetacore.chat
 
+import io.github.bytejuno.thetacore.provider.availableChatModel
+import io.github.bytejuno.thetacore.provider.inferKnownContextWindow
 import io.github.bytejuno.thetacore.agent.protocol.ModelEvent
 import io.github.bytejuno.thetacore.agent.protocol.TokenUsage
 import io.github.bytejuno.thetacore.agent.run.RequestUsage
@@ -159,6 +161,21 @@ internal fun formatCompactTokens(tokens: Long, locale: Locale = Locale.ROOT): St
 
 internal fun formatExactTokens(tokens: Long, locale: Locale = Locale.getDefault()): String =
     NumberFormat.getIntegerInstance(locale).format(tokens.coerceAtLeast(0L))
+
+internal const val CONTEXT_WARNING_RATIO = .75f
+
+// The composer and inspector must use the same request, fallback window and compaction rules.
+internal val ChatState.contextStats: ChatUsageStats
+    get() = if (requests.items.isEmpty() && usageStats.lastInputTokens == null && lastInputTokens != null)
+        usageStats.copy(lastInputTokens = lastInputTokens) else usageStats
+
+internal val ChatUiSnapshot.contextWindow: Long?
+    get() = chat.contextWindowTokens ?: models.catalog.availableChatModel()?.let {
+        it.contextWindow?.toLong() ?: inferKnownContextWindow(it.modelId)?.toLong()
+    }
+
+internal val ChatState.canCompactContext: Boolean
+    get() = !active && !pending && !loading && !compacting && messages.size >= 2
 
 internal fun formatContextSummary(tokens: Long?, window: Long?): String? {
     if (tokens == null) return null

@@ -164,7 +164,7 @@ class ChatControlSurfacesTest {
             node(R.string.chat_image_take_photo).assertIsDisplayed()
             click(node(R.string.document_choose))
             rule.runOnIdle { assertTrue(pickedFile) }
-            click(rule.onNodeWithContentDescription(activity.getString(R.string.chat_message_actions)).performScrollTo())
+            click(rule.onNodeWithText("typo").performScrollTo())
             click(node(R.string.chat_controls_edit_resend))
             val editor = rule.onNode(hasSetTextAction() and hasText("typo")).performScrollTo()
             editor.assertIsDisplayed()
@@ -256,8 +256,8 @@ class ChatControlSurfacesTest {
                 MaterialTheme { Column { ChatReadingFlow(snapshot, actions) } }
             }
             val menus = rule.onAllNodesWithContentDescription(activity.getString(R.string.chat_message_actions))
-            menus.assertCountEquals(2)
-            rule.onNodeWithText("Check the time").assertIsDisplayed()
+            menus.assertCountEquals(1)
+            rule.onNodeWithText("Check the time").assertIsDisplayed().assertHasClickAction()
             val pendingPill = rule.onNodeWithText(
                 activity.getString(R.string.chat_tool_capsule, activity.getString(R.string.chat_builtin_clock), activity.getString(R.string.chat_tool_pending)),
             )
@@ -273,14 +273,14 @@ class ChatControlSurfacesTest {
                 chat = chat.copy(historyRevision = 2, messages = listOf(user, call, result, opaque,
                     message(Role.ASSISTANT, textPart("It is noon."))))
             }
-            menus[1].performClick()
+            menus[0].performClick()
             rule.onNodeWithText(activity.getString(R.string.chat_controls_regenerate)).assertIsEnabled().performClick()
             rule.runOnIdle {
                 assertEquals(ChatForkPoint("s", 2, 4, Role.ASSISTANT), selected)
                 chat = chat.copy(messages = listOf(user, call, reply))
             }
             assertEquals(replyTop, replyNode.fetchSemanticsNode().boundsInRoot.top, 0f)
-            menus[1].performClick()
+            menus[0].performClick()
             rule.onNodeWithText(activity.getString(R.string.chat_controls_regenerate)).assertIsDisplayed()
         } finally { controller.pause().stop().destroy() }
     }
@@ -365,7 +365,8 @@ class ChatControlSurfacesTest {
             view.setContent {
                 MaterialTheme { Box { Column(Modifier.width(264.dp)) { ChatMessage(prompt, snapshot, actions()) } } }
             }
-            rule.onNodeWithContentDescription(activity.getString(R.string.chat_message_actions)).performClick()
+            rule.onNodeWithText("Original question").performTouchInput { click() }
+            rule.onNodeWithText(activity.getString(R.string.chat_controls_copy)).assertIsDisplayed()
             rule.onNodeWithText(activity.getString(R.string.chat_controls_edit_resend)).performClick()
             val original = rule.onNode(hasText("Original question") and !hasSetTextAction()).fetchSemanticsNode().boundsInRoot
             val field = rule.onNode(hasSetTextAction()).assertIsDisplayed().fetchSemanticsNode().boundsInRoot

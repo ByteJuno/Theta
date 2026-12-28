@@ -142,13 +142,14 @@ class LiquidGlassAndTypographyTest {
         assertFalse(light.bodyInk == dark.bodyInk)
     }
 
-    @Test fun miuixTopBarMoreButtonOpensGlassTransformPopupAndTriggersAction() = withHyperActivity { activity, view ->
+    @Test fun miuixTopBarOpensInspectorAndNavigatesToSettings() = withHyperActivity { activity, view ->
         var settingsOpened = 0
         val callbacks = actions().copy(settings = { settingsOpened++ })
         view.setContent { ThetaTheme { DefaultChatSurface(snapshot(), callbacks) } }
-        rule.onNodeWithContentDescription(activity.getString(R.string.chat_top_more_actions))
+        rule.onNodeWithContentDescription(activity.getString(R.string.inspector_title))
             .assertIsDisplayed()
             .performClick()
+        rule.onNodeWithText(activity.getString(R.string.inspector_tools)).assertIsDisplayed().performClick()
         rule.onAllNodesWithText(activity.getString(R.string.chat_settings))
             .onLast()
             .assertIsDisplayed()

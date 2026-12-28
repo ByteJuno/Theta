@@ -117,9 +117,6 @@ internal fun ChatComposerContent(
     val activeRef = snapshot.models.catalog.bindings.activeChatModelRef
     val activeProvider = snapshot.models.catalog.providers.firstOrNull { it.connection.providerId == activeRef?.providerId }
     val activeModel = snapshot.models.catalog.availableChatModel()
-    val effectiveWindow = state.contextWindowTokens
-        ?: activeModel?.contextWindow?.toLong()
-        ?: activeModel?.modelId?.let { io.github.bytejuno.thetacore.provider.inferKnownContextWindow(it) }?.toLong()
     val reasoningChoices = remember(activeProvider?.connection?.protocol, activeModel?.modelId, activeModel?.reasoningLevels, activeModel?.parameters?.reasoningLevel) {
         if (activeProvider == null || activeModel == null) {
             emptyList()
@@ -357,7 +354,9 @@ internal fun ChatComposerContent(
             .onGloballyPositioned { composerTopInWindowPx.intValue = it.positionInWindow().y.roundToInt() }
             .padding(horizontal = 8.dp, vertical = 4.dp),
     ) {
-            if (!compact && state.chatGoal != null) ChatGoalStrip(state, actions)
+            if (!compact && state.chatGoal != null &&
+                (state.chatGoal.phase != io.github.bytejuno.thetacore.agent.run.GoalPhase.COMPLETED || LocalOpenInspector.current == null)
+            ) ChatGoalStrip(state, actions)
             io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayChatStatus(state.executionId, compact = compact)
             ThetaExpandable(state.queued != null, Modifier.weight(1f, fill = false)) {
                 Column(Modifier.heightIn(max = if (compact) 120.dp else 240.dp)
@@ -612,17 +611,18 @@ internal fun ChatComposerContent(
                             )
                         }
                     }
-                    val effectiveStats = if (state.requests.items.isEmpty() && state.usageStats.lastInputTokens == null && state.lastInputTokens != null) {
-                        state.usageStats.copy(lastInputTokens = state.lastInputTokens)
-                    } else state.usageStats
-                    if (!compact && state.messages.isNotEmpty() && (effectiveStats.contextTokens != null || state.compacting)) {
+                    val effectiveStats = state.contextStats
+                    val window = snapshot.contextWindow
+                    val showUsage = state.compacting || (effectiveStats.contextTokens != null &&
+                        (LocalOpenInspector.current == null || (effectiveStats.progress(window) ?: 0f) >= CONTEXT_WARNING_RATIO))
+                    if (!compact && state.messages.isNotEmpty() && showUsage) {
                         ChatContextUsageButton(
                             state = state,
                             actions = actions,
                             stats = effectiveStats,
-                            contextWindow = effectiveWindow,
+                            contextWindow = window,
                             compacting = state.compacting,
-                            canCompact = !state.active && !state.pending && !state.loading && state.messages.size >= 2,
+                            canCompact = state.canCompactContext,
                         )
                     }
                     val voicePref = io.github.bytejuno.thetacore.voice.voicePreference(io.github.bytejuno.thetacore.voice.voiceStore())

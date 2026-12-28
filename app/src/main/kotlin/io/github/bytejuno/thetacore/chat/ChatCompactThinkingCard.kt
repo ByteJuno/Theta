@@ -142,7 +142,7 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
     }
     ChatAssistantBody {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (showAssistantLabel) ChatAssistantLabel(state.replyModel(indices.first()), active = (activeAssistant && !requiresAction) || working)
+            if (showAssistantLabel) ChatAssistantLabel(snapshot.historicalModel(indices.first()), active = (activeAssistant && !requiresAction) || working)
             if (parts.size == 1 && calls.size == 1) {
                 ChatStepTimeline(parts, snapshot, actions, inlineSummary = true)
                 return@Column
