@@ -1,0 +1,7 @@
+<resources>
+    <string name="focus_open_code">全屏阅读代码</string>
+    <string name="focus_open_table">逐行阅读</string>
+    <string name="focus_table">表格</string>
+    <string name="focus_table_row">第 %1$d 行，共 %2$d 行</string>
+    <string name="focus_copy_table">复制表格</string>
+</resources>

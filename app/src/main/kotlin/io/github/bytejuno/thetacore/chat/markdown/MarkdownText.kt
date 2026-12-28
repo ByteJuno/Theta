@@ -12,6 +12,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -26,6 +27,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.CollectionInfo
 import androidx.compose.ui.semantics.collectionInfo
@@ -237,15 +240,19 @@ private fun tableColumnWidths(block: MarkdownBlock.Table): List<Dp> {
 }
 
 /** Read the offset only while drawing, so sideways drags don't recompose the document. */
-internal fun Modifier.markdownOverflow(state: ScrollState, color: Color): Modifier = drawWithContent {
+internal fun Modifier.markdownOverflow(state: ScrollState, color: Color, vertical: Boolean = false): Modifier = drawWithContent {
     drawContent()
     val overflow = state.maxValue
-    if (overflow > 0 && overflow != Int.MAX_VALUE && size.width > 0f) {
-        val thumb = (size.width * size.width / (size.width + overflow)).coerceAtLeast(16.dp.toPx()).coerceAtMost(size.width)
+    val length = if (vertical) size.height else size.width
+    if (overflow > 0 && overflow != Int.MAX_VALUE && length > 0f) {
+        val thumb = (length * length / (length + overflow)).coerceAtLeast(16.dp.toPx()).coerceAtMost(length)
         val fraction = state.value.toFloat() / overflow
-        val x = (size.width - thumb) * if (layoutDirection == LayoutDirection.Ltr) fraction else 1f - fraction
+        val ltr = layoutDirection == LayoutDirection.Ltr
+        val start = (length - thumb) * if (vertical || ltr) fraction else 1f - fraction
+        val x = if (ltr) size.width - 3.dp.toPx() else 3.dp.toPx()
         val y = size.height - 3.dp.toPx()
-        drawLine(color, Offset(x, y), Offset(x + thumb, y), 2.dp.toPx())
+        if (vertical) drawLine(color, Offset(x, start), Offset(x, start + thumb), 2.dp.toPx())
+        else drawLine(color, Offset(start, y), Offset(start + thumb, y), 2.dp.toPx())
     }
 }
 
@@ -260,51 +267,96 @@ private fun MarkdownTable(block: MarkdownBlock.Table, mdStyle: ThetaMarkdownStyl
             // Share surplus space across columns, but keep wide tables scrollable.
             val totalWidth = if (constraints.hasBoundedWidth) maxOf(maxWidth, naturalWidth) else naturalWidth
             val scroll = rememberScrollState()
-            Column(Modifier.markdownOverflow(scroll, mdStyle.markerInk).horizontalScroll(scroll).semantics {
-                collectionInfo = CollectionInfo(block.rows.size + if (block.headers.isEmpty()) 0 else 1, widths.size)
-            }) {
-                if (block.headers.isNotEmpty()) {
-                    Row(
-                        Modifier.width(totalWidth).background(mdStyle.tableHeaderBackground),
-                    ) {
-                        widths.forEachIndexed { col, width ->
-                            val cell = block.headers.getOrNull(col)
-                            Box(Modifier.weight(width.value).padding(horizontal = 12.dp, vertical = 10.dp)) {
-                                if (cell != null) {
-                                    Text(
-                                        rememberMarkdownAnnotatedString(cell.runs, mdStyle),
-                                        style = mdStyle.tableHeader,
-                                        color = mdStyle.strongInk,
-                                        textAlign = cell.alignment.toTextAlign(),
-                                        modifier = Modifier.fillMaxWidth().semantics { heading() },
-                                    )
-                                }
-                            }
+            val wide = constraints.hasBoundedWidth && naturalWidth > maxWidth
+            var reading by remember { mutableStateOf(false) }
+            if (reading) TableReader(block, mdStyle) { reading = false }
+            Column(Modifier.fillMaxWidth()) {
+                if (wide) DisableSelection {
+                    ThetaTextButton({ reading = true }, modifier = Modifier.align(Alignment.End)) {
+                        Icon(painterResource(R.drawable.ic_quick_expand), null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(uiStrings().get(R.string.focus_open_table), style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                TableGrid(block, mdStyle, widths, totalWidth, scroll)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TableGrid(block: MarkdownBlock.Table, mdStyle: ThetaMarkdownStyle, widths: List<Dp>, totalWidth: Dp, scroll: ScrollState) {
+    Column(Modifier.markdownOverflow(scroll, mdStyle.markerInk).horizontalScroll(scroll).semantics {
+        collectionInfo = CollectionInfo(block.rows.size + if (block.headers.isEmpty()) 0 else 1, widths.size)
+    }) {
+        if (block.headers.isNotEmpty()) {
+            Row(
+                Modifier.width(totalWidth).background(mdStyle.tableHeaderBackground),
+            ) {
+                widths.forEachIndexed { col, width ->
+                    val cell = block.headers.getOrNull(col)
+                    Box(Modifier.weight(width.value).padding(horizontal = 12.dp, vertical = 10.dp)) {
+                        if (cell != null) {
+                            Text(
+                                rememberMarkdownAnnotatedString(cell.runs, mdStyle),
+                                style = mdStyle.tableHeader,
+                                color = mdStyle.strongInk,
+                                textAlign = cell.alignment.toTextAlign(),
+                                modifier = Modifier.fillMaxWidth().semantics { heading() },
+                            )
                         }
                     }
-                    ThetaDivider(Modifier.width(totalWidth), color = mdStyle.borderColor)
                 }
-                block.rows.forEachIndexed { rowIndex, row ->
-                    if (rowIndex > 0) {
-                        ThetaDivider(Modifier.width(totalWidth), color = mdStyle.borderColor.copy(alpha = mdStyle.borderColor.alpha * 0.7f))
+            }
+            ThetaDivider(Modifier.width(totalWidth), color = mdStyle.borderColor)
+        }
+        block.rows.forEachIndexed { rowIndex, row ->
+            if (rowIndex > 0) {
+                ThetaDivider(Modifier.width(totalWidth), color = mdStyle.borderColor.copy(alpha = mdStyle.borderColor.alpha * 0.7f))
+            }
+            Row(
+                Modifier.width(totalWidth)
+                    .background(if (rowIndex % 2 == 1) mdStyle.tableStripeBackground else Color.Transparent),
+            ) {
+                widths.forEachIndexed { col, width ->
+                    val cell = row.getOrNull(col)
+                    Box(Modifier.weight(width.value).padding(horizontal = 12.dp, vertical = 10.dp)) {
+                        if (cell != null) {
+                            Text(
+                                rememberMarkdownAnnotatedString(cell.runs, mdStyle),
+                                style = mdStyle.tableBody,
+                                color = mdStyle.bodyInk,
+                                textAlign = cell.alignment.toTextAlign(),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
-                    Row(
-                        Modifier.width(totalWidth)
-                            .background(if (rowIndex % 2 == 1) mdStyle.tableStripeBackground else Color.Transparent),
-                    ) {
-                        widths.forEachIndexed { col, width ->
-                            val cell = row.getOrNull(col)
-                            Box(Modifier.weight(width.value).padding(horizontal = 12.dp, vertical = 10.dp)) {
-                                if (cell != null) {
-                                    Text(
-                                        rememberMarkdownAnnotatedString(cell.runs, mdStyle),
-                                        style = mdStyle.tableBody,
-                                        color = mdStyle.bodyInk,
-                                        textAlign = cell.alignment.toTextAlign(),
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                }
-                            }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TableReader(block: MarkdownBlock.Table, style: ThetaMarkdownStyle, close: () -> Unit) {
+    val strings = uiStrings()
+    MarkdownFocusReader(strings.get(R.string.focus_table), strings.get(R.string.focus_copy_table),
+        { block.visibleTableText() }, close) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Repeat column names per record so large text needs no horizontal panning.
+            items(maxOf(1, block.rows.size)) { index ->
+                val row = block.rows.getOrNull(index).orEmpty()
+                if (index > 0) ThetaDivider(Modifier.padding(vertical = 8.dp))
+                if (block.rows.isNotEmpty()) Text(strings.get(R.string.focus_table_row, index + 1, block.rows.size),
+                    Modifier.semantics { heading() }, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                repeat(maxOf(block.headers.size, row.size)) { col ->
+                    Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                        block.headers.getOrNull(col)?.let {
+                            Text(rememberMarkdownAnnotatedString(it.runs, style), style = style.tableHeader, color = style.strongInk)
+                        }
+                        row.getOrNull(col)?.let {
+                            Text(rememberMarkdownAnnotatedString(it.runs, style), style = style.tableBody, color = style.bodyInk)
                         }
                     }
                 }

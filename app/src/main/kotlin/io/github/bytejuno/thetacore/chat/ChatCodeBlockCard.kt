@@ -15,9 +15,9 @@ import top.yukonga.miuix.kmp.icon.symbol.Copy
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
+import io.github.bytejuno.thetacore.chat.markdown.MarkdownFocusReader
+import io.github.bytejuno.thetacore.chat.markdown.copyMarkdownText
+import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -27,7 +27,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -55,6 +59,16 @@ internal fun ChatCodeBlockCard(block: MarkdownBlock.Code) {
     val copyLabel = strings.get(R.string.markdown_copy_code)
     val copyFailed = strings.get(R.string.markdown_copy_failed)
     val chunks = remember(block.text) { markdownCodeChunks(block.text) }
+    val language = block.language.ifBlank { strings.get(R.string.markdown_code) }
+    var reading by remember { mutableStateOf(false) }
+    val height = LocalWindowInfo.current.containerSize.height
+    val limit = with(LocalDensity.current) { (height.toDp() * 0.32f).coerceIn(120.dp, 264.dp) }
+    if (reading) MarkdownFocusReader(language, copyLabel, { block.text }, { reading = false }) {
+        // Wrap in the reader, but preserve original line widths and sideways scrolling inline.
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
+            items(chunks.size) { index -> Text(chunks[index], style = mdStyle.code, color = mdStyle.bodyInk) }
+        }
+    }
     val content: @Composable () -> Unit = {
         Column {
             DisableSelection {
@@ -64,21 +78,22 @@ internal fun ChatCodeBlockCard(block: MarkdownBlock.Code) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        block.language.ifBlank { strings.get(R.string.markdown_code) },
+                        language,
                         modifier = Modifier.weight(1f),
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.labelMedium.copy(lineHeightStyle = EditorialLineHeightStyle),
                         fontFamily = ThetaMonospace,
                         color = colors.onSurfaceVariant,
                     )
+                    ThetaIconButton({ reading = true }) {
+                        Icon(painterResource(R.drawable.ic_quick_expand), strings.get(R.string.focus_open_code),
+                            Modifier.size(18.dp), tint = colors.primary)
+                    }
                     Row(
                         modifier = Modifier.hyperPressScale(true, copySource).clip(thetaShape(Corner.TAG))
                             .clickable(role = Role.Button, interactionSource = copySource,
                                 indication = if (tokens.hyper) null else ripple()) {
-                            copied = runCatching {
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                clipboard.setPrimaryClip(ClipData.newPlainText(copyLabel, block.text))
-                            }.isSuccess
+                            copied = copyMarkdownText(context, copyLabel, block.text)
                             if (!copied) Toast.makeText(context, copyFailed, Toast.LENGTH_SHORT).show()
                         }.sizeIn(minWidth = 48.dp, minHeight = 48.dp).padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -95,10 +110,14 @@ internal fun ChatCodeBlockCard(block: MarkdownBlock.Code) {
                 }
             }
             val scroll = rememberScrollState()
-            Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp).markdownOverflow(scroll, mdStyle.markerInk)
-                .horizontalScroll(scroll).padding(horizontal = 10.dp, vertical = 12.dp)) {
-                chunks.forEach { chunk ->
-                    Text(chunk, style = mdStyle.code, color = mdStyle.bodyInk, softWrap = false)
+            val vertical = rememberScrollState()
+            Box(Modifier.fillMaxWidth().heightIn(max = limit).padding(horizontal = 4.dp)
+                .markdownOverflow(vertical, mdStyle.markerInk, vertical = true).markdownOverflow(scroll, mdStyle.markerInk)
+                .verticalScroll(vertical)) {
+                Column(Modifier.fillMaxWidth().horizontalScroll(scroll).padding(horizontal = 10.dp, vertical = 12.dp)) {
+                    chunks.forEach { chunk ->
+                        Text(chunk, style = mdStyle.code, color = mdStyle.bodyInk, softWrap = false)
+                    }
                 }
             }
         }
