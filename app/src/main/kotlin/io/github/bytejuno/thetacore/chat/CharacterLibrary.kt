@@ -4,10 +4,13 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -16,6 +19,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -32,14 +38,15 @@ import io.github.bytejuno.thetacore.settings.SettingsEmptyStateCard
 import io.github.bytejuno.thetacore.settings.SettingsHeaderIconAction
 import io.github.bytejuno.thetacore.settings.ToolsPage
 import io.github.bytejuno.thetacore.settings.settingsContentInset
+import io.github.bytejuno.thetacore.settings.settingsGridColumns
 import io.github.bytejuno.thetacore.ui.theme.*
 import io.github.bytejuno.thetacore.uiStrings
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.File
 
 internal class CharacterLibraryActions(
     val list: suspend () -> List<LocalCharacter>,
@@ -248,7 +255,7 @@ internal fun CharacterLibraryTabContent(
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val contentWidth = (maxWidth - sidePadding * 2).coerceAtLeast(0.dp)
             LazyVerticalGrid(
-                GridCells.Fixed((contentWidth / 180.dp).toInt().coerceIn(2, 4)),
+                GridCells.Fixed(settingsGridColumns(contentWidth, 176.dp)),
                 state = state.grid,
                 contentPadding = PaddingValues(start = sidePadding, end = sidePadding, bottom = 20.dp, top = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -428,6 +435,9 @@ private fun CharacterTile(
     }
     val tokens = LocalThetaThemeTokens.current
     val source = remember(item.id) { MutableInteractionSource() }
+    val subtitle = card.tags.take(3).joinToString(strings.get(R.string.character_tag_separator)).ifBlank {
+        card.description.ifBlank { card.scenario.ifBlank { card.author } }
+    }
     SettingsCard(modifier = Modifier.hyperPressScale(enabled, source)) {
         Box(
             Modifier.fillMaxWidth().clickable(
@@ -438,21 +448,41 @@ private fun CharacterTile(
                 onClick = open,
             ),
         ) {
-            Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 20.dp, bottom = 16.dp),
+            if (tokens.hyper) {
+                val cover = rememberPortrait(portrait)
+                Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(colors.secondaryContainer)) {
+                    if (cover != null) {
+                        Image(cover, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                    } else {
+                        StoryAvatar(card.name, null, Modifier.align(Alignment.Center).offset(y = (-16).dp).size(64.dp))
+                    }
+                    Column(
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .78f))))
+                            .padding(start = 12.dp, end = 12.dp, top = 36.dp, bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(card.name, color = Color.White, style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall,
+                            color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            } else Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 20.dp, bottom = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 CharacterAvatar(card.name, portrait, Modifier.size(64.dp))
                 Text(card.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val subtitle = card.tags.take(3).joinToString(strings.get(R.string.character_tag_separator)).ifBlank {
-                    card.description.ifBlank { card.scenario.ifBlank { card.author } }
-                }
                 if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             ThetaIconButton(onClick = favorite, modifier = Modifier.align(Alignment.TopEnd), enabled = enabled) {
                 Icon(painterResource(R.drawable.ic_character_heart),
                     strings.get(if (item.favorite) R.string.character_unfavorite else R.string.character_favorite),
-                    tint = if (item.favorite) colors.primary else colors.onSurfaceVariant.copy(alpha = 0.65f))
+                    modifier = if (tokens.hyper) Modifier.size(36.dp)
+                        .background(colors.surface.copy(alpha = .94f), CircleShape)
+                        .padding(7.dp) else Modifier,
+                    tint = if (item.favorite) colors.primary else colors.onSurfaceVariant)
             }
         }
     }

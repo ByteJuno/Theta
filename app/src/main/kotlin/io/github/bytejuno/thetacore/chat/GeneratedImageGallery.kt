@@ -103,7 +103,7 @@ internal fun GeneratedImageGalleryScreen(
         val sidePadding = settingsContentInset()
         if (images == null && !failed) ThetaLinearProgress(Modifier.fillMaxWidth())
         else if (failed || images.isNullOrEmpty()) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(start = sidePadding, end = sidePadding, top = 8.dp, bottom = 16.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(start = sidePadding, end = sidePadding, top = 4.dp, bottom = 24.dp)) {
                 SettingsEmptyStateCard(R.drawable.ic_chat_gallery,
                     strings.get(if (failed) R.string.gallery_unavailable else R.string.gallery_empty),
                     strings.get(if (failed) R.string.gallery_load_failed else R.string.gallery_empty_hint),
@@ -125,9 +125,9 @@ internal fun GeneratedImageGalleryScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val contentWidth = (maxWidth - sidePadding * 2).coerceAtLeast(0.dp)
-                    LazyVerticalGrid(GridCells.Fixed((contentWidth / 165.dp).toInt().coerceIn(2, 4)),
+                    LazyVerticalGrid(GridCells.Fixed(settingsGridColumns(contentWidth, 172.dp)),
                         state = grid, contentPadding = PaddingValues(start = sidePadding, end = sidePadding, bottom = 20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        verticalArrangement = Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(matches, key = { it.key }) { item ->
                             GalleryTile(source, item, open = { focus.clearFocus(); preview = item.key }, delete = { remove(item) })
                         }

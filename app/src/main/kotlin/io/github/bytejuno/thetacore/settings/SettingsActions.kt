@@ -66,7 +66,7 @@ internal fun AddAction(label: Int, enabled: Boolean, onClick: () -> Unit) {
             Icon(
                 painter = rememberSymbolPainter(MiuixIcons.Symbol.Add),
                 contentDescription = uiStrings().get(label),
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(28.dp),
                 tint = colors.onSurface.copy(alpha = if (enabled) 1f else 0.38f),
             )
         }
@@ -170,7 +170,7 @@ internal fun SettingsHeaderIconAction(
             Icon(
                 painter = rememberSymbolPainter(symbol),
                 contentDescription = description,
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(28.dp),
                 tint = if (enabled) colors.onSurface else colors.disabledContentColor,
             )
         }
@@ -218,7 +218,7 @@ internal fun ItemMenu(description: String, actions: List<ItemAction>, inTopBar: 
                 Icon(
                     painter = rememberSymbolPainter(MiuixIcons.Symbol.More),
                     contentDescription = description,
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(28.dp),
                     tint = MaterialTheme.colorScheme.onSurface,
                 )
             }

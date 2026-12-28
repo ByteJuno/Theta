@@ -11,10 +11,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.VisualTransformation
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
+import io.github.bytejuno.thetacore.settings.SettingsItemGroup
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.browser.BrowserRuntime
 import io.github.bytejuno.thetacore.settings.SettingsCard
-import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsHeaderTextAction
 import io.github.bytejuno.thetacore.settings.SettingsPage
 import io.github.bytejuno.thetacore.settings.SettingsRadioRow
@@ -116,27 +116,25 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
             }
         }
         SettingsSectionTitle(strings.get(R.string.batch_d_web_backend))
-        SettingsCard {
-            SearchBackend.entries.forEachIndexed { index, option ->
-                SettingsRadioRow(
-                    label = strings.get(when (option) {
-                        SearchBackend.DUCKDUCKGO -> R.string.web_default
-                        SearchBackend.SEARXNG -> R.string.web_searxng
-                        SearchBackend.BRAVE -> R.string.web_brave
-                        SearchBackend.TAVILY -> R.string.web_tavily
-                    }),
-                    subtitle = strings.get(when (option) {
-                        SearchBackend.DUCKDUCKGO -> R.string.web_default_subtitle
-                        SearchBackend.SEARXNG -> R.string.web_searxng_subtitle
-                        SearchBackend.BRAVE -> R.string.web_brave_subtitle
-                        SearchBackend.TAVILY -> R.string.web_tavily_subtitle
-                    }),
-                    selected = backend == option,
-                    enabled = !loading && !busy,
-                    onClick = { backend = option; key = "" },
-                )
-                if (index < SearchBackend.entries.lastIndex) SettingsCardDivider()
-            }
+        SettingsItemGroup(SearchBackend.entries.size) { index ->
+            val option = SearchBackend.entries[index]
+            SettingsRadioRow(
+                label = strings.get(when (option) {
+                    SearchBackend.DUCKDUCKGO -> R.string.web_default
+                    SearchBackend.SEARXNG -> R.string.web_searxng
+                    SearchBackend.BRAVE -> R.string.web_brave
+                    SearchBackend.TAVILY -> R.string.web_tavily
+                }),
+                subtitle = strings.get(when (option) {
+                    SearchBackend.DUCKDUCKGO -> R.string.web_default_subtitle
+                    SearchBackend.SEARXNG -> R.string.web_searxng_subtitle
+                    SearchBackend.BRAVE -> R.string.web_brave_subtitle
+                    SearchBackend.TAVILY -> R.string.web_tavily_subtitle
+                }),
+                selected = backend == option,
+                enabled = !loading && !busy,
+                onClick = { backend = option; key = "" },
+            )
         }
         SettingsSectionTitle(strings.get(R.string.batch_d_web_configuration))
         SettingsCard {

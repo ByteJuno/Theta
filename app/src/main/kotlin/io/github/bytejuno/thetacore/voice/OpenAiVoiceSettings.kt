@@ -1,31 +1,31 @@
 package io.github.bytejuno.thetacore.voice
 
-import io.github.bytejuno.thetacore.ui.theme.ThetaSecretTextField
-import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
-import io.github.bytejuno.thetacore.settings.SettingsLink
-import io.github.bytejuno.thetacore.settings.SettingsHintText
 import io.github.bytejuno.thetacore.settings.SettingsChoiceTiles
+import io.github.bytejuno.thetacore.settings.SettingsHintText
+import io.github.bytejuno.thetacore.settings.SettingsLink
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
-import io.github.bytejuno.thetacore.ui.theme.ThetaBottomSheet
-import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
-import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
-import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
+import io.github.bytejuno.thetacore.settings.ToolsPage
+import io.github.bytejuno.thetacore.settings.settingsContentInset
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
+import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaSecretTextField
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -40,22 +40,18 @@ internal fun remoteVoiceState(): VoiceConfigState {
 }
 
 @Composable
-internal fun OpenAiVoiceSettings(state: VoiceConfigState, onOpen: () -> Unit,
+internal fun VoiceServiceEditor(state: VoiceConfigState, service: VoiceService, close: () -> Unit,
     sample: String, rate: Float, canPreview: Boolean) {
     val context = LocalContext.current.applicationContext
     val store = remember(context) { OpenAiVoiceConfigStore.forContext(context) }
-    OpenAiVoiceSettingsContent(state, onOpen, sample, rate, canPreview) { service, revision, config, replacement ->
-        withContext(Dispatchers.IO) { store.save(service, config, replacement, revision) }
+    VoiceServicePage(state, service, close, sample, rate, canPreview) { target, revision, config, replacement ->
+        withContext(Dispatchers.IO) { store.save(target, config, replacement, revision) }
     }
 }
 
 @Composable
-internal fun OpenAiVoiceSettingsContent(state: VoiceConfigState, onOpen: () -> Unit = {},
-    sample: String? = null, rate: Float = 1f, canPreview: Boolean = true,
-    save: suspend (VoiceService, Long, OpenAiVoiceConfig, String?) -> Unit,
-) {
+internal fun VoiceServiceLinks(state: VoiceConfigState, open: (VoiceService) -> Unit) {
     val strings = uiStrings()
-    var editing by remember { mutableStateOf<VoiceService?>(null) }
     SettingsSectionTitle(strings.get(R.string.voice_engines_title))
     SettingsCard {
         VoiceService.entries.forEachIndexed { index, service ->
@@ -66,21 +62,22 @@ internal fun OpenAiVoiceSettingsContent(state: VoiceConfigState, onOpen: () -> U
                 strings.get(R.string.voice_engine_system)
             else if (service == VoiceService.INPUT) config.asrModel
             else strings.get(R.string.voice_reading_service_summary, config.ttsModel, config.ttsVoice)
-            SettingsLink(strings.get(service.title), summary, enabled = available, onClick = {
-                onOpen()
-                editing = service
-            })
+            SettingsLink(strings.get(service.title), summary, enabled = available) { open(service) }
         }
     }
     state.error?.let { SettingsHintText(strings.get(it)) }
-    editing?.let { service ->
-        // Keep the original revision while editing so changes from another window cannot be lost.
-        val initial = remember(service) { state[service] }
-        val profiles = remember(service) { if (service == VoiceService.INPUT) state.inputProfiles else state.readingProfiles }
-        VoiceServiceSheet(service, initial, profiles, sample ?: strings.get(R.string.system_settings_voice_sample),
-            rate, canPreview, close = { editing = null }) { config, replacement ->
-            save(service, initial.revision, config, replacement)
-        }
+}
+
+@Composable
+internal fun VoiceServicePage(state: VoiceConfigState, service: VoiceService, close: () -> Unit,
+    sample: String, rate: Float, canPreview: Boolean,
+    save: suspend (VoiceService, Long, OpenAiVoiceConfig, String?) -> Unit,
+) {
+    // Hold the revision and credentials seen when opening this page until save or cancel.
+    val initial = remember(service) { state[service] }
+    val profiles = remember(service) { if (service == VoiceService.INPUT) state.inputProfiles else state.readingProfiles }
+    VoiceServiceForm(service, initial, profiles, sample, rate, canPreview, close) { config, replacement ->
+        save(service, initial.revision, config, replacement)
     }
 }
 
@@ -88,7 +85,7 @@ private val VoiceService.title: Int
     get() = if (this == VoiceService.INPUT) R.string.voice_asr_engine else R.string.voice_tts_engine
 
 @Composable
-private fun VoiceServiceSheet(service: VoiceService, initial: VoiceServiceState,
+private fun VoiceServiceForm(service: VoiceService, initial: VoiceServiceState,
     profiles: Map<VoiceEngineMode, VoiceServiceState>, sample: String, rate: Float, canPreview: Boolean, close: () -> Unit,
     save: suspend (OpenAiVoiceConfig, String?) -> Unit,
 ) {
@@ -123,26 +120,30 @@ private fun VoiceServiceSheet(service: VoiceService, initial: VoiceServiceState,
             else -> close()
         }
     }
-    ThetaBottomSheet(onDismissRequest = ::back, skipPartiallyExpanded = true) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding(),
+    val title = when {
+        testing -> R.string.dictation_trial_title
+        picking -> R.string.speech_voices
+        else -> service.title
+    }
+    ToolsPage(strings.get(title), ::back, actions = {}, canGoBack = !saving) {
+        Column(Modifier.fillMaxSize().imePadding().padding(horizontal = settingsContentInset()),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (testing) {
-                DictationTrial(config, ::back) {
+                DictationTrial(config) {
                     if (engine == VoiceEngineMode.SYSTEM) SystemDictation(context)
                     else OpenAiDictationBackend({ store.preview(config, replacement, initial.revision, VoiceService.INPUT) })
                 }
                 return@Column
             }
             if (picking) {
-                VoiceDirectory(config, preview, ::back) { id ->
+                VoiceDirectory(config, preview) { id ->
                     back()
                     config = config.copy(ttsVoice = id)
                 }
                 return@Column
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(strings.get(service.title), Modifier.weight(1f).padding(start = tokens.pageInset),
-                    style = MaterialTheme.typography.titleLarge)
+            if (service == VoiceService.INPUT || remote) Row(Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 if (service == VoiceService.INPUT) {
                     ThetaSecondaryButton(enabled = !saving, onClick = { testing = true }) {
                         Text(strings.get(R.string.dictation_trial))
@@ -157,7 +158,7 @@ private fun VoiceServiceSheet(service: VoiceService, initial: VoiceServiceState,
                     }
                 }
             }
-            Column(Modifier.weight(1f, fill = false).verticalScroll(scroll),
+            Column(Modifier.weight(1f).verticalScroll(scroll),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SettingsCard {
                     EngineChoices(service, engine, !saving) {

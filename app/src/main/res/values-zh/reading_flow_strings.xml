@@ -3,4 +3,12 @@
     <string name="reading_welcome">想做什么，交给 Theta。</string>
     <string name="reading_welcome_detail">聊一聊，分享一份资料，或让我帮你完成一件事。</string>
     <string name="reading_welcome_setup">连接一个模型，就可以开始对话和处理任务。</string>
+    <string name="reading_early">早上好，新的一天开始了</string>
+    <string name="reading_morning">上午好</string>
+    <string name="reading_noon">中午好，歇一会儿吧</string>
+    <string name="reading_afternoon">下午好</string>
+    <string name="reading_evening">晚上好</string>
+    <string name="reading_night">夜深了，还没睡吗？</string>
+    <string name="reading_prompts">快捷提问</string>
+    <string name="reading_input_hint">交给 Theta 来完成</string>
 </resources>

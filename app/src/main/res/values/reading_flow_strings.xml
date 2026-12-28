@@ -3,4 +3,12 @@
     <string name="reading_welcome">What would you like to do?</string>
     <string name="reading_welcome_detail">Ask a question, share a file, or give Theta a task.</string>
     <string name="reading_welcome_setup">Connect a model to start chatting and getting things done.</string>
+    <string name="reading_early">Good morning. Ready for the day?</string>
+    <string name="reading_morning">Good morning</string>
+    <string name="reading_noon">Good afternoon. Time for a break?</string>
+    <string name="reading_afternoon">Good afternoon</string>
+    <string name="reading_evening">Good evening</string>
+    <string name="reading_night">Still up?</string>
+    <string name="reading_prompts">Quick prompts</string>
+    <string name="reading_input_hint">Ask Theta anything</string>
 </resources>

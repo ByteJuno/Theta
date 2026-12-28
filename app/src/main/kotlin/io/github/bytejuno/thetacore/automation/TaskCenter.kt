@@ -117,8 +117,8 @@ internal fun TaskCenter(book: TaskBook?, busy: Boolean, error: Int?, feedback: I
                 onClear = { query = String(); list.requestScrollToItem(0); focus.clearFocus() })
         }
         LazyColumn(Modifier.fillMaxSize(), state = list,
-            contentPadding = PaddingValues(start = sidePadding, end = sidePadding, top = 8.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            contentPadding = settingsPagePadding(),
+            verticalArrangement = Arrangement.spacedBy(SettingsGroupSpacing)) {
             item {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (book?.recovered == true) SettingsHintText(strings.get(R.string.automation_recovered))

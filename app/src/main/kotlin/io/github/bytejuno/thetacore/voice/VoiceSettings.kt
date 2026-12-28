@@ -150,7 +150,19 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     val techSource = remember { MutableInteractionSource() }
+    var editing by remember { mutableStateOf<VoiceService?>(null) }
+    val service = editing
+    if (service != null) {
+        VoiceServiceEditor(remote, service, close = { editing = null },
+            sample = sampleText.takeIf { customSample && it.isNotBlank() } ?: strings.get(R.string.system_settings_voice_sample),
+            rate = (preference?.ratePercent ?: 100) / 100f, canPreview = preference?.enabled == true)
+        return
+    }
     SettingsPage(strings.get(R.string.voice_title), back) {
+        VoiceServiceLinks(remote) { selected ->
+            reader.close()
+            editing = selected
+        }
         SettingsHintText(strings.get(R.string.voice_hold_hint))
         if (loading) ThetaLinearProgress(Modifier.fillMaxWidth())
         if (!loading && (preference == null || failed)) {
@@ -256,9 +268,6 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
                     onCheckedChange = { on -> update { it.copy(autoSpeak = it.enabled && on) } })
             }
         }
-        OpenAiVoiceSettings(remote, reader::close,
-            sampleText.takeIf { customSample && it.isNotBlank() } ?: strings.get(R.string.system_settings_voice_sample),
-            (preference?.ratePercent ?: 100) / 100f, preference?.enabled == true)
         if (wakeupPreference != null && onWakeupChange != null) {
             val context = LocalContext.current
             var micGranted by remember(context) {

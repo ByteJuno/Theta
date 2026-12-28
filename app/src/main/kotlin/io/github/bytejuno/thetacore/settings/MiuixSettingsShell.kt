@@ -256,7 +256,7 @@ internal fun MiuixSettingsShell(
                             Icon(
                                 painter = rememberSymbolPainter(MiuixIcons.Symbol.ChevronBackward),
                                 contentDescription = backDescription,
-                                modifier = Modifier.size(26.dp),
+                                modifier = Modifier.size(28.dp),
                                 tint = if (canGoBack) colors.onSurface else colors.disabledContentColor,
                             )
                         }

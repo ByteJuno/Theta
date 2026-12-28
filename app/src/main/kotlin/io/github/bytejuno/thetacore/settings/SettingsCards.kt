@@ -1,19 +1,29 @@
 package io.github.bytejuno.thetacore.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaInGlassOverlay
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.UiStyle
+import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 // Limit form line lengths on tablets while keeping scroll viewports full width.
-internal val SettingsReadingWidth = 800.dp
+internal val SettingsReadingWidth = 840.dp
 
 @Composable
 internal fun SettingsSectionTitle(text: String) {
@@ -39,6 +49,41 @@ internal fun SettingsItemGroup(size: Int, item: @Composable (Int) -> Unit) {
     when (LocalThetaThemeTokens.current.uiStyle) {
         UiStyle.HYPER -> MiuixItemGroup(size, item)
         UiStyle.MATERIAL3 -> Md3ItemGroup(size, item)
+    }
+}
+
+/** A single independently keyed lazy row. Gutters belong to the list, never to the row. */
+@Composable
+internal fun SettingsListItem(index: Int, count: Int, content: @Composable () -> Unit) {
+    val tokens = LocalThetaThemeTokens.current
+    val colors = MaterialTheme.colorScheme
+    val dark = colors.surface.luminance() < .5f
+    val fill = when {
+        tokens.hyper && LocalThetaInGlassOverlay.current -> if (dark) colors.surfaceContainerHigh else colors.surfaceContainerLow
+        dark -> colors.surfaceContainerLow
+        else -> colors.surfaceContainerLowest
+    }
+    val first = index == 0
+    val last = index == count - 1
+    if (tokens.hyper) {
+        val radius = tokens.cardCorner
+        WithSafeSquircle {
+            val surface = if (first || last) Modifier.squircleSurface(
+                color = fill,
+                topStart = if (first) radius else 0.dp,
+                topEnd = if (first) radius else 0.dp,
+                bottomStart = if (last) radius else 0.dp,
+                bottomEnd = if (last) radius else 0.dp,
+            ) else Modifier.background(fill)
+            Column(Modifier.fillMaxWidth().then(surface)) { content() }
+        }
+    } else {
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(top = if (first) 0.dp else 2.dp),
+            shape = md3SettingsItemShape(index, count, tokens.cornerScale),
+            color = fill,
+            contentColor = colors.onSurface,
+        ) { Column { content() } }
     }
 }
 

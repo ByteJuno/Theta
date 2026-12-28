@@ -21,7 +21,6 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaChoiceIndicator
 import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSearchField
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
-import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -81,7 +80,7 @@ internal class VoicePreview(context: Context, private val store: OpenAiVoiceConf
 
 @Composable
 internal fun ColumnScope.VoiceDirectory(config: OpenAiVoiceConfig, preview: VoicePreview,
-    back: () -> Unit, choose: (String) -> Unit) {
+    choose: (String) -> Unit) {
     val strings = uiStrings()
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
@@ -95,10 +94,6 @@ internal fun ColumnScope.VoiceDirectory(config: OpenAiVoiceConfig, preview: Voic
         filterVoices(builtInVoices(config).filterNot { it.id in ids }.map { it.localized(strings) }, query)
     }
     LaunchedEffect(query, remote) { list.scrollToItem(0) }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        ThetaTextButton(onClick = back) { Text(strings.get(R.string.back)) }
-        Text(strings.get(R.string.speech_voices), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-    }
     ThetaSearchField(
         query = query,
         onQueryChange = { query = it.take(100) },

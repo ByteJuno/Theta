@@ -68,12 +68,14 @@ class SettingsIntegrationScreenTest {
         screen(fontScale = 1.6f, dark = true, content = { SettingsHome({}, {}) }) { activity ->
             val first = rule.onNodeWithText(activity.getString(R.string.providers_title))
             val second = rule.onNodeWithText(activity.getString(R.string.usage_title))
-            val third = rule.onNodeWithText(activity.getString(R.string.identity_title))
-            val fourth = rule.onNodeWithText(activity.getString(R.string.skills_title))
-            listOf(first, second, third, fourth).zipWithNext().forEach { (above, below) ->
+            val third = rule.onNodeWithText(activity.getString(R.string.titles_page))
+            val fourth = rule.onNodeWithText(activity.getString(R.string.memory_title))
+            listOf(first to second, third to fourth).forEach { (above, below) ->
+                below.performScrollTo().assertIsDisplayed()
                 val gap = below.fetchSemanticsNode().boundsInRoot.top - above.fetchSemanticsNode().boundsInRoot.bottom
                 assertEquals(2f, gap, .1f)
             }
+            first.performScrollTo()
             System.getenv("THETA_UI_EVIDENCE")?.let { dir ->
                 java.io.File(dir, "settings-home-zh-dark-large.png").outputStream().use {
                     check(rule.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
@@ -103,7 +105,7 @@ class SettingsIntegrationScreenTest {
             "host", "1", 1, true, null, true, null)
         var settings by mutableStateOf(ChatApprovalSettings())
         screen(content = {
-            SettingsPage("Tools", {}) {
+            ToolsPage("Tools", {}, actions = {}) {
                 ToolRulesContent(ToolApprovalSnapshot(listOf(tool), emptyList(), hasRevocableGrants = false), settings, false, {}, { _, _ -> },
                     { key, risk -> settings = settings.copy(riskOverrides = mapOf(key to requireNotNull(risk))) })
             }

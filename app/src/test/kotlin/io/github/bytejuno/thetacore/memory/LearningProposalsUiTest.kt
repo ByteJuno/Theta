@@ -60,6 +60,7 @@ class LearningProposalsUiTest {
                     )
                 }
             }
+            rule.onNodeWithText(activity.getString(R.string.memory_tab_manage)).performScrollTo().performClick()
             rule.waitUntil(10_000) {
                 rule.onAllNodesWithTag(MemoryUiKeys.PROPOSALS_LINK).fetchSemanticsNodes().isNotEmpty()
             }

@@ -46,14 +46,12 @@ internal fun SkillsSettingsScreen(host: ThetaApplication, back: () -> Unit, onPl
                 title = strings.get(R.string.settings_skills),
                 message = strings.get(R.string.settings_skills_empty),
             )
-        } else if (data.skills.isNotEmpty()) SettingsCard {
-            data.skills.forEachIndexed { index, skill ->
-                if (index > 0) SettingsCardDivider()
-                Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(skill.name, style = MaterialTheme.typography.titleSmall)
-                    Text(skill.id.substringBefore('/'), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-                    Text(skill.description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                }
+        } else SettingsItemGroup(data.skills.size) { index ->
+            val skill = data.skills[index]
+            Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(skill.name, style = MaterialTheme.typography.titleSmall)
+                Text(skill.id.substringBefore('/'), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                Text(skill.description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
         }
         if (onPlugins == null) SettingsHintText(strings.get(R.string.settings_skills_detail))

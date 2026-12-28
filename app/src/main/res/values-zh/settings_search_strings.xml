@@ -3,4 +3,10 @@
     <string name="hub_empty">没有找到相关设置，试试其他关键词。</string>
     <string name="hub_tools">工具与自动化</string>
     <string name="hub_data">数据与备份</string>
+    <string name="hub_providers">模型服务商</string>
+    <string name="hub_conversations">对话与记忆</string>
+    <string name="hub_extensions">扩展</string>
+    <string name="hub_utilities">工具</string>
+    <string name="hub_general">通用</string>
+    <string name="hub_assistant">系统助手</string>
 </resources>

@@ -9,6 +9,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.toggleable
 import io.github.bytejuno.thetacore.settings.SettingsLink
+import io.github.bytejuno.thetacore.settings.SettingsItemGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -162,8 +163,9 @@ internal fun McpScreen(host: ThetaApplication, close: () -> Unit) {
                     onAction = ::startAdd,
                 )
             }
-            connections.forEach { c ->
-                SettingsCard {
+            SettingsItemGroup(connections.size) { index ->
+                val c = connections[index]
+                key(c.id) {
                     Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -219,16 +221,14 @@ internal fun McpScreen(host: ThetaApplication, close: () -> Unit) {
             }
             if (presets.isNotEmpty()) {
                 SettingsSectionTitle(strings.get(R.string.mcp_presets))
-                SettingsCard {
-                    presets.forEachIndexed { index, p ->
-                        if (index > 0) SettingsCardDivider()
-                        SettingsLink(
-                            title = p.name,
-                            summary = URI(p.url).host,
-                            enabled = canAdd,
-                            onClick = { selected = null; preset = p; editing = true },
-                        )
-                    }
+                SettingsItemGroup(presets.size) { index ->
+                    val p = presets[index]
+                    SettingsLink(
+                        title = p.name,
+                        summary = URI(p.url).host,
+                        enabled = canAdd,
+                        onClick = { selected = null; preset = p; editing = true },
+                    )
                 }
             }
         })
