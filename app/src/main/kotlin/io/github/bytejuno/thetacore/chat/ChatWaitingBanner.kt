@@ -15,6 +15,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -28,6 +30,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -152,11 +156,7 @@ internal fun ChatWaitingBanner(
             }
         }
 
-        val isLiveMonitor = primary != null &&
-            !primary.held &&
-            !primary.blocked &&
-            !primary.awaitingDelivery &&
-            (primary.kind == SessionWakeupKind.CONDITION_WATCH || primary.kind == SessionWakeupKind.PROCESS_EXIT)
+        val isLiveMonitor = primary?.isMonitoring == true
         val dotAlpha = if (isLiveMonitor && motionScale > 0f) {
             val transition = rememberInfiniteTransition(label = "")
             val alpha by transition.animateFloat(
@@ -191,6 +191,7 @@ internal fun ChatWaitingBanner(
         val headerLabelRes = when {
             isErrorState -> R.string.chat_wakeup_codex_paused
             primary?.held == true -> R.string.task_held
+            primary?.awaitingDelivery == true -> R.string.task_ready
             primary?.kind == SessionWakeupKind.CONDITION_WATCH -> R.string.chat_wakeup_codex_watching
             primary?.kind == SessionWakeupKind.PROCESS_EXIT || primary?.kind == SessionWakeupKind.PROCESS_HEARTBEAT -> R.string.chat_wakeup_codex_running
             primary?.kind == SessionWakeupKind.TIMER -> R.string.chat_wakeup_codex_scheduled
@@ -202,47 +203,34 @@ internal fun ChatWaitingBanner(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                // Header row: animated mascot/pulse dot + live state label + check count & elapsed timer
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(if (primary != null) Modifier.clickable { details = true } else Modifier),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth()
+                        .then(if (primary != null) Modifier.clickable { details = true }.heightIn(min = 40.dp) else Modifier),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (primary != null && useMascot && LocalStoryName.current == null) {
-                        ThetaMascot(Modifier.size(20.dp), active = isLiveMonitor)
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .background(dotColor.copy(alpha = dotAlpha), CircleShape),
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (primary != null && useMascot && LocalStoryName.current == null) {
+                            ThetaMascot(Modifier.size(20.dp), active = isLiveMonitor)
+                        } else {
+                            Box(Modifier.size(8.dp).background(dotColor.copy(alpha = dotAlpha), CircleShape))
+                        }
+                        Text(strings.get(headerLabelRes),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                            color = headerColor, modifier = Modifier.weight(1f, fill = false))
                     }
-                    Text(
-                        text = strings.get(headerLabelRes),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                        color = headerColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
                     if (primary != null && primary.checkCount > 0) {
-                        Text(
-                            text = strings.get(R.string.chat_wakeup_check_count, primary.checkCount),
-                            style = MaterialTheme.typography.labelSmall.tabularNums(),
-                            color = colors.onSurfaceVariant,
-                            maxLines = 1,
-                        )
+                        Text(strings.get(R.string.chat_wakeup_check_count, primary.checkCount),
+                            style = MaterialTheme.typography.labelMedium.tabularNums(), color = colors.onSurfaceVariant)
                     }
-                    val createdAt = primary?.createdAtMs
-                    if (createdAt != null) {
-                        Text(
-                            text = formatWakeupElapsed(tickNow - createdAt),
-                            style = MaterialTheme.typography.labelSmall.tabularNums(),
-                            color = colors.onSurfaceVariant,
-                            maxLines = 1,
-                        )
+                    primary?.createdAtMs?.let { createdAt ->
+                        Text(formatWakeupElapsed(tickNow - createdAt),
+                            style = MaterialTheme.typography.labelMedium.tabularNums(), color = colors.onSurfaceVariant)
+                    }
+                    if (primary != null) {
+                        Icon(painterResource(R.drawable.ic_chat_chevron_down), strings.get(R.string.chat_background_tasks),
+                            Modifier.size(14.dp), tint = colors.onSurfaceVariant)
                     }
                 }
 
@@ -336,9 +324,9 @@ internal fun ChatWaitingBanner(
                             )
                         }
                         if (primary != null) {
-                            Row(
+                            FlowRow(
                                 modifier = Modifier.padding(top = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                                itemVerticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 ThetaTextButton(
@@ -376,7 +364,9 @@ internal fun ChatWaitingBanner(
             }
         }
 
-        val bgColor = colors.onSurface.copy(alpha = if (isDark) 0.05f else 0.03f)
+        val bgColor = if (isLiveMonitor && primary?.held != true) {
+            colors.primary.copy(alpha = if (isDark) 0.09f else 0.055f)
+        } else colors.onSurface.copy(alpha = if (isDark) 0.05f else 0.03f)
         if (tokens.hyper) {
             WithSafeSquircle {
                 Box(

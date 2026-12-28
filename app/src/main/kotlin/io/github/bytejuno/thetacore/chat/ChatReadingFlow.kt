@@ -66,6 +66,8 @@ internal fun timelineGap(previous: ReadingTimelineEntry?, entry: ReadingTimeline
     when {
         previous == null -> 0.dp
         entry.role == Role.USER && previous.role != Role.USER -> if (compact) 16.dp else 24.dp
+        previous.role == Role.USER && entry.role == Role.ASSISTANT && !entry.isProcess(state) ->
+            if (compact) 10.dp else 16.dp
         entry.isProcess(state) && previous.isProcess(state) -> 0.dp
         else -> if (compact) 4.dp else 8.dp
     }
@@ -150,7 +152,7 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
     val stream = snapshot.stream
     val liveReasoning = snapshot.liveReasoning
     val listState = rememberLazyListState()
-    val answerPositions = remember(timelineEntries, state.messages) {
+    val answerPositions = remember(timelineEntries, state.messages, state.active, state.showingOlder) {
         buildSet {
             var lastAnswer: Int? = null
             timelineEntries.forEachIndexed { index, entry ->
@@ -161,7 +163,8 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                     lastAnswer = index
                 }
             }
-            lastAnswer?.let { add(it) }
+            // The current turn may still receive a tool call. Keep earlier turns actionable.
+            if (!state.active || state.showingOlder) lastAnswer?.let { add(it) }
         }
     }
     val activeAssistantTurnStart = remember(timelineEntries, state.active, state.showingOlder) {
@@ -487,9 +490,20 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                     showAssistantLabel = timelineEntries.lastOrNull()?.role != Role.ASSISTANT,
                 )
             }
-            if (stream.isNotEmpty()) readingItem(key = STREAM_ITEM_KEY) {
-                if (timelineEntries.lastOrNull()?.role != Role.ASSISTANT) ChatAssistantLabel(state.streamingModel, active = state.active)
-                ChatAssistantBody { MarkdownText(stream) }
+            if (stream.isNotEmpty()) readingItem(
+                key = STREAM_ITEM_KEY,
+                gap = if (timelineEntries.lastOrNull()?.role == Role.USER) {
+                    if (tokens.messageStyle == MessageStyle.COMPACT) 10.dp else 16.dp
+                } else 8.dp,
+            ) {
+                ChatAssistantBody {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (timelineEntries.lastOrNull()?.role != Role.ASSISTANT) {
+                            ChatAssistantLabel(state.streamingModel, active = state.active)
+                        }
+                        MarkdownText(stream)
+                    }
+                }
             }
             if (!state.active && state.scheduledRecoveries.isNotEmpty()) readingItem(key = -14, gap = 12.dp) { ScheduledRecoveryCards(state, actions.resolve) }
             state.reasoningAdjustment?.let { adjustment -> readingItem(key = -15) { ChatReasoningNotice(adjustment) } }

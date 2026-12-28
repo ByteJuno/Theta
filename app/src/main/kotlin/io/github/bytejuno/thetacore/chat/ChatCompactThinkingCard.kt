@@ -12,7 +12,8 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.selection.SelectionContainer
+import io.github.bytejuno.thetacore.chat.markdown.MarkdownText
+import io.github.bytejuno.thetacore.chat.markdown.MarkdownTone
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -147,12 +148,16 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
         }
     }
     val headerIcon = when {
+        requiresAction -> R.drawable.ic_chat_task
+        failures > 0 -> R.drawable.ic_chat_error
         working -> R.drawable.ic_chat_thinking
-        requiresAction || needsReview || keepOpen -> R.drawable.ic_chat_task
+        needsReview || keepOpen -> R.drawable.ic_chat_task
         else -> R.drawable.ic_chat_check
     }
     val tint = when {
-        working || requiresAction -> colors.primary
+        requiresAction -> colors.primary
+        failures > 0 -> colors.error
+        working -> colors.primary
         else -> colors.onSurfaceVariant
     }
     ChatAssistantBody {
@@ -169,15 +174,16 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
                 return@Column
             }
             val toggle = if (requiresAction) Modifier else Modifier.timelineToggle(expanded) { manual = !expanded }
-            Row(Modifier.fillMaxWidth().then(toggle).heightIn(min = TimelineRowHeight).padding(vertical = 3.dp),
+            Row(Modifier.fillMaxWidth().then(toggle).heightIn(min = 40.dp).padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TimelineGutterGap)) {
                 val pulse = rememberPulseAlpha(working && !requiresAction)
                 Box(Modifier.width(TimelineGutterWidth), contentAlignment = Alignment.Center) {
                     Icon(painterResource(headerIcon), null, Modifier.size(15.dp).graphicsLayer { alpha = pulse }, tint = tint)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(taskTitle ?: summary, style = MaterialTheme.typography.labelLarge, color = tint,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(taskTitle ?: summary,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 19.sp),
+                        color = tint, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (issuePreview != null) Text(issuePreview, style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
@@ -318,9 +324,8 @@ internal fun ChatStepTimeline(
                 Spacer(Modifier.width(TimelineGutterGap))
                 Box(Modifier.weight(1f)) {
                     when (part) {
-                        is ContentPart.Text -> SelectionContainer {
-                            Text(part.text.trim(), Modifier.heightIn(min = TimelineRowHeight).padding(vertical = 6.dp),
-                                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                        is ContentPart.Text -> Box(Modifier.heightIn(min = TimelineRowHeight).padding(vertical = 5.dp)) {
+                            MarkdownText(part.text.trim(), MarkdownTone.Thinking)
                         }
                         is ContentPart.Reasoning -> ChatReasoning(part.summary.orEmpty(), inline = true)
                         is ContentPart.ToolCall -> key(part.binding.callId) {

@@ -43,6 +43,54 @@ class ChatReadingDesignTest {
     private fun actions() = ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
         { _, _, _ -> }, { _, _, _ -> }, { _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> null }, { _, _ -> null })
 
+    @Test
+    @Config(qualifiers = "zh-rCN-w390dp-h844dp-mdpi")
+    fun readingWithBackgroundMonitor() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val view = ComposeView(activity)
+            activity.setContentView(view)
+            val watch = SessionWakeupSummary(
+                "ci", SessionWakeupKind.CONDITION_WATCH, "Theta · Android CI", null, null, 1,
+                intervalSeconds = 20, checkCount = 4, lastCheckedAtMs = System.currentTimeMillis() - 12_000,
+                createdAtMs = System.currentTimeMillis() - 84_000,
+            )
+            val catalog = ProviderCatalog(listOf(ConfiguredProvider(ProviderConnection("local", "Local", "https://example.invalid"),
+                listOf(EnabledModel("Atlas")))), ModelBindings(ModelRef("local", "Atlas")))
+            val chat = ChatState(loading = false, sessionId = "ci", messages = listOf(
+                message(Role.USER, textPart("帮我盯一下这次构建，结束后告诉我结果。")),
+                message(Role.ASSISTANT, reasoningPart("核对构建分支和检查频率", null),
+                    textPart("已开始监控 **Android CI**，每 20 秒检查一次。\n\n" +
+                        "### 当前进度\n\n- 单元测试已通过\n- 正在打包 `app-debug.apk`\n\n你可以切换到其他会话，构建结束后我会在这里回复。")),
+            )).withSessionWatches(mapOf("ci" to listOf(watch)))
+            var state by mutableStateOf(chat)
+            val callbacks = actions().copy(cancelWakeup = { id ->
+                assertEquals("ci", id)
+                state = state.withSessionWatches(emptyMap())
+            })
+            view.setContent {
+                ThetaTheme(systemDark = false) {
+                    CompositionLocalProvider(LocalEnableBlur provides false) {
+                        DefaultChatSurface(ChatUiSnapshot(state, ModelSelectionState(catalog), ChatApprovalSettings(),
+                            ChatPersonaState(busy = false), "", ChatDraftSnapshot("", emptyList(), null), 0), callbacks)
+                    }
+                }
+            }
+            rule.waitUntil(5000) { rule.onAllNodesWithText("当前进度").fetchSemanticsNodes().isNotEmpty() }
+            rule.onNodeWithText("Theta · Android CI").assertIsDisplayed()
+            rule.onNodeWithContentDescription(activity.getString(R.string.chat_send)).assertIsDisplayed()
+            rule.onNodeWithContentDescription(activity.getString(R.string.chat_stop)).assertDoesNotExist()
+            System.getenv("THETA_UI_EVIDENCE")?.let { directory ->
+                File(directory, "chat-monitor.png").outputStream().use {
+                    check(rule.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                }
+            }
+            rule.onNodeWithTag(ChatWaitingUiKeys.CANCEL).performClick()
+            rule.onNodeWithTag(ChatWaitingUiKeys.BANNER).assertDoesNotExist()
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun englishLightReadingFlow() = exercise(false, false, 1f)
     @Test fun inspectorSwipeTabsAndTerminalAction() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
@@ -442,6 +490,8 @@ class ChatReadingDesignTest {
             rule.runOnIdle { assertEquals(1, sent) }
             rule.runOnIdle { state = state.copy(active = true) }
             rule.onNodeWithContentDescription(activity.getString(R.string.chat_stop)).assertIsDisplayed()
+            rule.waitUntil(5000) { rule.onAllNodes(hasText("**", substring = true)).fetchSemanticsNodes().isEmpty() }
+            rule.onNodeWithContentDescription(activity.getString(R.string.chat_controls_copy)).assertDoesNotExist()
             capture("running")
             rule.onNodeWithContentDescription(activity.getString(R.string.chat_stop)).assertIsDisplayed().performClick()
             rule.runOnIdle { assertEquals(1, stopped); state = state.copy(active = false) }

@@ -7,7 +7,7 @@ import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.MessageTextSize
-import io.github.bytejuno.thetacore.ui.theme.EditorialLineHeightStyle
+import io.github.bytejuno.thetacore.chat.markdown.chatBodyStyle
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaCircularProgress
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -21,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.uiStrings
@@ -144,7 +143,7 @@ internal fun SentDocumentText(presentation: DocumentMessagePresentation, collaps
     val strings = uiStrings()
     if (text.isNotEmpty()) androidx.compose.foundation.text.selection.SelectionContainer {
         MessageTextSize {
-            Text(text, style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 25.sp, lineHeightStyle = EditorialLineHeightStyle))
+            Text(text, style = MaterialTheme.typography.bodyLarge.chatBodyStyle())
         }
     }
     for (document in presentation.documents) Column {

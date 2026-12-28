@@ -72,6 +72,29 @@ internal fun chatTopBarRoleTitle(snapshot: ChatUiSnapshot, defaultName: String):
         ?: defaultName
 
 @Composable
+internal fun BoxScope.BackgroundChatBadge(state: ChatState) {
+    val count = state.runningSessionIds.count { it != state.sessionId }
+    if (count == 0) return
+    val colors = MaterialTheme.colorScheme
+    val description = uiStrings().get(R.string.chat_top_running_other, count)
+    val tokens = LocalThetaThemeTokens.current
+    Box(
+        Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 2.dp)
+            .background(if (tokens.hyper) tokens.canvas else colors.surfaceContainerLow, CircleShape)
+            .padding(1.5.dp).background(colors.primary, CircleShape)
+            .sizeIn(minWidth = 10.dp, minHeight = 10.dp)
+            .clearAndSetSemantics { stateDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (count > 1) Text(
+            if (count > 99) uiStrings().get(R.string.subagents_many) else count.toString(),
+            Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.labelSmall,
+            color = colors.onPrimary, maxLines = 1,
+        )
+    }
+}
+
+@Composable
 internal fun MiuixChatTopBar(
     snapshot: ChatUiSnapshot,
     actions: ChatUiActions,
@@ -85,7 +108,6 @@ internal fun MiuixChatTopBar(
     val activeRef = snapshot.models.catalog.bindings.activeChatModelRef
     val model = snapshot.models.catalog.availableChatModel()
     val modelLabel = model?.label ?: strings.get(if (snapshot.models.loading) R.string.chat_models_loading else R.string.chat_profile_unconfigured)
-    val otherRunning = !sidebarDockedOpen && snapshot.chat.activeSessionIds.any { it != snapshot.chat.sessionId }
     val roleTitle = chatTopBarRoleTitle(snapshot, strings.get(R.string.app_name))
     Row(
         modifier = Modifier
@@ -106,17 +128,7 @@ internal fun MiuixChatTopBar(
                     tint = colors.onSurface,
                 )
             }
-            if (otherRunning) {
-                Box(
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 4.dp, end = 4.dp)
-                        .size(10.dp)
-                        .background(LocalThetaThemeTokens.current.canvas, CircleShape)
-                        .padding(1.5.dp)
-                        .background(colors.primary, CircleShape),
-                )
-            }
+            if (!sidebarDockedOpen) BackgroundChatBadge(snapshot.chat)
         }
         // Muse-style minimal floating title: role on top (defaulting to Theta), smaller model below.
         Box(

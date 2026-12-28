@@ -141,8 +141,9 @@ internal fun buildTimelineEntries(
         }
         val last = indices[cursor - 1]
         val latest = cursor == indices.size && !state.showingOlder
-        // While a run is still publishing, its last text may be an intermediate update.
-        val answer = last.takeIf { !(latest && state.active) && state.messages[it].hasAnswerBody() }
+        // Render the latest readable reply at full width even before the run closes.
+        // If a tool follows it, it naturally moves back into the process on the next update.
+        val answer = last.takeIf { state.messages[it].hasAnswerBody() }
         val process = indices.subList(start, if (answer == null) cursor else cursor - 1)
         val unfinished = latest && (state.interruptedTurn || state.active)
         val recovered = if (answer != null && !unfinished) recoveredReads(process.flatMap { index ->
@@ -167,7 +168,7 @@ internal fun buildTimelineEntries(
             add(ReadingTimelineEntry.WorkGroup(
                 messageIndices = work.ifEmpty { listOf(last) },
                 answerReasoningIndex = answer.takeIf { split },
-                keepOpen = unfinished || narration || qaOnly,
+                keepOpen = (unfinished && (answer == null || state.interruptedTurn)) || narration || qaOnly,
                 hasAnswer = answer != null,
                 recovered = recovered,
             ))

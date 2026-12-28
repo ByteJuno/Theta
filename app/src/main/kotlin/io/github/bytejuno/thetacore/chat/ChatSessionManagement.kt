@@ -54,7 +54,21 @@ internal class ChatSessionManagement(
         val selected = state.value.sessionId?.takeIf {
             query.isBlank() && selectedGroup == SessionGroupFilter.All && metadata.isVisibleChat(it)
         }?.let { id -> page.firstOrNull { it.sessionId == id } ?: store().sessionPreview(id) }
-        return (listOfNotNull(selected) + page).distinctBy { it.sessionId }.sortedByDescending { it.pinned }
+        // A monitor can outlive the first page. Resolve only missing, visible chats
+        // when the drawer reloads, keeping the original page cursor and search scope.
+        val running = if (query.isBlank()) state.value.runningSessionIds else emptySet()
+        val extra = if (running.isEmpty()) emptyList() else running.asSequence()
+            .filter { id -> id != selected?.sessionId && page.none { it.sessionId == id } }
+            .mapNotNull(metadata::sessionPreviewIfVisible)
+            .filter { row ->
+                when (val scope = selectedGroup) {
+                    SessionGroupFilter.All -> true
+                    SessionGroupFilter.Ungrouped -> row.groupId == null
+                    is SessionGroupFilter.Group -> row.groupId == scope.groupId
+                }
+            }
+            .toList()
+        return (listOfNotNull(selected) + page + extra).distinctBy { it.sessionId }.sortedByDescending { it.pinned }
     }
     fun reloadChannels() {
         val metadata = store().sessionMetadata

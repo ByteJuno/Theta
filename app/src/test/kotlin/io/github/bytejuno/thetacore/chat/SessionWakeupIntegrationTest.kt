@@ -142,6 +142,16 @@ class SessionWakeupIntegrationTest {
             val sessionB = requireNotNull(owner.state.value.sessionId)
             assertTrue(sessionA != sessionB)
 
+            assertTrue(owner.state.value.runningSessionIds.isEmpty())
+            coordinator.registerProcessWatch(sessionA, "build", "Build", true, 120, null)
+            await { owner.state.value.monitoringSessionIds == setOf(sessionA) }
+            assertTrue(owner.state.value.pendingWakeups.isEmpty())
+            assertTrue(owner.state.value.activeSessionIds.isEmpty())
+            coordinator.watchesBySession.value.getValue(sessionA).filter { it.isMonitoring }.forEach {
+                coordinator.cancelWatch(sessionA, it.id)
+            }
+            await { owner.state.value.runningSessionIds.isEmpty() }
+
             coordinator.onTimerFired(persistentWatch.id)
             await { seenPrompts.size == 3 && sessionA !in owner.state.value.activeSessionIds }
             assertTrue(seenPrompts[2].contains("\"kind\":\"TIMER\""))
