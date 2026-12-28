@@ -98,6 +98,7 @@ internal object AutoBackupScheduler {
                         lastError = reason,
                         lastSkippedCount = null,
                         lastSkippedPath = null,
+                        lastRootCount = null,
                     )
                 }
                 return@withLock AutoBackupRunOutcome.Failed(reason)
@@ -116,6 +117,12 @@ internal object AutoBackupScheduler {
                         "Auto backup skipped ${preview.skipped.size} unreadable entries: ${preview.skipped.take(5)}",
                     )
                 }
+                if (preview.elevated.isNotEmpty()) {
+                    Log.i(
+                        AUTO_BACKUP_LOG_TAG,
+                        "Auto backup read ${preview.elevated.size} entries through root: ${preview.elevated.take(5)}",
+                    )
+                }
                 val pruned = pruneOldBackups(app, treeUri, treeDocId, settings.retentionCount)
                 store.update {
                     it.copy(
@@ -125,6 +132,7 @@ internal object AutoBackupScheduler {
                         lastError = null,
                         lastSkippedCount = preview.skipped.size.takeIf { count -> count > 0 },
                         lastSkippedPath = preview.skipped.firstOrNull(),
+                        lastRootCount = preview.elevated.size.takeIf { count -> count > 0 },
                     )
                 }
                 AutoBackupRunOutcome.Succeeded(fileName, pruned)
@@ -142,6 +150,7 @@ internal object AutoBackupScheduler {
                         lastError = code,
                         lastSkippedCount = null,
                         lastSkippedPath = null,
+                        lastRootCount = null,
                     )
                 }
                 AutoBackupRunOutcome.Failed(code)

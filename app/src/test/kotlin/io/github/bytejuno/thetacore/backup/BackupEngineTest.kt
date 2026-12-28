@@ -24,8 +24,9 @@ class BackupEngineTest {
         BackupTarget("workspace", BackupSection.WORKSPACE, File(root, "workspace"), directory = true),
         BackupTarget("scripts", BackupSection.SCRIPTS, File(root, "scripts"), directory = true),
     )
-    private fun engine(fault: (Int) -> Unit = {}, limits: BackupLimits = BackupLimits()) =
-        BackupEngine(targets(), File(root, "temporary"), "1.0-test", limits, fault)
+    private fun engine(fault: (Int) -> Unit = {}, limits: BackupLimits = BackupLimits(),
+                       rootAccess: BackupRootAccess? = null) =
+        BackupEngine(targets(), File(root, "temporary"), "1.0-test", limits, fault, rootAccess)
     private fun seed() {
         file("private/theme.json", "{\"mode\":\"DARK\"}")
         file("workspace/a/note.txt", "workspace-你好")
@@ -239,6 +240,65 @@ class BackupEngineTest {
             assertTrue(engine().inspect(archive()).sections.contains(BackupSection.WORKSPACE))
         } finally {
             secret.setReadable(true, false)
+        }
+    }
+
+    @Test fun unreadableWorkspaceFileIsReadThroughRootInsteadOfSkipped() {
+        seed()
+        val secret = file("workspace/powerapk/sign.p12", "topsecret")
+        secret.setReadable(false, false)
+        try {
+            org.junit.Assume.assumeFalse("file mode bits not enforced", Files.isReadable(secret.toPath()))
+            val rootAccess = object : BackupRootAccess {
+                override fun copyFile(source: String, destination: java.nio.file.Path, limit: Long): Boolean {
+                    if (!source.endsWith("/workspace/powerapk/sign.p12")) return false
+                    Files.writeString(destination, "topsecret")
+                    return true
+                }
+                override fun listFiles(directory: String, maximum: Int): List<String>? = null
+            }
+            val preview = engine(rootAccess = rootAccess).export(archive())
+            assertTrue(preview.skipped.isEmpty())
+            assertEquals(listOf("workspace/powerapk/sign.p12"), preview.elevated)
+            assertTrue(preview.manifest.files.any { it.path == "workspace/powerapk/sign.p12" })
+            ZipFile(archive()).use { zip ->
+                val entry = zip.getEntry("workspace/powerapk/sign.p12")
+                assertNotNull(entry)
+                assertEquals("topsecret", zip.getInputStream(entry).use { it.readBytes().decodeToString() })
+            }
+        } finally {
+            secret.setReadable(true, false)
+        }
+    }
+
+    @Test fun unreadableWorkspaceDirectoryIsEnumeratedAndReadThroughRoot() {
+        seed()
+        val locked = File(root, "workspace/powerapk").apply { mkdirs() }
+        val secret = File(locked, "sign.p12").apply { writeText("topsecret") }
+        locked.setReadable(false, false); locked.setExecutable(false, false)
+        try {
+            org.junit.Assume.assumeFalse("file mode bits not enforced", Files.isReadable(secret.toPath()))
+            val rootAccess = object : BackupRootAccess {
+                override fun copyFile(source: String, destination: java.nio.file.Path, limit: Long): Boolean {
+                    if (source != secret.absolutePath) return false
+                    Files.writeString(destination, "topsecret")
+                    return true
+                }
+                override fun listFiles(directory: String, maximum: Int): List<String>? =
+                    if (directory == locked.absolutePath) listOf("sign.p12") else null
+            }
+            val preview = engine(rootAccess = rootAccess).export(archive())
+            assertTrue(preview.skipped.isEmpty())
+            assertEquals(listOf("workspace/powerapk/sign.p12"), preview.elevated)
+            assertTrue(preview.manifest.files.any { it.path == "workspace/powerapk/sign.p12" })
+            assertTrue(preview.manifest.files.any { it.path == "workspace/a/note.txt" })
+            ZipFile(archive()).use { zip ->
+                val entry = zip.getEntry("workspace/powerapk/sign.p12")
+                assertNotNull(entry)
+                assertEquals("topsecret", zip.getInputStream(entry).use { it.readBytes().decodeToString() })
+            }
+        } finally {
+            locked.setReadable(true, false); locked.setExecutable(true, false)
         }
     }
 }

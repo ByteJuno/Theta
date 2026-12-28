@@ -49,6 +49,7 @@ internal data class AutoBackupSettings(
     val lastError: String? = null,
     val lastSkippedCount: Int? = null,
     val lastSkippedPath: String? = null,
+    val lastRootCount: Int? = null,
 ) {
     val isReadyToSchedule: Boolean
         get() = enabled && !treeUri.isNullOrBlank() && sections.isNotEmpty()
@@ -62,6 +63,7 @@ internal data class AutoBackupSettings(
         lastError = lastError?.trim()?.takeIf { it.isNotEmpty() }?.take(240),
         lastSkippedCount = lastSkippedCount?.takeIf { it > 0 },
         lastSkippedPath = lastSkippedPath?.trim()?.takeIf { it.isNotEmpty() }?.take(240),
+        lastRootCount = lastRootCount?.takeIf { it > 0 },
     )
 }
 
@@ -155,6 +157,7 @@ internal object AutoBackupCodec {
             clean.lastError?.let { put("lastError", it) }
             clean.lastSkippedCount?.let { put("lastSkippedCount", it) }
             clean.lastSkippedPath?.let { put("lastSkippedPath", it) }
+            clean.lastRootCount?.let { put("lastRootCount", it) }
         }.toString().toByteArray(Charsets.UTF_8)
     }
 
@@ -186,6 +189,7 @@ internal object AutoBackupCodec {
             val lastError = obj["lastError"]?.takeUnless { it == JsonNull }?.jsonPrimitive?.contentOrNull
             val lastSkippedCount = obj["lastSkippedCount"]?.takeUnless { it == JsonNull }?.jsonPrimitive?.intOrNull
             val lastSkippedPath = obj["lastSkippedPath"]?.takeUnless { it == JsonNull }?.jsonPrimitive?.contentOrNull
+            val lastRootCount = obj["lastRootCount"]?.takeUnless { it == JsonNull }?.jsonPrimitive?.intOrNull
             AutoBackupSettings(
                 enabled = enabled,
                 treeUri = treeUri,
@@ -199,6 +203,7 @@ internal object AutoBackupCodec {
                 lastError = lastError,
                 lastSkippedCount = lastSkippedCount,
                 lastSkippedPath = lastSkippedPath,
+                lastRootCount = lastRootCount,
             ).normalized()
         } catch (error: Exception) {
             throw CorruptionException("Invalid auto backup settings", error)

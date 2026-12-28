@@ -47,7 +47,7 @@ internal object AndroidBackup {
                 prepareRestore = { it.writeText(portableScriptState(it, files, workspace, true)) }),
         )
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "unknown"
-        return BackupEngine(targets, temporaryRoot(context), version)
+        return BackupEngine(targets, temporaryRoot(context), version, rootAccess = SuBackupAccess())
     }
 
     internal fun snapshotDatabase(source: File, output: File) {

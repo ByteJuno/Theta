@@ -107,9 +107,11 @@ class AutoBackupTest {
             lastFileName = "theta-auto-backup-20261228-040223.zip",
             lastSkippedCount = 2,
             lastSkippedPath = "workspace/powerapk/sign.p12",
+            lastRootCount = 1,
         )
         val encoded = AutoBackupCodec.encode(settings)
         assertTrue(encoded.toString(Charsets.UTF_8).contains("\"lastSkippedCount\":2"))
+        assertTrue(encoded.toString(Charsets.UTF_8).contains("\"lastRootCount\":1"))
         assertEquals(settings, AutoBackupCodec.decode(encoded))
 
         // Configs written before the skipped-file fields existed still decode cleanly.
@@ -118,10 +120,12 @@ class AutoBackupTest {
         )
         assertNull(legacy.lastSkippedCount)
         assertNull(legacy.lastSkippedPath)
+        assertNull(legacy.lastRootCount)
 
         // Blank/zero values are dropped instead of being persisted.
-        val cleared = AutoBackupSettings(lastSkippedCount = 0, lastSkippedPath = "   ").normalized()
+        val cleared = AutoBackupSettings(lastSkippedCount = 0, lastSkippedPath = "   ", lastRootCount = 0).normalized()
         assertNull(cleared.lastSkippedCount)
         assertNull(cleared.lastSkippedPath)
+        assertNull(cleared.lastRootCount)
     }
 }

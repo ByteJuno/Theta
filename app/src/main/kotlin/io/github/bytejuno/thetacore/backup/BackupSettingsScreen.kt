@@ -316,6 +316,14 @@ internal fun BackupSettingsContent(
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
+                    val rootCount = auto.lastRootCount ?: 0
+                    if (auto.lastSuccess == true && rootCount > 0) {
+                        Text(
+                            strings.get(R.string.auto_backup_root_files, rootCount),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
             ThetaSecondaryButton(
