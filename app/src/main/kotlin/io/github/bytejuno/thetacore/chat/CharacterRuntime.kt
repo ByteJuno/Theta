@@ -16,7 +16,7 @@ internal fun HostToolExecutionService.chatDefinitions(runId: String, story: Bool
     catalog.frozen(runId)?.let { return it.values.toList() }
     val keys = if (story || !subagents || taskScope?.groups != null || unattended) {
         catalog.registeredDefinitions(scheduledTools.isNotEmpty()).asSequence()
-            .filterNot { unattended && it.toolKey == AGENT_PLAN_KEY }
+            .filterNot { unattended && (it.toolKey == AGENT_PLAN_KEY || it.toolKey == PLAN_RECALL_KEY) }
             .filter { taskScope?.allows(it) != false }
             .filterNot {
                 story && (it.toolKey.startsWith("host/memory_") ||

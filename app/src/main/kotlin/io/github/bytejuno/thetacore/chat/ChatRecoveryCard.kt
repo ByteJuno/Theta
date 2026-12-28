@@ -381,6 +381,7 @@ internal fun ChatRecoveryCard(
                         )
                     }
                 }
+                RecoveryPlanPreview(state)
                 if (token == null || token.identity.unattended) {
                     Text(
                         strings.get(
@@ -455,6 +456,7 @@ internal fun ChatRecoveryCard(
                     )
                 }
 
+                RecoveryPlanPreview(state)
                 if (!badgeText.isNullOrBlank() || !detailText.isNullOrBlank()) {
                     Surface(
                         shape = thetaShape(Corner.CONTROL),

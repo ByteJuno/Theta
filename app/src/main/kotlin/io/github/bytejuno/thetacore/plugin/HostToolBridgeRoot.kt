@@ -73,7 +73,13 @@ internal class HostToolBridgeRoot(
                 scriptTools.forEach { catalog.registerHost("host/${it.id}", "1", it) }
                 notificationTool?.let { catalog.registerHost("host/notifications_recent", "1", it) }
                 memoryTools(store).forEach { catalog.registerHost("host/${it.id}", "1", it) }
-                conversationTools(store).forEach { catalog.registerHost("host/${it.id}", "1", it) }
+                conversationTools(store).forEach {
+                    catalog.registerHost("host/${it.id}", "1", it)
+                    if (it is io.github.bytejuno.thetacore.chat.AgentPlanTool) {
+                        catalog.registerHost(io.github.bytejuno.thetacore.chat.PLAN_RECALL_KEY, "1",
+                            io.github.bytejuno.thetacore.chat.PlanRecallTool(ledger))
+                    }
+                }
                 learningTool?.let { catalog.registerHost(io.github.bytejuno.thetacore.memory.LEARNING_PROPOSE_TOOL_KEY, "1", it) }
                 screenBackend?.let {
                     catalog.registerHost("host/screen_info", "1", io.github.bytejuno.thetacore.plugin.tools.HostScreenTool(it))

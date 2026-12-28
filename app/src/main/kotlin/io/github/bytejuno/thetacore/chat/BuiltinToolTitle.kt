@@ -52,6 +52,7 @@ internal fun builtinTitleForKey(key: String): Int? = when (key) {
     CONVERSATION_SEARCH_TOOL_KEY -> R.string.chat_builtin_conversation_search
     CONVERSATION_READ_TOOL_KEY -> R.string.chat_builtin_conversation_read
     AGENT_PLAN_KEY -> R.string.agent_plan_title
+    PLAN_RECALL_KEY -> R.string.plan_recall_title
     "host/clipboard_read" -> R.string.chat_builtin_clipboard_read
     "host/notifications_recent" -> R.string.chat_builtin_notifications_recent
     "host/clipboard_write" -> R.string.chat_builtin_clipboard_write
