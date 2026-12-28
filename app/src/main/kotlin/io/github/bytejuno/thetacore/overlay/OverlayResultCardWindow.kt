@@ -68,10 +68,10 @@ internal class OverlayResultCardWindow(
                 onOpen = { onOpenTheta(payload.sessionId) },
             )
             val metrics = resolved.manager.currentWindowMetrics
-            val navBottom = metrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom
-            val widthPx = (metrics.bounds.width() - resolved.context.dp(24))
-                .coerceAtMost(resolved.context.dp(420))
-                .coerceAtLeast(resolved.context.dp(260))
+            val safe = metrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            val navBottom = safe.bottom
+            val widthPx = (metrics.bounds.width() - safe.left - safe.right - resolved.context.dp(24))
+                .coerceIn(1, resolved.context.dp(420))
             val params = WindowManager.LayoutParams(
                 widthPx,
                 WindowManager.LayoutParams.WRAP_CONTENT,
@@ -149,7 +149,7 @@ internal class OverlayResultCardView(
     init {
         orientation = VERTICAL
         elevation = context.dp(14).toFloat()
-        setPadding(context.dp(18), context.dp(10), context.dp(18), context.dp(16))
+        setPadding(context.dp(16), context.dp(12), context.dp(16), context.dp(16))
         background = GradientDrawable().apply {
             setColor(palette.surface)
             cornerRadius = context.dp(palette.sheetCornerDp).toFloat()
@@ -185,7 +185,7 @@ internal class OverlayResultCardView(
                 setColor(OverlayThemePalette.withAlpha(badgeColor, 0x26))
             }
         }
-        header.addView(statusBadge, LayoutParams(context.dp(20), context.dp(20)).apply { marginEnd = context.dp(10) })
+        header.addView(statusBadge, LayoutParams(context.dp(20), context.dp(20)).apply { marginEnd = context.dp(8) })
 
         titleView.apply {
             text = payload.title
@@ -267,8 +267,8 @@ internal class OverlayResultCardView(
             textColor = palette.onPrimary,
             onClick = onOpen,
         )
-        footer.addView(doneButton, LayoutParams(0, context.dp(48), 1f).apply { marginEnd = context.dp(10) })
-        footer.addView(openButton, LayoutParams(0, context.dp(48), 1f))
+        footer.addView(doneButton, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = context.dp(8) })
+        footer.addView(openButton, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         addView(footer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
         // Vertical swipe-down to dismiss on the handle/header
@@ -380,8 +380,7 @@ internal class OverlayResultCardView(
             textSize = 13.5f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             isAllCaps = false
-            maxLines = 1
-            isSingleLine = true
+            maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             includeFontPadding = false
             gravity = Gravity.CENTER

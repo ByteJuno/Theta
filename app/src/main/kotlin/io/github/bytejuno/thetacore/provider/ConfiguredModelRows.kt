@@ -73,7 +73,7 @@ internal fun ConfiguredModelRows(models: List<EnabledModel>, catalog: ProviderCa
     val removeTitle = strings.get(R.string.model_directory_remove, selected.size)
     LaunchedEffect(query, reviewing) { list.scrollToItem(0) }
     ThetaBottomSheet(onDismissRequest = ::close, skipPartiallyExpanded = true) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = if (hyper) 0.dp else 16.dp, vertical = 12.dp),
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                 itemVerticalAlignment = Alignment.CenterVertically) {

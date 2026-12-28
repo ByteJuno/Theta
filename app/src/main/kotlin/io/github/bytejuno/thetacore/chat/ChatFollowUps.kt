@@ -38,7 +38,6 @@ internal fun ChatState.pendingMessages(): List<ComposerFollowUp> {
 internal fun FollowUpSheet(chat: ChatState, actions: ChatUiActions, route: ChatModelRoute? = null,
     canAdd: Boolean = true, close: () -> Unit) {
     val strings = uiStrings()
-    val hyper = LocalThetaThemeTokens.current.hyper
     val head = chat.queued
     val items = chat.pendingMessages()
     val fixed = head?.takeIf { it.entry == null }
@@ -66,7 +65,7 @@ internal fun FollowUpSheet(chat: ChatState, actions: ChatUiActions, route: ChatM
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(items.firstOrNull()?.id) { if (items.isNotEmpty()) listState.scrollToItem(0) }
     ThetaBottomSheet(onDismissRequest = { if (!busy) close() }, skipPartiallyExpanded = true) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = if (hyper) 0.dp else 16.dp, vertical = 8.dp),
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.get(R.string.queue_title, count, MAX_COMPOSER_FOLLOW_UPS), Modifier.weight(1f),

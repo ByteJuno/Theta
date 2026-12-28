@@ -9,6 +9,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.unit.Density
+import io.github.bytejuno.thetacore.settings.SettingsLink
+import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -106,6 +113,70 @@ class HyperComponentsExpressiveTest {
             }) {
                 rule.onNodeWithText("Sheet content").assertIsDisplayed()
                 assertTrue(rule.onNodeWithText("Sheet content").fetchSemanticsNode().boundsInRoot.height > 0f)
+            }
+        }
+    }
+
+    @Test
+    fun settingsActionsHaveOneOwnerAndDoNotRepeatTheTitle() {
+        for (style in UiStyle.entries) {
+            val events = mutableListOf<HapticFeedbackType>()
+            val feedback = object : HapticFeedback {
+                override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+                    events += hapticFeedbackType
+                }
+            }
+            var checked by mutableStateOf(false)
+            var tab by mutableIntStateOf(0)
+            screen(style, false, {
+                CompositionLocalProvider(LocalHapticFeedback provides feedback) {
+                    Column {
+                        SettingsLink("Account", " Account ") {}
+                        SettingsSwitchRow("Enabled", checked, { checked = it })
+                        SettingsSwitchRow("Disabled", false, { error("Disabled") }, enabled = false)
+                        ThetaSegmentedTabs(listOf("First", "Second"), tab, { tab = it })
+                    }
+                }
+            }) {
+                rule.onNodeWithText(" Account ").assertDoesNotExist()
+                rule.onNodeWithText("Account").assertHasClickAction()
+                rule.onNodeWithText("Disabled").assertIsNotEnabled()
+                rule.onNodeWithText("Enabled").performClick().assertIsOn()
+                rule.onNodeWithText("Enabled").performClick().assertIsOff()
+                rule.onNodeWithText("Second").performClick()
+                rule.onNodeWithText("Second").performClick()
+                rule.runOnIdle {
+                    assertEquals(listOf(HapticFeedbackType.ToggleOn, HapticFeedbackType.ToggleOff,
+                        HapticFeedbackType.TextHandleMove), events)
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-w320dp-h560dp-mdpi")
+    fun longConfirmationKeepsBothActionsWhileTheMessageScrolls() {
+        for (style in UiStyle.entries) {
+            var dismissed = 0
+            val warning = "Keep the rollback files. ".repeat(90)
+            val cancel = "Return to settings"
+            val confirm = "Delete selected files"
+            screen(style, false, {
+                CompositionLocalProvider(LocalDensity provides Density(1f, 1.4f)) {
+                    ThetaConfirmDialog(
+                        "Remove files", warning, confirm, cancel, confirmEnabled = false,
+                        destructive = true, onConfirm = { error("Disabled") }, onDismiss = { dismissed++ },
+                    )
+                }
+            }) {
+                rule.onNodeWithText(warning).assertIsDisplayed()
+                rule.onNodeWithText(confirm).assertIsDisplayed().assertIsNotEnabled()
+                val primary = rule.onNodeWithText(confirm).fetchSemanticsNode().boundsInRoot
+                val secondary = rule.onNodeWithText(cancel).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                assertTrue("$style $primary $secondary", primary.height >= 48f && secondary.height >= 48f)
+                if (style == UiStyle.HYPER) assertTrue(secondary.bottom <= primary.top)
+                rule.onNodeWithText(cancel).performClick()
+                rule.runOnIdle { assertEquals(1, dismissed) }
             }
         }
     }

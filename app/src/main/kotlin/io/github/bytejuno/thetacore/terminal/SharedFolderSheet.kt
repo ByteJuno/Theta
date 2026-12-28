@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -91,39 +93,40 @@ internal fun SharedFolderSheet(store: SharedFolders, snapshot: FolderSnapshot, s
             remove != null -> R.string.shared_remove
             edit?.old == null -> R.string.shared_add
             else -> R.string.shared_alias
-        }), onDismissRequest = ::close, dismissLabel = strings.get(R.string.cancel), dismissEnabled = !busy,
+        }), destructive = remove != null, onDismissRequest = ::close, dismissLabel = strings.get(R.string.cancel), dismissEnabled = !busy,
             confirmLabel = strings.get(if (remove != null) R.string.shared_remove_done else R.string.shared_save),
             confirmEnabled = !busy && (edit == null || edit.draft.validName), onConfirm = {
                 if (remove != null) update(remove, null) else if (edit != null) update(edit.old, edit.draft)
             }) {
-            if (remove != null) Text(strings.get(R.string.shared_remove_help, remove.name))
-            else if (edit != null) {
-                val row = edit.draft
-                Row(Modifier.fillMaxWidth().clickable(enabled = !busy) { picking = true }.padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Text(row.path, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    Icon(painterResource(R.drawable.ic_chat_edit), strings.get(R.string.project_choose))
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (remove != null) Text(strings.get(R.string.shared_remove_help, remove.name))
+                else if (edit != null) {
+                    val row = edit.draft
+                    Row(Modifier.fillMaxWidth().clickable(enabled = !busy) { picking = true }.padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(row.path, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Icon(painterResource(R.drawable.ic_chat_edit), strings.get(R.string.project_choose))
+                    }
+                    ThetaTextField(row.name, { editing = EditFolder(edit.old, row.copy(name = it.take(48))); issue = null },
+                        Modifier.fillMaxWidth(), singleLine = true, enabled = !busy, isError = !row.validName,
+                        label = { Text(strings.get(R.string.shared_alias)) })
+                    if (!row.validName) SettingsHintText(strings.get(R.string.shared_input))
+                    Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(strings.get(R.string.shared_switch), Modifier.weight(1f))
+                        ThetaSwitch(row.enabled, { editing = EditFolder(edit.old, row.copy(enabled = it)); issue = null }, !busy)
+                    }
+                    if (row.enabled && row.validName) SettingsHintText(strings.get(R.string.shared_path, row.target))
+                    if (edit.old != null) ThetaTextButton(enabled = !busy, onClick = {
+                        removing = edit.old; editing = null; issue = null
+                    }) { Text(strings.get(R.string.shared_remove), color = MaterialTheme.colorScheme.error) }
                 }
-                ThetaTextField(row.name, { editing = EditFolder(edit.old, row.copy(name = it.take(48))); issue = null },
-                    Modifier.fillMaxWidth(), singleLine = true, enabled = !busy, isError = !row.validName,
-                    label = { Text(strings.get(R.string.shared_alias)) })
-                if (!row.validName) SettingsHintText(strings.get(R.string.shared_input))
-                Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(strings.get(R.string.shared_switch), Modifier.weight(1f))
-                    ThetaSwitch(row.enabled, { editing = EditFolder(edit.old, row.copy(enabled = it)); issue = null }, !busy)
-                }
-                if (row.enabled && row.validName) SettingsHintText(strings.get(R.string.shared_path, row.target))
-                if (edit.old != null) ThetaTextButton(enabled = !busy, onClick = {
-                    removing = edit.old; editing = null; issue = null
-                }) { Text(strings.get(R.string.shared_remove), color = MaterialTheme.colorScheme.error) }
+                issue?.let { Text(strings.get(it.messageId), color = MaterialTheme.colorScheme.error) }
             }
-            issue?.let { Text(strings.get(it.messageId), color = MaterialTheme.colorScheme.error) }
         }
         return
     }
-    val inset = if (LocalThetaThemeTokens.current.hyper) 0.dp else 16.dp
     ThetaBottomSheet(onDismissRequest = { if (!busy) dismiss() }, skipPartiallyExpanded = true) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = inset),
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding(),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.get(R.string.shared_folders), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)

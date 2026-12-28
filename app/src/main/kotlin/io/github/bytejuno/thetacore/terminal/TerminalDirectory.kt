@@ -59,8 +59,7 @@ internal fun TerminalDirectory(rows: List<TerminalSessionInfo>, selected: String
     val running = rows.count { it.running }
     val strings = uiStrings()
     ThetaBottomSheet(dismiss, skipPartiallyExpanded = true) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()
-            .padding(horizontal = if (LocalThetaThemeTokens.current.hyper) 0.dp else 16.dp),
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding(),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.get(R.string.console_sessions), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)

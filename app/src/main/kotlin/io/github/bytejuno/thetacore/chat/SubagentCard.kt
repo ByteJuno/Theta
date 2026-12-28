@@ -72,7 +72,6 @@ private enum class TaskFilter { ALL, ACTIVE, ISSUES }
 @Composable
 internal fun SubagentSheet(rows: List<Subtask>, loading: Boolean, raw: String, args: String, close: () -> Unit, stop: ((Int) -> Unit)? = null) {
     val strings = uiStrings()
-    val hyper = LocalThetaThemeTokens.current.hyper
     val colors = MaterialTheme.colorScheme
     var query by rememberSaveable { mutableStateOf(String()) }
     var selected by rememberSaveable { mutableStateOf(TaskFilter.ALL) }
@@ -99,7 +98,7 @@ internal fun SubagentSheet(rows: List<Subtask>, loading: Boolean, raw: String, a
     }
     fun choose(value: TaskFilter) { selected = value; list.requestScrollToItem(0) }
     ThetaBottomSheet(close, skipPartiallyExpanded = true) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = if (hyper) 0.dp else 16.dp),
+        Column(Modifier.fillMaxWidth().navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.get(R.string.subagents_inspector), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)

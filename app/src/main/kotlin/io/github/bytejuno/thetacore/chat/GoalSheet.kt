@@ -88,8 +88,7 @@ internal fun GoalSheet(state: ChatState, save: (ChatGoal?) -> Unit, runGoal: ((C
         close()
     }
     ThetaBottomSheet(onDismissRequest = close, skipPartiallyExpanded = true) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
-            .padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.get(R.string.goal_title), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 ThetaTextButton(onClick = close) { Text(strings.get(R.string.chat_close)) }

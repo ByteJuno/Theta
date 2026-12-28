@@ -69,7 +69,7 @@ internal fun McpCallsScreen(calls: McpCalls, names: Map<String, String>, incomin
     ToolsPage(strings.get(R.string.mcp_calls_title), close, actions = {
         if (rows.isNotEmpty()) SettingsHeaderTextAction(label = strings.get(R.string.mcp_calls_clear)) { clearing = true }
     }) {
-        LazyColumn(Modifier.weight(1f).imePadding(), contentPadding = PaddingValues(16.dp),
+        LazyColumn(Modifier.weight(1f).imePadding(), contentPadding = settingsPagePadding(),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

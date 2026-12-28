@@ -22,6 +22,22 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class, sdk = [33], qualifiers = "en-w360dp-h640dp-mdpi")
 class BackupSettingsUiTest {
     @get:Rule val rule = createEmptyComposeRule()
+    @Test fun restoreHelperAnnouncesStatusAndKeepsItScrollableOnAShortWindow() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val window = restoreStatusView(context)
+        val message = window.findViewById<android.widget.TextView>(android.R.id.message)
+        assertEquals(context.getString(R.string.backup_restoring), message.text)
+        assertEquals(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE, message.accessibilityLiveRegion)
+        message.setText(R.string.backup_recovery_blocked)
+        window.measure(
+            android.view.View.MeasureSpec.makeMeasureSpec(240, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(100, android.view.View.MeasureSpec.EXACTLY),
+        )
+        window.layout(0, 0, 240, 100)
+        assertTrue(window.paddingStart > 0)
+        assertTrue(window.canScrollVertically(1))
+    }
+
     private fun screen(content: @Composable () -> Unit, check: (ComponentActivity) -> Unit) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {

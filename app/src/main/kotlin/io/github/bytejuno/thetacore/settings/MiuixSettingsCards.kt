@@ -21,8 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.state.ToggleableState
@@ -36,6 +34,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaChoiceIndicator
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.disabledContentColor
 import io.github.bytejuno.thetacore.ui.theme.thetaStatusPositiveColors
+import io.github.bytejuno.thetacore.ui.theme.withToggleFeedback
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentColors
 import top.yukonga.miuix.kmp.basic.Card
@@ -137,7 +136,7 @@ internal fun MiuixSwitchRow(
     subtitle: String?, enabled: Boolean, switchModifier: Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val haptic = LocalHapticFeedback.current
+    val toggle = withToggleFeedback(onCheckedChange)
     WithSafeSquircle {
         BasicComponent(
             modifier = Modifier.then(switchModifier).fillMaxWidth().semantics(mergeDescendants = true) {
@@ -150,11 +149,7 @@ internal fun MiuixSwitchRow(
             titleColor = BasicComponentColors(colors.onSurface, colors.disabledContentColor),
             summaryColor = BasicComponentColors(colors.onSurfaceVariant, colors.disabledContentColor),
             enabled = enabled,
-            onClick = {
-                val next = !checked
-                haptic.performHapticFeedback(if (next) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
-                onCheckedChange(next)
-            },
+            onClick = { toggle(!checked) },
             role = Role.Switch,
             endActions = {
                 ThetaSwitch(checked, onCheckedChange = null, enabled = enabled)
@@ -197,7 +192,7 @@ internal fun MiuixRadioRow(
 internal fun MiuixEmptyStateCard(
     icon: Int,
     title: String,
-    message: String,
+    message: String?,
     actionLabel: String? = null,
     actionEnabled: Boolean = true,
     onAction: (() -> Unit)? = null,
@@ -218,7 +213,7 @@ internal fun MiuixEmptyStateCard(
         }
         Spacer(Modifier.height(6.dp))
         Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
-        Text(
+        if (message != null) Text(
             message,
             style = MaterialTheme.typography.bodyMedium,
             color = colors.onSurfaceVariant,
@@ -239,7 +234,7 @@ internal fun MiuixEmptyStateCard(
 @Composable
 internal fun MiuixSectionTitle(text: String) {
     MiuixSmallTitle(text = text, textColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        insideMargin = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 0.dp))
+        insideMargin = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 0.dp))
 }
 
 @Composable

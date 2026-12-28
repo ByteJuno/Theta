@@ -102,7 +102,7 @@ internal fun SettingsStatusBadge(label: String, positive: Boolean) {
 internal fun SettingsEmptyStateCard(
     icon: Int,
     title: String,
-    message: String,
+    message: String? = null,
     actionLabel: String? = null,
     actionEnabled: Boolean = true,
     onAction: (() -> Unit)? = null,
@@ -123,8 +123,9 @@ internal fun SettingsLink(
     iconTint: Color? = null,
     onClick: () -> Unit,
 ) {
+    val detail = summary?.trim()?.takeUnless { it.isEmpty() || it == title.trim() }
     when (LocalThetaThemeTokens.current.uiStyle) {
-        UiStyle.HYPER -> MiuixLink(title, summary, icon, enabled, leadingContent, iconTint = iconTint, onClick = onClick)
-        UiStyle.MATERIAL3 -> Md3Link(title, summary, icon, enabled, leadingContent, onClick = onClick)
+        UiStyle.HYPER -> MiuixLink(title, detail, icon, enabled, leadingContent, iconTint = iconTint, onClick = onClick)
+        UiStyle.MATERIAL3 -> Md3Link(title, detail, icon, enabled, leadingContent, onClick = onClick)
     }
 }

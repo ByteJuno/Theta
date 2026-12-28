@@ -114,7 +114,6 @@ internal fun ModelPriceEditSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = if (hyper) 0.dp else 16.dp)
                 .testTag(UsageUiKeys.PRICE_SHEET),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -271,7 +270,6 @@ private fun ReferencePricePickerContent(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = if (hyper) 0.dp else 16.dp)
             .testTag(UsageUiKeys.PRICE_SHEET),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {

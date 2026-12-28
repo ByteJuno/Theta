@@ -47,6 +47,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaSlider
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.ThetaPairedActions
 import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import java.io.IOException
@@ -227,18 +228,16 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
                     }
                     val sample = sampleText.takeIf { customSample && it.isNotBlank() }
                         ?: strings.get(R.string.system_settings_voice_sample)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ThetaSecondaryButton(modifier = Modifier.weight(1f), enabled = preference.enabled, onClick = {
+                    val playLabel = strings.get(if (reader.current != null) R.string.voice_stop_read else R.string.system_settings_voice_preview)
+                    val sampleLabel = strings.get(if (customSample) R.string.voice_use_default_sample else R.string.voice_custom_sample)
+                    ThetaPairedActions(listOf(playLabel, sampleLabel)) { button ->
+                        ThetaSecondaryButton(modifier = button, enabled = preference.enabled, onClick = {
                             reader.toggle(previewKey, sample, rate.roundToInt() / 100f)
-                        }) {
-                            Text(strings.get(if (reader.current != null) R.string.voice_stop_read else R.string.system_settings_voice_preview))
-                        }
-                        ThetaSecondaryButton(modifier = Modifier.weight(1f), enabled = preference.enabled, onClick = {
+                        }) { Text(playLabel, textAlign = TextAlign.Center) }
+                        ThetaSecondaryButton(modifier = button, enabled = preference.enabled, onClick = {
                             reader.close()
                             customSample = !customSample
-                        }) {
-                            Text(strings.get(if (customSample) R.string.voice_use_default_sample else R.string.voice_custom_sample))
-                        }
+                        }) { Text(sampleLabel, textAlign = TextAlign.Center) }
                     }
                     if (reader.failed) Text(strings.get(reader.error ?: R.string.system_settings_voice_unavailable),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)

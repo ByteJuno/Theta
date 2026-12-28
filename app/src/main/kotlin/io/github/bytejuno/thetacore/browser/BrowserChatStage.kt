@@ -4,7 +4,6 @@ import android.graphics.BitmapFactory
 import android.graphics.SurfaceTexture
 import android.view.Surface
 import android.view.TextureView
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -67,6 +66,7 @@ import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import io.github.bytejuno.thetacore.ui.theme.thetaGlassPanel
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
+import io.github.bytejuno.thetacore.ui.theme.ThetaTabContent
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -179,7 +179,7 @@ internal fun BrowserStageCard(
     }
 
     val cardBody: @Composable () -> Unit = {
-        AnimatedContent(targetState = mode) { activeMode ->
+        ThetaTabContent(mode) { activeMode ->
             when (activeMode) {
                 BrowserStageMode.COLLAPSED_CHIP -> {
                     Row(

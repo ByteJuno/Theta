@@ -176,14 +176,13 @@ internal fun MiuixSettingsPage(
 ) {
     MiuixSettingsShell(title, onBack, canGoBack, compactTopBar = compactTopBar, headerAction = headerAction, contentUnderTopBar = true) {
         val topPadding = LocalSettingsTopBarPadding.current.calculateTopPadding()
-        val sidePadding = LocalSettingsSidePadding.current
         val onOverscroll = LocalSettingsOverscrollCallback.current
         Box(Modifier.fillMaxSize().scrollEndHaptic().overScrollVertical(onOffsetChanged = { onOverscroll?.invoke(it) })) {
             UnclippedVerticalScroll(Modifier.fillMaxSize().padding(top = topPadding)) {
                 Column(
                     Modifier.fillMaxWidth()
-                        .padding(start = sidePadding + 12.dp, end = sidePadding + 12.dp, top = 8.dp, bottom = 32.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(settingsPagePadding()),
+                    verticalArrangement = Arrangement.spacedBy(SettingsGroupSpacing),
                 ) {
                     content()
                     actions()

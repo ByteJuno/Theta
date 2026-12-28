@@ -49,7 +49,6 @@ import io.github.bytejuno.thetacore.settings.MiuixLink
 import io.github.bytejuno.thetacore.settings.MiuixSettingsCard
 import io.github.bytejuno.thetacore.settings.LocalHostBackSurfaceRegistry
 import io.github.bytejuno.thetacore.settings.LocalSettingsOverscrollCallback
-import io.github.bytejuno.thetacore.settings.LocalSettingsSidePadding
 import io.github.bytejuno.thetacore.settings.LocalSettingsTopBarPadding
 import io.github.bytejuno.thetacore.settings.MiuixSettingsShell
 import io.github.bytejuno.thetacore.settings.SettingsBackSurface
@@ -61,6 +60,8 @@ import io.github.bytejuno.thetacore.settings.SettingsRadioRow
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
 import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
+import io.github.bytejuno.thetacore.settings.SettingsGroupSpacing
+import io.github.bytejuno.thetacore.settings.settingsPagePadding
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -185,7 +186,6 @@ internal object HostThetaUiKit : ThetaUiKit {
                     contentUnderTopBar = true,
                 ) {
                     val topPadding = LocalSettingsTopBarPadding.current.calculateTopPadding()
-                    val sidePadding = LocalSettingsSidePadding.current
                     val onOverscroll = LocalSettingsOverscrollCallback.current
                     Box(
                         Modifier.fillMaxSize()
@@ -194,13 +194,8 @@ internal object HostThetaUiKit : ThetaUiKit {
                     ) {
                         UnclippedVerticalScroll(Modifier.fillMaxSize().padding(top = topPadding)) {
                             Column(
-                                Modifier.fillMaxWidth().padding(
-                                    start = sidePadding + 12.dp,
-                                    end = sidePadding + 12.dp,
-                                    top = 8.dp,
-                                    bottom = 32.dp,
-                                ),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                Modifier.fillMaxWidth().padding(settingsPagePadding()),
+                                verticalArrangement = Arrangement.spacedBy(SettingsGroupSpacing),
                             ) {
                                 content()
                                 actions()
@@ -217,11 +212,10 @@ internal object HostThetaUiKit : ThetaUiKit {
                     headerAction = headerAction,
                     applySystemBarInsets = applyInsets,
                 ) {
-                    val sidePadding = LocalSettingsSidePadding.current
                     Column(
                         Modifier.fillMaxSize().verticalScroll(scroll)
-                            .padding(start = sidePadding + 16.dp, end = sidePadding + 16.dp, top = 10.dp, bottom = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                            .padding(settingsPagePadding()),
+                        verticalArrangement = Arrangement.spacedBy(SettingsGroupSpacing),
                     ) {
                         content()
                         actions()
@@ -645,6 +639,8 @@ internal object HostThetaUiKit : ThetaUiKit {
             onDismissRequest = onDismissRequest,
             modifier = modifier,
             skipPartiallyExpanded = skipPartiallyExpanded,
+            // Preserve the existing SDK padding contract for plugin-owned content.
+            horizontalInset = if (LocalThetaThemeTokens.current.hyper) 20.dp else 0.dp,
             content = content,
         )
     }

@@ -804,7 +804,7 @@ internal fun ReplyArchiveSheet(state: ChatState, actions: ChatUiActions, close: 
     var target by remember(state.sessionId) { mutableStateOf<Long?>(null) }
     LaunchedEffect(state.hasReplyArchive) { if (!state.hasReplyArchive) close() }
     ThetaBottomSheet(onDismissRequest = close, skipPartiallyExpanded = true) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp)) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.get(R.string.chat_reply_archive), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 ThetaTextButton(enabled = enabled, onClick = { target = null; confirming = true }) {

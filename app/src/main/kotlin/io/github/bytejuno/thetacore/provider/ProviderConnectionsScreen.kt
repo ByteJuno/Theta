@@ -49,6 +49,7 @@ import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import kotlinx.coroutines.*
 import java.util.UUID
 import io.github.bytejuno.thetacore.settings.SettingsPage
+import io.github.bytejuno.thetacore.settings.AddAction
 
 private enum class ProviderPage { DIRECTORY, ADD, EDIT }
 private enum class EditorTab(val title: Int) {
@@ -182,8 +183,8 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
             ProviderPage.EDIT -> editor?.connection?.displayName ?: strings.get(R.string.providers_add)
         },
         headerAction = {
-            if (page == ProviderPage.DIRECTORY && !unreadable) {
-                SettingsHeaderTextAction(strings.get(R.string.providers_add), enabled = editable) {
+            if (page == ProviderPage.DIRECTORY && !unreadable && catalog.providers.isNotEmpty()) {
+                AddAction(R.string.providers_add, enabled = editable) {
                     page = ProviderPage.ADD; saved = false
                 }
             }
@@ -236,7 +237,7 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                                 } else null,
                                 enabled = editable && catalog.providers.isNotEmpty()) { picker = purpose }
                         }
-                        SettingsSectionTitle(strings.get(R.string.providers_saved))
+                        if (catalog.providers.isNotEmpty()) SettingsSectionTitle(strings.get(R.string.providers_saved))
                         if (catalog.providers.isEmpty()) SettingsEmptyStateCard(
                             icon = R.drawable.ic_chat_model,
                             title = strings.get(R.string.providers_saved),

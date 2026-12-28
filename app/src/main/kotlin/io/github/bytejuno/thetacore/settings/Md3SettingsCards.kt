@@ -89,7 +89,7 @@ internal fun Md3SwitchRow(
                 role = Role.Switch,
                 interactionSource = source,
                 indication = LocalIndication.current,
-                onValueChange = onCheckedChange,
+                onValueChange = withToggleFeedback(onCheckedChange),
             )
             .then(switchModifier)
             .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -123,7 +123,7 @@ internal fun Md3Link(
     Row(
         modifier.fillMaxWidth().clickable(
             interactionSource = source, indication = LocalIndication.current,
-            enabled = enabled, onClick = onClick,
+            enabled = enabled, role = Role.Button, onClick = onClick,
         )
             .heightIn(min = 58.dp)
             .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -215,7 +215,7 @@ internal fun Md3SettingsCard(
 internal fun Md3EmptyStateCard(
     icon: Int,
     title: String,
-    message: String,
+    message: String?,
     actionLabel: String? = null,
     actionEnabled: Boolean = true,
     onAction: (() -> Unit)? = null,
@@ -237,7 +237,7 @@ internal fun Md3EmptyStateCard(
                 }
             }
             Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(
+            if (message != null) Text(
                 message,
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant,
@@ -256,14 +256,14 @@ internal fun Md3EmptyStateCard(
 
 @Composable
 internal fun Md3SectionTitle(text: String) {
-    Text(text, Modifier.padding(start = 8.dp, top = 8.dp, bottom = 2.dp),
+    Text(text, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp),
         style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.primary)
 }
 
 @Composable
 internal fun Md3HintText(text: String) {
-    Text(text, Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+    Text(text, Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 

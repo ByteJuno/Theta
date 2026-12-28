@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -59,10 +61,13 @@ import io.github.bytejuno.thetacore.plugin.openAccessibilitySettings
 import io.github.bytejuno.thetacore.sdk.ExternalSessionGroup
 import io.github.bytejuno.thetacore.sdk.SettingsPage
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
+import io.github.bytejuno.thetacore.ui.theme.withToggleFeedback
 import java.io.IOException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CancellationException
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 
 class MainActivity : ComponentActivity() {
     private var incoming by mutableStateOf<Uri?>(null)
@@ -583,6 +588,7 @@ private fun ThetaCoreApp(
                             m.versionCode,
                             m.tools.size,
                         ),
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
                     )
                 }
             }
@@ -605,6 +611,7 @@ private fun ThetaCoreApp(
                             localFile.extension,
                             localFile.content.length,
                         ),
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
                     )
                 }
             }
@@ -738,13 +745,15 @@ private fun ThetaCoreApp(
                     dismissLabel = stringResource(R.string.cancel),
                     onDismiss = { rollingBack = null },
                 ) {
-                    val observation = plugin.updateObservation
-                    Text(when (observation?.dataRestorable) {
-                        false -> strings.get(R.string.rollback_code_only_detail)
-                        true -> strings.get(R.string.rollback_normal_detail)
-                        null -> strings.get(R.string.rollback_unavailable)
-                    })
-                    observation?.let { Text(strings.get(R.string.rollback_versions, it.to, it.from)) }
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val observation = plugin.updateObservation
+                        Text(when (observation?.dataRestorable) {
+                            false -> strings.get(R.string.rollback_code_only_detail)
+                            true -> strings.get(R.string.rollback_normal_detail)
+                            null -> strings.get(R.string.rollback_unavailable)
+                        })
+                        observation?.let { Text(strings.get(R.string.rollback_versions, it.to, it.from)) }
+                    }
                 }
             }
             uninstalling?.let { plugin ->
@@ -761,10 +770,17 @@ private fun ThetaCoreApp(
                     onDismiss = { uninstalling = null },
                     destructive = true,
                 ) {
-                    Text(strings.get(R.string.uninstall_notice))
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        io.github.bytejuno.thetacore.ui.theme.ThetaCheckbox(checked = clearData, onCheckedChange = { clearData = it })
-                        Text(strings.get(R.string.delete_plugin_data))
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(strings.get(R.string.uninstall_notice))
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .toggleable(clearData, role = Role.Checkbox, onValueChange = withToggleFeedback { clearData = it }),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            io.github.bytejuno.thetacore.ui.theme.ThetaCheckbox(checked = clearData, onCheckedChange = null)
+                            Text(strings.get(R.string.delete_plugin_data))
+                        }
                     }
                 }
             }

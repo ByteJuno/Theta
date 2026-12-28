@@ -186,7 +186,6 @@ private fun DeviceSectionDirectory(current: DeviceSection, dismiss: () -> Unit, 
     val strings = uiStrings()
     ThetaBottomSheet(onDismissRequest = dismiss, skipPartiallyExpanded = true) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()
-            .padding(horizontal = if (LocalThetaThemeTokens.current.hyper) 0.dp else 16.dp)
             .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(strings.get(R.string.access_directory), style = MaterialTheme.typography.titleLarge)
             SettingsItemGroup(DeviceSection.entries.size) { index ->

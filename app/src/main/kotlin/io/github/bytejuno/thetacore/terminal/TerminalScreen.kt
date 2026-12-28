@@ -173,19 +173,19 @@ internal fun TerminalScreen(executor: TerminalBridge, back: () -> Unit, settings
             description = strings.get(R.string.host_cap_title),
         ) { settings() }
     }) {
-        val sidePadding = LocalSettingsSidePadding.current
+        val sidePadding = settingsContentInset()
         if (busy || (sessions == null && !failed)) ThetaLinearProgress(Modifier.fillMaxWidth())
-        if (failed && rerun == null) Box(Modifier.padding(horizontal = sidePadding + 16.dp)) {
+        if (failed && rerun == null) Box(Modifier.padding(horizontal = sidePadding)) {
             SettingsHintText(strings.get(R.string.console_error))
         }
         if (rerun == null) folderIssue?.let {
-            Box(Modifier.padding(horizontal = sidePadding + 16.dp)) {
+            Box(Modifier.padding(horizontal = sidePadding)) {
                 SettingsHintText(strings.get(it.messageId))
             }
         }
         if (selected == null) {
             LazyColumn(Modifier.weight(1f),
-                contentPadding = PaddingValues(start = sidePadding + 16.dp, end = sidePadding + 16.dp, top = 16.dp, bottom = 16.dp),
+                contentPadding = PaddingValues(start = sidePadding, end = sidePadding, top = 8.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item {
                     SettingsCard {
@@ -251,11 +251,12 @@ internal fun TerminalScreen(executor: TerminalBridge, back: () -> Unit, settings
                     confirmEnabled = !busy && edited.isNotBlank(),
                     onConfirm = { launchCommand(edited, session.label, session.mode, original) },
                     dismissLabel = strings.get(R.string.cancel), dismissEnabled = !busy) {
-                    SettingsHintText(strings.get(R.string.console_detail, session.mode.name, original.folder.path))
-                    Spacer(Modifier.height(10.dp))
-                    ThetaTextField(edited, { edited = it.take(8192) }, Modifier.fillMaxWidth(), enabled = !busy, maxLines = 6)
-                    if (failed) SettingsHintText(strings.get(R.string.console_error))
-                    folderIssue?.let { SettingsHintText(strings.get(it.messageId)) }
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SettingsHintText(strings.get(R.string.console_detail, session.mode.name, original.folder.path))
+                        ThetaTextField(edited, { edited = it.take(8192) }, Modifier.fillMaxWidth(), enabled = !busy, maxLines = 6)
+                        if (failed) SettingsHintText(strings.get(R.string.console_error))
+                        folderIssue?.let { SettingsHintText(strings.get(it.messageId)) }
+                    }
                 }
             }
             val editAgain: (() -> Unit)? = if (original == null) null else ({ failed = false; rerun = id })
@@ -321,8 +322,8 @@ private fun ColumnScope.SessionOutput(session: TerminalSessionInfo, output: Cons
     LaunchedEffect(follow, scroll.maxValue) {
         if (follow && scroll.maxValue != Int.MAX_VALUE) scroll.scrollTo(scroll.maxValue)
     }
-    val sidePadding = LocalSettingsSidePadding.current
-    Column(Modifier.weight(1f).imePadding().padding(start = sidePadding + 16.dp, end = sidePadding + 16.dp, top = 6.dp, bottom = 6.dp),
+    val sidePadding = settingsContentInset()
+    Column(Modifier.weight(1f).imePadding().padding(start = sidePadding, end = sidePadding, top = 6.dp, bottom = 6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {

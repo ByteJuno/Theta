@@ -69,7 +69,7 @@ internal fun RemoteModelImportSheet(
         if (next.isEmpty()) reviewing = false
     }
     ThetaBottomSheet(onDismissRequest = close, skipPartiallyExpanded = true) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = if (hyper) 0.dp else 16.dp, vertical = 12.dp),
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(strings.get(R.string.model_remote_title), style = MaterialTheme.typography.titleLarge)
             if (!reviewing) DirectorySearch(query, enabled, R.string.chat_models_filter) { query = it }

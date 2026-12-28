@@ -1,7 +1,5 @@
 package io.github.bytejuno.thetacore.settings
 
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -27,6 +25,7 @@ import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
+import io.github.bytejuno.thetacore.ui.theme.ThetaTabContent
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.uiStrings
@@ -128,7 +127,6 @@ internal fun IdentitiesContent(
     onSaveDefaultPrompt: ((String) -> Unit)? = null,
 ) {
     val strings = uiStrings()
-    val tokens = LocalThetaThemeTokens.current
     val tabEnabled = if (personas) !personaState.busy else !characterState.busy
     ToolsPage(
         title = strings.get(R.string.identity_title),
@@ -136,7 +134,7 @@ internal fun IdentitiesContent(
         canGoBack = !(personas && personaState.busy),
         actions = {
             if (personas) {
-                SettingsHeaderTextAction(
+                SettingsRefreshAction(
                     label = strings.get(R.string.settings_persona_refresh),
                     enabled = !personaState.busy,
                     onClick = onReloadPersonas,
@@ -146,22 +144,18 @@ internal fun IdentitiesContent(
             }
         },
     ) {
-        val sidePadding = LocalSettingsSidePadding.current
+        val sidePadding = settingsContentInset()
         Box(
             Modifier.fillMaxWidth().padding(
-                start = sidePadding + tokens.pageInset,
-                end = sidePadding + tokens.pageInset,
+                start = sidePadding,
+                end = sidePadding,
                 top = 8.dp,
                 bottom = 8.dp,
             ),
         ) {
             IdentityTabs(personas = personas, enabled = tabEnabled, switch = { onSelectTab(!personas) })
         }
-        Crossfade(
-            targetState = personas,
-            animationSpec = tween(150),
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-        ) { isPersonas ->
+        ThetaTabContent(personas, Modifier.weight(1f).fillMaxWidth()) { isPersonas ->
             if (isPersonas) {
                 PersonaSettingsTabContent(
                     state = personaState,
@@ -246,7 +240,7 @@ internal fun PersonaSettingsContent(state: ChatPersonaState,
         back,
         canGoBack = !state.busy && !assistantBusy,
         headerAction = {
-            SettingsHeaderTextAction(
+            SettingsRefreshAction(
                 label = strings.get(R.string.settings_persona_refresh),
                 enabled = !state.busy,
                 onClick = reload,
@@ -283,14 +277,14 @@ internal fun PersonaSettingsTabContent(
     onSaveDefaultPrompt: ((String) -> Unit)? = null,
 ) {
     val tokens = LocalThetaThemeTokens.current
-    val sidePadding = LocalSettingsSidePadding.current
+    val sidePadding = settingsContentInset()
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(
-                start = sidePadding + tokens.pageInset,
-                end = sidePadding + tokens.pageInset,
+                start = sidePadding,
+                end = sidePadding,
                 top = 10.dp,
                 bottom = 10.dp,
             ),

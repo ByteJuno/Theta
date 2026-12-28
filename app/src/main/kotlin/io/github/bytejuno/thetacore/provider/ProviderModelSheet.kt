@@ -21,7 +21,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ui.theme.ThetaSearchField
@@ -44,7 +43,6 @@ internal fun ProviderModelSheet(
     close: () -> Unit, select: (ModelRef?) -> Unit, manage: (() -> Unit)? = null, sessionWindow: Long? = null,
     header: (@Composable () -> Unit)? = null,
     groupByProvider: Boolean = false,
-    horizontalContentPadding: Dp = 16.dp,
 ) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
@@ -66,8 +64,7 @@ internal fun ProviderModelSheet(
         skipPartiallyExpanded = true,
     ) {
         Column(
-            Modifier.fillMaxWidth().navigationBarsPadding()
-                .padding(horizontal = if (tokens.hyper) 0.dp else horizontalContentPadding),
+            Modifier.fillMaxWidth().navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             LazyColumn(

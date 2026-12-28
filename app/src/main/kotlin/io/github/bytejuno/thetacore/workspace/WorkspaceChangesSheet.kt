@@ -27,9 +27,8 @@ internal fun WorkspaceChangesSheet(changes: WorkspaceChanges, directory: String,
     val entries = remember(history, directory) { history.filter { it.root == File(directory) } }
     var selected by remember(directory) { mutableStateOf<WorkspaceChange?>(null) }
     val change = selected
-    val inset = if (LocalThetaThemeTokens.current.hyper) 0.dp else 16.dp
     ThetaBottomSheet(onDismissRequest = dismiss, skipPartiallyExpanded = true) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = inset)) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.get(R.string.workspace_changes), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 if (change != null) ThetaTextButton(onClick = { selected = null }) { Text(strings.get(R.string.changes_list)) }

@@ -27,11 +27,11 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.CharacterCard
 import io.github.bytejuno.thetacore.agent.ledger.LocalCharacter
 import io.github.bytejuno.thetacore.settings.AddAction
-import io.github.bytejuno.thetacore.settings.LocalSettingsSidePadding
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsEmptyStateCard
 import io.github.bytejuno.thetacore.settings.SettingsHeaderIconAction
 import io.github.bytejuno.thetacore.settings.ToolsPage
+import io.github.bytejuno.thetacore.settings.settingsContentInset
 import io.github.bytejuno.thetacore.ui.theme.*
 import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -233,7 +233,7 @@ internal fun CharacterLibraryTabContent(
     val matches = remember(profiles, state.query, state.favorites) {
         profiles.orEmpty().matchingCharacters(state.query, state.favorites)
     }
-    val sidePadding = LocalSettingsSidePadding.current
+    val sidePadding = settingsContentInset()
     Column(Modifier.fillMaxSize()) {
         if (state.busy || (profiles == null && !state.failed)) ThetaLinearProgress(Modifier.fillMaxWidth())
         if (!profiles.isNullOrEmpty()) {
@@ -241,7 +241,7 @@ internal fun CharacterLibraryTabContent(
                 state.query,
                 { state.setQuery(it); state.grid.requestScrollToItem(0) },
                 strings.get(R.string.character_search),
-                Modifier.padding(horizontal = sidePadding + 14.dp),
+                Modifier.padding(horizontal = sidePadding),
                 onClear = { state.setQuery(String()); state.grid.requestScrollToItem(0); focus.clearFocus() },
             )
         }
@@ -250,7 +250,7 @@ internal fun CharacterLibraryTabContent(
             LazyVerticalGrid(
                 GridCells.Fixed((contentWidth / 180.dp).toInt().coerceIn(2, 4)),
                 state = state.grid,
-                contentPadding = PaddingValues(start = sidePadding + 14.dp, end = sidePadding + 14.dp, bottom = 20.dp, top = 10.dp),
+                contentPadding = PaddingValues(start = sidePadding, end = sidePadding, bottom = 20.dp, top = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
