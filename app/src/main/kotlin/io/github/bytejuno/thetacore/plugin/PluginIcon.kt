@@ -42,21 +42,53 @@ private val icons by lazy {
     }
 }
 
-/** Called on IO. Only fixed paths in host storage, no package code or remote URLs. */
-internal fun loadPluginIcon(files: File, id: String, version: Long?, apk: Boolean, preview: String?): Bitmap? {
-    return try {
-        if (preview != null) {
-            if (preview.length !in 1..16384) return null
-            icons.get(preview) ?: decodePluginIcon(Base64.getDecoder().decode(preview))?.also { icons.put(preview, it) }
-        } else {
-            if (version == null || id.isEmpty() || id == "." || id == ".." || '/' in id || '\\' in id) return null
-            val extension = if (apk) "apk" else "zip"
-            val archive = pluginPath(files.canonicalFile, "plugins/$id/$version/plugin.$extension")
-            if (!archive.isFile) return null
+internal fun isDarkMonochromeIcon(bitmap: Bitmap): Boolean {
+    val width = bitmap.width
+    val height = bitmap.height
+    if (width <= 0 || height <= 0) return false
+    val pixels = IntArray(width * height)
+    bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+    var hasTransparent = false
+    var hasOpaque = false
+    for (pixel in pixels) {
+        val alpha = (pixel ushr 24) and 0xFF
+        if (alpha < 32) {
+            hasTransparent = true
+            continue
+        }
+        hasOpaque = true
+        val red = (pixel ushr 16) and 0xFF
+        val green = (pixel ushr 8) and 0xFF
+        val blue = pixel and 0xFF
+        val max = maxOf(red, green, blue)
+        val min = minOf(red, green, blue)
+        if (max - min > 36 || max > 80) return false
+    }
+    return hasTransparent && hasOpaque
+}
+
+private fun loadArchiveIcon(files: File, id: String, version: Long?, apk: Boolean): Bitmap? = try {
+    if (version == null || id.isEmpty() || id == "." || id == ".." || '/' in id || '\\' in id) null
+    else {
+        val extension = if (apk) "apk" else "zip"
+        val archive = pluginPath(files.canonicalFile, "plugins/$id/$version/plugin.$extension")
+        if (!archive.isFile) null
+        else {
             val key = listOf(archive.path, archive.lastModified(), archive.length()).joinToString(":")
             icons.get(key) ?: readPluginIcon(archive, apk)?.let(::decodePluginIcon)?.also { icons.put(key, it) }
         }
-    } catch (_: Exception) {
-        null
     }
+} catch (_: Exception) {
+    null
 }
+
+private fun loadPreviewIcon(preview: String?): Bitmap? = try {
+    if (preview == null || preview.length !in 1..16384) null
+    else icons.get(preview) ?: decodePluginIcon(Base64.getDecoder().decode(preview))?.also { icons.put(preview, it) }
+} catch (_: Exception) {
+    null
+}
+
+/** Called on IO. Prefers the package's bundled icon, falling back to a market preview. */
+internal fun loadPluginIcon(files: File, id: String, version: Long?, apk: Boolean, preview: String?): Bitmap? =
+    loadArchiveIcon(files, id, version, apk) ?: loadPreviewIcon(preview)

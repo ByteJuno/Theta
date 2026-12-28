@@ -114,8 +114,19 @@ internal fun PluginsScreen(
         runCatching { io.github.bytejuno.thetacore.hook.HookHost.refreshRuntimeStatus(context) }
     }
     val activeMarket = if (discovering) manager.market else manager.peekMarket()
-    LaunchedEffect(activeMarket) {
-        activeMarket?.let { runCatching { it.hydrateCachedIndex() } }
+    var cachedIcons by remember(context) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    LaunchedEffect(activeMarket, context) {
+        if (activeMarket != null) {
+            runCatching { activeMarket.hydrateCachedIndex() }
+        } else {
+            cachedIcons = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                io.github.bytejuno.thetacore.plugin.market.loadCachedMarketIcons(context)
+            }
+        }
+    }
+    val marketIcons: Map<String, String> = remember(activeMarket?.stats, cachedIcons) {
+        val live = activeMarket?.stats.orEmpty().mapNotNull { (id, s) -> s.iconBase64?.let { id to it } }.toMap()
+        if (live.isNotEmpty()) live else cachedIcons
     }
 
     val inventory = marketInventory(plugins, dataInventory, dataRecoveryBlocked, publishedHooks, scriptEntries)
@@ -154,6 +165,7 @@ internal fun PluginsScreen(
             onPublishEmbeddedHook = onPublishEmbeddedHook,
             onResetHookQuarantine = onResetHookQuarantine,
             onUpdatePlugin = onMarketStage,
+            marketIcons = marketIcons,
         )
         return
     }
@@ -271,17 +283,20 @@ internal fun PluginsScreen(
                                 availableUpdates = availableUpdates,
                                 onUpdatePlugin = onMarketStage,
                                 onOpenDetail = { detailPluginId = it.manifest.id },
+                                marketIcons = marketIcons,
                             )
                             if (filter.data) DataPackages(
                                 dataInventory, dataRecoveryBlocked, onToggleData, onUninstallData, onOpenData,
                                 availableUpdates = availableUpdates,
                                 onUpdatePlugin = onMarketStage,
+                                marketIcons = marketIcons,
                             )
                         } else {
                             if (filter.data) DataPackages(
                                 dataInventory, dataRecoveryBlocked, onToggleData, onUninstallData, onOpenData,
                                 availableUpdates = availableUpdates,
                                 onUpdatePlugin = onMarketStage,
+                                marketIcons = marketIcons,
                             )
                             if (filter.code) CodePackages(
                                 plugins, hostEnvironment, onOpenAccessibility, onToggle, onUninstall,
@@ -289,6 +304,7 @@ internal fun PluginsScreen(
                                 availableUpdates = availableUpdates,
                                 onUpdatePlugin = onMarketStage,
                                 onOpenDetail = { detailPluginId = it.manifest.id },
+                                marketIcons = marketIcons,
                             )
                         }
                         if (filter.scripts) {
@@ -310,6 +326,7 @@ internal fun PluginsScreen(
                                 onRunScript = { entry -> runningScript = entry },
                                 onImportScript = if (filter == PluginFilter.SCRIPTS) (onPickSmart ?: onPickData) else null,
                                 onAskAiCreateScript = if (filter == PluginFilter.SCRIPTS) onAskAiCreateScript else null,
+                                marketIcons = marketIcons,
                             )
                         }
                         if (filter.environment) {
@@ -337,7 +354,7 @@ internal fun PluginsScreen(
                                 }
                                 ThetaExpandable(hookExpanded, spacing = tokens.smallGap) {
                                     SettingsCardDivider(insetStart = 0.dp)
-                                    io.github.bytejuno.thetacore.hook.HookDiagnosticsPanel()
+                                    io.github.bytejuno.thetacore.hook.HookDiagnosticsPanel(marketIcons = marketIcons)
                                 }
                             }
                         }

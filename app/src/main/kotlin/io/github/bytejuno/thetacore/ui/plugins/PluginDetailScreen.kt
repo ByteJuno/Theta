@@ -95,6 +95,7 @@ internal fun PluginDetailScreen(
     onPublishEmbeddedHook: (ManagedPlugin) -> Unit,
     onResetHookQuarantine: (String) -> Unit,
     onUpdatePlugin: (String, Long) -> Unit,
+    marketIcons: Map<String, String> = emptyMap(),
 ) {
     val strings = uiStrings()
     val tokens = LocalThetaThemeTokens.current
@@ -124,7 +125,7 @@ internal fun PluginDetailScreen(
                             plugin.manifest.versionCode,
                             plugin.manifest.apiLevel,
                         ),
-                        icon = PluginIconSpec.code(plugin),
+                        icon = PluginIconSpec.code(plugin, preview = marketIcons[plugin.manifest.id]),
                         trailing = {
                             SettingsStatusBadge(
                                 label = strings.get(plugin.status),

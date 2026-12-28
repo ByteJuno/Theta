@@ -44,6 +44,7 @@ internal fun DataPackages(
     onOpenData: (ManagedPluginData) -> Unit,
     availableUpdates: Map<String, io.github.bytejuno.thetacore.plugin.market.MarketVersionEntry> = emptyMap(),
     onUpdatePlugin: (String, Long) -> Unit = { _, _ -> },
+    marketIcons: Map<String, String> = emptyMap(),
 ) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
@@ -68,7 +69,7 @@ internal fun DataPackages(
                         it.declares.takeIf { d -> d.isNotEmpty() }?.joinToString() ?: strings.get(R.string.none),
                     )
                 },
-                icon = PluginIconSpec.data(plugin.id, plugin.record.selection),
+                icon = PluginIconSpec.data(plugin.id, plugin.record.selection, preview = marketIcons[plugin.id]),
                 trailing = {
                     SettingsStatusBadge(strings.get(plugin.status), positive = plugin.state.enabled && !plugin.state.pendingDelete)
                 },
@@ -115,6 +116,7 @@ internal fun CodePackages(
     availableUpdates: Map<String, io.github.bytejuno.thetacore.plugin.market.MarketVersionEntry> = emptyMap(),
     onUpdatePlugin: (String, Long) -> Unit = { _, _ -> },
     onOpenDetail: ((ManagedPlugin) -> Unit)? = null,
+    marketIcons: Map<String, String> = emptyMap(),
 ) {
     val strings = uiStrings()
     SettingsSectionTitle(strings.get(R.string.code_packages))
@@ -138,7 +140,7 @@ internal fun CodePackages(
             PluginPackageHeading(
                 title = strings.get(R.string.package_name_version, plugin.manifest.name, plugin.manifest.version),
                 subtitle = summarySubtitle,
-                icon = PluginIconSpec.code(plugin),
+                icon = PluginIconSpec.code(plugin, preview = marketIcons[plugin.manifest.id]),
                 trailing = {
                     SettingsStatusBadge(
                         label = strings.get(plugin.status),

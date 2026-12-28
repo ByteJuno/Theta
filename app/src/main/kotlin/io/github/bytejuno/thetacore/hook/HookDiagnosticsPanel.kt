@@ -75,7 +75,7 @@ internal fun hookStatusBadgeLabel(strings: UiStrings, status: HookSlotStatus?, e
 
 /** Embed in host UI. No publication or scope request occurs just by displaying this panel. */
 @Composable
-fun HookDiagnosticsPanel() {
+fun HookDiagnosticsPanel(marketIcons: Map<String, String> = emptyMap()) {
     val strings = uiStrings()
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
@@ -168,7 +168,7 @@ fun HookDiagnosticsPanel() {
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        PluginIcon(PluginIconSpec(item.id, MarketPluginType.HOOK))
+                        PluginIcon(PluginIconSpec(item.id, MarketPluginType.HOOK, preview = marketIcons[item.id]))
                         Text(
                             strings.get(R.string.hook_item_metadata, item.id, item.version, item.target),
                             Modifier.weight(1f),
