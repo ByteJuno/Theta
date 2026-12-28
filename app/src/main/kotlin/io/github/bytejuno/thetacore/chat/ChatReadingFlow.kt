@@ -461,7 +461,7 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                             atLiveEdge = position == timelineEntries.lastIndex && !state.showingOlder,
                             activeAssistant = position == activeAssistantTurnStart,
                             answerReasoningIndex = entry.answerReasoningIndex, keepOpen = entry.keepOpen,
-                            hasAnswer = entry.hasAnswer)
+                            hasAnswer = entry.hasAnswer, recovered = entry.recovered)
                         is ReadingTimelineEntry.Single -> ChatMessage(
                             state.messages[entry.messageIndex],
                             snapshot,

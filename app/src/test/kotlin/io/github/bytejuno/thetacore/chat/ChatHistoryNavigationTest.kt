@@ -7,6 +7,57 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ChatHistoryNavigationTest {
+    private fun readAttempt(step: String, status: Status): InvocationRecord {
+        val binding = callBinding("p", step, "resp$step", 0, "wire$step")
+        val def = FrozenDefinition("host/read", "Read", "read", "read", "{}", Risk.READ, Source.FIRST_PARTY,
+            "host", "1", 1, true, null, true, null)
+        return InvocationRecord(2, 1,
+            InvocationInput(BindingValue.copyOf(binding), "chain", "s", "run", step, 0, "{}", def, false, Risk.READ),
+            def.digest, status, Risk.READ, "{}", null, emptyList(),
+            ExecutionInstance(java.util.UUID.randomUUID().toString(), "epoch", InstanceState.EXIT_CONFIRMED),
+            LogicalResult(status, Effect.NONE, "result", false), emptyList(), null, false, false)
+    }
+
+    @Test fun completedReadsRecoverOnlyAcrossMatchingIndependentSteps() {
+        val first = readAttempt("first", Status.FAILED)
+        val second = readAttempt("second", Status.FAILED)
+        val last = readAttempt("last", Status.SUCCEEDED)
+        fun match(vararg records: InvocationRecord) = recoveredReads(records.map {
+            toolCallPart(it.input.binding, "Read", it.input.argsJson)
+        }, ChatState(sessionId = "s", records = records.associateBy { it.callId }))
+        assertEquals(setOf(first.callId, second.callId), match(first, second, last))
+        assertTrue(match(last, first).isEmpty())
+        val result = requireNotNull(first.result)
+        for (bad in listOf(first.copy(effectiveRisk = Risk.WRITE), first.copy(state = Status.TIMED_OUT),
+            first.copy(recoveryPending = true), first.copy(restartRequired = true), first.copy(instance = null),
+            first.copy(executionArgs = "{\"path\":1}"), first.copy(input = first.input.copy(stepId = "last")),
+            first.copy(input = first.input.copy(runId = "other")), first.copy(input = first.input.copy(sessionId = "other")),
+            first.copy(input = first.input.copy(definition = first.input.definition!!.copy(generation = 2))),
+            first.copy(result = result.copy(effect = Effect.UNKNOWN)), first.copy(result = result.copy(inconsistentRead = true)))) {
+            assertTrue(match(bad, last).isEmpty())
+        }
+        assertTrue(match(first, last.copy(effectiveRisk = Risk.ROOT)).isEmpty())
+        assertTrue(match(first, second.copy(executionArgs = "other"), last).isEmpty())
+    }
+
+    @Test fun onlyFinishedAnswersFoldRecoveredReadsAndQaPreservesUnrelatedFailures() {
+        val records = listOf(readAttempt("first", Status.FAILED), readAttempt("second", Status.SUCCEEDED),
+            readAttempt("third", Status.FAILED))
+        val messages = records.map { message(Role.ASSISTANT, toolCallPart(it.input.binding, "Read", "{}")) } +
+            message(Role.ASSISTANT, textPart("Answer"))
+        val state = ChatState(sessionId = "s", loading = false, messages = messages, records = records.associateBy { it.callId })
+        fun trace(s: ChatState, qa: Boolean = false) = buildTimelineEntries(s.messages.indices.toList(), s, qa).first() as ReadingTimelineEntry.WorkGroup
+        assertEquals(setOf(records.first().callId), trace(state).recovered)
+        assertEquals(listOf(0, 1, 2), trace(state).messageIndices)
+        assertEquals(listOf(2), trace(state, true).messageIndices)
+        assertTrue(trace(state.copy(active = true)).recovered.isEmpty())
+        assertTrue(trace(state.copy(error = 1)).recovered.isEmpty())
+        assertTrue(trace(state.copy(messages = messages.take(2))).recovered.isEmpty())
+        val resolved = state.copy(messages = messages.take(2) + messages.last())
+        assertEquals(ReadingTimelineEntry.Single(2, Role.ASSISTANT),
+            buildTimelineEntries(listOf(0, 1, 2), resolved, qaOnly = true).single())
+    }
+
     @Test fun conversationGapsSeparateTurnsAndKeepProcessRowsTogether() {
         val user = ReadingTimelineEntry.Single(0, Role.USER)
         val answer = ReadingTimelineEntry.Single(1, Role.ASSISTANT)

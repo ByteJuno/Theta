@@ -49,16 +49,16 @@ private val TimelineDoneIconSize = 13.5.dp
 internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapshot, actions: ChatUiActions,
     showAssistantLabel: Boolean = true, qaOnly: Boolean = false, atLiveEdge: Boolean = true,
     activeAssistant: Boolean = false, answerReasoningIndex: Int? = null, keepOpen: Boolean = false,
-    hasAnswer: Boolean = false) {
+    hasAnswer: Boolean = false, recovered: Set<String> = emptySet()) {
     val state = snapshot.chat
-    val parts = remember(indices, state.messages, answerReasoningIndex, qaOnly, state.records, state.toolInputs, state.recoveries) {
+    val parts = remember(indices, state.messages, answerReasoningIndex, qaOnly, recovered, state.records, state.toolInputs, state.recoveries) {
         buildList {
             indices.forEach { index ->
                 if (index != answerReasoningIndex) {
                     state.messages[index].parts.filterTo(this) { part ->
                         part.isTimelineContent() && (!qaOnly || when (part) {
                             is ContentPart.Reasoning -> false
-                            is ContentPart.ToolCall -> !part.canFoldInHistory(state)
+                            is ContentPart.ToolCall -> part.binding.callId !in recovered && !part.canFoldInHistory(state)
                             else -> true
                         })
                     }
@@ -85,7 +85,7 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
     }
     val issues = calls.filter { call ->
         val record = state.records[call.binding.callId]
-        record != null && record.state.terminal && !record.isTimelineSuccess()
+        record != null && record.state.terminal && !record.isTimelineSuccess() && record.callId !in recovered
     }
     val failures = issues.size
     val completed = records.count(InvocationRecord::isTimelineSuccess)
@@ -124,10 +124,12 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
     } else null
     val summary = when {
         requiresAction -> strings.get(R.string.timeline_action, calls.size)
+        failures > 0 && recovered.isNotEmpty() && !qaOnly -> strings.get(R.string.timeline_partial_recovery, failures, recovered.size)
         failures > 0 -> strings.get(R.string.timeline_issues, failures, calls.size)
         working && completed > 0 -> strings.get(R.string.timeline_finished_calls, completed)
         working -> strings.get(R.string.chat_shell_working, parts.size)
         unresolved -> strings.get(R.string.chat_tool_pending)
+        recovered.isNotEmpty() && !qaOnly -> strings.get(R.string.timeline_recovered, calls.size, recovered.size)
         repeated != null -> repeatedTitle(calls.first(), repeated.size, state)
         else -> {
             val notes = indices.count { index -> index != answerReasoningIndex &&

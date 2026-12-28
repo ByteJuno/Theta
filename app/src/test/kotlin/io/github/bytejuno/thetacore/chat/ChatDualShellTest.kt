@@ -629,6 +629,24 @@ class ChatDualShellTest {
         assertEquals(listOf(3, 4), entries.drop(1).map { (it as ReadingTimelineEntry.Single).messageIndex })
     }
 
+    @Test fun recoveredSummaryCollapsesButStillDisclosesOriginalFailure() = withActivity { activity, view ->
+        val first = callBinding("one", "request1", "response1", 0, "wire1")
+        val second = callBinding("one", "request2", "response2", 0, "wire2")
+        val state = ChatState(sessionId = "s", loading = false, messages = listOf(
+            message(Role.ASSISTANT, toolCallPart(first, "Read", "{}")),
+            message(Role.ASSISTANT, toolCallPart(second, "Read", "{}"))),
+            records = mapOf(first.callId to record(first, Status.FAILED), second.callId to record(second)))
+        view.setContent { ThetaTheme { ChatCompactThinkingCard(listOf(0, 1), snapshot(state), actions(),
+            hasAnswer = true, recovered = setOf(first.callId)) } }
+        val summary = rule.onNodeWithText(activity.getString(R.string.timeline_recovered, 2, 1))
+        val failure = rule.onNodeWithText(activity.getString(R.string.chat_tool_failed))
+        failure.assertDoesNotExist()
+        summary.performClick()
+        failure.assertIsDisplayed()
+        summary.performClick()
+        failure.assertDoesNotExist()
+    }
+
     @Test fun finishedFailureReopensEvenIfLiveSummaryWasClosed() = withActivity { activity, view ->
         val binding = callBinding("one", "request", "response", 0, "wire")
         var current by mutableStateOf(snapshot(ChatState(active = true, messages = listOf(
