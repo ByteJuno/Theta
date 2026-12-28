@@ -60,7 +60,8 @@ internal fun NewConversationButton(
         }
     } else {
         FilledTonalIconButton(onClick = onClick, enabled = enabled) {
-            Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_chat_new), description, Modifier.size(20.dp))
+            Icon(painterResource(R.drawable.ic_chat_new), description, Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else .38f))
         }
     }
 }

@@ -9,8 +9,6 @@
     <string name="chat_yesterday">Yesterday</string>
     <string name="chat_earlier">Earlier</string>
     <string name="chat_dynamic_color">Use wallpaper colors</string>
-    <string name="chat_show_reasoning">Show thinking</string>
-    <string name="chat_hide_reasoning">Hide thinking</string>
     <string name="chat_welcome">What can we explore?</string>
     <string name="chat_welcome_hint">Ask a question, share an image, or explore your tools.</string>
     <string name="chat_explore_tools">Explore tools</string>

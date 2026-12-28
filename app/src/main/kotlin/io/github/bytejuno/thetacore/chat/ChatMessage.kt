@@ -1,12 +1,9 @@
 package io.github.bytejuno.thetacore.chat
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -23,9 +20,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.SessionGroup
 import io.github.bytejuno.thetacore.agent.protocol.*
@@ -52,6 +47,7 @@ internal fun ChatMessage(
     showAssistantLabel: Boolean = true,
     hideIntermediateReasoning: Boolean = false,
     isLatestAssistant: Boolean = false,
+    showReplyActions: Boolean = true,
     messageIndex: Int = -1,
     revealText: Boolean = false,
     activeAssistant: Boolean = false,
@@ -82,7 +78,7 @@ internal fun ChatMessage(
     val renderParts: @Composable (List<ContentPart>) -> Unit = { parts ->
         Column(verticalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
             parts.forEachIndexed { index, part ->
-                if (!part.isTimelineContent()) return@forEachIndexed
+                if (!part.isTimelineContent() || (hideIntermediateReasoning && part is ContentPart.Reasoning)) return@forEachIndexed
                 val partRecord = (part as? ContentPart.ToolCall)?.let { state.records[it.binding.callId] }
                 val customPartView = if (snapshot.messagePartRenderers.isNotEmpty()) {
                     buildChatMessagePartView(state.sessionId, message, part, partRecord)
@@ -96,7 +92,7 @@ internal fun ChatMessage(
                     } else if (isAnswer) MarkdownText(part.text) { parsedParts[index] = it }
                     else MarkdownText(part.text)
                     is ContentPart.Media -> UserChatImage(part.blob, state.sessionId, actions.attachFromHistory, actions.userImage)
-                    is ContentPart.Reasoning -> if (!hideIntermediateReasoning) part.summary?.let { ChatReasoning(it) }
+                    is ContentPart.Reasoning -> part.summary?.let { ChatReasoning(it) }
                     is ContentPart.ToolCall -> ToolCard(
                         part,
                         state.records[part.binding.callId],
@@ -126,7 +122,7 @@ internal fun ChatMessage(
             }
         }
     }
-    val showActions = message.parts.any(ContentPart::isVisibleReplyContent)
+    val showActions = showReplyActions && message.hasAnswerBody()
     if (message.role == Role.USER) {
         var editing by remember(state.sessionId, message) { mutableStateOf(false) }
         val you = strings.get(R.string.chat_you)
@@ -185,68 +181,6 @@ internal fun ChatMessage(
                 ReplySources(state.sessionId, parsedParts.toMap(), web, actions.readWebResult)
             }
             if (showActions) ChatMessageActions(message, snapshot, actions, showTurnStats = isLatestAssistant)
-        }
-    }
-}
-
-@Composable
-internal fun ChatReasoning(summary: String) {
-    val strings = uiStrings()
-    val colors = MaterialTheme.colorScheme
-    val tokens = LocalThetaThemeTokens.current
-    val onExpandItem = LocalOnChatItemExpand.current
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    val source = remember { MutableInteractionSource() }
-    Column(Modifier.fillMaxWidth().animateContentSize(thetaContentSizeSpec(tokens.uiStyle))) {
-        Row(
-            Modifier.fillMaxWidth()
-                .clip(thetaShape(Corner.TAG))
-                .hyperPressScale(true, source)
-                .clickable(
-                    role = SemanticsRole.Button,
-                    interactionSource = source,
-                    indication = if (tokens.hyper) null else ripple(),
-                ) {
-                    if (!expanded) onExpandItem()
-                    expanded = !expanded
-                }
-                .heightIn(min = 34.dp)
-                .padding(vertical = 3.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_chat_thinking),
-                contentDescription = null,
-                modifier = Modifier.size(14.dp),
-                tint = colors.onSurfaceVariant,
-            )
-            Text(
-                strings.get(if (expanded) R.string.chat_hide_reasoning else R.string.chat_show_reasoning),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
-                color = colors.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            ThetaExpandChevron(expanded, Modifier.size(13.dp))
-        }
-        ThetaExpandable(expanded) {
-            Row(
-                Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(start = 6.dp, top = 4.dp, bottom = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Box(
-                    Modifier.width(2.dp).fillMaxHeight()
-                        .background(colors.outlineVariant.copy(alpha = 0.55f), CircleShape),
-                )
-                SelectionContainer {
-                    Text(
-                        summary,
-                        style = MaterialTheme.typography.bodySmall.copy(lineHeightStyle = EditorialLineHeightStyle),
-                        color = colors.onSurfaceVariant,
-                    )
-                }
-            }
         }
     }
 }

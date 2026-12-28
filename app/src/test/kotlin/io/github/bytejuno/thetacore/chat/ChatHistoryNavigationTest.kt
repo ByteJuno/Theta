@@ -101,21 +101,19 @@ class ChatHistoryNavigationTest {
         )
         val visible = messages.indices.filter { messages[it].parts.any(ContentPart::isTimelineContent) }
 
-        // Full view: step 1 (reasoning+tool) and step 2 (reasoning+tool) collapse into one CompletedToolGroup(2),
-        // while failed step 3 remains visible as a Single entry.
-        val full = buildTimelineEntries(visible, state, qaOnly = false)
-        assertEquals(4, full.size)
-        assertTrue(full[0] is ReadingTimelineEntry.Single)
-        val group = full[1] as ReadingTimelineEntry.CompletedToolGroup
-        assertEquals(2, group.toolCount)
-        assertEquals(listOf(1, 2), group.messageIndices)
-        assertEquals(3, (full[2] as ReadingTimelineEntry.Single).messageIndex)
-        assertEquals(4, (full[3] as ReadingTimelineEntry.Single).messageIndex)
-
-        // Q&A-only view: CompletedToolGroup is hidden, while User, failed tool step 3, and Final Answer remain visible!
+        val full = buildTimelineEntries(visible, state)
+        assertEquals(3, full.size)
+        assertEquals(listOf(1, 2, 3), (full[1] as ReadingTimelineEntry.WorkGroup).messageIndices)
         val qa = buildTimelineEntries(visible, state, qaOnly = true)
         assertEquals(3, qa.size)
-        assertEquals(listOf(0, 3, 4), qa.map { (it as ReadingTimelineEntry.Single).messageIndex })
+        assertEquals(listOf(3), (qa[1] as ReadingTimelineEntry.WorkGroup).messageIndices)
+        assertEquals(4, (qa.last() as ReadingTimelineEntry.Single).messageIndex)
+
+        // No part renderer or exact search result may be swallowed by a disclosure.
+        val plugin = buildTimelineEntries(visible, state, compactThinking = false)
+        assertEquals(visible, plugin.map { (it as ReadingTimelineEntry.Single).messageIndex })
+        val history = buildTimelineEntries(visible, state.copy(showingOlder = true), revealIndex = 2)
+        assertEquals(2, (history.single { it.containsMessageIndex(2) } as ReadingTimelineEntry.Single).messageIndex)
     }
 
     @Test fun repeatsPreserveOrderAndBreakAtNotesThoughtsDifferentToolsAndRuns() {
@@ -127,7 +125,7 @@ class ChatHistoryNavigationTest {
         }.associateBy { it.callId }
         val parts = listOf(calls[0], calls[1], reasoningPart("why", null), calls[2], textPart("note"),
             calls[3], calls[4], calls[5], calls[6])
-        assertEquals(listOf(WorkRow(0, 2)) + (2..8).map { WorkRow(it) }, workRows(parts, ChatState(records = records)))
+        assertEquals(parts.indices.map { WorkRow(it) }, workRows(parts, ChatState(records = records)))
     }
 
     @Test fun aProblemInTheMiddleNeverDisappearsInsideARepeat() {
@@ -136,12 +134,77 @@ class ChatHistoryNavigationTest {
         val records = bindings.map { succeededRecord(it, "Read") }.associateBy { it.callId }
         val mid = records.getValue(bindings[2].callId)
         assertEquals(listOf(WorkRow(0, 5)), workRows(parts, ChatState(records = records)))
-        val boundaries = listOf(WorkRow(0, 2), WorkRow(2), WorkRow(3, 2))
+        val boundaries = parts.indices.map { WorkRow(it) }
         assertEquals(boundaries, workRows(parts, ChatState(records = records - mid.callId)))
         listOf(failedRecord(bindings[2], "Read"), mid.copy(state = Status.RUNNING, result = null),
             mid.copy(state = Status.WAITING_APPROVAL, result = null), mid.copy(recoveryPending = true),
             mid.copy(result = requireNotNull(mid.result).copy(effect = Effect.UNKNOWN))).forEach { changed ->
             assertEquals(boundaries, workRows(parts, ChatState(records = records + (changed.callId to changed))))
         }
+    }
+
+    @Test fun completedTurnProjectsLongNotesAndTheFinalThoughtOnceAndKeepsTheForkIndex() {
+        val binding = callBinding("p", "r", "resp", 0, "w")
+        val messages = listOf(
+            message(Role.USER, textPart("Audit")),
+            message(Role.ASSISTANT, textPart("Status ".repeat(100))),
+            message(Role.ASSISTANT, reasoningPart("Plan", null), toolCallPart(binding, "Read", "{}")),
+            message(Role.TOOL, toolResultPart(binding.callId, "result")),
+            message(Role.ASSISTANT, textPart("Results received")),
+            message(Role.ASSISTANT, reasoningPart("Verify", null), textPart("Report")),
+        )
+        val state = ChatState(sessionId = "s", messageOffset = 40, messages = messages,
+            records = mapOf(binding.callId to succeededRecord(binding, "Read")))
+        val indices = listOf(0, 1, 2, 4, 5)
+        val entries = buildTimelineEntries(indices, state, compactThinking = true)
+        assertEquals(3, entries.size)
+        val work = entries[1] as ReadingTimelineEntry.WorkGroup
+        assertEquals(listOf(1, 2, 4), work.messageIndices)
+        assertEquals(5, work.answerReasoningIndex)
+        assertFalse(work.keepOpen)
+        assertFalse(work.containsMessageIndex(5))
+        assertTrue((entries[2] as ReadingTimelineEntry.Single).reasoningInProcess)
+        assertEquals(3, entries.map { it.stableKey(40) }.toSet().size)
+        assertEquals(listOf(0, 5), buildTimelineEntries(indices, state, qaOnly = true, compactThinking = true)
+            .map { (it as ReadingTimelineEntry.Single).messageIndex })
+        assertEquals(ChatForkPoint("s", 0, 45, Role.ASSISTANT), chatForkPoint(state, messages[5]))
+    }
+
+    @Test fun interruptionNeverCollapsesEarlierNarrationOrCrossesUsersMediaAndRuns() {
+        val a = callBinding("p", "a", "ra", 0, "a")
+        val b = callBinding("p", "b", "rb", 0, "b")
+        val other = succeededRecord(b, "Read")
+        val messages = listOf(
+            message(Role.ASSISTANT, textPart("Only explanation")),
+            message(Role.ASSISTANT, toolCallPart(a, "Read", "{}")),
+            message(Role.ASSISTANT, toolCallPart(b, "Read", "{}")),
+            message(Role.ASSISTANT, mediaPart(io.github.bytejuno.thetacore.agent.protocol.MediaKind.IMAGE, blobRef("id", "image/png", 5))),
+            message(Role.USER, textPart("Wait")),
+            message(Role.ASSISTANT, textPart("Update")),
+            message(Role.ASSISTANT, textPart("Partial answer")),
+        )
+        val state = ChatState(messages = messages, records = mapOf(a.callId to succeededRecord(a, "Read"),
+            b.callId to other.copy(input = other.input.copy(runId = "other"))))
+        fun trace(page: ChatState) = buildTimelineEntries(messages.indices.toList(), page, compactThinking = true)
+        val entries = trace(state)
+        assertEquals(listOf(0, 1), (entries.first() as ReadingTimelineEntry.WorkGroup).messageIndices)
+        assertTrue((entries.first() as ReadingTimelineEntry.WorkGroup).keepOpen)
+        assertEquals(listOf(2), (entries[1] as ReadingTimelineEntry.WorkGroup).messageIndices)
+        assertEquals(listOf(3, 4, 6), entries.filterIsInstance<ReadingTimelineEntry.Single>().map { it.messageIndex })
+        assertFalse((entries[4] as ReadingTimelineEntry.WorkGroup).keepOpen)
+        for (page in listOf(state.copy(pending = true), state.copy(error = 1),
+            state.copy(notice = io.github.bytejuno.thetacore.R.string.chat_stopped))) {
+            assertTrue((trace(page)[4] as ReadingTimelineEntry.WorkGroup).keepOpen)
+        }
+    }
+
+    @Test fun thoughtSummaryIsPlainAndFootnoteShrinksWithoutDroppingTheTotal() {
+        assertEquals("Review changes", thoughtPreview("\n  ## **Review changes**\nDetails"))
+        val labels = turnStatsLabels(ChatUsageStats(lastTurnTtftMs = 150, lastTurnDurationMs = 2400,
+            lastTurnOutputTokens = 180, lastTurnDecodeMs = 2000))
+        assertEquals(3, labels.size)
+        assertEquals("2.4s", labels.last())
+        assertTrue(labels.first().contains("180 tok"))
+        assertTrue(turnStatsLabels(ChatUsageStats()).isEmpty())
     }
 }

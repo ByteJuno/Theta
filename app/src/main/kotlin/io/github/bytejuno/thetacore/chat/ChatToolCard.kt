@@ -123,7 +123,7 @@ internal fun ToolCard(
                             onExpandItem()
                             expanded = true
                         }
-                        .heightIn(min = 34.dp)
+                        .heightIn(min = TimelineRowHeight)
                         .padding(vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -131,8 +131,11 @@ internal fun ToolCard(
                     Column(Modifier.weight(1f)) {
                         Text(
                             buildAnnotatedString {
-                                val label = if (argPreview != null) formatTimelineToolTitle(title, argPreview)
-                                    else strings.get(R.string.chat_tool_capsule, title, status)
+                                val label = when {
+                                    argPreview != null -> formatTimelineToolTitle(title, argPreview)
+                                    record?.isTimelineSuccess() == true -> title
+                                    else -> strings.get(R.string.chat_tool_capsule, title, status)
+                                }
                                 append(label)
                                 val start = label.indexOf(title)
                                 if (start >= 0) addStyle(SpanStyle(color = if (running) colors.primary else colors.onSurface,

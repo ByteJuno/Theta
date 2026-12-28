@@ -9,8 +9,6 @@
     <string name="chat_yesterday">昨天</string>
     <string name="chat_earlier">更早</string>
     <string name="chat_dynamic_color">使用壁纸动态配色</string>
-    <string name="chat_show_reasoning">展开思考过程</string>
-    <string name="chat_hide_reasoning">收起思考过程</string>
     <string name="chat_welcome">今天一起探索什么？</string>
     <string name="chat_welcome_hint">提出问题、分享图片，或看看可用工具。</string>
     <string name="chat_explore_tools">探索工具</string>

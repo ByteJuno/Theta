@@ -114,8 +114,12 @@ class ChatEtaRedesignTest {
             }
         }
         rule.onNodeWithText(activity.getString(R.string.chat_thinking_live)).assertIsDisplayed()
-        rule.onNodeWithText(activity.getString(R.string.chat_thinking_tap_expand)).assertIsDisplayed().performClick()
-        rule.onNodeWithText(activity.getString(R.string.chat_thinking_tap_expand)).assertDoesNotExist()
+        val title = rule.onNodeWithText(activity.getString(R.string.chat_thinking_live))
+        val previewHeight = rule.onNodeWithText(longThought).fetchSemanticsNode().boundsInRoot.height
+        title.performClick()
+        assertTrue(rule.onNodeWithText(longThought).fetchSemanticsNode().boundsInRoot.height > previewHeight)
+        title.performClick()
+        assertEquals(previewHeight, rule.onNodeWithText(longThought).fetchSemanticsNode().boundsInRoot.height, 1f)
     }
 
     @Test fun compactionNoticeOpensSummaryWithoutAnotherModelCall() = withActivity(UiStyle.HYPER) { activity, view ->

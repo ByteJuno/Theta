@@ -222,7 +222,7 @@ class ChatReadingDesignTest {
             rule.waitUntil(5000) { rule.onAllNodes(hasText("|---|", substring = true)).fetchSemanticsNodes().isEmpty() }
             rule.onNodeWithText("Looks sharp").assertIsDisplayed()
             rule.onAllNodes(hasText("Full auto", substring = true, ignoreCase = true)).assertCountEquals(0)
-            val summary = rule.onNodeWithText(activity.getString(R.string.chat_tool_steps_completed, 2))
+            val summary = rule.onNodeWithText(activity.getString(R.string.timeline_tools, 2))
             summary.assertIsDisplayed()
             rule.onAllNodes(hasText("Step one", substring = true)).assertCountEquals(0)
             summary.performClick()

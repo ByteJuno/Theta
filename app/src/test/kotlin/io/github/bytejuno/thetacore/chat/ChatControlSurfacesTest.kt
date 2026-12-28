@@ -227,7 +227,7 @@ class ChatControlSurfacesTest {
             rule.runOnIdle { chat = chat.copy(sessionId = "normal", character = null) }
             rule.mainClock.advanceTimeBy(1000)
             rule.onAllNodes(hasSetTextAction()).assertCountEquals(0)
-            menu()
+            rule.onNodeWithContentDescription(activity.getString(R.string.chat_message_actions)).assertDoesNotExist()
             rule.onNodeWithText(add).assertDoesNotExist()
             assertEquals(1, saves.size)
         } finally { controller.pause().stop().destroy() }
@@ -256,7 +256,8 @@ class ChatControlSurfacesTest {
                 MaterialTheme { Column { ChatReadingFlow(snapshot, actions) } }
             }
             val menus = rule.onAllNodesWithContentDescription(activity.getString(R.string.chat_message_actions))
-            menus.assertCountEquals(1)
+            menus.assertCountEquals(0)
+            val regenerate = rule.onNodeWithContentDescription(activity.getString(R.string.chat_controls_regenerate))
             rule.onNodeWithText("Check the time").assertIsDisplayed().assertHasClickAction()
             val pendingPill = rule.onNodeWithText(
                 activity.getString(R.string.chat_tool_capsule, activity.getString(R.string.chat_builtin_clock), activity.getString(R.string.chat_tool_pending)),
@@ -273,15 +274,13 @@ class ChatControlSurfacesTest {
                 chat = chat.copy(historyRevision = 2, messages = listOf(user, call, result, opaque,
                     message(Role.ASSISTANT, textPart("It is noon."))))
             }
-            menus[0].performClick()
-            rule.onNodeWithText(activity.getString(R.string.chat_controls_regenerate)).assertIsEnabled().performClick()
+            regenerate.assertIsEnabled().performClick()
             rule.runOnIdle {
                 assertEquals(ChatForkPoint("s", 2, 4, Role.ASSISTANT), selected)
                 chat = chat.copy(messages = listOf(user, call, reply))
             }
             assertEquals(replyTop, replyNode.fetchSemanticsNode().boundsInRoot.top, 0f)
-            menus[0].performClick()
-            rule.onNodeWithText(activity.getString(R.string.chat_controls_regenerate)).assertIsDisplayed()
+            regenerate.assertIsDisplayed()
         } finally { controller.pause().stop().destroy() }
     }
 

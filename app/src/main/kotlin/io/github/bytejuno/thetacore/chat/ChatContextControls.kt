@@ -8,6 +8,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -391,35 +393,30 @@ internal fun ChatTurnStatsPill(
     stats: ChatUsageStats,
     modifier: Modifier = Modifier,
 ) {
-    val label = remember(stats) { formatTurnStatsPill(stats) } ?: return
+    val labels = remember(stats) { turnStatsLabels(stats) }
+    val label = labels.firstOrNull() ?: return
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     var open by remember { mutableStateOf(false) }
     val desc = strings.get(R.string.chat_turn_stats_cd, label)
-    val isDark = colors.surface.luminance() < 0.5f
     val pillSource = remember { MutableInteractionSource() }
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelSmall
     Box(modifier = modifier) {
         Surface(
             onClick = { open = !open },
             interactionSource = pillSource,
             shape = thetaShape(Corner.CONTROL),
-            color = colors.onSurface.copy(alpha = if (isDark) 0.07f else 0.05f),
-            modifier = Modifier
-                .hyperPressScale(true, pillSource)
-                .heightIn(min = 26.dp)
+            color = androidx.compose.ui.graphics.Color.Transparent,
+            modifier = Modifier.hyperPressScale(true, pillSource).heightIn(min = 36.dp)
                 .semantics { contentDescription = desc },
         ) {
-            Box(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            BoxWithConstraints(Modifier.padding(horizontal = 4.dp), contentAlignment = Alignment.CenterEnd) {
+                val fitting = labels.firstOrNull {
+                    measurer.measure(it, style, softWrap = false).size.width <= constraints.maxWidth
+                }
+                if (fitting != null) Text(fitting, style = style, color = colors.onSurfaceVariant, maxLines = 1)
+                else Icon(painterResource(R.drawable.ic_chat_task), null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
             }
         }
         ThetaDropdownMenu(
