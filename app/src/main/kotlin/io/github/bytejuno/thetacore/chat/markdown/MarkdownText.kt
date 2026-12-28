@@ -5,13 +5,10 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import io.github.bytejuno.thetacore.ui.theme.Corner
-import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
-import io.github.bytejuno.thetacore.ui.theme.MessageTextSize
 import io.github.bytejuno.thetacore.ui.theme.ThetaDivider
-import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
-import top.yukonga.miuix.kmp.squircle.squircleSurface
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -22,9 +19,16 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.CollectionInfo
+import androidx.compose.ui.semantics.collectionInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -101,9 +105,10 @@ private fun MarkdownBlocks(blocks: List<MarkdownBlock>, mdStyle: ThetaMarkdownSt
         val topSpacing = when {
             index == 0 -> 0.dp
             depth > 0 -> 6.dp
-            block is MarkdownBlock.ListEntry && prev is MarkdownBlock.ListEntry -> 4.dp
-            block is MarkdownBlock.Paragraph && block.heading > 0 -> if (block.heading <= 2) 16.dp else 12.dp
-            else -> 10.dp
+            block is MarkdownBlock.ListEntry && prev is MarkdownBlock.ListEntry -> 6.dp
+            block is MarkdownBlock.Paragraph && block.heading > 0 -> if (block.heading <= 2) 22.dp else 16.dp
+            prev is MarkdownBlock.Paragraph && prev.heading > 0 -> 6.dp
+            else -> 12.dp
         }
         if (topSpacing > 0.dp) Spacer(Modifier.height(topSpacing))
         when (block) {
@@ -111,13 +116,14 @@ private fun MarkdownBlocks(blocks: List<MarkdownBlock>, mdStyle: ThetaMarkdownSt
             is MarkdownBlock.Code -> io.github.bytejuno.thetacore.chat.ChatCodeBlockCard(block)
             is MarkdownBlock.Math -> LatexRenderer(block.source, display = true)
             is MarkdownBlock.Table -> MarkdownTable(block, mdStyle)
-            is MarkdownBlock.Quote -> MarkdownCard(mdStyle.quoteBackground, mdStyle.borderColor) {
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                    Box(Modifier.width(3.dp).fillMaxHeight().background(mdStyle.quoteBarColor))
-                    Column(Modifier.weight(1f).padding(horizontal = if (depth < 4) 12.dp else 4.dp, vertical = 10.dp)) {
-                        MarkdownBlocks(block.blocks, mdStyle.quoted(), depth + 1)
-                    }
-                }
+            // Draw the rail after layout: quoted tables use BoxWithConstraints and cannot
+            // answer intrinsic height queries. Nested quotes need no extra card chrome.
+            is MarkdownBlock.Quote -> Column(Modifier.fillMaxWidth().drawBehind {
+                val rail = 3.dp.toPx()
+                val x = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width - rail
+                drawRect(mdStyle.quoteBarColor, Offset(x, 0f), Size(rail, size.height))
+            }.padding(start = if (depth < 4) 14.dp else 6.dp, top = 3.dp, bottom = 3.dp)) {
+                MarkdownBlocks(block.blocks, remember(mdStyle) { mdStyle.quoted() }, depth + 1)
             }
             is MarkdownBlock.ListEntry -> Row(
                 Modifier.fillMaxWidth().padding(start = if (depth == 0) 2.dp else 0.dp),
@@ -125,7 +131,7 @@ private fun MarkdownBlocks(blocks: List<MarkdownBlock>, mdStyle: ThetaMarkdownSt
             ) {
                 if (depth < 4) Text(
                     block.marker,
-                    Modifier.widthIn(min = 20.dp),
+                    Modifier.widthIn(min = 14.dp),
                     style = mdStyle.body,
                     color = mdStyle.markerInk,
                 )
@@ -220,6 +226,19 @@ private fun tableColumnWidths(block: MarkdownBlock.Table): List<Dp> {
     }
 }
 
+/** Read the offset only while drawing, so sideways drags don't recompose the document. */
+internal fun Modifier.markdownOverflow(state: ScrollState, color: Color): Modifier = drawWithContent {
+    drawContent()
+    val overflow = state.maxValue
+    if (overflow > 0 && overflow != Int.MAX_VALUE && size.width > 0f) {
+        val thumb = (size.width * size.width / (size.width + overflow)).coerceAtLeast(16.dp.toPx()).coerceAtMost(size.width)
+        val fraction = state.value.toFloat() / overflow
+        val x = (size.width - thumb) * if (layoutDirection == LayoutDirection.Ltr) fraction else 1f - fraction
+        val y = size.height - 3.dp.toPx()
+        drawLine(color, Offset(x, y), Offset(x + thumb, y), 2.dp.toPx())
+    }
+}
+
 @Composable
 private fun MarkdownTable(block: MarkdownBlock.Table, mdStyle: ThetaMarkdownStyle) {
     val widths = remember(block) { tableColumnWidths(block) }
@@ -230,7 +249,10 @@ private fun MarkdownTable(block: MarkdownBlock.Table, mdStyle: ThetaMarkdownStyl
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             // Share surplus space across columns, but keep wide tables scrollable.
             val totalWidth = if (constraints.hasBoundedWidth) maxOf(maxWidth, naturalWidth) else naturalWidth
-            Column(Modifier.horizontalScroll(rememberScrollState())) {
+            val scroll = rememberScrollState()
+            Column(Modifier.markdownOverflow(scroll, mdStyle.markerInk).horizontalScroll(scroll).semantics {
+                collectionInfo = CollectionInfo(block.rows.size + if (block.headers.isEmpty()) 0 else 1, widths.size)
+            }) {
                 if (block.headers.isNotEmpty()) {
                     Row(
                         Modifier.width(totalWidth).background(mdStyle.tableHeaderBackground),
@@ -244,7 +266,7 @@ private fun MarkdownTable(block: MarkdownBlock.Table, mdStyle: ThetaMarkdownStyl
                                         style = mdStyle.tableHeader,
                                         color = mdStyle.strongInk,
                                         textAlign = cell.alignment.toTextAlign(),
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = Modifier.fillMaxWidth().semantics { heading() },
                                     )
                                 }
                             }

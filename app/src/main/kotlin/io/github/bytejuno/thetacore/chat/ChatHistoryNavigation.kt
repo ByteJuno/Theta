@@ -6,17 +6,12 @@ import io.github.bytejuno.thetacore.agent.protocol.*
 internal const val LONG_USER_TEXT_CHARS = 420
 internal const val LONG_USER_TEXT_LINES = 8
 
-internal fun isLongUserMessage(message: Message): Boolean {
-    if (message.role != Role.USER) return false
-    return message.parts.filterIsInstance<ContentPart.Text>().any { text ->
-        text.text.length > LONG_USER_TEXT_CHARS || text.text.count { it == '\n' } >= LONG_USER_TEXT_LINES
-    }
-}
+internal fun needsUserPreview(text: String): Boolean =
+    text.length > LONG_USER_TEXT_CHARS || text.count { it == '\n' } >= LONG_USER_TEXT_LINES
 
 internal fun clipLongUserText(text: String): String {
-    val lines = text.lines()
-    val clipped = if (lines.size > 6) lines.take(6).joinToString("\n") else text
-    return if (clipped.length > 320) clipped.take(320) + "…" else "$clipped…"
+    val clipped = text.take(320).lineSequence().take(6).joinToString("\n")
+    return clipped.dropLastWhile { it.isHighSurrogate() } + "…"
 }
 
 internal sealed interface ReadingTimelineEntry {

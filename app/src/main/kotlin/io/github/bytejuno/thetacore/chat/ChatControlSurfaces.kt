@@ -292,19 +292,21 @@ internal fun ChatMessageActions(
     val hyper = LocalThetaThemeTokens.current.hyper
     val isDark = colors.surface.luminance() < 0.5f
     val isAssistant = message.role == Role.ASSISTANT
-    val subtleIconTint = colors.onSurface.copy(alpha = if (isAssistant) { if (isDark) 0.48f else 0.44f } else 0.42f)
+    val subtleIconTint = colors.onSurfaceVariant.copy(alpha = if (isDark) 0.86f else 0.80f)
     fun copyText() {
         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
         scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(String(), text))); copied = true }
     }
-    Row(
-        modifier = if (isAssistant) Modifier.padding(top = 2.dp).offset(x = (-6).dp) else Modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    // Let the whole timing label move to a second line before it crowds the actions.
+    FlowRow(
+        modifier = if (isAssistant) Modifier.padding(top = 4.dp) else Modifier,
+        itemVerticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (isAssistant && text.isNotEmpty()) ThetaIconButton(
             onClick = ::copyText,
-            modifier = Modifier.size(width = 32.dp, height = 40.dp),
+            modifier = Modifier.size(40.dp),
         ) {
             if (hyper && !copied) {
                 Icon(
@@ -329,7 +331,7 @@ internal fun ChatMessageActions(
                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                     actions.fork(point, null)
                 },
-                modifier = Modifier.size(width = 32.dp, height = 40.dp),
+                modifier = Modifier.size(40.dp),
             ) {
                 if (hyper) {
                     Icon(
@@ -351,7 +353,7 @@ internal fun ChatMessageActions(
         Box {
             ThetaIconButton(
                 onClick = { menu = true },
-                modifier = Modifier.size(width = if (isAssistant) 32.dp else 30.dp, height = 40.dp),
+                modifier = Modifier.size(40.dp),
             ) {
                 if (hyper) {
                     Icon(

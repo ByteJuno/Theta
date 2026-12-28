@@ -15,6 +15,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
@@ -61,7 +64,14 @@ internal fun ChatMessage(
     val state = snapshot.chat
     val isAnswer = remember(message) { message.role == Role.ASSISTANT && message.parts.none { it is ContentPart.ToolCall } }
     val parsedParts = remember(state.sessionId, message) { mutableStateMapOf<Int, io.github.bytejuno.thetacore.chat.markdown.MarkdownDocument>() }
-    val isLongUserText = remember(message) { isLongUserMessage(message) }
+    // Decode attachments before clipping. A truncated envelope would render as plain JSON.
+    val prompts = remember(message) {
+        if (message.role == Role.USER) message.parts.filterIsInstance<ContentPart.Text>()
+            .associateWith { documentMessagePresentation(it.text) } else emptyMap()
+    }
+    val isLongUserText = remember(prompts) { prompts.values.any { needsUserPreview(it.text) } }
+    val onExpandItem = LocalOnChatItemExpand.current
+    val editorialUser = message.role == Role.USER && tokens.messageStyle != MessageStyle.BUBBLE
     var userExpanded by rememberSaveable(state.sessionId, message.hashCode()) { mutableStateOf(false) }
     LaunchedEffect(revealText) { if (revealText && isLongUserText) userExpanded = true }
 
@@ -74,7 +84,8 @@ internal fun ChatMessage(
     }
 
     val renderParts: @Composable (List<ContentPart>) -> Unit = { parts ->
-        Column(verticalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
+        Column(verticalArrangement = Arrangement.spacedBy(tokens.smallGap),
+            horizontalAlignment = if (editorialUser) Alignment.End else Alignment.Start) {
             parts.forEachIndexed { index, part ->
                 if (!part.isTimelineContent()) return@forEachIndexed
                 val partRecord = (part as? ContentPart.ToolCall)?.let { state.records[it.binding.callId] }
@@ -86,8 +97,7 @@ internal fun ChatMessage(
                     customRenderer.Render(customPartView)
                 } else when (part) {
                     is ContentPart.Text -> if (message.role == Role.USER) {
-                        val displayText = if (isLongUserText && !userExpanded) clipLongUserText(part.text) else part.text
-                        SentDocumentText(displayText)
+                        SentDocumentText(prompts.getValue(part), collapsed = !userExpanded)
                     } else if (isAnswer) MarkdownText(part.text) { parsedParts[index] = it }
                     else MarkdownText(part.text)
                     is ContentPart.Media -> UserChatImage(part.blob, state.sessionId, actions.attachFromHistory, actions.userImage)
@@ -108,10 +118,13 @@ internal fun ChatMessage(
                 Text(
                     strings.get(if (userExpanded) R.string.chat_nav_collapse_message else R.string.chat_nav_expand_message),
                     style = MaterialTheme.typography.labelMedium,
-                    color = LocalContentColor.current.copy(alpha = 0.85f),
+                    color = if (editorialUser) MaterialTheme.colorScheme.primary else LocalContentColor.current.copy(alpha = 0.85f),
                     modifier = Modifier
                         .clip(thetaShape(Corner.CONTROL))
-                        .clickable(role = SemanticsRole.Button) { userExpanded = !userExpanded }
+                        .clickable(role = SemanticsRole.Button) {
+                            if (!userExpanded) onExpandItem()
+                            userExpanded = !userExpanded
+                        }
                         .heightIn(min = 44.dp)
                         .padding(horizontal = 4.dp, vertical = 12.dp),
                 )
@@ -126,7 +139,31 @@ internal fun ChatMessage(
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            if (userMediaParts.isNotEmpty() && userNonMediaParts.isNotEmpty()) {
+            if (editorialUser) {
+                val colors = MaterialTheme.colorScheme
+                val accent = colors.primary.copy(alpha = 0.48f)
+                Column(
+                    Modifier.widthIn(max = 560.dp).padding(start = 24.dp),
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (showActions) ChatMessageActions(message, snapshot, actions) { editing = true }
+                        Text(strings.get(R.string.chat_you), style = MaterialTheme.typography.labelMedium,
+                            color = colors.primary, fontWeight = FontWeight.SemiBold)
+                    }
+                    userMediaParts.forEach { media ->
+                        UserChatImage(media.blob, state.sessionId, actions.attachFromHistory, actions.userImage)
+                    }
+                    if (userNonMediaParts.isNotEmpty()) Box(Modifier.drawBehind {
+                        val stroke = 2.dp.toPx()
+                        val x = if (layoutDirection == LayoutDirection.Ltr) size.width - stroke / 2 else stroke / 2
+                        drawLine(accent, Offset(x, 0f), Offset(x, size.height), stroke)
+                    }.padding(end = 12.dp)) {
+                        CompositionLocalProvider(LocalContentColor provides colors.onSurface) { renderParts(userNonMediaParts) }
+                    }
+                }
+            } else if (userMediaParts.isNotEmpty() && userNonMediaParts.isNotEmpty()) {
                 Column(
                     modifier = Modifier.widthIn(max = 520.dp).padding(start = 48.dp),
                     horizontalAlignment = Alignment.End,
@@ -137,7 +174,7 @@ internal fun ChatMessage(
                     }
                 }
             }
-            Row(
+            if (!editorialUser) Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.Bottom,

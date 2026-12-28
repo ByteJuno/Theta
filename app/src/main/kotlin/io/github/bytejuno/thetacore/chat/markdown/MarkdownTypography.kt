@@ -33,7 +33,6 @@ internal class ThetaMarkdownStyle(
     val markerInk: Color,
     val ruleColor: Color,
     val borderColor: Color,
-    val quoteBackground: Color,
     val quoteBarColor: Color,
     val codeBackground: Color,
     val codeHeaderBackground: Color,
@@ -71,7 +70,6 @@ internal class ThetaMarkdownStyle(
         markerInk = markerInk,
         ruleColor = ruleColor,
         borderColor = borderColor,
-        quoteBackground = quoteBackground,
         quoteBarColor = quoteBarColor,
         codeBackground = codeBackground,
         codeHeaderBackground = codeHeaderBackground,
@@ -97,14 +95,14 @@ internal fun resolveThetaMarkdownStyle(
     val ink = onSurface.copy(alpha = 1f)
     // Five-tier ink density derived from normalized pure ink.
     val strongInk = ink.copy(alpha = if (answer) 0.95f else if (isDark) 0.80f else 0.74f)
-    val bodyInk = ink.copy(alpha = if (answer) (if (isDark) 0.88f else 0.86f) else (if (isDark) 0.66f else 0.56f))
+    val bodyInk = ink.copy(alpha = if (answer) (if (isDark) 0.90f else 0.92f) else (if (isDark) 0.66f else 0.56f))
     val quoteInk = ink.copy(alpha = if (answer) (if (isDark) 0.80f else 0.76f) else (if (isDark) 0.62f else 0.52f))
     val secondaryInk = ink.copy(alpha = if (answer) (if (isDark) 0.65f else 0.52f) else (if (isDark) 0.54f else 0.44f))
     val markerInk = ink.copy(alpha = if (answer) (if (isDark) 0.54f else 0.44f) else (if (isDark) 0.48f else 0.40f))
 
     val body = baseBody.copy(
         fontSize = if (answer) 16.sp else 13.5.sp,
-        lineHeight = if (answer) 26.sp else 21.sp,
+        lineHeight = if (answer) 27.sp else 21.sp,
         letterSpacing = if (answer) 0.1.sp else 0.sp,
         color = bodyInk,
         lineHeightStyle = EditorialLineHeightStyle,
@@ -126,7 +124,7 @@ internal fun resolveThetaMarkdownStyle(
     val code = baseBody.copy(
         fontFamily = ThetaMonospace,
         fontSize = 13.sp,
-        lineHeight = 19.5.sp,
+        lineHeight = 21.sp,
         color = bodyInk,
         lineHeightStyle = EditorialLineHeightStyle,
     )
@@ -158,7 +156,6 @@ internal fun resolveThetaMarkdownStyle(
         markerInk = markerInk,
         ruleColor = ink.copy(alpha = if (isDark) 0.14f else 0.10f),
         borderColor = ink.copy(alpha = if (isDark) 0.12f else 0.08f),
-        quoteBackground = ink.copy(alpha = if (isDark) 0.045f else 0.03f),
         quoteBarColor = primary.copy(alpha = 0.55f),
         codeBackground = if (isDark) surfaceContainerLow else surfaceContainerLowest,
         codeHeaderBackground = ink.copy(alpha = if (isDark) 0.06f else 0.035f),

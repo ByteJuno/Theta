@@ -3,9 +3,6 @@ package io.github.bytejuno.thetacore.chat
 import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
-import top.yukonga.miuix.kmp.squircle.squircleSurface
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
-import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.EditorialLineHeightStyle
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaMonospace
@@ -17,7 +14,6 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Copy
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.squircle.squircleSurface
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -39,14 +35,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.uiStrings
 
 import io.github.bytejuno.thetacore.chat.markdown.MarkdownBlock
 import io.github.bytejuno.thetacore.chat.markdown.markdownCodeChunks
+import io.github.bytejuno.thetacore.chat.markdown.markdownOverflow
 
 @Composable
 internal fun ChatCodeBlockCard(block: MarkdownBlock.Code) {
@@ -62,21 +57,20 @@ internal fun ChatCodeBlockCard(block: MarkdownBlock.Code) {
     val chunks = remember(block.text) { markdownCodeChunks(block.text) }
     val content: @Composable () -> Unit = {
         Column {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 44.dp).background(mdStyle.codeHeaderBackground)
-                    .padding(horizontal = 12.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    block.language.ifBlank { strings.get(R.string.markdown_code) },
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.labelSmall.copy(lineHeightStyle = EditorialLineHeightStyle),
-                    fontFamily = ThetaMonospace,
-                    color = mdStyle.secondaryInk,
-                )
-                DisableSelection {
+            DisableSelection {
+                Row(
+                    Modifier.fillMaxWidth().background(mdStyle.codeHeaderBackground).padding(start = 14.dp, end = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        block.language.ifBlank { strings.get(R.string.markdown_code) },
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelMedium.copy(lineHeightStyle = EditorialLineHeightStyle),
+                        fontFamily = ThetaMonospace,
+                        color = colors.onSurfaceVariant,
+                    )
                     Row(
                         modifier = Modifier.hyperPressScale(true, copySource).clip(thetaShape(Corner.TAG))
                             .clickable(role = Role.Button, interactionSource = copySource,
@@ -86,7 +80,7 @@ internal fun ChatCodeBlockCard(block: MarkdownBlock.Code) {
                                 clipboard.setPrimaryClip(ClipData.newPlainText(copyLabel, block.text))
                             }.isSuccess
                             if (!copied) Toast.makeText(context, copyFailed, Toast.LENGTH_SHORT).show()
-                        }.sizeIn(minWidth = 48.dp, minHeight = 40.dp).padding(horizontal = 8.dp),
+                        }.sizeIn(minWidth = 48.dp, minHeight = 48.dp).padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
@@ -100,7 +94,9 @@ internal fun ChatCodeBlockCard(block: MarkdownBlock.Code) {
                     }
                 }
             }
-            Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 10.dp)) {
+            val scroll = rememberScrollState()
+            Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp).markdownOverflow(scroll, mdStyle.markerInk)
+                .horizontalScroll(scroll).padding(horizontal = 10.dp, vertical = 12.dp)) {
                 chunks.forEach { chunk ->
                     Text(chunk, style = mdStyle.code, color = mdStyle.bodyInk, softWrap = false)
                 }
