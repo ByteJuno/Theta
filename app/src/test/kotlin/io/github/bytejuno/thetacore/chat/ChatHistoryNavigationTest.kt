@@ -58,6 +58,23 @@ class ChatHistoryNavigationTest {
             buildTimelineEntries(listOf(0, 1, 2), resolved, qaOnly = true).single())
     }
 
+    @Test fun monitorCountsTrackLiveWorkIndependentlyOfExecutionAndDelivery() {
+        val watch = SessionWakeupSummary("ci", SessionWakeupKind.CONDITION_WATCH, "CI", null, null, 1)
+        val state = ChatState(sessionId = "a", activeSessionIds = setOf("b")).withSessionWatches(mapOf(
+            "a" to listOf(watch.copy(held = true)),
+            "b" to listOf(watch, watch.copy(id = "exit", kind = SessionWakeupKind.PROCESS_EXIT)),
+            "c" to listOf(watch.copy(awaitingDelivery = true)),
+            "d" to listOf(watch.copy(blocked = true)),
+            "e" to listOf(watch.copy(kind = SessionWakeupKind.TIMER)),
+            "f" to listOf(watch.copy(kind = SessionWakeupKind.PROCESS_HEARTBEAT)),
+        ))
+        assertEquals(setOf("a", "b", "f"), state.runningSessionIds)
+        assertTrue(state.pendingWakeups.single().held)
+        assertFalse(state.isExecuting("a"))
+        assertTrue(state.isExecuting("b"))
+        assertEquals(setOf("b"), state.withSessionWatches(emptyMap()).runningSessionIds)
+    }
+
     @Test fun conversationGapsSeparateTurnsAndKeepProcessRowsTogether() {
         val user = ReadingTimelineEntry.Single(0, Role.USER)
         val answer = ReadingTimelineEntry.Single(1, Role.ASSISTANT)
@@ -209,11 +226,14 @@ class ChatHistoryNavigationTest {
         val indices = listOf(0, 1, 2, 4, 5)
         val entries = buildTimelineEntries(indices, state, compactThinking = true)
         val live = buildTimelineEntries(indices, state.copy(active = true))
-        assertEquals(2, live.size)
-        val running = live.last() as ReadingTimelineEntry.WorkGroup
+        assertEquals(entries, live)
+        assertEquals(5, (live.last() as ReadingTimelineEntry.Single).messageIndex)
+        val continued = state.copy(active = true, messages = messages + message(Role.ASSISTANT,
+            toolCallPart(callBinding("p", "later", "r2", 0, "next"), "Read", "{}")))
+        val running = buildTimelineEntries(indices + 6, continued).last() as ReadingTimelineEntry.WorkGroup
         assertTrue(running.keepOpen)
         assertFalse(running.hasAnswer)
-        assertEquals(listOf(1, 2, 4, 5), running.messageIndices)
+        assertEquals(listOf(1, 2, 4, 5, 6), running.messageIndices)
         assertEquals(3, entries.size)
         val work = entries[1] as ReadingTimelineEntry.WorkGroup
         assertEquals(listOf(1, 2, 4), work.messageIndices)

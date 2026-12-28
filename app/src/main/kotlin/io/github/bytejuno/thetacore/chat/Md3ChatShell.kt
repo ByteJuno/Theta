@@ -71,7 +71,6 @@ private fun Md3ChatTopBar(
     val activeRef = snapshot.models.catalog.bindings.activeChatModelRef
     val model = snapshot.models.catalog.availableChatModel()
     val modelLabel = model?.label ?: strings.get(if (snapshot.models.loading) R.string.chat_models_loading else R.string.chat_profile_unconfigured)
-    val otherRunning = !sidebarDockedOpen && snapshot.chat.activeSessionIds.any { it != snapshot.chat.sessionId }
     val roleTitle = chatTopBarRoleTitle(snapshot, strings.get(R.string.app_name))
     Row(Modifier.fillMaxWidth().heightIn(min = ChatBarHeight).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Box {
@@ -82,17 +81,7 @@ private fun Md3ChatTopBar(
                     Modifier.size(20.dp),
                 )
             }
-            if (otherRunning) {
-                Box(
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 4.dp, end = 4.dp)
-                        .size(10.dp)
-                        .background(colors.surfaceContainerLow, CircleShape)
-                        .padding(1.5.dp)
-                        .background(colors.primary, CircleShape),
-                )
-            }
+            if (!sidebarDockedOpen) BackgroundChatBadge(snapshot.chat)
         }
         Surface(onClick = openModel, enabled = !snapshot.models.loading && !snapshot.models.saving && !snapshot.persona.busy,
             color = colors.surfaceContainerHigh, shape = CircleShape, modifier = Modifier.weight(1f)) {

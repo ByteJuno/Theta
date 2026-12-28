@@ -19,6 +19,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.bytejuno.thetacore.ui.theme.tabularNums
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.run.SessionPreview
 import io.github.bytejuno.thetacore.agent.ledger.SessionGroup
@@ -58,77 +60,36 @@ internal fun ChatSessionRow(entry: SessionPreview, title: String, selected: Bool
             onLongClick = toggleSelection, onClick = select,
         )
     }
-    val trailing: @Composable () -> Unit = {
-        if (running && !selecting) {
-            Box(
-                Modifier
-                    .padding(end = 2.dp)
-                    .size(6.dp)
-                    .background(colors.primary, CircleShape),
-            )
+    val content: @Composable RowScope.() -> Unit = {
+        Column(Modifier.weight(1f).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, maxLines = titleLines, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 21.sp, letterSpacing = 0.sp),
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = colors.onSurface)
+            if (subtitle != null) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (running) Box(Modifier.size(6.dp).background(colors.primary, CircleShape))
+                    Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall.tabularNums(),
+                        color = if (status != null) colors.primary else colors.onSurfaceVariant)
+                }
+            }
         }
         if (selecting) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
             ThetaCheckbox(selected, onCheckedChange = null, enabled = enabled)
         } else ChatSessionMenu(entry, enabled, actions, groups, canExport = canExport, canDelete = canDelete,
             selectMultiple = toggleSelection, delete = delete)
     }
-    if (tokens.hyper) {
-        val rowCorner = thetaCorner(Corner.TILE)
-        WithSafeSquircle {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .hyperPressScale(enabled, source)
-                    .squircleSurface(
-                        color = if (selected) colors.surfaceContainerHigh else Color.Transparent,
-                        cornerRadius = rowCorner,
-                    )
-                    .then(interaction)
-                    .heightIn(min = 48.dp)
-                    .padding(start = 12.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        title,
-                        maxLines = titleLines,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (selected) colors.primary else colors.onSurface,
-                    )
-                    if (subtitle != null) {
-                        Text(
-                            subtitle,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (status != null) colors.primary else colors.onSurfaceVariant,
-                        )
-                    }
-                }
-                trailing()
-            }
-        }
-        return
+    val background = if (selected) colors.surfaceContainerHigh else Color.Transparent
+    val row: @Composable (Modifier) -> Unit = { surface ->
+        Row(
+            Modifier.fillMaxWidth().then(surface).then(interaction)
+                .heightIn(min = 48.dp).padding(start = 12.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content,
+        )
     }
-    Row(
-        modifier = Modifier.fillMaxWidth().clip(thetaShape(Corner.TILE))
-            .background(if (selected) colors.surfaceContainerHigh else Color.Transparent)
-            .then(interaction)
-            .heightIn(min = 48.dp).padding(start = 12.dp, end = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, maxLines = titleLines, overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (selected) colors.primary else colors.onSurface)
-            if (subtitle != null) {
-                Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.labelSmall, color = if (status != null) colors.primary else colors.onSurfaceVariant)
-            }
-        }
-        trailing()
-    }
+    if (tokens.hyper) WithSafeSquircle {
+        row(Modifier.hyperPressScale(enabled, source).squircleSurface(color = background, cornerRadius = thetaCorner(Corner.TILE)))
+    } else row(Modifier.clip(thetaShape(Corner.TILE)).background(background))
 }

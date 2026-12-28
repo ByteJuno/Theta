@@ -89,11 +89,7 @@ internal class ChatSessionOwner(
         sessionWakeups?.let { coordinator ->
             scope.launch {
                 coordinator.watchesBySession.collect { all ->
-                    mutable.update { current ->
-                        val sid = current.sessionId ?: return@update current
-                        val next = all[sid].orEmpty()
-                        if (current.pendingWakeups == next) current else current.copy(pendingWakeups = next)
-                    }
+                    mutable.update { it.withSessionWatches(all) }
                 }
             }
             scope.launch {
@@ -646,7 +642,6 @@ internal class ChatSessionOwner(
                 activeSessionIds = activeIds, activeExecutionIds = executionIds,
                 timelineTiming = running?.timelineTiming,
                 taskTrail = sessionWakeups?.timeline?.value?.get(key).orEmpty(),
-                pendingWakeups = sessionWakeups?.watchesBySession?.value?.get(key).orEmpty(),
                 wakeupLimitReached = sessionWakeups?.autoWakeLimitReached?.value?.contains(key) == true)
             val nextPage = pageState(disk, null, activeForDisk = running != null)(initial)
             admit(disk)
@@ -659,7 +654,9 @@ internal class ChatSessionOwner(
         }
         if (previous != null && previous.sessionId !in activeRuns) previous.close()
         history = disk
-        mutable.value = next
+        // Selection loads history asynchronously. Re-read watches at publication so a
+        // registration or cancellation during that load cannot be lost.
+        mutable.update { next.withSessionWatches(sessionWakeups?.watchesBySession?.value.orEmpty()) }
         liveThoughtState.value = running?.stream?.liveThought.orEmpty()
         this.sessions.reload()
         controls.selected()

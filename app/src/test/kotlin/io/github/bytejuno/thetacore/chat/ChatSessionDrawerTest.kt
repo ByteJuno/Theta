@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -23,6 +24,19 @@ import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
 import java.time.ZoneId
 
+// Robolectric API 33 cannot compile the Hyper progressive blur shader on screenshot capture.
+// Exercise the regular theme, including blur, in non-capture test runs.
+@Composable
+internal fun ChatDrawerTestTheme(
+    systemDark: Boolean = androidx.compose.foundation.isSystemInDarkTheme(),
+    content: @Composable () -> Unit,
+) {
+    ThetaTheme(systemDark = systemDark) {
+        if (System.getenv("THETA_UI_EVIDENCE") == null) content()
+        else CompositionLocalProvider(LocalEnableBlur provides false, content = content)
+    }
+}
+
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [33], qualifiers = "en-w360dp-h760dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -30,6 +44,62 @@ class ChatSessionDrawerTest {
     @get:Rule val rule = createEmptyComposeRule()
     private fun actions() = ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
         { _, _, _ -> }, { _, _, _ -> }, { _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> null }, { _, _ -> null })
+
+    @Test
+    @Config(qualifiers = "zh-rCN-w390dp-h844dp-mdpi")
+    fun runningFilterIncludesBackgroundMonitorsWithoutChangingFoldersOrModelState() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val view = ComposeView(activity)
+            activity.setContentView(view)
+            val watch = SessionWakeupSummary("ci", SessionWakeupKind.CONDITION_WATCH, "CI", null, null, 1)
+            var state by mutableStateOf(ChatState(
+                loading = false, sessionId = "idle",
+                groups = listOf(SessionGroup("repo", "Theta", 0, 1)),
+                activeSessionIds = setOf("build"),
+                sessions = listOf(
+                    SessionPreview("idle", "整理会议纪要"),
+                    SessionPreview("ci", "跟进 Android 构建", groupId = "repo"),
+                    SessionPreview("build", "检查版本变更"),
+                ),
+            ).withSessionWatches(mapOf("ci" to listOf(watch), "build" to listOf(watch))))
+            var selected: String? = null
+            val callbacks = actions().copy(selectSession = { selected = it })
+            view.setContent {
+                ChatDrawerTestTheme(systemDark = false) {
+                    ChatDrawerSheet {
+                        ChatSessionDrawer(ChatUiSnapshot(state, ModelSelectionState(), ChatApprovalSettings(),
+                            ChatPersonaState(busy = false), "", ChatDraftSnapshot("", emptyList(), null), 0),
+                            callbacks, true, { it() }, {})
+                    }
+                }
+            }
+            val folder = rule.onNode(hasText("Theta") and hasStateDescription(activity.getString(R.string.drawer_group_running_state, 1)))
+            val filter = rule.onNodeWithText(activity.getString(R.string.drawer_active_section, 2))
+            val monitor = rule.onNodeWithText("跟进 Android 构建")
+            monitor.assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.drawer_monitoring), substring = true).assertIsDisplayed()
+            System.getenv("THETA_UI_EVIDENCE")?.let { directory ->
+                java.io.File(directory, "drawer-monitor.png").outputStream().use {
+                    check(rule.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                }
+            }
+            folder.performClick()
+            monitor.assertDoesNotExist()
+            filter.performClick()
+            rule.onNodeWithText("整理会议纪要").assertDoesNotExist()
+            monitor.assertIsDisplayed().performClick()
+            rule.runOnIdle { assertEquals("ci", selected) }
+            filter.performClick()
+            monitor.assertDoesNotExist()
+            rule.onNodeWithText("整理会议纪要").assertIsDisplayed()
+            folder.performClick()
+            rule.runOnIdle { state = state.withSessionWatches(emptyMap()) }
+            rule.onNodeWithText(activity.getString(R.string.drawer_active_section, 1)).assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.drawer_monitoring), substring = true).assertDoesNotExist()
+        } finally { controller.pause().stop().destroy() }
+    }
 
     @Test fun materialDrawerSearchGroupsAndFixedActions() = exercise(UiStyle.MATERIAL3)
     @Test fun hyperDrawerSearchGroupsAndFixedActions() = exercise(UiStyle.HYPER)

@@ -109,11 +109,12 @@ private fun MarkdownBlocks(blocks: List<MarkdownBlock>, mdStyle: ThetaMarkdownSt
         val prev = blocks.getOrNull(index - 1)
         val topSpacing = when {
             index == 0 -> 0.dp
-            depth > 0 -> 6.dp
-            block is MarkdownBlock.ListEntry && prev is MarkdownBlock.ListEntry -> 6.dp
-            block is MarkdownBlock.Paragraph && block.heading > 0 -> if (block.heading <= 2) 22.dp else 16.dp
+            depth > 0 || mdStyle.tone == MarkdownTone.Thinking -> 5.dp
+            block is MarkdownBlock.Paragraph && block.heading > 0 -> if (block.heading <= 2) 18.dp else 14.dp
             prev is MarkdownBlock.Paragraph && prev.heading > 0 -> 6.dp
-            else -> 12.dp
+            block is MarkdownBlock.ListEntry && prev is MarkdownBlock.ListEntry -> 6.dp
+            block is MarkdownBlock.ListEntry || prev is MarkdownBlock.ListEntry -> 8.dp
+            else -> 10.dp
         }
         if (topSpacing > 0.dp) Spacer(Modifier.height(topSpacing))
         when (block) {
@@ -295,7 +296,7 @@ private fun TableGrid(block: MarkdownBlock.Table, mdStyle: ThetaMarkdownStyle, w
             ) {
                 widths.forEachIndexed { col, width ->
                     val cell = block.headers.getOrNull(col)
-                    Box(Modifier.weight(width.value).padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    Box(Modifier.weight(width.value).padding(horizontal = 12.dp, vertical = 8.dp)) {
                         if (cell != null) {
                             Text(
                                 rememberMarkdownAnnotatedString(cell.runs, mdStyle),
@@ -320,7 +321,7 @@ private fun TableGrid(block: MarkdownBlock.Table, mdStyle: ThetaMarkdownStyle, w
             ) {
                 widths.forEachIndexed { col, width ->
                     val cell = row.getOrNull(col)
-                    Box(Modifier.weight(width.value).padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    Box(Modifier.weight(width.value).padding(horizontal = 12.dp, vertical = 8.dp)) {
                         if (cell != null) {
                             Text(
                                 rememberMarkdownAnnotatedString(cell.runs, mdStyle),

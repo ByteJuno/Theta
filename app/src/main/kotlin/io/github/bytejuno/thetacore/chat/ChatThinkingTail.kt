@@ -10,7 +10,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.text.selection.SelectionContainer
+import io.github.bytejuno.thetacore.chat.markdown.MarkdownText
+import io.github.bytejuno.thetacore.chat.markdown.MarkdownTone
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -95,7 +96,7 @@ internal fun ChatReasoning(summary: String, inline: Boolean = false, live: Boole
             val style = MaterialTheme.typography.bodySmall.copy(lineHeight = THINKING_TAIL_LINE_HEIGHT_SP.sp)
             val body = Modifier.fillMaxWidth().padding(start = if (inline) 0.dp else 26.dp, end = 8.dp, bottom = 6.dp)
             if (expanded) {
-                SelectionContainer(body) { Text(summary, style = style, color = colors.onSurfaceVariant) }
+                Box(body) { MarkdownText(summary, MarkdownTone.Thinking) }
             } else {
                 val maxHeight = with(LocalDensity.current) { (THINKING_TAIL_LINES * THINKING_TAIL_LINE_HEIGHT_SP).sp.toDp() }
                 Box(body.heightIn(max = maxHeight).clipToBounds()

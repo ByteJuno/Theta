@@ -8,13 +8,24 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import io.github.bytejuno.thetacore.ui.theme.EditorialLineHeightStyle
 import io.github.bytejuno.thetacore.ui.theme.ThetaMonospace
 
-/** Shared editorial scale for both final answers and collapsed thinking notes. */
+/** Android's system sans keeps CJK fallback and the user's device typeface.
+ * Use the same metrics in prompts, streaming text and completed replies. */
+internal fun TextStyle.chatBodyStyle() = copy(
+    fontFamily = FontFamily.SansSerif,
+    fontWeight = FontWeight.Normal,
+    fontSize = 16.sp,
+    lineHeight = 26.4.sp,
+    letterSpacing = 0.sp,
+    lineHeightStyle = EditorialLineHeightStyle,
+)
+
 internal enum class MarkdownTone { Answer, Thinking }
 
 @Immutable
@@ -45,7 +56,8 @@ internal class ThetaMarkdownStyle(
 
     fun inlineCodeSpan(): SpanStyle = SpanStyle(
         fontFamily = ThetaMonospace,
-        fontSize = if (tone == MarkdownTone.Answer) 13.5.sp else 12.sp,
+        fontSize = if (tone == MarkdownTone.Answer) 14.sp else 12.5.sp,
+        letterSpacing = 0.sp,
         background = inlineCodeBackground,
         color = strongInk,
     )
@@ -95,18 +107,13 @@ internal fun resolveThetaMarkdownStyle(
     val ink = onSurface.copy(alpha = 1f)
     // Five-tier ink density derived from normalized pure ink.
     val strongInk = ink.copy(alpha = if (answer) 0.95f else if (isDark) 0.80f else 0.74f)
-    val bodyInk = ink.copy(alpha = if (answer) (if (isDark) 0.90f else 0.92f) else (if (isDark) 0.66f else 0.56f))
+    val bodyInk = ink.copy(alpha = if (answer) (if (isDark) 0.90f else 0.92f) else (if (isDark) 0.74f else 0.68f))
     val quoteInk = ink.copy(alpha = if (answer) (if (isDark) 0.80f else 0.76f) else (if (isDark) 0.62f else 0.52f))
     val secondaryInk = ink.copy(alpha = if (answer) (if (isDark) 0.65f else 0.52f) else (if (isDark) 0.54f else 0.44f))
     val markerInk = ink.copy(alpha = if (answer) (if (isDark) 0.54f else 0.44f) else (if (isDark) 0.48f else 0.40f))
 
-    val body = baseBody.copy(
-        fontSize = if (answer) 16.sp else 13.5.sp,
-        lineHeight = if (answer) 27.sp else 21.sp,
-        letterSpacing = if (answer) 0.1.sp else 0.sp,
-        color = bodyInk,
-        lineHeightStyle = EditorialLineHeightStyle,
-    )
+    val prose = baseBody.chatBodyStyle().copy(color = bodyInk)
+    val body = if (answer) prose else prose.copy(fontSize = 14.sp, lineHeight = 22.sp)
     // Chinese sans-serif glyphs render SemiBold very close to Regular; Bold pulls clear hierarchy.
     val headings = if (answer) {
         listOf(
@@ -124,7 +131,8 @@ internal fun resolveThetaMarkdownStyle(
     val code = baseBody.copy(
         fontFamily = ThetaMonospace,
         fontSize = 13.sp,
-        lineHeight = 21.sp,
+        lineHeight = 20.2.sp,
+        letterSpacing = 0.sp,
         color = bodyInk,
         lineHeightStyle = EditorialLineHeightStyle,
     )
@@ -135,7 +143,7 @@ internal fun resolveThetaMarkdownStyle(
         color = strongInk,
         lineHeightStyle = EditorialLineHeightStyle,
     )
-    val tableBody = baseBody.copy(
+    val tableBody = prose.copy(
         fontSize = 14.sp,
         lineHeight = 21.sp,
         color = bodyInk,

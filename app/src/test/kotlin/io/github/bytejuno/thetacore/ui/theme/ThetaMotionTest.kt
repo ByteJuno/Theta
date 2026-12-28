@@ -223,9 +223,14 @@ class ThetaMotionTest {
             } }
         }) { activity ->
             rule.onNodeWithText("Plan").performClick()
-            rule.onNodeWithText("**Plan**\nReasoning details").assertIsDisplayed()
+            // Expanded reasoning first shows plain text while Markdown parses in the background.
+            val rendered = hasText("Plan", substring = true) and hasText("Reasoning details", substring = true) and
+                !hasText("**Plan**", substring = true)
+            rule.waitUntil(timeoutMillis = 5_000) { rule.onAllNodes(rendered).fetchSemanticsNodes().size == 1 }
+            rule.onNode(rendered).assertIsDisplayed()
             rule.onNodeWithText(activity.getString(R.string.timeline_reasoning)).performClick()
-            rule.onNodeWithText("**Plan**\nReasoning details").assertDoesNotExist()
+            rule.onNodeWithText("Reasoning details", substring = true).assertDoesNotExist()
+            rule.onNodeWithText("Plan").assertIsDisplayed()
             rule.onNodeWithContentDescription(activity.getString(R.string.chat_send)).assertIsEnabled().performClick()
             rule.mainClock.autoAdvance = false
             update { active = true }

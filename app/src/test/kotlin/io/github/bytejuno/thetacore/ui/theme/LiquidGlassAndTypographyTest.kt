@@ -22,7 +22,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.chat.ChatApprovalSettings
 import io.github.bytejuno.thetacore.chat.ChatDraftSnapshot
@@ -127,6 +129,11 @@ class LiquidGlassAndTypographyTest {
             assertEquals(ThetaMonospace, style.inlineCodeSpan().fontFamily)
             assertEquals(ThetaMonospace, style.code.fontFamily)
             assertEquals(EditorialLineHeightStyle, style.body.lineHeightStyle)
+            assertEquals(FontFamily.SansSerif, style.body.fontFamily)
+            assertEquals(16.sp, style.body.fontSize)
+            assertEquals(26.4.sp, style.body.lineHeight)
+            assertEquals(0.sp, style.body.letterSpacing)
+            assertEquals(13.sp, style.code.fontSize)
         }
         assertEquals(Color(0xFF141414), hyperBrandScheme(true).background)
         val light = resolveThetaMarkdownStyle(

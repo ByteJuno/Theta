@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -21,6 +22,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -194,7 +196,16 @@ internal fun ColumnScope.ChatSessionDrawer(
             }
         }
     }
-    val anyRunning = state.active || state.activeSessionIds.isNotEmpty()
+    val runningIds = remember(state.activeSessionIds, state.sessionId, state.active,
+        state.monitoringSessionIds, state.pendingWakeups) { state.runningSessionIds }
+    val runningRows = remember(state.sessions, runningIds) { state.sessions.filter { it.sessionId in runningIds } }
+    // Keep the filter local to this drawer and group. Never persist forced-open folders.
+    var filterRunning by remember(open, state.selectedGroup, searchActive) { mutableStateOf(false) }
+    val runningOnly = filterRunning && !searchActive && !selecting && runningRows.isNotEmpty()
+    LaunchedEffect(runningRows.isEmpty(), selecting) {
+        if (runningRows.isEmpty() || selecting) filterRunning = false
+    }
+    BackHandler(open && runningOnly) { filterRunning = false }
     val drawerHeaderContent: @Composable () -> Unit = {
         if (selecting) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -207,7 +218,7 @@ internal fun ColumnScope.ChatSessionDrawer(
                 Modifier.fillMaxWidth().heightIn(min = ChatDrawerHeaderHeight),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ThetaMascot(Modifier.size(38.dp), active = open && anyRunning)
+                ThetaMascot(Modifier.size(38.dp), active = open && runningIds.isNotEmpty())
                 Text(
                     strings.get(R.string.app_name),
                     style = MaterialTheme.typography.titleMedium,
@@ -318,7 +329,7 @@ internal fun ColumnScope.ChatSessionDrawer(
             // Searching keeps the group filter. Keep the scope and the way back to All visible.
             if (state.groups.isNotEmpty()) {
                 Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-                    SessionGroupFilters(state, enabled, actions.selectGroup)
+                    SessionGroupFilters(state, enabled, actions.selectGroup, runningIds)
                 }
             }
             if (open) key(state.selectedGroup, needle) {
@@ -331,15 +342,11 @@ internal fun ColumnScope.ChatSessionDrawer(
         drawerFooterContent()
         return
     }
-    val runningIds = remember(state.activeSessionIds, state.sessionId, state.active) {
-        val selected = state.sessionId
-        if (state.active && selected != null) state.activeSessionIds + selected else state.activeSessionIds
-    }
     val titleCounts = remember(state.sessions) {
         state.sessions.groupingBy { it.title.orEmpty() }.eachCount()
     }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    LaunchedEffect(state.selectedGroup, query) { listState.scrollToItem(0) }
+    LaunchedEffect(state.selectedGroup, query, runningOnly) { listState.scrollToItem(0) }
     val drawerListContent: @Composable () -> Unit = {
     LazyColumn(
         Modifier.fillMaxSize().then(if (tokens.hyper) Modifier.scrollEndHaptic().overScrollVertical() else Modifier),
@@ -347,7 +354,7 @@ internal fun ColumnScope.ChatSessionDrawer(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        if (!selecting && !searchActive && state.selectedGroup == SessionGroupFilter.All) {
+        if (!runningOnly && !selecting && !searchActive && state.selectedGroup == SessionGroupFilter.All) {
             val activeShortcuts = drawerShortcutActions(actions).filter { it.shortcut.id in enabledShortcuts }
             if (activeShortcuts.isNotEmpty()) item(key = DrawerNavKey.SHORTCUTS) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -364,18 +371,29 @@ internal fun ColumnScope.ChatSessionDrawer(
             }
         }
         if (!selecting) item(key = DrawerNavKey.HISTORY_HEADING) {
+            val showRunningFilter = !searchActive && runningRows.isNotEmpty()
+            val largeText = LocalDensity.current.fontScale >= 1.25f
             Column(Modifier.fillMaxWidth()) {
                 Row(
                     Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        strings.get(R.string.chat_drawer_history),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.onSurface,
-                        modifier = Modifier.weight(1f).semantics { heading() },
-                    )
+                    FlowRow(
+                        Modifier.weight(1f),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            strings.get(R.string.chat_drawer_history),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onSurface,
+                            modifier = Modifier.semantics { heading() },
+                        )
+                        if (showRunningFilter && !largeText) {
+                            RunningChatsFilter(runningRows.size, runningOnly) { filterRunning = it }
+                        }
+                    }
                     SessionGroupManager(state.groups, enabled, actions) { manage ->
                         val groupSource = remember { MutableInteractionSource() }
                         Row(
@@ -409,6 +427,9 @@ internal fun ColumnScope.ChatSessionDrawer(
                         }
                     }
                 }
+                if (showRunningFilter && largeText) {
+                    RunningChatsFilter(runningRows.size, runningOnly) { filterRunning = it }
+                }
                 if (!searchActive && !enabled) {
                     Text(
                         strings.get(R.string.chat_new_wait_for_ready),
@@ -427,7 +448,7 @@ internal fun ColumnScope.ChatSessionDrawer(
         val filter = query.trim()
         val zoneIdStr = ZoneId.systemDefault().id
         val groupIds = state.groups.mapTo(mutableSetOf()) { it.id }
-        val visibleChannels = if (!selecting && actions.taskArchive != null) {
+        val visibleChannels = if (!runningOnly && !selecting && actions.taskArchive != null) {
             state.taskChannels.filter { ch ->
                 filter.isEmpty() ||
                     ch.title.contains(filter, true) ||
@@ -442,9 +463,9 @@ internal fun ColumnScope.ChatSessionDrawer(
         val selectedGroupFilter = state.selectedGroup as? SessionGroupFilter.Group
         val selectedGroupChannels = selectedGroupFilter?.let { boundChannelsByGroup[it.groupId].orEmpty() }.orEmpty()
         val externalGroups = snapshot.externalSessionGroups.takeIf {
-            !selecting && state.selectedGroup == SessionGroupFilter.All
+            !runningOnly && !selecting && state.selectedGroup == SessionGroupFilter.All
         }.orEmpty()
-        val sections = drawerSessionSections(state.sessions, state.groups, query,
+        val sections = drawerSessionSections(if (runningOnly) runningRows else state.sessions, state.groups, query,
             System.currentTimeMillis(), ZoneId.systemDefault(), runningIds)
         val sectionGroupIds = sections.mapNotNullTo(mutableSetOf()) { it.groupId }
         val channelOnlyGroups = if (state.selectedGroup == SessionGroupFilter.All) {
@@ -497,7 +518,7 @@ internal fun ColumnScope.ChatSessionDrawer(
         }
         sections.forEach { section ->
             val sessions = section.sessions
-            val folder = section.groupId?.takeIf { state.selectedGroup == SessionGroupFilter.All && !searchActive && !selecting }
+            val folder = section.groupId?.takeIf { state.selectedGroup == SessionGroupFilter.All && !searchActive && !selecting && !runningOnly }
             val collapsed = folder != null && folder in collapsedGroups
             val folderChannels = section.groupId?.takeIf { state.selectedGroup == SessionGroupFilter.All }
                 ?.let { boundChannelsByGroup[it].orEmpty() }.orEmpty()
@@ -535,7 +556,8 @@ internal fun ColumnScope.ChatSessionDrawer(
                 val rowRunning = entry.sessionId in runningIds
                 val rowNeedsInput = isSelected && (state.toolInputs.isNotEmpty() || state.recoveries.isNotEmpty() ||
                     state.records.values.any { it.pending != null })
-                val rowWaiting = rowNeedsInput || (isSelected && state.pending && !rowRunning)
+                val executing = state.isExecuting(entry.sessionId)
+                val rowWaiting = rowNeedsInput || (isSelected && state.pending && !executing)
                 ChatSessionRow(
                     entry = entry,
                     title = resolvedTitle,
@@ -551,12 +573,13 @@ internal fun ColumnScope.ChatSessionDrawer(
                     duplicateTitle = duplicateTitle,
                     status = when {
                         rowWaiting -> strings.get(R.string.drawer_waiting)
-                        rowRunning -> strings.get(R.string.drawer_running)
+                        executing -> strings.get(R.string.drawer_running)
+                        rowRunning -> strings.get(R.string.drawer_monitoring)
                         else -> null
                     },
-                    running = rowRunning,
-                    canExport = enabled && !rowRunning && !rowWaiting,
-                    canDelete = enabled && !rowRunning && !rowWaiting,
+                    running = rowRunning && !rowWaiting,
+                    canExport = enabled && !executing && !rowWaiting,
+                    canDelete = enabled && !executing && !rowWaiting,
                 )
             }
         }
@@ -598,7 +621,7 @@ internal fun ColumnScope.ChatSessionDrawer(
                 }
             }
         }
-        if (state.moreSessionsAvailable) item {
+        if (!runningOnly && state.moreSessionsAvailable) item {
             ThetaTextButton(enabled = enabled, onClick = actions.moreSessions, modifier = Modifier.padding(horizontal = 4.dp)) {
                 Text(strings.get(R.string.chat_more_sessions))
             }
@@ -788,7 +811,7 @@ internal fun ColumnScope.ChatSessionDrawer(
     if (selecting) {
         val ready = enabled && selectedRows.size == selectedIds.size
         val allPinned = selectedRows.all { it.pinned }
-        val busy = selectedIds.any { it in runningIds } || (state.sessionId in selectedIds &&
+        val busy = selectedIds.any(state::isExecuting) || (state.sessionId in selectedIds &&
             (state.pending || state.toolInputs.isNotEmpty() || state.recoveries.isNotEmpty() || state.records.values.any { it.pending != null }))
         if (busy) Text(strings.get(R.string.drawer_delete_busy), Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
@@ -1207,5 +1230,27 @@ private fun DrawerShortcut(icon: Int, label: String, modifier: Modifier, badge: 
         Text(label, style = if (selectionAction) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelSmall,
             maxLines = if (selectionAction) 2 else 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             overflow = TextOverflow.Ellipsis, color = tint)
+    }
+}
+
+@Composable
+private fun RunningChatsFilter(count: Int, selected: Boolean, onChange: (Boolean) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val label = uiStrings().get(R.string.drawer_active_section, count)
+    val tint = if (selected) colors.onPrimary else colors.primary
+    Box(
+        Modifier.clip(CircleShape).toggleable(selected, role = SemanticsRole.Checkbox, onValueChange = onChange)
+            .heightIn(min = 44.dp).padding(horizontal = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier.background(if (selected) colors.primary else colors.primary.copy(alpha = .09f), CircleShape)
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Box(Modifier.size(6.dp).background(tint, CircleShape))
+            Text(label, style = MaterialTheme.typography.labelMedium.tabularNums(), color = tint)
+        }
     }
 }
