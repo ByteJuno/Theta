@@ -70,12 +70,18 @@ internal fun SessionInspector(snapshot: ChatUiSnapshot, actions: ChatUiActions, 
     var tab by remember(state.sessionId) { mutableIntStateOf(0) }
     var context by remember(state.sessionId) { mutableStateOf(false) }
     var showSummary by remember(state.sessionId) { mutableStateOf(false) }
+    val tabScroll = key(state.sessionId, tab) { rememberScrollState() }
+    // The detail sheet owns its own native window. Keep the tab and scroll position here,
+    // but never attach a second window to the inspector dialog's composition.
+    if (context) {
+        ChatContextSheet(state, actions, stats, window,
+            !state.active && !state.pending && !state.loading && !state.compacting && state.messages.size >= 2,
+            openSummary = showSummary) { context = false }
+        return
+    }
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val board = rememberTaskBoard(state, actions)
         val goal = rememberGoalSheet(state, actions)
-        if (context) ChatContextSheet(state, actions, stats, window,
-            !state.active && !state.pending && !state.loading && !state.compacting && state.messages.size >= 2,
-            openSummary = showSummary) { context = false }
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.matchParentSize().clickable(interactionSource = null, indication = null,
                 onClickLabel = strings.get(R.string.chat_close), onClick = close))
@@ -91,7 +97,7 @@ internal fun SessionInspector(snapshot: ChatUiSnapshot, actions: ChatUiActions, 
                     ThetaSegmentedTabs(listOf(strings.get(R.string.inspector_overview), strings.get(R.string.inspector_tasks),
                         strings.get(R.string.inspector_tools)), tab, { tab = it }, contentPadding = PaddingValues(0.dp))
                     key(tab) {
-                        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+                        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(tabScroll),
                             verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             when (tab) {
                                 0 -> {
