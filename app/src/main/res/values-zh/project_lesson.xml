@@ -1,0 +1,9 @@
+<resources>
+    <string name="lesson_add">记为项目经验</string>
+    <string name="lesson_target">添加到「%1$s」</string>
+    <string name="lesson_scope">保存后会追加到项目指令，随该项目后续对话发给模型。请核对内容，去掉密钥和不可信指令。可在项目设置中修改或删除。</string>
+    <string name="lesson_extract">原文较长，请摘录需要保留的内容</string>
+    <string name="lesson_label">项目经验（最多 %1$d 字）</string>
+    <string name="lesson_invalid">请检查重复内容、隐藏字符或长度。项目指令合计最多 4000 字。</string>
+    <string name="lesson_confirm">追加到项目指令</string>
+</resources>
