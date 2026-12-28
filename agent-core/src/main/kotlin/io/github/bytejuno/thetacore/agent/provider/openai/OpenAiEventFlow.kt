@@ -138,9 +138,14 @@ internal fun openAiEventFlow(
 
 private fun retryAfter(value: String?): Long? {
     if (value == null) return null
-    value.toLongOrNull()?.takeIf { it >= 0 && it <= Long.MAX_VALUE / 1000 }?.let { return it * 1000 }
+    // An overflowing delta is still a request to wait, not a missing hint. Fail closed.
+    val header = value.trim()
+    if (header.isNotEmpty() && header.all { it in '0'..'9' }) {
+        val seconds = header.toLongOrNull() ?: return Long.MAX_VALUE
+        return if (seconds > Long.MAX_VALUE / 1000) Long.MAX_VALUE else seconds * 1000
+    }
     return runCatching {
-        (ZonedDateTime.parse(value, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli() - System.currentTimeMillis()).coerceAtLeast(0)
+        (ZonedDateTime.parse(header, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli() - System.currentTimeMillis()).coerceAtLeast(0)
     }.getOrNull()
 }
 

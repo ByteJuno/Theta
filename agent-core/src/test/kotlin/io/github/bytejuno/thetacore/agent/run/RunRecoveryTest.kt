@@ -2,7 +2,10 @@ package io.github.bytejuno.thetacore.agent.run
 
 import io.github.bytejuno.thetacore.agent.protocol.*
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Test
@@ -105,6 +108,58 @@ class RunRecoveryTest {
         val start = testScheduler.currentTime
         RunFixture().loop(server).run()
         assertEquals(7000L, testScheduler.currentTime - start); assertEquals(4, server.requests.size)
+    }
+
+    @Test fun consecutiveDisconnectsKeepInteractiveDeadlineWithoutAddingAttempts() = runTest {
+        for (mode in ModelExecutionMode.entries) {
+            val f = RunFixture(listOf(testDefinition()))
+            val offline = failure(ModelErrorCode.NETWORK)
+            val p = ScriptProvider(listOf(calls("tool"), offline, offline, offline, answer()), mode)
+            val start = testScheduler.currentTime
+            val result = f.loop(p).run()
+            assertEquals(RunState.COMPLETED, result.state)
+            assertEquals(3, result.retries)
+            assertEquals(7_000L, testScheduler.currentTime - start)
+            assertEquals(1, f.submitted.size)
+            assertEquals(5, p.requests.map { it.requestId }.distinct().size)
+            assertEquals(1, p.requests.drop(1).map { it.messages }.distinct().size)
+        }
+    }
+
+    @Test fun rateLimitMissingOrInvalidDelayBacksOffAndOverloadHonorsServerMinimum() = runTest {
+        val p = ScriptProvider(listOf(failure(ModelErrorCode.RATE_LIMIT),
+            failure(ModelErrorCode.RATE_LIMIT, retryAfter = 0), failure(ModelErrorCode.RATE_LIMIT, retryAfter = -1),
+            failure(ModelErrorCode.OVERLOADED, retryAfter = 9_000), answer()))
+        assertEquals(RunState.COMPLETED, RunFixture().loop(p).run().state)
+        assertEquals(16_000L, testScheduler.currentTime)
+        assertEquals(5, p.requests.size)
+    }
+
+    @Test fun waitBudgetIsCumulativeAcrossCausesAndNeverShortensRetryAfter() = runTest {
+        for (hint in listOf(4_001L, Long.MAX_VALUE)) {
+            val p = ScriptProvider(listOf(failure(ModelErrorCode.NETWORK),
+                failure(ModelErrorCode.RATE_LIMIT, retryAfter = hint), answer()))
+            val start = testScheduler.currentTime
+            val result = RunFixture().loop(p, limits = RunLimits(maxRetryWaitMs = 5_000)).run()
+            assertEquals(RunState.FAILED, result.state)
+            assertEquals(1, result.retries)
+            assertEquals(2, p.requests.size)
+            assertEquals(1_000L, testScheduler.currentTime - start)
+        }
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test fun cancellingReconnectWaitNeverSubmitsAnotherRequest() = runTest {
+        val f = RunFixture()
+        val offline = failure(ModelErrorCode.NETWORK)
+        val p = ScriptProvider(listOf(offline, offline, offline, answer()))
+        val job = launch { f.loop(p).run() }
+        advanceTimeBy(5_000L)
+        assertTrue(job.isActive)
+        job.cancelAndJoin()
+        assertEquals(3, p.requests.size)
+        assertEquals(3, f.journal.attempts().size)
+        assertEquals(1, f.history.snapshot().messages.size)
     }
 
     @Test fun parameterRemovalAndActualBudgetReductionAreRequired() = runTest {

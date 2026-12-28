@@ -13,18 +13,24 @@ fun interface RecoveryStrategy {
 
 data class RecoveryDecision(val action: RecoveryAction?, val delayMs: Long = 0, val serverUnknown: Boolean = false)
 
-/** Pure protocol 2.8 table. ordinal is the number of previous recoveries for THIS cause in a step.
- * Server-tool stream interruptions are treated as regular network/provider interruptions without locking the session. */
+/** Preserve the 1/2/4s interactive deadline unless the server explicitly requests longer. */
 fun recoveryDecision(error: ModelError, mode: ModelExecutionMode, ordinal: Int): RecoveryDecision {
     require(ordinal >= 0)
+    val generation = mode == ModelExecutionMode.GENERATION_ONLY
     return when (error.code) {
         ModelErrorCode.AUTH -> RecoveryDecision(if (ordinal == 0) RecoveryAction.REFRESH_CREDENTIALS else null)
-        ModelErrorCode.RATE_LIMIT -> RecoveryDecision(if (ordinal < 3) RecoveryAction.ROTATE_CREDENTIALS else null,
-            (error.retryAfterMs ?: 1_000L).coerceAtLeast(0))
+        ModelErrorCode.RATE_LIMIT -> when {
+            ordinal >= 3 -> RecoveryDecision(null)
+            generation -> RecoveryDecision(RecoveryAction.ROTATE_CREDENTIALS,
+                error.retryAfterMs?.takeIf { it > 0 } ?: (1_000L shl ordinal))
+            else -> RecoveryDecision(RecoveryAction.ROTATE_CREDENTIALS, (error.retryAfterMs ?: 1_000L).coerceAtLeast(0))
+        }
         ModelErrorCode.QUOTA, ModelErrorCode.CONTENT_BLOCKED -> RecoveryDecision(if (ordinal == 0) RecoveryAction.FALLBACK else null)
         ModelErrorCode.OVERLOADED, ModelErrorCode.SERVER, ModelErrorCode.NETWORK, ModelErrorCode.TIMEOUT ->
-            if (ordinal < 3) RecoveryDecision(RecoveryAction.RETRY, 1_000L shl ordinal)
-            else RecoveryDecision(if (ordinal == 3) RecoveryAction.FALLBACK else null)
+            if (ordinal < 3) {
+                val backoff = 1_000L shl ordinal
+                RecoveryDecision(RecoveryAction.RETRY, if (generation) maxOf(backoff, error.retryAfterMs ?: 0L) else backoff)
+            } else RecoveryDecision(if (ordinal == 3) RecoveryAction.FALLBACK else null)
         ModelErrorCode.CONTEXT_TOO_LONG -> RecoveryDecision(if (ordinal == 0) RecoveryAction.SHRINK_REQUEST else null)
         ModelErrorCode.UNSUPPORTED_PARAMETER -> RecoveryDecision(if (ordinal == 0 && error.param != null) RecoveryAction.REMOVE_PARAMETER else null)
         ModelErrorCode.INVALID_REQUEST, ModelErrorCode.MODEL_NOT_FOUND -> RecoveryDecision(null)
