@@ -7,6 +7,7 @@ import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.MessageTextSize
+import io.github.bytejuno.thetacore.ui.theme.EditorialLineHeightStyle
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaCircularProgress
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -136,12 +137,14 @@ internal fun DocumentDraftPreview(draft: ChatDraftSnapshot, enabled: Boolean, re
 }
 
 @Composable
-internal fun SentDocumentText(text: String) {
-    val presentation = remember(text) { documentMessagePresentation(text) }
+internal fun SentDocumentText(presentation: DocumentMessagePresentation, collapsed: Boolean) {
+    val text = remember(presentation, collapsed) {
+        if (collapsed && needsUserPreview(presentation.text)) clipLongUserText(presentation.text) else presentation.text
+    }
     val strings = uiStrings()
-    if (presentation.text.isNotEmpty()) androidx.compose.foundation.text.selection.SelectionContainer {
+    if (text.isNotEmpty()) androidx.compose.foundation.text.selection.SelectionContainer {
         MessageTextSize {
-            Text(presentation.text, style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 23.sp))
+            Text(text, style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 25.sp, lineHeightStyle = EditorialLineHeightStyle))
         }
     }
     for (document in presentation.documents) Column {
