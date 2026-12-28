@@ -32,6 +32,7 @@ internal data class HostPluginSettingsItem(
 internal fun collectHostPluginSettingsPages(
     plugins: List<io.github.bytejuno.thetacore.plugin.ManagedPlugin>,
     inSafeMode: Boolean,
+    marketIcons: Map<String, String> = emptyMap(),
 ): List<HostPluginSettingsItem> {
     if (inSafeMode) return emptyList()
     return plugins.flatMap { plugin ->
@@ -43,7 +44,7 @@ internal fun collectHostPluginSettingsPages(
                         pluginId = plugin.manifest.id,
                         pluginName = plugin.manifest.name,
                         page = page,
-                        iconSpec = PluginIconSpec.code(plugin),
+                        iconSpec = PluginIconSpec.code(plugin, preview = marketIcons[plugin.manifest.id]),
                     )
                 }.getOrNull()
             }
@@ -75,7 +76,14 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
         SettingsDestination.HOME -> {
             val theme = LocalThemePreferenceState.current
             val inSafeMode = runCatching { host.crashRecovery.policy.skipCode || host.crashRecovery.policy.skipData }.getOrDefault(false)
-            val pluginPages = collectHostPluginSettingsPages(host.plugins.plugins, inSafeMode)
+            val activeMarket = remember(host.plugins) { runCatching { host.plugins.market }.getOrNull() }
+            LaunchedEffect(activeMarket) {
+                activeMarket?.let { runCatching { it.hydrateCachedIndex() } }
+            }
+            val marketIcons = remember(activeMarket?.stats) {
+                activeMarket?.stats.orEmpty().mapNotNull { (id, s) -> s.iconBase64?.let { id to it } }.toMap()
+            }
+            val pluginPages = collectHostPluginSettingsPages(host.plugins.plugins, inSafeMode, marketIcons)
             SettingsHome(
                 navigate = navigate,
                 back = back,

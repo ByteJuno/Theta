@@ -43,6 +43,7 @@ internal fun ScriptPluginsSection(
     onImportScript: (() -> Unit)? = null,
     onAskAiCreateScript: (() -> Unit)? = null,
     onRollbackScript: ((ManagedScriptEntry) -> Boolean)? = null,
+    marketIcons: Map<String, String> = emptyMap(),
 ) {
     if (entries.isEmpty() && !showEmptyWorkbench) return
     val strings = uiStrings()
@@ -126,7 +127,7 @@ internal fun ScriptPluginsSection(
     }
     entries.forEach { entry ->
         PluginCard {
-            PluginPackageHeading(entry.name, entry.toolKey, PluginIconSpec.script(entry))
+            PluginPackageHeading(entry.name, entry.toolKey, PluginIconSpec.script(entry, preview = marketIcons[entry.id]))
             PluginBadge(strings.get(if (entry.isZipPackage) R.string.script_plugins_kind_zip else R.string.script_plugins_kind_local))
             entry.shadowedBy?.let { Text(strings.get(R.string.script_shadowed, it), color = colors.error) }
             entry.versionCode?.let { Text(strings.get(R.string.script_current_version, it.toString())) }
