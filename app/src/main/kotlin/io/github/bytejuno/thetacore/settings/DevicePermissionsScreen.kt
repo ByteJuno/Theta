@@ -175,6 +175,7 @@ internal fun DevicePermissionsContent(status: DevicePermissionsStatus, checkStat
             if (show(DeviceSection.OPTIONAL)) {
                 DeviceAccessOverview(status.access, openAccess)
                 CalendarAccessCard()
+                if (android.os.Build.VERSION.SDK_INT >= 36) AppFunctionAccessCard()
             }
             if (show(DeviceSection.BACKGROUND)) backgroundContent()
             if (activeSection == DeviceSection.DELIVERY || show(DeviceSection.OPTIONAL)) {

@@ -65,6 +65,8 @@ internal fun builtinTitleForKey(key: String): Int? = when (key) {
     io.github.bytejuno.thetacore.utility.DEVICE_VOLUME_TOOL_KEY -> R.string.chat_builtin_device_volume
     io.github.bytejuno.thetacore.utility.APP_INFO_TOOL_KEY -> R.string.chat_builtin_app_info
     "host/generate_image" -> R.string.chat_builtin_generate_image
+    "host/app_functions" -> R.string.app_functions_query
+    io.github.bytejuno.thetacore.appfunctions.APP_FUNCTION_EXECUTE -> R.string.app_functions_execute
     "host/calendar_query" -> R.string.calendar_query_title
     io.github.bytejuno.thetacore.calendar.CALENDAR_APPLY -> R.string.calendar_apply_title
     "host/clock" -> R.string.chat_builtin_clock
