@@ -15,12 +15,19 @@ private val childIdPattern = Regex("[A-Za-z0-9._-]{1,96}")
 internal fun Subtask.canDraftContinuation() =
     (stage == TaskStage.COMPLETED || stage == TaskStage.PAUSED) && childId.matches(childIdPattern)
 
-// Only replace the preview text. Live identity, actions and counters always belong to the monitor.
+internal val Subtask.hasResultPreview get() = !active && (outputTruncated || (problem && reasonTruncated))
+
+private fun String.matchesPreview(preview: String, truncated: Boolean) =
+    if (truncated) length > preview.length && startsWith(preview) else this == preview
+
+// Match both fields before replacing either. Live identity, actions and counters belong to the monitor.
 internal fun Subtask.withReceiptOutput(saved: Subtask?): Subtask {
-    if (!outputTruncated || active || childId.isBlank() || saved == null || saved.outputTruncated ||
-        saved.childId != childId || saved.stage != stage || saved.output.length <= output.length ||
-        !saved.output.startsWith(output)) return this
-    return copy(output = saved.output, outputTruncated = false)
+    if (!hasResultPreview || childId.isBlank() || saved == null || saved.outputTruncated ||
+        saved.childId != childId || saved.stage != stage ||
+        !saved.output.matchesPreview(output, outputTruncated) ||
+        !saved.reason.matchesPreview(reason, reasonTruncated)) return this
+    return copy(output = saved.output, outputTruncated = false,
+        reason = saved.reason, reasonTruncated = saved.reasonTruncated)
 }
 
 internal class SubagentReports(

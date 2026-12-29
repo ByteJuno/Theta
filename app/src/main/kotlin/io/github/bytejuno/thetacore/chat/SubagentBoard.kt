@@ -47,7 +47,7 @@ internal fun SubagentBoard(session: String, records: Map<String, InvocationRecor
     val older = available.values.filter { it.callId !in current }
     var selected by remember(session) { mutableStateOf<String?>(null) }
     val record = selected?.let { available[it] }?.takeIf {
-        it.callId !in current || current[it.callId].orEmpty().any { row -> row.outputTruncated }
+        it.callId !in current || current[it.callId].orEmpty().any { row -> row.hasResultPreview }
     }
     val history = if (record == null) null else key(session, record.callId, record.revision) {
         produceState<List<Subtask>?>(null) { value = subagentHistory(session, record, reports.read) }.value
@@ -106,10 +106,14 @@ internal fun SubagentBoard(session: String, records: Map<String, InvocationRecor
                             Text(if (child != null) strings.get(R.string.subagents_receipt, call.take(8)) else
                                 strings.get(R.string.subagents_group, call.take(8), tasks.count { !it.active }, tasks.size),
                                 style = MaterialTheme.typography.titleSmall)
-                            if (call in available && tasks.any { it.outputTruncated && (child == null || it.childId == child) }) {
+                            val previews = if (call in available) tasks.filter {
+                                it.hasResultPreview && (child == null || it.childId == child)
+                            } else emptyList()
+                            if (previews.isNotEmpty()) {
                                 val opened = record?.callId == call
                                 ThetaTextButton({ selected = if (opened) null else call }) {
-                                    Text(strings.get(R.string.subagent_saved_results))
+                                    Text(strings.get(if (previews.any { it.reasonTruncated }) R.string.subagent_saved_receipt
+                                        else R.string.subagent_saved_results))
                                     ThetaExpandChevron(opened)
                                 }
                                 if (opened && history == null) Text(strings.get(R.string.subagents_pending))
@@ -118,7 +122,7 @@ internal fun SubagentBoard(session: String, records: Map<String, InvocationRecor
                         items(tasks.indices.filter { child == null || tasks[it].childId == child },
                             key = { Triple(BoardItemKey.TASK, call, it) }) { index ->
                             val preview = tasks[index]
-                            val loaded = record?.callId == call && history != null && preview.outputTruncated
+                            val loaded = record?.callId == call && history != null && preview.hasResultPreview
                             val row = if (loaded) preview.withReceiptOutput(history?.takeIf { it.size == tasks.size }?.get(index)) else preview
                             var stopFailed by remember { mutableStateOf(false) }
                             SubagentTaskRow(index + 1, row, reports.stop?.let { cancel ->
@@ -130,7 +134,7 @@ internal fun SubagentBoard(session: String, records: Map<String, InvocationRecor
                                 })
                             if (row.active && stopFailed) Text(strings.get(R.string.subagents_stop_failed),
                                 style = MaterialTheme.typography.bodySmall, color = colors.error)
-                            if (loaded && row.outputTruncated) Text(strings.get(R.string.subagent_saved_unavailable),
+                            if (loaded && row === preview) Text(strings.get(R.string.subagent_saved_unavailable),
                                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         }
                     }
