@@ -65,6 +65,8 @@ class HostToolStartupTest {
                     "host/device_status",
                     "host/device_flashlight",
                     "host/device_alarm",
+                    "host/calendar_query",
+                    "host/calendar_apply",
                     "host/device_volume",
                     "host/app_info",
                     "host/memory_search",

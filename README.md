@@ -96,6 +96,7 @@ Debug 安装包位于 `app/build/outputs/apk/debug/app-debug.apk`。未配置正
 ## 开发文档
 
 - [宿主架构](docs/DESIGN.md) · [执行协议](docs/PROTOCOL.md) · [账本与归档存储](docs/LEDGER_STORAGE.md)
+- [系统日历查询、变更与撤销](docs/SYSTEM_CALENDAR.md)
 - [界面规范](docs/UI_DESIGN.md) · [快捷入口](docs/QUICK_ENTRY.md) · [屏幕与虚拟屏](docs/SCREEN_TOOLS.md)
 - [插件 API](docs/PLUGIN_API.md) · [构建、扫描与上架](docs/PLUGIN_PUBLISHING.md) · [主题包格式](docs/PLUGIN_THEMES.md)
 
