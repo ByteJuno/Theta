@@ -1,0 +1,10 @@
+<resources>
+    <string name="live_qwen">千问实时</string>
+    <string name="live_doubao">豆包实时</string>
+    <string name="live_resource">语音识别资源 ID</string>
+    <string name="live_voice_hint">录音时会持续把语音传给所选服务。请填写 HTTPS 服务根地址。松开完成识别，上滑放弃文字。已传出的音频无法撤回。</string>
+    <string name="live_deepseek">DeepSeek 语音识别</string>
+    <string name="live_deepseek_hint">自动判断语言，停录后上传整段 WAV 音频。</string>
+    <string name="live_silence">静音后结束录音</string>
+    <string name="live_silence_hint">说话后连续安静约 1.5 秒时结束录音。结果仅放入草稿，长按时仍可上滑取消。</string>
+</resources>

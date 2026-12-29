@@ -136,4 +136,27 @@ class RecognitionProviderTest {
         drafts.select(VoiceEngineMode.SYSTEM)
         assertNull(drafts.current.replacement())
     }
+
+    @Test fun deepSeekPostsOnlyAudioAndKeepsSilencePreferencePerEngine() = runBlocking {
+        val config = defaultInputConfig(VoiceEngineMode.DEEPSEEK).copy(stopOnSilence = true)
+        val dir = temp.newFolder()
+        val store = OpenAiVoiceConfigStore(dir, cipher).apply { refresh() }
+        store.save(input, config, "test-only")
+        store.save(input, qwen, "another")
+        val reopened = OpenAiVoiceConfigStore(dir, cipher).apply { refresh() }.state.value
+        assertFalse(reopened.input.config.stopOnSilence)
+        assertEquals(config, reopened.inputProfiles[VoiceEngineMode.DEEPSEEK]?.config)
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(MockResponse.Builder().body("""{"text":" 你好 "}""").build())
+            val auth = VoiceCredentials(config.copy(baseUrl = server.url("/v1").toString()), "test-only")
+            assertEquals("你好", OpenAiVoiceClient().transcribe(auth, wav))
+            val request = server.takeRequest()
+            assertEquals("/v1/tools/asr", request.url.encodedPath)
+            assertEquals("Bearer test-only", request.headers["Authorization"])
+            val body = request.body!!.utf8()
+            assertTrue(body.contains("name=\"file\""))
+            assertFalse(body.contains("model") || body.contains("language") || body.contains("response_format"))
+        }
+    }
 }

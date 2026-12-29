@@ -14,9 +14,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 
-internal enum class VoiceEngineMode { SYSTEM, OPENAI_COMPATIBLE, MINIMAX, GEMINI, QWEN_FLASH, MIMO }
+internal enum class VoiceEngineMode { SYSTEM, OPENAI_COMPATIBLE, MINIMAX, GEMINI, QWEN_FLASH, MIMO, QWEN_REALTIME, DOUBAO_REALTIME, DEEPSEEK }
 internal enum class VoiceService(val modes: List<VoiceEngineMode>) {
-    INPUT(listOf(VoiceEngineMode.SYSTEM, VoiceEngineMode.OPENAI_COMPATIBLE, VoiceEngineMode.QWEN_FLASH, VoiceEngineMode.MIMO)),
+    INPUT(listOf(VoiceEngineMode.SYSTEM, VoiceEngineMode.OPENAI_COMPATIBLE, VoiceEngineMode.QWEN_FLASH, VoiceEngineMode.MIMO,
+        VoiceEngineMode.QWEN_REALTIME, VoiceEngineMode.DOUBAO_REALTIME, VoiceEngineMode.DEEPSEEK)),
     READING(listOf(VoiceEngineMode.SYSTEM, VoiceEngineMode.OPENAI_COMPATIBLE, VoiceEngineMode.MINIMAX, VoiceEngineMode.GEMINI)),
 }
 
@@ -32,6 +33,7 @@ internal data class OpenAiVoiceConfig(
     val style: String = "",
     val recognitionContext: String = "",
     val normalizeNumbers: Boolean = false,
+    val stopOnSilence: Boolean = false,
 ) {
     fun engine(service: VoiceService): VoiceEngineMode = if (service == VoiceService.INPUT) asrEngine else ttsEngine
 
@@ -47,6 +49,7 @@ internal data class OpenAiVoiceConfig(
             throw VoiceFailure(R.string.voice_invalid_config)
         val raw = baseUrl.trim()
         val url = raw.toHttpUrlOrNull() ?: throw VoiceFailure(R.string.voice_invalid_config)
+        if (asrEngine.realtime && url.scheme != "https") throw VoiceFailure(R.string.voice_invalid_config)
         if (!raw.startsWith("${url.scheme}://", ignoreCase = true) ||
             url.username.isNotEmpty() || url.password.isNotEmpty() || url.query != null || url.fragment != null ||
             raw.any { it.isWhitespace() || it == '\\' } || raw.length > 2048 ||
@@ -248,6 +251,7 @@ internal class OpenAiVoiceConfigStore(private val directory: File, private val c
             .put("noAuth", noAuth).put("apiKey", profile.key).apply {
                 if (service == VoiceService.INPUT) put("asrModel", asrModel).put("asrLanguage", asrLanguage)
                     .put("recognitionContext", recognitionContext).put("normalizeNumbers", normalizeNumbers)
+                    .put("stopOnSilence", stopOnSilence)
                 else put("ttsModel", ttsModel).put("ttsVoice", ttsVoice).put("style", style)
             }
     }
@@ -258,6 +262,7 @@ internal class OpenAiVoiceConfigStore(private val directory: File, private val c
             .withEngine(service, VoiceEngineMode.valueOf(json.getString(engineKey)))
         val config = (if (service == VoiceService.INPUT) connection.copy(asrModel = json.getString("asrModel"),
             asrLanguage = json.getString("asrLanguage"), recognitionContext = json.optString("recognitionContext", ""),
+            stopOnSilence = json.optBoolean("stopOnSilence", false),
             normalizeNumbers = json.optBoolean("normalizeNumbers", false)) else connection.copy(ttsModel = json.getString("ttsModel"),
             ttsVoice = json.getString("ttsVoice"), style = json.optString("style", ""))).normalized()
         return Profile(config, if (config.noAuth) "" else json.getString("apiKey"))
@@ -267,7 +272,7 @@ internal class OpenAiVoiceConfigStore(private val directory: File, private val c
         val defaults = OpenAiVoiceConfig()
         return if (service == VoiceService.INPUT) copy(ttsEngine = defaults.ttsEngine,
             ttsModel = defaults.ttsModel, ttsVoice = defaults.ttsVoice, style = "") else copy(asrEngine = defaults.asrEngine,
-            asrModel = defaults.asrModel, asrLanguage = defaults.asrLanguage, recognitionContext = "", normalizeNumbers = false)
+            asrModel = defaults.asrModel, asrLanguage = defaults.asrLanguage, recognitionContext = "", normalizeNumbers = false, stopOnSilence = false)
     }
 
     companion object {
