@@ -255,6 +255,58 @@ class SubagentCardTest {
         } finally { controller.pause().stop().destroy() }
     }
 
+    @Test fun receiptOnlyExtendsMatchingPreviewAndNeverReplacesLiveMetadata() {
+        val preview = Subtask("original", childId = "child", stage = TaskStage.COMPLETED,
+            output = "prefix", outputTruncated = true, readonly = true)
+        val saved = Subtask("other", childId = "child", stage = TaskStage.COMPLETED, output = "prefix + tail")
+        assertEquals(preview.copy(output = saved.output, outputTruncated = false), preview.withReceiptOutput(saved))
+        for (other in listOf(null, saved.copy(childId = "other"), saved.copy(stage = TaskStage.PAUSED),
+            saved.copy(output = "prefix"), saved.copy(output = "wrong prefix"), saved.copy(outputTruncated = true))) {
+            assertSame(preview, preview.withReceiptOutput(other))
+        }
+        assertTrue(preview.copy(childId = "").withReceiptOutput(saved.copy(childId = "")).outputTruncated)
+        assertTrue(preview.copy(stage = TaskStage.RUNNING).withReceiptOutput(saved.copy(stage = TaskStage.RUNNING)).outputTruncated)
+    }
+
+    @Test fun boardLoadsRecentResultsOnDemandAndFallsBackWhenReceiptChanges() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val preview = Subtask("核查", childId = "child", stage = TaskStage.COMPLETED, output = "山间", outputTruncated = true)
+            val current = MutableStateFlow(mapOf(id to listOf(preview, Subtask("检查", stage = TaskStage.PAUSED))))
+            val reports = SubagentReports({ _, _ -> error("not a card") }, { _, _ -> error("inline only") }, board = { current })
+            val saved = done()
+            val result = requireNotNull(saved.result)
+            val matched = saved.copy(result = result.copy(text = result.text.replace("\"output\":", "\"sessionId\":\"child\",\"output\":")))
+            var receipt by mutableStateOf(matched)
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                ThetaTheme { SubagentBoard("s", mapOf(receipt.callId to receipt), reports, null) {} }
+            } })
+            fun await(label: String) = rule.waitUntil(5000) { rule.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
+            val toggle = "已保存的完整结果"
+            await(toggle)
+            settle()
+            text("山间").assertExists()
+            text("山间月").assertDoesNotExist()
+            text(toggle).performClick()
+            await("山间月")
+            text("山间").assertDoesNotExist()
+            text("核查").assertExists()
+            text(toggle).performClick()
+            text("山间").assertExists()
+            text(toggle).performClick()
+            await("山间月")
+            rule.runOnIdle { receipt = saved.copy(revision = 3) }
+            await("未找到匹配的完整结果，仍显示预览。")
+            text("山间").assertExists()
+            text("山间月").assertDoesNotExist()
+            rule.runOnIdle { receipt = matched.copy(revision = 4, recoveryPending = true) }
+            settle()
+            text(toggle).assertDoesNotExist()
+            text("山间").assertExists()
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun runningTaskUsesSeparateLiveActionAndNeverClaimsDelivery() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {

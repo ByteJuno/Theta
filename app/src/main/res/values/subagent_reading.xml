@@ -1,3 +1,5 @@
 <resources>
     <string name="subagent_result_preview">Result preview · Truncated</string>
+    <string name="subagent_saved_results">Saved results</string>
+    <string name="subagent_saved_unavailable">No matching full result. Showing the preview.</string>
 </resources>
