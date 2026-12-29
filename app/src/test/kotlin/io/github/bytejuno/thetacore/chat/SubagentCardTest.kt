@@ -280,7 +280,7 @@ class SubagentCardTest {
             val matched = saved.copy(result = result.copy(text = result.text.replace("\"output\":", "\"sessionId\":\"child\",\"output\":")))
             var receipt by mutableStateOf(matched)
             activity.setContentView(ComposeView(activity).apply { setContent {
-                ThetaTheme { SubagentBoard("s", mapOf(id to receipt), reports, null) {} }
+                ThetaTheme { SubagentBoard("s", mapOf(receipt.callId to receipt), reports, null) {} }
             } })
             fun await(label: String) = rule.waitUntil(5000) { rule.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
             val toggle = "已保存的完整结果"
