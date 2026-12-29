@@ -8,6 +8,40 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class ChatRunStreamTest {
+    @Test fun longStreamsReuseEachUnchangedFieldAcrossAllReaders() {
+        val stream = ChatRunStream()
+        stream.observe("run", Events.text(0, "a".repeat(64_000)))
+        val answer = stream.previewText()
+        assertSame(answer, stream.frame().text)
+        stream.observe("run", Events.reasoning(1, "b".repeat(32_000)))
+        val reasoning = stream.liveReasoningText()
+        assertSame(answer, stream.frame().text)
+        assertSame(reasoning, stream.frame().reasoning)
+        repeat(9_000) { stream.observe("run", Events.reasoning(1, "z")) }
+        assertEquals("b".repeat(23_000) + "z".repeat(9_000), stream.frame().reasoning)
+        assertSame(answer, stream.previewText())
+        repeat(9_000) { stream.observe("run", Events.text(0, "x")) }
+        assertEquals(ChatStreamFrame("a".repeat(55_000) + "x".repeat(9_000)), stream.frame())
+        assertEquals("b".repeat(32_000), reasoning)
+    }
+
+    @Test fun tailClippingAndSplitDeltasDoNotExposeHalfAnEmojiInFrames() {
+        val stream = ChatRunStream()
+        stream.observe("a", Events.text(0, "😀" + "a".repeat(63_999)))
+        assertEquals("a".repeat(63_999), stream.previewText())
+        stream.observe("a", Events.reasoning(1, "😀" + "b".repeat(31_998)))
+        stream.observe("a", Events.reasoning(1, "!"))
+        assertEquals("b".repeat(31_998) + "!", stream.frame().reasoning)
+        assertEquals("hi", stream.observe("b", Events.text(0, "hi\ud83d")))
+        assertEquals("hi", stream.liveThought)
+        assertEquals("hi", stream.frame().text)
+        stream.observe("b", Events.text(0, "\ude00"))
+        assertEquals("hi😀", stream.frame().text)
+        assertEquals("hi😀", stream.liveThought)
+        stream.close()
+        assertEquals(ChatStreamFrame(), stream.frame())
+    }
+
     @Test fun displayFrameIsReusedUntilContentChangesAndCannotMixRequests() {
         val stream = ChatRunStream()
         stream.observe("one", Events.reasoning(0, "thinking"))
