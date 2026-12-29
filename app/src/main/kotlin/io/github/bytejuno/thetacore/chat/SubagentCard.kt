@@ -36,18 +36,34 @@ internal fun SubagentCard(title: String, record: InvocationRecord, elapsed: Stri
     } else emptyList()
     val label = if (live.isNotEmpty()) strings.get(R.string.subagents_batch, live.count { !it.active }, live.size)
         else strings.get(toolState(record))
-    Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { open = true }.heightIn(min = 48.dp)
-        .padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+    if (!running && live.isEmpty()) {
+        Row(
+            Modifier.fillMaxWidth().clickable(role = Role.Button) { open = true }
+                .heightIn(min = TimelineRowHeight).padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false,
+                overflow = TextOverflow.Ellipsis)
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant, maxLines = 1, softWrap = false,
+                overflow = TextOverflow.Ellipsis)
             if (elapsed != null) Text(elapsed, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-            ThetaExpandChevron(false)
+            ThetaExpandChevron(false, Modifier.padding(end = 4.dp).size(13.dp))
         }
-        Text(label, style = MaterialTheme.typography.bodySmall, color = when {
-            running -> colors.primary
-            else -> colors.onSurfaceVariant
-        })
-        if (live.isNotEmpty()) BatchBar(live)
+    } else {
+        Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { open = true }.heightIn(min = 48.dp)
+            .padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                if (elapsed != null) Text(elapsed, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                ThetaExpandChevron(false)
+            }
+            Text(label, style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false,
+                overflow = TextOverflow.Ellipsis, color = if (running) colors.primary else colors.onSurfaceVariant)
+            if (live.isNotEmpty()) BatchBar(live)
+        }
     }
     if (open) {
         // Older chats can contain many calls. Read only the opened receipt.

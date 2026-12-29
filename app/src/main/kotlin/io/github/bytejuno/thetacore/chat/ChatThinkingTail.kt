@@ -89,7 +89,7 @@ internal fun ChatReasoning(summary: String, inline: Boolean = false, live: Boole
                 }
             }
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
-                color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                color = tint, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             ThetaExpandChevron(expanded, Modifier.padding(end = 4.dp).size(13.dp))
         }
         if (expanded || live) {

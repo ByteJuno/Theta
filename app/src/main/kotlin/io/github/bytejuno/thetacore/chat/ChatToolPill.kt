@@ -12,7 +12,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,7 +74,8 @@ internal fun ChatToolPill(title: String, state: Int, expand: () -> Unit) {
             Text(
                 uiStrings().get(R.string.chat_tool_capsule, title, uiStrings().get(state)),
                 style = MaterialTheme.typography.labelMedium,
-                maxLines = if (LocalDensity.current.fontScale > 1f) 2 else 1,
+                maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )

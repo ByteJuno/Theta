@@ -32,17 +32,13 @@ internal fun BallOptionsLink(ball: QuickFloatingBall, store: QuickWorkflowPreset
     val current by ball.options.collectAsState()
     var items by remember { mutableStateOf<List<QuickWorkflowPreset>?>(null) }
     val title = when (current.tap) {
-        BallOptions.MENU -> strings.get(R.string.ball_menu)
         BallOptions.ASK -> strings.get(R.string.quick_widget_ask)
         BallOptions.CAPTURE -> strings.get(R.string.quick_widget_capture)
-        else -> strings.get(R.string.ball_workflow)
+        BallOptions.POKE -> strings.get(R.string.ball_poke)
+        else -> if (current.workflow(store.read()) != null) strings.get(R.string.ball_workflow) else strings.get(R.string.ball_poke)
     }
     SettingsLink(strings.get(R.string.ball_options), strings.get(R.string.ball_prefs_summary, title,
         strings.get(sizes.first { it.first == current.diameter }.second), current.opacity)) { items = store.read() }
-    val hidden by ball.hidden.collectAsState()
-    if (hidden) {
-        SettingsLink(strings.get(R.string.ball_resume), strings.get(R.string.ball_asleep)) { ball.setEnabled(true) }
-    }
     items?.let { list -> EditBallOptions(ball, store, list) { items = null } }
 }
 
@@ -155,9 +151,9 @@ internal fun BallOptionsSheet(initial: BallOptions, items: List<QuickWorkflowPre
                     Modifier.fillMaxWidth().semantics { contentDescription = opacity }, valueRange = 35f..100f, steps = 12)
                 Text(strings.get(R.string.ball_tap), style = MaterialTheme.typography.titleMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    ThetaFilterChip(!choosing && draft.tap == BallOptions.MENU, {
-                        missing = false; choosing = false; draft = draft.copy(tap = BallOptions.MENU)
-                    }, strings.get(R.string.ball_menu))
+                    ThetaFilterChip(!choosing && draft.tap == BallOptions.POKE, {
+                        missing = false; choosing = false; draft = draft.copy(tap = BallOptions.POKE)
+                    }, strings.get(R.string.ball_poke))
                     ThetaFilterChip(!choosing && draft.tap == BallOptions.ASK, {
                         missing = false; choosing = false; draft = draft.copy(tap = BallOptions.ASK)
                     }, strings.get(R.string.quick_widget_ask))
@@ -216,7 +212,7 @@ internal fun BallOptionsSheet(initial: BallOptions, items: List<QuickWorkflowPre
             }
             ThetaPrimaryButton(onClick = {
                 missing = !save(draft, reset)
-                if (missing) draft = draft.copy(tap = BallOptions.MENU)
+                if (missing) draft = draft.copy(tap = BallOptions.POKE)
             },
                 enabled = !choosing || draft.workflow(items) != null,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) { Text(strings.get(R.string.ball_save)) }
