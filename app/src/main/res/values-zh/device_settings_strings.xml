@@ -1,0 +1,17 @@
+<resources>
+    <string name="device_settings_title">亮度与热点</string>
+    <string name="device_settings_next_alarm">查看下一个闹钟</string>
+    <string name="device_settings_control">调节系统设置</string>
+    <string name="device_settings_hint">调整亮度或请求开关个人热点，需要授权 Theta 修改系统设置。每次操作都需确认，热点还可能受设备或运营商限制。</string>
+    <string name="device_settings_manage">管理修改系统设置权限</string>
+    <string name="device_settings_manual">关闭自动亮度并将屏幕亮度设为 %1$d%%</string>
+    <string name="device_settings_adaptive">开启自动亮度</string>
+    <string name="device_settings_start">开启个人热点。连接的设备可能使用移动数据。</string>
+    <string name="device_settings_stop">关闭个人热点，已连接的设备将断开。</string>
+    <string name="device_settings_alarms">打开系统闹钟列表</string>
+    <string name="device_settings_timers">打开系统计时器</string>
+    <string name="device_settings_display">打开显示设置</string>
+    <string name="device_settings_network">打开无线网络设置</string>
+    <string name="device_settings_bluetooth">打开蓝牙设置</string>
+    <string name="device_settings_internet">打开网络连接面板</string>
+</resources>

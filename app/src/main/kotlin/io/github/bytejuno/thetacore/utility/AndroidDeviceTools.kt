@@ -26,7 +26,10 @@ import java.util.Locale
 internal fun androidDeviceTools(context: Context): List<Tool> {
     val app = context.applicationContext
     val backend = AndroidDeviceToolsBackend(app)
-    return deviceTools(backend, app::getString) +
+    return settingsTools(AndroidDeviceSettings(app)) + deviceTools(backend, app::getString) +
+        io.github.bytejuno.thetacore.appfunctions.appFunctionTools(app) +
+        io.github.bytejuno.thetacore.personal.ActivitySummary(io.github.bytejuno.thetacore.personal.AndroidActivityStore(app)) +
+        io.github.bytejuno.thetacore.personal.PersonalSearch(io.github.bytejuno.thetacore.personal.AndroidPersonalStore(app)) +
         io.github.bytejuno.thetacore.calendar.calendarTools(
             io.github.bytejuno.thetacore.calendar.AgendaService(io.github.bytejuno.thetacore.calendar.AndroidAgendaStore(app)))
 }

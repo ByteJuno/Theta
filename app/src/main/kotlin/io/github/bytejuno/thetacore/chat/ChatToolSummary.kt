@@ -61,7 +61,14 @@ internal fun formatTimelineToolTitle(baseTitle: String, argPreview: String?): St
 /** Extract a concise single-line argument preview for known tool keys inside the timeline. */
 internal fun toolTimelineArgPreview(toolKey: String?, argsJson: String): String? {
     val obj = runCatching { Json.parseToJsonElement(argsJson).jsonObject }.getOrNull() ?: return null
+    if (toolKey == "host/app_functions" || toolKey == io.github.bytejuno.thetacore.appfunctions.APP_FUNCTION_EXECUTE) {
+        return listOf("package", "function_id").mapNotNull { key ->
+            (obj[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.lineSequence()?.firstOrNull()
+        }.joinToString(" · ").take(80).takeIf(String::isNotBlank)
+    }
+    if (toolKey == io.github.bytejuno.thetacore.personal.PERSONAL_SEARCH_KEY) return null
     if (toolKey == "host/calendar_query" || toolKey == "host/scheduled_tasks" || toolKey == SESSION_WAKEUP_TOOL_KEY || toolKey == SESSION_WATCH_TOOL_KEY ||
+        toolKey == io.github.bytejuno.thetacore.utility.DEVICE_SETTINGS_KEY ||
         toolKey == io.github.bytejuno.thetacore.utility.DEVICE_ALARM_TOOL_KEY ||
         toolKey == io.github.bytejuno.thetacore.utility.DEVICE_FLASHLIGHT_TOOL_KEY ||
         toolKey == io.github.bytejuno.thetacore.utility.DEVICE_VOLUME_TOOL_KEY ||
@@ -151,10 +158,15 @@ internal fun timelineToolIconRes(toolKey: String?): Int = when (toolKey) {
     "host/screen_long_press_element", "host/screen_swipe", "host/screen_scroll",
     "host/screen_input_text", "host/screen_key", "host/app_list", "host/app_search",
     "host/app_launch", "host/present_to_user", "host/clipboard_read", "host/clipboard_write", "host/notifications_recent",
+    "host/app_functions", io.github.bytejuno.thetacore.appfunctions.APP_FUNCTION_EXECUTE,
+    io.github.bytejuno.thetacore.personal.ACTIVITY_SUMMARY_KEY,
+    io.github.bytejuno.thetacore.personal.PERSONAL_SEARCH_KEY,
     "host/calendar_query", io.github.bytejuno.thetacore.calendar.CALENDAR_APPLY,
     "host/screen_info", io.github.bytejuno.thetacore.utility.DEVICE_STATUS_TOOL_KEY,
     io.github.bytejuno.thetacore.utility.DEVICE_FLASHLIGHT_TOOL_KEY,
     io.github.bytejuno.thetacore.utility.DEVICE_ALARM_TOOL_KEY,
+    io.github.bytejuno.thetacore.utility.DEVICE_SETTINGS_KEY,
+    io.github.bytejuno.thetacore.utility.NEXT_ALARM_KEY,
     io.github.bytejuno.thetacore.utility.DEVICE_VOLUME_TOOL_KEY,
     io.github.bytejuno.thetacore.utility.APP_INFO_TOOL_KEY,
     -> R.drawable.ic_settings_device

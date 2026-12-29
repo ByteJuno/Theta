@@ -1,0 +1,16 @@
+<resources>
+    <string name="personal_title">Search personal data</string>
+    <string name="personal_help">Off by default. Each search needs approval. Results enter this conversation and may be sent to its model. Media searches return names and albums only.</string>
+    <string name="personal_count">%1$d of %2$d sources on</string>
+    <string name="personal_contacts">Contacts and phone numbers</string>
+    <string name="personal_calls">Call history</string>
+    <string name="personal_images">Shared images</string>
+    <string name="personal_audio">Shared audio</string>
+    <string name="personal_notifications">Recent notification history</string>
+    <string name="personal_calendar">Calendar events</string>
+    <string name="personal_notify_help">Requires Notification Access and in-app history.</string>
+    <string name="personal_cal_help">Requires calendar reading. Searches the past 7 days, today and the next 30 days.</string>
+    <string name="personal_denied">Permission unavailable. Check Android settings or device restrictions.</string>
+    <string name="personal_review">Search %1$s for “%2$s” and send up to %3$d results to this chat and its model.</string>
+    <string name="personal_owner">Only from %1$s</string>
+</resources>

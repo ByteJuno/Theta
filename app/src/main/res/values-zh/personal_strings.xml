@@ -1,0 +1,16 @@
+<resources>
+    <string name="personal_title">个人资料检索</string>
+    <string name="personal_help">默认关闭，每次查询都要确认。结果会进入当前对话，并可能发给所选模型。图片和音频只查名称与相册等信息。</string>
+    <string name="personal_count">已开启 %1$d / %2$d 项</string>
+    <string name="personal_contacts">联系人和电话号码</string>
+    <string name="personal_calls">通话记录</string>
+    <string name="personal_images">共享图片</string>
+    <string name="personal_audio">共享音频</string>
+    <string name="personal_notifications">近期通知历史</string>
+    <string name="personal_calendar">日历日程</string>
+    <string name="personal_notify_help">需先在通知读取页开启系统权限和应用内历史记录。</string>
+    <string name="personal_cal_help">需先开启日历读取。可查过去 7 天、今天及未来 30 天。</string>
+    <string name="personal_denied">权限不可用，请检查系统权限或设备限制。</string>
+    <string name="personal_review">在「%1$s」搜索“%2$s”，最多把 %3$d 条结果交给当前对话和模型。</string>
+    <string name="personal_owner">仅来自 %1$s</string>
+</resources>

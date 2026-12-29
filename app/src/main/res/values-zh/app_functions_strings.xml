@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_functions_title">跨应用函数</string>
+    <string name="app_functions_execute">执行应用函数</string>
+    <string name="app_functions_query">查找应用函数</string>
+    <string name="app_functions_hint">允许查找可见的服务提供方。Android 17 获得系统授权后可查看参数详情，每次执行都需要确认。</string>
+    <string name="app_functions_discover">允许查找</string>
+    <string name="app_functions_allow">允许逐次确认后执行</string>
+    <string name="app_functions_unavailable">未获系统执行权限</string>
+    <string name="app_functions_off">已关闭</string>
+    <string name="app_functions_enabled">执行需逐次确认</string>
+    <string name="app_functions_limited">仅查找</string>
+    <string name="app_functions_review">请检查下方的包名、函数 ID 和参数。目标应用可能会修改数据。</string>
+</resources>
