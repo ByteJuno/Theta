@@ -66,6 +66,8 @@ internal suspend fun subagentHistory(session: String, record: InvocationRecord,
             ?.takeUnless { it == TaskStage.RUNNING || it == TaskStage.QUEUED } ?: return@withContext emptyList()
         val task = if (batch.isNullOrEmpty()) args else batch.getOrNull(i) as? JsonObject
         val metrics = result["activity"] as? JsonObject
+        val reason = result.text("reason")
+        val reasonPreview = reason.take(2048).dropLastWhile { it.isHighSurrogate() }
         Subtask(prompt = task?.text("prompt").orEmpty().take(8192), stage = phase,
             readonly = (metrics?.get("readonly") as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull,
             inheritedTurns = (metrics?.get("inheritedTurns") as? JsonPrimitive)?.takeUnless { it.isString }
@@ -86,7 +88,7 @@ internal suspend fun subagentHistory(session: String, record: InvocationRecord,
             elapsedMs = (metrics?.get("elapsedMs") as? JsonPrimitive)?.longOrNull ?: 0,
             tools = metrics?.count("toolCalls") ?: 0,
             tokens = (metrics?.get("tokens") as? JsonPrimitive)?.longOrNull?.takeIf { it >= 0 },
-            output = result.text("output"), reason = result.text("reason").take(2048))
+            output = result.text("output"), reason = reasonPreview, reasonTruncated = reasonPreview.length < reason.length)
     }
 }
 

@@ -231,8 +231,12 @@ internal fun SubagentTaskRow(number: Int, row: Subtask, stop: (() -> Unit)?,
             if (inspect != null && row.childId.isNotBlank()) ThetaTextButton({ inspect(row.childId) }) {
                 Text(strings.get(R.string.subagents_child_tasks))
             }
+            if (row.problem && row.reasonTruncated) {
+                Text(strings.get(R.string.subagent_reason_preview), style = MaterialTheme.typography.labelMedium,
+                    color = colors.onSurfaceVariant)
+            }
             if (row.problem && row.reason.isNotBlank()) SelectionContainer {
-                Text(row.reason, style = MaterialTheme.typography.bodyMedium, color = colors.error)
+                Text(row.reason, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
             }
             if (row.outputTruncated || row.output.isNotBlank()) {
                 SettingsCardDivider(0.dp)

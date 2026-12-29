@@ -102,6 +102,32 @@ class SubagentCardTest {
         text("子任务进度").assertDoesNotExist()
     }
 
+    @Test fun reasonPreviewIsLabeledOnlyWhileTruncated() {
+        val row = tasks[2].copy(reasonTruncated = true)
+        live.value = listOf(row)
+        show {
+            text("原因预览 · 内容已截短").assertIsDisplayed()
+            text(row.reason).assertIsDisplayed()
+            text("结果预览 · 内容已截短").assertDoesNotExist()
+            live.value = listOf(row.copy(reasonTruncated = false))
+            settle()
+            text("原因预览 · 内容已截短").assertDoesNotExist()
+            text(row.reason).assertIsDisplayed()
+        }
+    }
+
+    @Test fun historyKeepsWholeEmojiAtTheReasonLimitAndFlagsOnlyOmittedText() = runBlocking<Unit> {
+        val record = done()
+        val result = requireNotNull(record.result)
+        for (n in listOf(2046, 2047)) {
+            val prefix = "a".repeat(n)
+            val changed = record.copy(result = result.copy(text = result.text.replace("budget", prefix + "😀")))
+            val row = subagentHistory("s", changed, null).last()
+            assertEquals(n == 2047, row.reasonTruncated)
+            assertEquals(if (n == 2046) prefix + "😀" else prefix, row.reason)
+        }
+    }
+
     @Test fun openSheetFollowsFinishedReceiptAndCanReopenWithNoRuntime() = show {
         record.value = done()
         live.value = emptyList()
