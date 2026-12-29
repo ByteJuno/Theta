@@ -197,6 +197,9 @@ internal fun ColumnScope.ChatSessionDrawer(
     val runningIds = remember(state.activeSessionIds, state.sessionId, state.active,
         state.monitoringSessionIds, state.pendingWakeups) { state.runningSessionIds }
     val runningRows = remember(state.sessions, runningIds) { state.sessions.filter { it.sessionId in runningIds } }
+    val delegating = remember(state.monitorSessions) {
+        state.monitorSessions.filterKeys(::isDelegationPresence).values.toSet()
+    }
     // Keep the filter local to this drawer and group. Never persist forced-open folders.
     var filterRunning by remember(open, state.selectedGroup, searchActive) { mutableStateOf(false) }
     val runningOnly = filterRunning && !searchActive && !selecting && runningRows.isNotEmpty()
@@ -515,6 +518,7 @@ internal fun ColumnScope.ChatSessionDrawer(
                     status = when {
                         rowWaiting -> SessionActivity.WAITING
                         executing -> SessionActivity.RUNNING
+                        entry.sessionId in delegating -> SessionActivity.DELEGATING
                         rowRunning -> SessionActivity.MONITORING
                         else -> null
                     },

@@ -104,6 +104,14 @@ class ChatSessionDrawerTest {
             monitor.assertDoesNotExist()
             rule.onNodeWithText("整理会议纪要").assertIsDisplayed()
             folder.performClick()
+            val watches = mapOf("ci" to listOf(watch))
+            val batches = mapOf(delegationPresenceId() to "ci", delegationPresenceId() to "build")
+            rule.runOnIdle { state = state.withSessionWatches(watches, batches) }
+            monitor.assert(hasStateDescription(activity.getString(R.string.chat_background_delegation)))
+            rule.onNodeWithText("检查版本变更").assert(hasStateDescription(activity.getString(R.string.drawer_running)))
+            filter.assertIsDisplayed()
+            rule.runOnIdle { state = state.withSessionWatches(watches) }
+            monitor.assert(hasStateDescription(activity.getString(R.string.drawer_monitoring)))
             rule.runOnIdle { state = state.withSessionWatches(emptyMap()) }
             rule.onNodeWithText(activity.getString(R.string.drawer_running_short, 1)).assertIsDisplayed()
             rule.onNode(hasStateDescription(activity.getString(R.string.drawer_monitoring))).assertDoesNotExist()
