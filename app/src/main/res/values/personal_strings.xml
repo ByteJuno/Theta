@@ -21,4 +21,8 @@
     <string name="personal_all_media_help">This broader search includes all accessible items of this type. To limit access, enable only the specific sources below.</string>
     <string name="personal_notification_history">Include dismissed notifications</string>
     <string name="personal_history_help">Requires notification access and in-app notification reading. Keeps new eligible notifications including swipes in memory for search, up to 7 days and 100 total. Turning this off clears dismissed items.</string>
+    <string name="personal_files">Selected folder</string>
+    <string name="personal_files_help">Search the names of up to 2,000 direct entries. Subfolders and file contents stay private. Turn off to forget this folder.</string>
+    <string name="personal_downloads">Downloads</string>
+    <string name="personal_downloads_help">Only names and dates of completed downloads Android makes visible to Theta. Other apps’ downloads may be missing.</string>
 </resources>

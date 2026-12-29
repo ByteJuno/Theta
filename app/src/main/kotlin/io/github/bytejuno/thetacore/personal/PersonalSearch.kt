@@ -13,6 +13,7 @@ internal enum class PersonalSource(val key: String, val fixedOwner: String? = nu
     CONTACTS("contacts"), CALLS("calls"), IMAGES("images"), AUDIO("audio"),
     RECORDINGS("recordings"), WECHAT_IMAGES("wechat_chat_images", "com.tencent.mm"),
     QQ_IMAGES("qq_chat_images", "com.tencent.mobileqq"),
+    FILES("files"), DOWNLOADS("downloads"),
     NOTIFICATIONS("notifications"), HISTORY("notification_history"), CALENDAR("calendar")
 }
 
@@ -62,6 +63,8 @@ internal class PersonalSearch(private val store: PersonalStore) : Tool {
             "Contacts: name/phone. Calls: cached name/phone. Images and audio: shared media filenames and albums only, never private app stores. " +
             "recordings: audio marked as a recording by Android. wechat_chat_images and qq_chat_images: shared images " +
             "attributed by Android to WeChat or QQ only, not private chat history. " +
+            "files: names in the user-selected folder only, up to 2000 immediate documents, no subfolders. " +
+            "downloads: names of completed downloads visible to this app only. No file contents or paths. " +
             "Calendar: titles or places from the last 7 days and next 30 days. notifications: cached active posts. " +
             "notification_history: up to seven days of opted-in posts including user dismissals. " +
             "Optional package filters media owner or notification app. " +

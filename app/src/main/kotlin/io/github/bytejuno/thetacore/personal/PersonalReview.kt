@@ -13,6 +13,8 @@ internal fun PersonalSource.titleId() = when (this) {
     PersonalSource.RECORDINGS -> R.string.personal_recordings
     PersonalSource.WECHAT_IMAGES -> R.string.personal_wechat_images
     PersonalSource.QQ_IMAGES -> R.string.personal_qq_images
+    PersonalSource.FILES -> R.string.personal_files
+    PersonalSource.DOWNLOADS -> R.string.personal_downloads
     PersonalSource.HISTORY -> R.string.personal_notification_history
     PersonalSource.NOTIFICATIONS -> R.string.personal_notifications
     PersonalSource.CALENDAR -> R.string.personal_calendar

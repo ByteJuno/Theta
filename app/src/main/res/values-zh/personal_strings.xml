@@ -21,4 +21,8 @@
     <string name="personal_all_media_help">此项可查系统允许的该类全部媒体。只想查特定来源时，请仅开启下方对应开关。</string>
     <string name="personal_notification_history">含已划掉的通知历史</string>
     <string name="personal_history_help">需先授予通知使用权并开启通知历史读取。只检索开启后收到的通知，包括手动划掉的通知。内存共用 100 条上限，最多查 7 天。关闭会清空已划掉的记录。</string>
+    <string name="personal_files">选定文件夹</string>
+    <string name="personal_files_help">只按文件名搜索当前层前 2000 项，不进入子文件夹，不读正文。关闭后忘记此目录。</string>
+    <string name="personal_downloads">下载记录</string>
+    <string name="personal_downloads_help">仅查 Android 向 Theta 开放的已完成下载的文件名和时间。可能不含其他应用的下载。</string>
 </resources>

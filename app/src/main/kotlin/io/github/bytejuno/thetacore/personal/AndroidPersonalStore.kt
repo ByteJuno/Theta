@@ -22,16 +22,20 @@ internal fun PersonalSource.permissions() = when (this) {
     PersonalSource.IMAGES, PersonalSource.WECHAT_IMAGES, PersonalSource.QQ_IMAGES -> if (Build.VERSION.SDK_INT >= 34)
         arrayOf(READ_MEDIA_IMAGES, READ_MEDIA_VISUAL_USER_SELECTED) else arrayOf(READ_MEDIA_IMAGES)
     PersonalSource.AUDIO, PersonalSource.RECORDINGS -> arrayOf(READ_MEDIA_AUDIO)
+    PersonalSource.FILES, PersonalSource.DOWNLOADS,
     PersonalSource.NOTIFICATIONS, PersonalSource.HISTORY, PersonalSource.CALENDAR -> emptyArray()
 }
 
 internal class AndroidPersonalStore(private val app: Context) : PersonalStore {
+    val folder = PersonalFolder(app)
     private val settings get() = app.getSharedPreferences("personal_sources", Context.MODE_PRIVATE)
     fun enabled(source: PersonalSource) = settings.getBoolean(source.key, false)
 
     fun available(source: PersonalSource): Boolean = when (source) {
         PersonalSource.NOTIFICATIONS, PersonalSource.HISTORY -> NotificationRuntime.history(app).refresh().readable
         PersonalSource.CALENDAR -> app.agendaAllowed(false)
+        PersonalSource.FILES -> folder.current() != null
+        PersonalSource.DOWNLOADS -> true
         else -> source.permissions().any { app.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
     }
 
@@ -40,6 +44,7 @@ internal class AndroidPersonalStore(private val app: Context) : PersonalStore {
     fun toggle(source: PersonalSource, value: Boolean) {
         val next = value && available(source)
         settings.edit { putBoolean(source.key, next) }
+        if (source == PersonalSource.FILES && !next) folder.clear()
         if (source == PersonalSource.HISTORY) NotificationRuntime.history(app).retainDismissed(next)
     }
 
@@ -51,6 +56,8 @@ internal class AndroidPersonalStore(private val app: Context) : PersonalStore {
                 PersonalHit(it.postedAtEpochMs.toString(), it.title.ifEmpty { it.appName }, it.text,
                     it.postedAtEpochMs, it.packageName)
             }
+            PersonalSource.FILES -> folder.search(query)
+            PersonalSource.DOWNLOADS -> searchDownloads(app.contentResolver, query)
             PersonalSource.CALENDAR -> {
                 val zone = ZoneId.systemDefault()
                 val today = LocalDate.now(zone)
