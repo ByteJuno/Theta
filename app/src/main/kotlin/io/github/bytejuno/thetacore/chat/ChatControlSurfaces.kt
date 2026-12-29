@@ -4,6 +4,10 @@ import android.content.ClipData
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import io.github.bytejuno.thetacore.chat.markdown.MarkdownFocusReader
+import io.github.bytejuno.thetacore.chat.markdown.chatBodyStyle
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -29,7 +33,6 @@ import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaDropdownMenu
 import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
-import io.github.bytejuno.thetacore.ui.theme.ThetaMenuItem
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
@@ -256,14 +259,19 @@ private fun ChatUiSnapshot.canFork(point: ChatForkPoint?): Boolean =
     point != null && !chat.active && !chat.pending && !chat.loading && !chat.forkBlocked &&
         !models.saving && !persona.busy
 
+private enum class MessageMenuAnchor { BODY, BUTTON }
+
 @Composable
 internal fun ChatMessageActions(
     message: Message,
     snapshot: ChatUiSnapshot,
     actions: ChatUiActions,
+    absoluteIndex: Long,
+    timeSelection: MutableState<Long?>,
     showTurnStats: Boolean = false,
     onEdit: (() -> Unit)? = null,
-    prompt: (@Composable (() -> Unit) -> Unit)? = null,
+    extras: (@Composable () -> Unit)? = null,
+    body: (@Composable (Modifier) -> Unit)? = null,
 ) {
     if (message.role !in setOf(Role.USER, Role.ASSISTANT)) return
     val strings = uiStrings()
@@ -275,7 +283,8 @@ internal fun ChatMessageActions(
     val point = chatForkPoint(snapshot.chat, message)
     val enabled = snapshot.canFork(point)
     var copied by remember(message) { mutableStateOf(false) }
-    var menu by remember(message) { mutableStateOf(false) }
+    var menu by remember(snapshot.chat.sessionId, message) { mutableStateOf<MessageMenuAnchor?>(null) }
+    var selecting by remember(snapshot.chat.sessionId, message) { mutableStateOf(false) }
     val story = snapshot.chat.character
     val session = snapshot.chat.sessionId
     val project = snapshot.chat.lessonTarget()?.takeIf { actions.saveLesson != null && text.isNotBlank() &&
@@ -303,6 +312,38 @@ internal fun ChatMessageActions(
     fun copyText() {
         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
         scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(String(), text))); copied = true }
+    }
+    val selectLabel = strings.get(R.string.chat_controls_select_text)
+    if (selecting) MarkdownFocusReader(selectLabel, copyLabel, { text }, { selecting = false }) {
+        Text(text, Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+            style = MaterialTheme.typography.bodyLarge.chatBodyStyle())
+    }
+    val menuContent: @Composable ColumnScope.() -> Unit = {
+        FlowRow(Modifier.widthIn(max = 320.dp).padding(horizontal = 6.dp)) {
+            if (text.isNotEmpty()) {
+                MessageMenuAction(copyLabel) { menu = null; copyText() }
+                MessageMenuAction(selectLabel) { menu = null; selecting = true }
+            }
+            MessageMenuAction(strings.get(if (isAssistant) R.string.chat_controls_regenerate else R.string.chat_controls_edit_resend),
+                enabled = enabled) {
+                menu = null
+                if (isAssistant) actions.fork(requireNotNull(point), null) else onEdit?.invoke()
+            }
+            if (project != null) MessageMenuAction(strings.get(R.string.lesson_add)) { menu = null; lesson = true }
+            if (canAddNote) MessageMenuAction(strings.get(R.string.character_story_add)) { menu = null; addingNote = true }
+        }
+        if (!enabled && (snapshot.chat.active || snapshot.chat.forkBlocked || snapshot.chat.pending)) {
+            Text(strings.get(if (snapshot.chat.active) R.string.chat_controls_wait_for_run else R.string.chat_controls_recovery_required),
+                Modifier.widthIn(max = 320.dp).padding(horizontal = 16.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        }
+    }
+    if (body != null) {
+        MessageGestureTarget(absoluteIndex, snapshot.chat.messageTimes[absoluteIndex], timeSelection,
+            menu == MessageMenuAnchor.BODY, { menu = if (it) MessageMenuAnchor.BODY else null },
+            menuContent, body)
+        if (!isAssistant) return
+        extras?.invoke()
     }
     Row(
         modifier = if (isAssistant) Modifier.fillMaxWidth() else Modifier,
@@ -357,9 +398,8 @@ internal fun ChatMessageActions(
         }
         // Regenerate already has a direct button. Keep overflow only when it adds an action or explains a lock.
         if (!isAssistant || !enabled || canAddNote || project != null) Box {
-            if (prompt != null) prompt { menu = true }
-            else ThetaIconButton(
-                onClick = { menu = true },
+            ThetaIconButton(
+                onClick = { timeSelection.value = null; menu = MessageMenuAnchor.BUTTON },
                 modifier = Modifier.size(40.dp),
             ) {
                 if (hyper) {
@@ -378,40 +418,7 @@ internal fun ChatMessageActions(
                     )
                 }
             }
-            ThetaDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                if (message.role == Role.USER) ThetaMenuItem(
-                    text = { Text(copyLabel) },
-                    enabled = text.isNotEmpty(),
-                    onClick = { menu = false; copyText() },
-                )
-                if (project != null) ThetaMenuItem(
-                    text = { Text(strings.get(R.string.lesson_add)) },
-                    onClick = { menu = false; lesson = true },
-                )
-                if (canAddNote) ThetaMenuItem(
-                    text = { Text(strings.get(R.string.character_story_add)) },
-                    onClick = { menu = false; addingNote = true },
-                )
-                ThetaMenuItem(
-                    enabled = enabled,
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(strings.get(if (message.role == Role.USER) R.string.chat_controls_edit_resend else R.string.chat_controls_regenerate))
-                            if (!enabled && (snapshot.chat.active || snapshot.chat.forkBlocked || snapshot.chat.pending)) {
-                                Text(
-                                    strings.get(if (snapshot.chat.active) R.string.chat_controls_wait_for_run else R.string.chat_controls_recovery_required),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    },
-                    onClick = {
-                        menu = false
-                        if (message.role == Role.USER) onEdit?.invoke() else actions.fork(requireNotNull(point), null)
-                    },
-                )
-            }
+            ThetaDropdownMenu(expanded = menu == MessageMenuAnchor.BUTTON, onDismissRequest = { menu = null }, content = menuContent)
         }
         if (message.role == Role.ASSISTANT && showTurnStats && !snapshot.chat.active && snapshot.chat.usageStats.hasPerformanceStats) {
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {

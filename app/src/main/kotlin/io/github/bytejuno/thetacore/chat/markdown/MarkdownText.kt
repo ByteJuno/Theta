@@ -72,6 +72,7 @@ internal fun openMarkdownLink(context: Context, url: String, error: String) {
 internal fun MarkdownText(
     text: String,
     tone: MarkdownTone = MarkdownTone.Answer,
+    selectable: Boolean = true,
     onParsed: ((MarkdownDocument) -> Unit)? = null,
 ) {
     val latest by rememberUpdatedState(text)
@@ -88,7 +89,7 @@ internal fun MarkdownText(
     }
     val strings = uiStrings()
     val mdStyle = rememberThetaMarkdownStyle(tone)
-    SelectionContainer {
+    val content: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth()) {
             if (parsed?.plainFallback == true && document == parsed) {
                 Text(
@@ -101,6 +102,7 @@ internal fun MarkdownText(
             MessageTextSize { MarkdownBlocks(document.blocks, mdStyle) }
         }
     }
+    if (selectable) SelectionContainer { content() } else content()
 }
 
 @Composable

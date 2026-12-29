@@ -4,9 +4,6 @@ import io.github.bytejuno.thetacore.agent.run.SessionPreview
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-
-private val SESSION_TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm")
 
 internal enum class SessionDay { PINNED, TODAY, YESTERDAY, EARLIER }
 internal fun sessionDay(id: String, today: LocalDate, zone: ZoneId): SessionDay {
@@ -16,22 +13,13 @@ internal fun sessionDay(id: String, today: LocalDate, zone: ZoneId): SessionDay 
     return when (date) { today -> SessionDay.TODAY; today.minusDays(1) -> SessionDay.YESTERDAY; else -> SessionDay.EARLIER }
 }
 
-private fun sessionTimestampLabel(entry: SessionPreview, zone: ZoneId): String? {
-    val millis = sessionUpdatedMillis(entry).takeIf { it > 0 } ?: return null
-    return runCatching { Instant.ofEpochMilli(millis).atZone(zone).format(SESSION_TIME_FORMATTER) }.getOrNull()
-}
-
 internal fun sessionDisambiguationSubtitle(
     entry: SessionPreview,
     title: String,
     groupName: String?,
     duplicateTitle: Boolean,
-    zone: ZoneId = ZoneId.systemDefault(),
-    status: String? = null,
 ): String? {
     val parts = mutableListOf<String>()
-    if (!status.isNullOrBlank()) parts += status
-    sessionTimestampLabel(entry, zone)?.let { parts += it }
     if (!groupName.isNullOrBlank()) parts += groupName
     if (duplicateTitle || entry.customTitle != null) {
         entry.text?.trim()?.takeIf { it.isNotBlank() && it != title }?.let { parts += it }

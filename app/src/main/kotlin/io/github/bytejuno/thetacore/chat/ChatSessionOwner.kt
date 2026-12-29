@@ -547,7 +547,7 @@ internal class ChatSessionOwner(
         val current = mutable.value
         return ChatState(sessionId = sessionId, historyRevision = revision, loading = false,
             messages = page.messages, messageOffset = page.totalMessages - page.messages.size,
-            replyModels = page.replyModels,
+            replyModels = page.replyModels, messageTimes = page.messageTimes,
             character = current.character, characterPortrait = current.characterPortrait,
             records = records, showingOlder = true, forkBlocked = current.forkBlocked)
     }
@@ -821,7 +821,7 @@ internal class ChatSessionOwner(
         } else null
         return { it.copy(timelineTiming = activeRun?.timelineTiming ?: it.timelineTiming?.observe(records.values, observedAt),
             historyRevision = disk.revision(), messageOffset = page.totalMessages - page.messages.size, messages = messages, records = records, toolProgress = progress,
-            replyModels = models, streamingModel = activeRun?.model, agentPlan = plan,
+            replyModels = models, messageTimes = page.messageTimes, streamingModel = activeRun?.model, agentPlan = plan,
             toolInputs = host.activeInputs(records.keys),
             recoveries = host.ledger.pendingRecoveries().filter { it.callId in records }.associateBy { it.callId }, older = page.older,
             showingOlder = before != null,
@@ -897,6 +897,7 @@ internal class ChatSessionOwner(
                         messageOffset = newOffset,
                         messages = olderPage.messages + state.messages,
                         replyModels = olderPage.replyModels + state.replyModels,
+                        messageTimes = olderPage.messageTimes + state.messageTimes,
                         records = mergedRecords,
                         toolProgress = progress,
                         toolInputs = inputs,
@@ -1580,6 +1581,7 @@ internal class ChatSessionOwner(
                 cachedPage = null
             }
             val nextRevision = if (acceptMessage && appendedMessage != null) disk.revision() else null
+            val inputTime = if (nextRevision != null) disk.latestAppendedTime() else emptyMap()
             synchronized(sessionMetaLock) { sessionFailureDetails.remove(disk.sessionId) }
             mutable.update {
                 val appendNow = acceptMessage && appendedMessage != null && !it.showingOlder
@@ -1588,6 +1590,7 @@ internal class ChatSessionOwner(
                     acceptedDraft = if (acceptMessage) acceptDraft ?: it.acceptedDraft else it.acceptedDraft,
                     historyRevision = nextRevision ?: it.historyRevision,
                     messages = if (appendNow) it.messages + appendedMessage else it.messages,
+                    messageTimes = if (appendNow) it.messageTimes + inputTime else it.messageTimes,
                     active = true, error = null, failureDetail = null, notice = null, draft = "", executionId = executionId,
                     agentPlan = null,
                     interruptedGoal = null, goalCanResume = false,

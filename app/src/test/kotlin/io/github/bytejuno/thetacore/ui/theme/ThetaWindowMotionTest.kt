@@ -175,8 +175,10 @@ class ThetaWindowMotionTest {
             messages = listOf(message(Role.USER, textPart("Selection text"))))))
         screen(content = {
             MaterialTheme { Column(Modifier.fillMaxSize()) { ChatReadingFlow(snapshot, actions()) } }
-        }) {
+        }) { activity ->
             rule.onNodeWithText("Selection text").performTouchInput { longClick() }
+            rule.onNodeWithText(activity.getString(R.string.chat_controls_select_text)).performTouchInput { click() }
+            rule.onNode(hasText("Selection text") and hasAnyAncestor(isDialog())).performTouchInput { longClick() }
             rule.onAllNodes(isPopup()).assertCountEquals(2)
             startExit { snapshot = snapshot.copy(chat = snapshot.chat.copy(sessionId = "two")) }
             rule.onAllNodes(isPopup()).assertCountEquals(0)

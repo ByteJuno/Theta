@@ -17,7 +17,8 @@ import java.nio.file.Path
 data class HistoryCursor internal constructor(val sessionId: String, val revision: Long,
     internal val hash: String, internal val messageCount: Long)
 data class HistoryPage(val revision: Long, val totalMessages: Long, val messages: List<Message>,
-    val older: HistoryCursor?, val replyModels: Map<Long, String> = emptyMap())
+    val older: HistoryCursor?, val replyModels: Map<Long, String> = emptyMap(),
+    val messageTimes: Map<Long, Long> = emptyMap())
 data class TranscriptSlice(val revision: Long, val totalMessages: Long, val startIndex: Long,
     val messages: List<Message>, val matchedIndex: Long? = null)
 /** Logical serialized-value I/O counters (not SQLite page or physical disk traffic). */
@@ -56,6 +57,7 @@ open class SqliteRunHistory private constructor(
     /** Test scheduling seam after releasing the SQL monitor, before frame/JSON decoding. */
     internal var afterReadChunk: () -> Unit = {}
     private var head = read<HistoryHead>("head")
+    private var lastAppendTime: Long? = null
     private var verifiedChainHead: HistoryHead? = null
     private val verifiedDigests = mutableMapOf<Int, String>()
     init {
@@ -119,6 +121,30 @@ open class SqliteRunHistory private constructor(
                 q.bindText(1, sessionId); q.bindLong(2, offset); q.bindLong(3, end)
                 buildMap { while (q.step()) put(q.getLong(0), q.getText(1)) }
             }
+        }
+    }
+
+    // Presentation metadata only. Missing rows in older histories have no known send time.
+    private fun messageTimes(start: Long, end: Long): Map<Long, Long> {
+        if (searchOnly || start >= end) return emptyMap()
+        return database.access {
+            db.prepare("""SELECT message_index, sent_at FROM chat_message_times
+                WHERE session_id=? AND message_index>=? AND message_index<?""").use { q ->
+                q.bindText(1, sessionId); q.bindLong(2, start); q.bindLong(3, end)
+                buildMap { while (q.step()) put(q.getLong(0), q.getLong(1)) }
+            }
+        }
+    }
+
+    /** Publish the accepted input immediately, before the next page refresh. */
+    @Synchronized fun latestAppendedTime(): Map<Long, Long> =
+        lastAppendTime?.let { mapOf(head.messageCount - 1 to it) }.orEmpty()
+
+    private fun Message.hasChatTime() = role == Role.ASSISTANT || (role == Role.USER && taskEventId == null)
+
+    private fun recordMessageTime(index: Long, sentAt: Long) {
+        db.prepare("INSERT INTO chat_message_times(session_id,message_index,sent_at) VALUES(?,?,?)").use { q ->
+            q.bindText(1, sessionId); q.bindLong(2, index); q.bindLong(3, sentAt); q.step()
         }
     }
 
@@ -709,7 +735,8 @@ open class SqliteRunHistory private constructor(
             c = HistoryCursor(sessionId, c.revision - 1, value.previousHash, value.previousCount)
         }
         return HistoryPage(revision, total, frozen(chunks.asReversed().flatten()), c.takeIf { it.revision > 0 },
-            if (searchOnly) emptyMap() else replyModels(total - count, count))
+            if (searchOnly) emptyMap() else replyModels(total - count, count),
+            messageTimes(total - count, total))
     }
     /** Validate the immutable chain with one transaction resident, then expose a read-through list.
      * No per-message index or full-history copy is retained. Random backwards reads restart the
@@ -889,8 +916,9 @@ open class SqliteRunHistory private constructor(
     /** Import a read-through prefix with one complete protocol transaction resident at a time.
      * All batches, context and recovery identity commit atomically in this fresh session. */
     @Synchronized fun appendChatFork(messages: List<Message>, identity: RunIdentity, context: ChatTaskContext,
-        source: SqliteRunHistory? = null) {
+        source: SqliteRunHistory? = null, editedInput: Boolean = false) {
         ready()
+        require(!editedInput || context.priorMessageCount == messages.lastIndex)
         require(source == null || source.database === database && source.sessionId != sessionId)
         require(head.revision == 0L && head.messageCount == 0L && identity.sessionId == sessionId)
         require(identity.taskChainId == sessionId && context.taskChainId == sessionId && context.goal.isNotBlank())
@@ -933,8 +961,15 @@ open class SqliteRunHistory private constructor(
                 SELECT ?, message_index, model FROM chat_reply_models WHERE session_id=? AND message_index<?""").use {
                 it.bindText(1, sessionId); it.bindText(2, source.sessionId); it.bindLong(3, imported.messageCount); it.step()
             }
+            val now = System.currentTimeMillis()
+            val retained = if (editedInput) imported.messageCount - 1 else imported.messageCount
+            if (source != null) db.prepare("""INSERT INTO chat_message_times(session_id,message_index,sent_at)
+                SELECT ?, message_index, sent_at FROM chat_message_times WHERE session_id=? AND message_index<?""").use {
+                it.bindText(1, sessionId); it.bindText(2, source.sessionId); it.bindLong(3, retained); it.step()
+            }
+            if (editedInput) recordMessageTime(retained, now)
             db.prepare("UPDATE sessions SET revision=?, updated_at=? WHERE session_id=? AND revision=0").use {
-                it.bindLong(1, imported.revision); it.bindLong(2, System.currentTimeMillis()); it.bindText(3, sessionId); it.step()
+                it.bindLong(1, imported.revision); it.bindLong(2, now); it.bindText(3, sessionId); it.step()
             }
             require(db.longValue("SELECT changes()") == 1L) { "Revision conflict" }
             writeValue("head", imported)
@@ -993,11 +1028,17 @@ open class SqliteRunHistory private constructor(
         val firstText = if (database.sessionPreviewValue(sessionId) == SESSION_PREVIEW_EMPTY)
             next.asSequence().filter { it.role == Role.USER }.mapNotNull(::firstUserText).firstOrNull() else null
         val completedGoal = completion?.let { finished -> goalCheckpoint()?.takeIf { it.runId == finished.runId } }
+        val now = System.currentTimeMillis()
         transaction("append") {
             db.prepare("UPDATE sessions SET revision=?, updated_at=? WHERE session_id=? AND revision=?").use {
-                it.bindLong(1, value.revision); it.bindLong(2, System.currentTimeMillis()); it.bindText(3, sessionId); it.bindLong(4, expectedRevision); it.step()
+                it.bindLong(1, value.revision); it.bindLong(2, now); it.bindText(3, sessionId); it.bindLong(4, expectedRevision); it.step()
             }
             require(db.longValue("SELECT changes()") == 1L) { "Revision conflict" }
+            next.forEachIndexed { index, message ->
+                if (message.hasChatTime()) {
+                    recordMessageTime(head.messageCount + index, now)
+                }
+            }
             // Publish even image-only chats in the same transaction as their first input and receipt.
             if (expectedRevision == 0L) db.prepare("DELETE FROM assistant_draft WHERE session_id=?").use {
                 it.bindText(1, sessionId); it.step()
@@ -1033,6 +1074,7 @@ open class SqliteRunHistory private constructor(
             }
         }
         head = newHead
+        lastAppendTime = now.takeIf { next.last().hasChatTime() }
         verifiedChainHead = null
         verifiedDigests.clear()
         if (pending != null) clearPending()

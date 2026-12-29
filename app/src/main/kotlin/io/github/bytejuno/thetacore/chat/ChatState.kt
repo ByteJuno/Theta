@@ -23,6 +23,7 @@ internal data class ChatState(
     val sessionId: String? = null,
     val messages: List<Message> = emptyList(),
     val replyModels: Map<Long, String> = emptyMap(),
+    val messageTimes: Map<Long, Long> = emptyMap(),
     val streamingModel: String? = null,
     val records: Map<String, InvocationRecord> = emptyMap(),
     val toolProgress: Map<String, PluginToolProgress> = emptyMap(),
