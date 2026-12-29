@@ -1,0 +1,6 @@
+<resources>
+    <string name="magpie_title">Magpie gateway</string>
+    <string name="magpie_open">Open plugin settings for Root, Linux or a remote gateway.</string>
+    <string name="magpie_manage">Open plugin management to check if Magpie is enabled and ready.</string>
+    <string name="magpie_discover">Open Plugins, then search Discover for Magpie to install it.</string>
+</resources>

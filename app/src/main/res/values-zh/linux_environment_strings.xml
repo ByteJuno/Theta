@@ -1,0 +1,31 @@
+<resources>
+    <string name="linux_pinned_sha">ARM64 · 解压前核对 SHA-256 %1$s</string>
+    <string name="linux_custom_sha">SHA-256（选填，64 位十六进制）</string>
+    <string name="linux_no_sha">未提供校验值，请仅安装可信来源的归档。</string>
+    <string name="linux_check_intro">检查已安装环境中的工具文件。检测到文件后，仍需在终端验证能否运行。</string>
+    <string name="linux_refresh">刷新</string>
+    <string name="linux_python">Python 和 uv</string>
+    <string name="linux_node">Node.js 和 npm</string>
+    <string name="linux_ssh">SSH 客户端</string>
+    <string name="linux_present">工具文件齐全</string>
+    <string name="linux_missing">缺少工具 · %1$s</string>
+    <string name="linux_unsupported_manager">无法确定使用 apk 还是 apt-get，请在终端手动安装。</string>
+    <string name="linux_review_install">查看 %1$s 安装命令</string>
+    <string name="linux_confirm_install">安装到当前 Linux 环境？</string>
+    <string name="linux_package_notice">将在当前 Linux 模式下联网下载软件并运行安装脚本。Root 模式使用高权限，操作会消耗流量，可能改变已有依赖。\n\n%1$s</string>
+    <string name="linux_packages_done">安装成功，已在环境中找到相应命令。</string>
+    <string name="linux_packages_failed">未完成安装，请检查终端输出。</string>
+    <string name="linux_files">Linux 文件 · %1$s</string>
+    <string name="linux_custom_image">本地环境</string>
+    <string name="linux_files_hint">只读浏览，隐藏链接和特殊文件。可预览不超过 32 KiB 的 UTF-8 文本。</string>
+    <string name="linux_previous">上一页</string>
+    <string name="linux_next">下一页</string>
+    <string name="linux_up">上一级</string>
+    <string name="linux_mounted">请先停止 Linux 会话并解除目录挂载。解除挂载可能需要 Root 权限。</string>
+    <string name="linux_unmount">解除目录挂载并重试</string>
+    <string name="linux_read_error">暂时无法预览。请检查文件格式、大小和权限，停止运行中的 Linux 会话后重试。</string>
+    <string name="linux_empty_text">空文件</string>
+    <string name="linux_empty_dir">没有可显示的文件</string>
+    <string name="linux_folder">%1$s/</string>
+    <string name="linux_file">%1$s · %2$d B</string>
+</resources>

@@ -97,6 +97,10 @@ internal class HostToolBridgeRoot(
                 )
                 val runSkills = skillReader?.let(::RunSkillReader)
                 runSkills?.let { catalog.registerHost("host/skill_read", "1", io.github.bytejuno.thetacore.plugin.tools.HostSkillReadTool(it::read)) }
+                if (runSkills != null) {
+                    catalog.registerHost(SKILL_CATALOG, "1", GitHubSkillCatalogTool(curated = true))
+                    catalog.registerHost(SKILL_INSPECT, "1", GitHubSkillCatalogTool(curated = false))
+                }
                 val images = imageTool?.invoke(store)
                 images?.let { catalog.registerHost("host/generate_image", "1", it) }
                 subagentTool?.let { catalog.registerHost("host/subagent_run", "1", it) }
