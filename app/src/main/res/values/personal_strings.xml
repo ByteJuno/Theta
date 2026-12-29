@@ -6,11 +6,19 @@
     <string name="personal_calls">Call history</string>
     <string name="personal_images">Shared images</string>
     <string name="personal_audio">Shared audio</string>
-    <string name="personal_notifications">Recent notification history</string>
+    <string name="personal_notifications">Recent active notifications</string>
     <string name="personal_calendar">Calendar events</string>
     <string name="personal_notify_help">Requires Notification Access and in-app history.</string>
     <string name="personal_cal_help">Requires calendar reading. Searches the past 7 days, today and the next 30 days.</string>
     <string name="personal_denied">Permission unavailable. Check Android settings or device restrictions.</string>
     <string name="personal_review">Search %1$s for “%2$s” and send up to %3$d results to this chat and its model.</string>
     <string name="personal_owner">Only from %1$s</string>
+    <string name="personal_recordings">Recordings</string>
+    <string name="personal_wechat_images">Shared images from WeChat</string>
+    <string name="personal_qq_images">Shared images from QQ</string>
+    <string name="personal_messenger_help">Only shared images attributed to this app by Android. Private chats and caches stay private.</string>
+    <string name="personal_recordings_help">Only audio marked as a recording by Android. No audio is played or transcribed.</string>
+    <string name="personal_all_media_help">This broader search includes all accessible items of this type. To limit access, enable only the specific sources below.</string>
+    <string name="personal_notification_history">Include dismissed notifications</string>
+    <string name="personal_history_help">Requires notification access and in-app notification reading. Keeps new eligible notifications including swipes in memory for search, up to 7 days and 100 total. Turning this off clears dismissed items.</string>
 </resources>

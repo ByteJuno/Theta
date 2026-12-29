@@ -143,6 +143,58 @@ class NotificationAndroidTest {
         } finally { history.setEnabled(false); controller.destroy() }
     }
 
+    @Test fun onlyUserDismissalsAreSearchableWithSeparateConsent() {
+        val manager = shadowOf(context.getSystemService(NotificationManager::class.java))
+        val component = ComponentName(context, ThetaNotificationListenerService::class.java)
+        val history = NotificationRuntime.history(context)
+        val controller = Robolectric.buildService(ThetaNotificationListenerService::class.java).create()
+        val service = controller.get()
+        val rankings = org.robolectric.util.ReflectionHelpers.callConstructor(NotificationListenerService.RankingMap::class.java,
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(Array<NotificationListenerService.Ranking>::class.java,
+                emptyArray<NotificationListenerService.Ranking>()))
+        val store = io.github.bytejuno.thetacore.personal.AndroidPersonalStore(context)
+        val source = io.github.bytejuno.thetacore.personal.PersonalSource.HISTORY
+        fun matches() = history.recent(query = "Parcel", includeDismissed = true, now = 100L)
+        fun remove(reason: Int) {
+            val post = notification()
+            service.onNotificationPosted(post, rankings)
+            service.onNotificationRemoved(post, rankings, reason)
+        }
+        try {
+            manager.setNotificationListenerAccessGranted(component, true)
+            history.setEnabled(true)
+            store.toggle(source, false)
+            remove(NotificationListenerService.REASON_CANCEL)
+            assertNull(matches())
+            store.toggle(source, true)
+            assertTrue(store.allowed(source))
+            assertTrue(matches()!!.isEmpty())
+            remove(NotificationListenerService.REASON_CANCEL)
+            assertTrue(history.recent()!!.isEmpty())
+            assertEquals(1, matches()!!.size)
+            remove(NotificationListenerService.REASON_APP_CANCEL)
+            assertTrue(matches()!!.isEmpty())
+            remove(NotificationListenerService.REASON_CANCEL_ALL)
+            assertEquals(1, matches()!!.size)
+            store.toggle(source, false)
+            assertNull(matches())
+            assertEquals(0, history.state.value.count)
+            store.toggle(source, true)
+            remove(NotificationListenerService.REASON_CANCEL)
+            history.clearHistory()
+            assertTrue(matches()!!.isEmpty())
+            remove(NotificationListenerService.REASON_CANCEL)
+            manager.setNotificationListenerAccessGranted(component, false)
+            assertNull(matches())
+            manager.setNotificationListenerAccessGranted(component, true)
+            assertTrue(matches()!!.isEmpty())
+        } finally {
+            store.toggle(source, false)
+            history.setEnabled(false)
+            controller.destroy()
+        }
+    }
+
     @Test fun settingsHandlesMissingAndDeniedActivitiesWithoutAutomaticPrompt() {
         val calls = mutableListOf<Intent>()
         var rejectAll = false

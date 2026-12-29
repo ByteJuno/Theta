@@ -24,6 +24,12 @@ class ThetaNotificationListenerService : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) { history.remove(sbn.key) }
 
+    override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap, reason: Int) {
+        // Only explicit swipes can enter the opted-in history. App cancellations and policy removals purge.
+        if (reason == REASON_CANCEL || reason == REASON_CANCEL_ALL) history.dismiss(sbn.key)
+        else history.remove(sbn.key)
+    }
+
     override fun onNotificationRankingUpdate(rankingMap: RankingMap) {
         val ranking = Ranking()
         rankingMap.orderedKeys.forEach { key ->

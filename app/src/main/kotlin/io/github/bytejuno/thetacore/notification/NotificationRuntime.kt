@@ -27,6 +27,8 @@ internal object NotificationRuntime {
             false, object : ContentObserver(Handler(Looper.getMainLooper())) {
                 override fun onChange(selfChange: Boolean) { history.refresh() }
             })
+        history.retainDismissed(io.github.bytejuno.thetacore.personal.AndroidPersonalStore(app)
+            .enabled(io.github.bytejuno.thetacore.personal.PersonalSource.HISTORY))
         history.refresh()
         return history
     }

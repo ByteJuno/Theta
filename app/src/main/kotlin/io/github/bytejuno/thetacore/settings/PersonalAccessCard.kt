@@ -42,8 +42,12 @@ internal fun PersonalAccessCard() {
                 }
                 val hint = when {
                     source == PersonalSource.CALENDAR -> R.string.personal_cal_help
+                    source == PersonalSource.HISTORY -> R.string.personal_history_help
                     source == PersonalSource.NOTIFICATIONS -> R.string.personal_notify_help
                     denied == source -> R.string.personal_denied
+                    source.fixedOwner != null -> R.string.personal_messenger_help
+                    source == PersonalSource.RECORDINGS -> R.string.personal_recordings_help
+                    source == PersonalSource.IMAGES || source == PersonalSource.AUDIO -> R.string.personal_all_media_help
                     else -> null
                 }
                 SettingsSwitchRow(strings.get(source.titleId()), source in active, { enable ->
