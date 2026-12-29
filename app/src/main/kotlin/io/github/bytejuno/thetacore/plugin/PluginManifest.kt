@@ -52,6 +52,8 @@ internal data class PluginManifest(
     val provides: List<String> = emptyList(),
     val declares: List<String> = emptyList(),
     val requires: PluginRequirements = PluginRequirements(),
+    val summary: String? = null,
+    val locales: Map<String, io.github.bytejuno.thetacore.plugin.market.LocalizedPluginText> = emptyMap(),
 )
 
 internal fun readPluginManifest(apk: File): PluginManifest {
@@ -91,6 +93,10 @@ internal fun parsePluginManifest(bytes: ByteArray): PluginManifest {
             ?: throw PluginPackageException("hooks must be an array")
         dataRequire(hooks.isEmpty(), "Dex plugin cannot declare hooks")
     }
+    val summary = if ("summary" in json) {
+        (json["summary"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() && it.content.length <= 2048 && it.content.none { ch -> ch < ' ' } }?.content
+    } else null
+    val locales = io.github.bytejuno.thetacore.plugin.market.parsePluginLocales(json["locales"], strict = false)
     return PluginManifest(
         id = id,
         name = name,
@@ -101,6 +107,8 @@ internal fun parsePluginManifest(bytes: ByteArray): PluginManifest {
         provides = dataStrings(json, "provides"),
         declares = dataStrings(json, "declares"),
         requires = parsePluginRequirements(json),
+        summary = summary,
+        locales = locales,
     )
 }
 

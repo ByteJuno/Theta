@@ -26,31 +26,43 @@ internal fun marketInventory(
     blocked: Boolean,
     hooks: List<io.github.bytejuno.thetacore.hook.PublishedHook> = emptyList(),
     scripts: List<io.github.bytejuno.thetacore.plugin.script.ManagedScriptEntry> = emptyList(),
+    marketLocales: Map<String, Map<String, LocalizedPluginText>> = emptyMap(),
+    locale: java.util.Locale = java.util.Locale.getDefault(),
 ): List<MarketInventoryItem> {
     val result = linkedMapOf<String, MarketInventoryItem>()
     code.forEach { plugin ->
         // Before first activation of an update, the old runtime may have been withdrawn.
         // The update record survives a restart that clears the in-memory runtime.
         val pending = plugin.updateObservation?.takeIf { it.to == plugin.manifest.versionCode && it.startedAt == null }
+        val displayName = resolvePluginDisplayName(
+            plugin.manifest.name, plugin.manifest.locales, marketLocales[plugin.manifest.id], locale,
+        )
         result[plugin.manifest.id] = MarketInventoryItem(
-            plugin.manifest.id, plugin.manifest.name, MarketPluginType.CODE, plugin.manifest.versionCode,
+            plugin.manifest.id, displayName, MarketPluginType.CODE, plugin.manifest.versionCode,
             plugin.runtime?.version ?: pending?.from, plugin.enabled, !plugin.pendingDelete && !plugin.busy,
         )
     }
     data.forEach { item ->
+        val manifest = item.record.selection?.manifest
+        val displayName = manifest?.let {
+            resolvePluginDisplayName(it.name, it.locales, marketLocales[item.id], locale)
+        } ?: item.id
         result.putIfAbsent(
             item.id,
             MarketInventoryItem(
-                item.id, item.record.selection?.manifest?.name ?: item.id, MarketPluginType.DATA,
+                item.id, displayName, MarketPluginType.DATA,
                 item.state.version, null, item.state.enabled, !blocked && item.canEnable,
             ),
         )
     }
     scripts.filter { it.isZipPackage }.forEach { script ->
+        val displayName = resolvePluginDisplayName(
+            script.name, script.locales, marketLocales[script.id], locale,
+        )
         result.putIfAbsent(
             script.id,
             MarketInventoryItem(
-                script.id, script.name, MarketPluginType.SCRIPT, checkNotNull(script.versionCode),
+                script.id, displayName, MarketPluginType.SCRIPT, checkNotNull(script.versionCode),
                 null, script.enabled, !blocked,
             ),
         )

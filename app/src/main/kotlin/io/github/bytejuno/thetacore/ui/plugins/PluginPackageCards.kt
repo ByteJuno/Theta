@@ -45,6 +45,7 @@ internal fun DataPackages(
     availableUpdates: Map<String, io.github.bytejuno.thetacore.plugin.market.MarketVersionEntry> = emptyMap(),
     onUpdatePlugin: (String, Long) -> Unit = { _, _ -> },
     marketIcons: Map<String, String> = emptyMap(),
+    marketLocales: Map<String, Map<String, io.github.bytejuno.thetacore.plugin.market.LocalizedPluginText>> = emptyMap(),
 ) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
@@ -59,8 +60,14 @@ internal fun DataPackages(
     dataInventory.forEach { plugin ->
         PluginCard {
             val manifest = plugin.record.selection?.manifest
+            val displayName = manifest?.let {
+                resolvePluginDisplayName(it.name, it.locales, marketLocales[plugin.id], strings.locale)
+            }
+            val displaySummary = manifest?.let {
+                resolvePluginDisplaySummary(it.summary, it.locales, marketLocales[plugin.id], strings.locale)
+            }
             PluginPackageHeading(
-                title = manifest?.let { strings.get(R.string.package_name_version, it.name, it.version) }
+                title = manifest?.let { strings.get(R.string.package_name_version, displayName ?: it.name, it.version) }
                     ?: strings.get(R.string.recorded_version, plugin.id, plugin.state.version),
                 subtitle = manifest?.let {
                     strings.get(
@@ -74,6 +81,15 @@ internal fun DataPackages(
                     SettingsStatusBadge(strings.get(plugin.status), positive = plugin.state.enabled && !plugin.state.pendingDelete)
                 },
             )
+            if (!displaySummary.isNullOrBlank()) {
+                Text(
+                    displaySummary,
+                    style = MaterialTheme.typography.bodySmall.copy(lineHeightStyle = EditorialLineHeightStyle),
+                    color = colors.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             if (manifest != null) {
                 PluginBadge(strings.get(R.string.plugin_env_none_required))
             }
@@ -117,6 +133,7 @@ internal fun CodePackages(
     onUpdatePlugin: (String, Long) -> Unit = { _, _ -> },
     onOpenDetail: ((ManagedPlugin) -> Unit)? = null,
     marketIcons: Map<String, String> = emptyMap(),
+    marketLocales: Map<String, Map<String, io.github.bytejuno.thetacore.plugin.market.LocalizedPluginText>> = emptyMap(),
 ) {
     val strings = uiStrings()
     SettingsSectionTitle(strings.get(R.string.code_packages))
@@ -127,6 +144,12 @@ internal fun CodePackages(
     }
     plugins.forEach { plugin ->
         PluginCard {
+            val displayName = resolvePluginDisplayName(
+                plugin.manifest.name, plugin.manifest.locales, marketLocales[plugin.manifest.id], strings.locale,
+            )
+            val displaySummary = resolvePluginDisplaySummary(
+                plugin.manifest.summary, plugin.manifest.locales, marketLocales[plugin.manifest.id], strings.locale,
+            )
             val summaryParts = listOfNotNull(
                 plugin.tools.size.takeIf { it > 0 }?.let { strings.get(R.string.plugin_capabilities_summary_tools, it) },
                 plugin.agentHooks.size.takeIf { it > 0 }?.let { strings.get(R.string.plugin_capabilities_summary_hooks, it) },
@@ -138,7 +161,7 @@ internal fun CodePackages(
             val summarySubtitle = summaryParts.takeIf { it.isNotEmpty() }
                 ?.let { io.github.bytejuno.thetacore.plugin.formatCapabilitySummary(it) }
             PluginPackageHeading(
-                title = strings.get(R.string.package_name_version, plugin.manifest.name, plugin.manifest.version),
+                title = strings.get(R.string.package_name_version, displayName, plugin.manifest.version),
                 subtitle = summarySubtitle,
                 icon = PluginIconSpec.code(plugin, preview = marketIcons[plugin.manifest.id]),
                 trailing = {
@@ -148,6 +171,15 @@ internal fun CodePackages(
                     )
                 },
             )
+            if (!displaySummary.isNullOrBlank()) {
+                Text(
+                    displaySummary,
+                    style = MaterialTheme.typography.bodySmall.copy(lineHeightStyle = EditorialLineHeightStyle),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             val unhealthyStates = setOf(
                 io.github.bytejuno.thetacore.sdk.HookRuntimeState.QUARANTINED,
                 io.github.bytejuno.thetacore.sdk.HookRuntimeState.CIRCUIT_OPEN,
@@ -260,7 +292,7 @@ internal fun CodePackages(
                     contentColor = if (plugin.enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
                 ) {
                     Text(
-                        strings.get(R.string.toggle_plugin, if (plugin.enabled) strings.get(R.string.disable) else strings.get(R.string.enable), plugin.manifest.name),
+                        strings.get(R.string.toggle_plugin, if (plugin.enabled) strings.get(R.string.disable) else strings.get(R.string.enable), displayName),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -278,7 +310,7 @@ internal fun CodePackages(
                         ) {
                             Icon(
                                 painterResource(R.drawable.ic_session_more),
-                                strings.get(R.string.plugin_more_actions, plugin.manifest.name),
+                                strings.get(R.string.plugin_more_actions, displayName),
                             )
                         }
                         ThetaDropdownMenu(
@@ -287,14 +319,14 @@ internal fun CodePackages(
                         ) {
                             if (plugin.canRollback) {
                                 ThetaMenuItem(
-                                    text = { Text(strings.get(R.string.rollback_plugin_named, plugin.manifest.name), maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                                    text = { Text(strings.get(R.string.rollback_plugin_named, displayName), maxLines = 2, overflow = TextOverflow.Ellipsis) },
                                     onClick = { moreMenu = false; onRollback(plugin) },
                                 )
                             }
                             ThetaMenuItem(
                                 text = {
                                     Text(
-                                        strings.get(R.string.uninstall_plugin_named, plugin.manifest.name),
+                                        strings.get(R.string.uninstall_plugin_named, displayName),
                                         color = MaterialTheme.colorScheme.error,
                                     )
                                 },

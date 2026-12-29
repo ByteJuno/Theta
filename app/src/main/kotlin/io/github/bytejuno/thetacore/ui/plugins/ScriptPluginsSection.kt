@@ -44,6 +44,7 @@ internal fun ScriptPluginsSection(
     onAskAiCreateScript: (() -> Unit)? = null,
     onRollbackScript: ((ManagedScriptEntry) -> Boolean)? = null,
     marketIcons: Map<String, String> = emptyMap(),
+    marketLocales: Map<String, Map<String, io.github.bytejuno.thetacore.plugin.market.LocalizedPluginText>> = emptyMap(),
 ) {
     if (entries.isEmpty() && !showEmptyWorkbench) return
     val strings = uiStrings()
@@ -126,14 +127,24 @@ internal fun ScriptPluginsSection(
         )
     }
     entries.forEach { entry ->
+        val displayName = if (entry.isZipPackage) {
+            io.github.bytejuno.thetacore.plugin.resolvePluginDisplayName(
+                entry.name, entry.locales, marketLocales[entry.id], strings.locale,
+            )
+        } else entry.name
+        val displayDescription = if (entry.isZipPackage) {
+            io.github.bytejuno.thetacore.plugin.resolvePluginDisplaySummary(
+                entry.description, entry.locales, marketLocales[entry.id], strings.locale,
+            ).orEmpty()
+        } else entry.description
         PluginCard {
-            PluginPackageHeading(entry.name, entry.toolKey, PluginIconSpec.script(entry, preview = marketIcons[entry.id]))
+            PluginPackageHeading(displayName, entry.toolKey, PluginIconSpec.script(entry, preview = marketIcons[entry.id]))
             PluginBadge(strings.get(if (entry.isZipPackage) R.string.script_plugins_kind_zip else R.string.script_plugins_kind_local))
             entry.shadowedBy?.let { Text(strings.get(R.string.script_shadowed, it), color = colors.error) }
             entry.versionCode?.let { Text(strings.get(R.string.script_current_version, it.toString())) }
-            if (entry.description.isNotBlank()) {
+            if (displayDescription.isNotBlank()) {
                 Text(
-                    text = entry.description,
+                    text = displayDescription,
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )

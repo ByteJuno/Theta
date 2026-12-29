@@ -115,22 +115,30 @@ internal fun PluginsScreen(
         runCatching { io.github.bytejuno.thetacore.hook.HookHost.refreshRuntimeStatus(context) }
     }
     val activeMarket = if (discovering) manager.market else manager.peekMarket()
-    var cachedIcons by remember(context) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var cachedCompanion by remember(context) { mutableStateOf(io.github.bytejuno.thetacore.plugin.market.CachedMarketCompanion()) }
     LaunchedEffect(activeMarket, context) {
         if (activeMarket != null) {
             runCatching { activeMarket.hydrateCachedIndex() }
         } else {
-            cachedIcons = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                io.github.bytejuno.thetacore.plugin.market.loadCachedMarketIcons(context)
+            cachedCompanion = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                io.github.bytejuno.thetacore.plugin.market.loadCachedMarketCompanion(context)
             }
         }
     }
-    val marketIcons: Map<String, String> = remember(activeMarket?.stats, cachedIcons) {
+    val marketIcons: Map<String, String> = remember(activeMarket?.stats, cachedCompanion) {
         val live = activeMarket?.stats.orEmpty().mapNotNull { (id, s) -> s.iconBase64?.let { id to it } }.toMap()
-        if (live.isNotEmpty()) live else cachedIcons
+        if (live.isNotEmpty()) live else cachedCompanion.icons
     }
+    val marketLocales: Map<String, Map<String, io.github.bytejuno.thetacore.plugin.market.LocalizedPluginText>> =
+        remember(activeMarket?.stats, cachedCompanion) {
+            val live = activeMarket?.stats.orEmpty().mapNotNull { (id, s) -> s.locales.takeIf { it.isNotEmpty() }?.let { id to it } }.toMap()
+            if (live.isNotEmpty()) live else cachedCompanion.locales
+        }
 
-    val inventory = marketInventory(plugins, dataInventory, dataRecoveryBlocked, publishedHooks, scriptEntries)
+    val inventory = marketInventory(
+        plugins, dataInventory, dataRecoveryBlocked, publishedHooks, scriptEntries,
+        marketLocales = marketLocales, locale = strings.locale,
+    )
     val availableUpdates: Map<String, MarketVersionEntry> = remember(activeMarket?.index, activeMarket?.cachedIndex, inventory) {
         val index = activeMarket?.index ?: activeMarket?.cachedIndex ?: return@remember emptyMap()
         val byId = inventory.associateBy { it.id }
@@ -267,12 +275,14 @@ internal fun PluginsScreen(
                                 onUpdatePlugin = onMarketStage,
                                 onOpenDetail = { detailPluginId = it.manifest.id },
                                 marketIcons = marketIcons,
+                                marketLocales = marketLocales,
                             )
                             if (filter.data) DataPackages(
                                 dataInventory, dataRecoveryBlocked, onToggleData, onUninstallData, onOpenData,
                                 availableUpdates = availableUpdates,
                                 onUpdatePlugin = onMarketStage,
                                 marketIcons = marketIcons,
+                                marketLocales = marketLocales,
                             )
                         } else {
                             if (filter.data) DataPackages(
@@ -280,6 +290,7 @@ internal fun PluginsScreen(
                                 availableUpdates = availableUpdates,
                                 onUpdatePlugin = onMarketStage,
                                 marketIcons = marketIcons,
+                                marketLocales = marketLocales,
                             )
                             if (filter.code) CodePackages(
                                 plugins, hostEnvironment, onOpenAccessibility, onToggle, onUninstall,
@@ -288,6 +299,7 @@ internal fun PluginsScreen(
                                 onUpdatePlugin = onMarketStage,
                                 onOpenDetail = { detailPluginId = it.manifest.id },
                                 marketIcons = marketIcons,
+                                marketLocales = marketLocales,
                             )
                         }
                         if (filter.scripts) {
@@ -310,6 +322,7 @@ internal fun PluginsScreen(
                                 onImportScript = if (filter == PluginFilter.SCRIPTS) (onPickSmart ?: onPickData) else null,
                                 onAskAiCreateScript = if (filter == PluginFilter.SCRIPTS) onAskAiCreateScript else null,
                                 marketIcons = marketIcons,
+                                marketLocales = marketLocales,
                             )
                         }
                         if (filter.environment) {
@@ -455,6 +468,7 @@ internal fun PluginsScreen(
                     onResetHookQuarantine = onResetHookQuarantine,
                     onUpdatePlugin = onMarketStage,
                     marketIcons = marketIcons,
+                    marketLocales = marketLocales,
                 )
             }
         }

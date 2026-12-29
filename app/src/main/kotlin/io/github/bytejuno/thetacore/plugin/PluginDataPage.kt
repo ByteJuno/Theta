@@ -41,18 +41,25 @@ internal fun PluginDataPage(manager: PluginManager, page: ManagedPluginData, onB
     val colors = MaterialTheme.colorScheme
     val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val activeMarket = manager.peekMarket()
-    var cachedIcons by remember(context) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var cachedCompanion by remember(context) { mutableStateOf(io.github.bytejuno.thetacore.plugin.market.CachedMarketCompanion()) }
     LaunchedEffect(activeMarket, context) {
         if (activeMarket != null) {
             runCatching { activeMarket.hydrateCachedIndex() }
         } else {
-            cachedIcons = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                io.github.bytejuno.thetacore.plugin.market.loadCachedMarketIcons(context)
+            cachedCompanion = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                io.github.bytejuno.thetacore.plugin.market.loadCachedMarketCompanion(context)
             }
         }
     }
-    val dataIconPreview = activeMarket?.stats?.get(page.selection.manifest.id)?.iconBase64
-        ?: cachedIcons[page.selection.manifest.id]
+    val dataId = page.selection.manifest.id
+    val dataIconPreview = activeMarket?.stats?.get(dataId)?.iconBase64 ?: cachedCompanion.icons[dataId]
+    val dataLocales = activeMarket?.stats?.get(dataId)?.locales?.takeIf { it.isNotEmpty() } ?: cachedCompanion.locales[dataId]
+    val displayName = resolvePluginDisplayName(
+        page.selection.manifest.name, page.selection.manifest.locales, dataLocales, strings.locale,
+    )
+    val displaySummary = resolvePluginDisplaySummary(
+        page.selection.manifest.summary, page.selection.manifest.locales, dataLocales, strings.locale,
+    )
     var path by remember(page) { mutableStateOf<String?>(null) }
     var content by remember(page) { mutableStateOf<PluginDataContent?>(null) }
     var error by remember(page) { mutableStateOf<UiText?>(null) }
@@ -67,7 +74,7 @@ internal fun PluginDataPage(manager: PluginManager, page: ManagedPluginData, onB
     if (!manager.isDataPageActive(page)) return
     val currentPath = path
     SettingsPage(
-        title = page.selection.manifest.name,
+        title = displayName,
         onBack = { if (currentPath != null) path = null else onBack() },
         headerAction = {
             if (currentPath != null) {
@@ -76,12 +83,19 @@ internal fun PluginDataPage(manager: PluginManager, page: ManagedPluginData, onB
         },
     ) {
         SettingsCard {
-            Column(Modifier.fillMaxWidth().padding(tokens.pageInset)) {
+            Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PluginPackageHeading(
-                    strings.get(R.string.package_name_version, page.selection.manifest.name, page.selection.manifest.version),
+                    strings.get(R.string.package_name_version, displayName, page.selection.manifest.version),
                     page.selection.manifest.id,
                     PluginIconSpec.data(page.selection.manifest.id, page.selection, preview = dataIconPreview),
                 )
+                if (!displaySummary.isNullOrBlank()) {
+                    Text(
+                        displaySummary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
             }
         }
         SettingsHintText(strings.get(R.string.data_plain_text_notice))

@@ -157,8 +157,25 @@ class MarketStatsTest {
               "schema": 1,
               "generatedAtEpochMs": $now,
               "plugins": {
-                "test.primary": { "iconBase64": "wrong", "downloads": 999, "stars": 99, "latestPublishedAtEpochMs": 9999, "versions": {} },
-                "test.extra": { "iconBase64": "good", "downloads": 45, "stars": 7, "latestPublishedAtEpochMs": 3000, "versions": {} }
+                "test.primary": {
+                  "iconBase64": "wrong",
+                  "locales": { "zh": { "name": "Spoofed Name", "summary": "Spoofed Summary" } },
+                  "downloads": 999,
+                  "stars": 99,
+                  "latestPublishedAtEpochMs": 9999,
+                  "versions": {}
+                },
+                "test.extra": {
+                  "iconBase64": "good",
+                  "locales": {
+                    "ZH_CN": { "name": "额外插件", "summary": "额外插件简介" },
+                    "en": { "name": "Extra Plugin", "summary": "Extra summary" }
+                  },
+                  "downloads": 45,
+                  "stars": 7,
+                  "latestPublishedAtEpochMs": 3000,
+                  "versions": {}
+                }
               }
             }
         """.trimIndent().toByteArray()
@@ -191,7 +208,16 @@ class MarketStatsTest {
         assertEquals(7L, catalog.stats.getValue("test.extra").stars)
 
         assertNull(catalog.stats.getValue("test.primary").iconBase64)
+        assertTrue(catalog.stats.getValue("test.primary").locales.isEmpty())
         assertEquals("good", catalog.stats.getValue("test.extra").iconBase64)
+        assertEquals("额外插件", catalog.stats.getValue("test.extra").locales.getValue("zh-cn").name)
+
+        // Disk-only companion read preserves ownership boundaries without initializing MarketCatalog.
+        val companion = loadCachedMarketCompanion(app, defaultSource = primarySource)
+        assertEquals("good", companion.icons["test.extra"])
+        assertNull(companion.icons["test.primary"])
+        assertNull(companion.locales["test.primary"])
+        assertEquals("额外插件", companion.locales.getValue("test.extra").getValue("zh-cn").name)
 
         // Hydrate from disk cache offline on a fresh instance.
         val hydrated = MarketCatalog(app, manager, transport, defaultSource = primarySource)
@@ -200,6 +226,8 @@ class MarketStatsTest {
         assertEquals(45L, hydrated.stats.getValue("test.extra").downloads)
         assertEquals("good", hydrated.stats.getValue("test.extra").iconBase64)
         assertNull(hydrated.stats.getValue("test.primary").iconBase64)
+        assertTrue(hydrated.stats.getValue("test.primary").locales.isEmpty())
+        assertEquals("Extra Plugin", hydrated.stats.getValue("test.extra").locales.getValue("en").name)
 
         // Corrupt / failed stats fetch never breaks index or sets failure.
         failStats = true
@@ -211,5 +239,52 @@ class MarketStatsTest {
         // Switching source clears stats.
         catalog.configure(extraSource)
         assertTrue(catalog.stats.isEmpty())
+    }
+
+    @Test fun parsesLocalesWithFallbackOrderAndStrictValidation() {
+        val raw = """
+            {
+              "schema": 1,
+              "generatedAtEpochMs": 1798000000000,
+              "plugins": {
+                "io.example.a": {
+                  "downloads": 1,
+                  "versions": {},
+                  "locales": {
+                    "zh": { "name": "中文名", "summary": "中文简介" },
+                    "zh-TW": { "name": "繁體名" },
+                    "en-US": { "name": "English Name", "summary": "English Summary" },
+                    "bad_tag!": { "name": "Ignored" },
+                    "fr": { "name": "   " }
+                  }
+                }
+              }
+            }
+        """.trimIndent().toByteArray()
+        val parsed = parseMarketStats(raw)
+        val locales = parsed.plugins.getValue("io.example.a").locales
+        assertEquals(3, locales.size)
+
+        // zh-TW resolves its own name and falls back to zh for summary.
+        val zhTw = resolveLocalizedPluginText(locales, java.util.Locale.forLanguageTag("zh-TW"))
+        assertEquals("繁體名", zhTw?.name)
+        assertEquals("中文简介", zhTw?.summary)
+
+        // zh-CN falls back to zh for both.
+        val zhCn = resolveLocalizedPluginText(locales, java.util.Locale.forLanguageTag("zh-CN"))
+        assertEquals("中文名", zhCn?.name)
+        assertEquals("中文简介", zhCn?.summary)
+
+        // Unknown language returns null so caller uses manifest/index default.
+        assertNull(resolveLocalizedPluginText(locales, java.util.Locale.forLanguageTag("ja-JP")))
+
+        // Strict mode rejects malformed entries (used by PluginDataManifest).
+        val badObj = kotlinx.serialization.json.Json.parseToJsonElement("""{"zh":{"name":"Ok","extra":"Nope"}}""")
+        assertThrows(Exception::class.java) { parsePluginLocales(badObj, strict = true) }
+        val emptyObj = kotlinx.serialization.json.Json.parseToJsonElement("""{"zh":{}}""")
+        assertThrows(Exception::class.java) { parsePluginLocales(emptyObj, strict = true) }
+        val emptyMapObj = kotlinx.serialization.json.Json.parseToJsonElement("""{}""")
+        assertThrows(Exception::class.java) { parsePluginLocales(emptyMapObj, strict = true) }
+        assertThrows(Exception::class.java) { parsePluginLocales(kotlinx.serialization.json.JsonNull, strict = true) }
     }
 }

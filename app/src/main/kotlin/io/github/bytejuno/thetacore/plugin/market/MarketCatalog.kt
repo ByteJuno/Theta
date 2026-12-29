@@ -102,6 +102,45 @@ private fun readCachedStatsFile(diskCacheDir: File, selection: MarketSource): Ma
     return runCatching { parseMarketStats(raw) }.getOrNull()
 }
 
+internal data class CachedMarketCompanion(
+    val icons: Map<String, String> = emptyMap(),
+    val locales: Map<String, Map<String, LocalizedPluginText>> = emptyMap(),
+)
+
+/**
+ * Pure disk-only read of signature-owned cached market icons and localized text without
+ * initializing [MarketCatalog]. Preserves lazy [MarketCatalog] initialization and makes zero network requests.
+ */
+internal fun loadCachedMarketCompanion(
+    context: Context,
+    defaultSource: MarketSource? = OFFICIAL_MARKET_SOURCE,
+): CachedMarketCompanion = runCatching {
+    val prefs = context.getSharedPreferences("market-source", Context.MODE_PRIVATE)
+    val saved = prefs.all
+    val isCustom = saved.containsKey("url") || saved.containsKey("key")
+    val primary = if (isCustom) {
+        MarketSource.parse((saved["url"] as? String).orEmpty(), (saved["key"] as? String).orEmpty())
+    } else defaultSource
+    primary ?: return@runCatching CachedMarketCompanion()
+    val diskCacheDir = File(context.filesDir, "market-cache")
+    val primaryIndex = verifyCachedIndexFiles(diskCacheDir, primary) ?: return@runCatching CachedMarketCompanion()
+    val extras = readExtraSourcesFromPrefs(prefs)
+    val extraIndexes = extras.mapNotNull { src -> verifyCachedIndexFiles(diskCacheDir, src)?.let { src to it } }
+    val owners = primaryIndex.entries.associate { it.id to primary.url }.toMutableMap()
+    extraIndexes.forEach { (src, idx) -> idx.entries.forEach { owners.putIfAbsent(it.id, src.url) } }
+    val icons = linkedMapOf<String, String>()
+    val locales = linkedMapOf<String, Map<String, LocalizedPluginText>>()
+    (listOf(primary) + extraIndexes.map { it.first }).forEach { src ->
+        val snapshot = readCachedStatsFile(diskCacheDir, src) ?: return@forEach
+        snapshot.plugins.forEach { (id, value) ->
+            if (owners[id] != src.url) return@forEach
+            if (value.iconBase64 != null) icons[id] = value.iconBase64
+            if (value.locales.isNotEmpty()) locales[id] = value.locales
+        }
+    }
+    CachedMarketCompanion(icons = icons, locales = locales)
+}.getOrDefault(CachedMarketCompanion())
+
 /**
  * Pure disk-only read of signature-owned cached market icons without initializing [MarketCatalog].
  * Preserves lazy [MarketCatalog] initialization and makes zero network requests.
@@ -109,29 +148,7 @@ private fun readCachedStatsFile(diskCacheDir: File, selection: MarketSource): Ma
 internal fun loadCachedMarketIcons(
     context: Context,
     defaultSource: MarketSource? = OFFICIAL_MARKET_SOURCE,
-): Map<String, String> = runCatching {
-    val prefs = context.getSharedPreferences("market-source", Context.MODE_PRIVATE)
-    val saved = prefs.all
-    val isCustom = saved.containsKey("url") || saved.containsKey("key")
-    val primary = if (isCustom) {
-        MarketSource.parse((saved["url"] as? String).orEmpty(), (saved["key"] as? String).orEmpty())
-    } else defaultSource
-    primary ?: return@runCatching emptyMap()
-    val diskCacheDir = File(context.filesDir, "market-cache")
-    val primaryIndex = verifyCachedIndexFiles(diskCacheDir, primary) ?: return@runCatching emptyMap()
-    val extras = readExtraSourcesFromPrefs(prefs)
-    val extraIndexes = extras.mapNotNull { src -> verifyCachedIndexFiles(diskCacheDir, src)?.let { src to it } }
-    val owners = primaryIndex.entries.associate { it.id to primary.url }.toMutableMap()
-    extraIndexes.forEach { (src, idx) -> idx.entries.forEach { owners.putIfAbsent(it.id, src.url) } }
-    val icons = linkedMapOf<String, String>()
-    (listOf(primary) + extraIndexes.map { it.first }).forEach { src ->
-        val snapshot = readCachedStatsFile(diskCacheDir, src) ?: return@forEach
-        snapshot.plugins.forEach { (id, value) ->
-            if (owners[id] == src.url && value.iconBase64 != null) icons[id] = value.iconBase64
-        }
-    }
-    icons
-}.getOrDefault(emptyMap())
+): Map<String, String> = loadCachedMarketCompanion(context, defaultSource).icons
 
 /** One catalog per manager, shared by all plugin screens.
  * - [index] is strictly fail-closed: cleared on refresh start and remains null on ANY refresh error
@@ -255,9 +272,12 @@ internal class MarketCatalog(
         val merged = linkedMapOf<String, MarketPluginStats>()
         (listOf(primary) + extras).forEach { (url, snapshot) ->
             snapshot?.plugins?.forEach { (id, value) ->
-                if (id !in merged) merged[id] = value.copy(iconBase64 = null)
-                if (owners[id] == url && value.iconBase64 != null) {
-                    merged[id] = merged.getValue(id).copy(iconBase64 = value.iconBase64)
+                if (id !in merged) merged[id] = value.copy(iconBase64 = null, locales = emptyMap())
+                if (owners[id] == url) {
+                    var current = merged.getValue(id)
+                    if (value.iconBase64 != null) current = current.copy(iconBase64 = value.iconBase64)
+                    if (value.locales.isNotEmpty()) current = current.copy(locales = value.locales)
+                    merged[id] = current
                 }
             }
         }

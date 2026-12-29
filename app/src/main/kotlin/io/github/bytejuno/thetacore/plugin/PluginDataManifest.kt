@@ -18,6 +18,8 @@ internal data class PluginDataManifest(
     val apiLevel: Int,
     val provides: List<String>,
     val declares: List<String>,
+    val summary: String? = null,
+    val locales: Map<String, io.github.bytejuno.thetacore.plugin.market.LocalizedPluginText> = emptyMap(),
 )
 
 /** Display-only destination, never an instruction to connect or supply credentials. */
@@ -27,7 +29,7 @@ internal fun readPluginDataManifest(bytes: ByteArray, hostApiLevel: Int): Plugin
     dataRequire(bytes.size <= 64 * 1024, "Data manifest is too large")
     val json = dataJson(bytes)
     val allowed = setOf("schema", "type", "id", "name", "version", "versionCode", "apiLevel",
-        "provides", "declares", "requires", "hooks")
+        "provides", "declares", "requires", "hooks", "summary", "locales")
     dataRequire(json.keys.all { it in allowed }, "Unsupported data manifest field")
     dataRequire(dataInteger(json, "schema") == 1L, "Unsupported data schema; expected 1")
     dataRequire(dataString(json, "type") == "data", "Expected an explicit data ZIP")
@@ -47,8 +49,11 @@ internal fun readPluginDataManifest(bytes: ByteArray, hostApiLevel: Int): Plugin
             ?: throw PluginPackageException("hooks must be an array")
         dataRequire(hooks.isEmpty(), "Hook data is not supported by this slice")
     }
+    val summary = if ("summary" in json) dataString(json, "summary") else null
+    val locales = io.github.bytejuno.thetacore.plugin.market.parsePluginLocales(json["locales"], strict = true)
     return PluginDataManifest(id, dataString(json, "name"), dataString(json, "version"),
-        versionCode, api.toInt(), dataStrings(json, "provides"), dataStrings(json, "declares"))
+        versionCode, api.toInt(), dataStrings(json, "provides"), dataStrings(json, "declares"),
+        summary = summary, locales = locales)
 }
 
 internal fun dataUtf8(bytes: ByteArray): String = try {

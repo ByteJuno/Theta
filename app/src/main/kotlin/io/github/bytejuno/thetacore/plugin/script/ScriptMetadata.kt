@@ -33,6 +33,7 @@ internal data class ScriptPackageManifest(
     val versionCode: Long,
     val description: String,
     val tools: List<ScriptToolMetadata>,
+    val locales: Map<String, io.github.bytejuno.thetacore.plugin.market.LocalizedPluginText> = emptyMap(),
 )
 
 internal data class ManagedScriptEntry(
@@ -50,6 +51,7 @@ internal data class ManagedScriptEntry(
     val toolKeys: List<String> = listOf(toolKey),
     val shadowedBy: String? = null,
     val rollbackCode: Long? = null,
+    val locales: Map<String, io.github.bytejuno.thetacore.plugin.market.LocalizedPluginText> = emptyMap(),
 )
 
 internal object ScriptMetadataParser {
@@ -102,7 +104,8 @@ internal object ScriptMetadataParser {
             )
         }
         require(tools.isNotEmpty()) { "Script plugin '$id' must declare at least one tool" }
-        return ScriptPackageManifest(id, name, version, versionCode, description, tools)
+        val locales = io.github.bytejuno.thetacore.plugin.market.parsePluginLocales(obj["locales"], strict = false)
+        return ScriptPackageManifest(id, name, version, versionCode, description, tools, locales = locales)
     }
 
     /**
