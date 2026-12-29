@@ -6,4 +6,19 @@
     <string name="open_signer_status_unsigned_title">簽名狀態：未簽名</string>
     <string name="open_signer_unsigned_notice">此 APK 未簽名。本地開發與側載外掛無需簽名即可直接安裝與更新。外掛與宿主同程序執行並擁有完整能力。</string>
     <string name="open_signer_update_notice">後續更新支援更換籤名或使用未簽名包，無需清除外掛資料。外掛與宿主同程序執行並擁有完整能力。</string>
+    <string name="plugin_install_dialog_title">安裝 %1$s</string>
+    <string name="plugin_update_dialog_title">更新 %1$s</string>
+    <string name="plugin_install_version_short">版本 v%1$s</string>
+    <string name="plugin_install_version_upgrade_short">版本 v%1$s → v%2$s</string>
+    <string name="plugin_install_source_official_market">官方外掛市場</string>
+    <string name="plugin_install_source_custom_market">第三方外掛源</string>
+    <string name="plugin_install_source_local_short">本地安裝包</string>
+    <string name="plugin_install_signed_short">已簽名</string>
+    <string name="plugin_install_unsigned_short">未簽名</string>
+    <string name="plugin_install_summary_source_sig">%1$s · %2$s</string>
+    <string name="plugin_install_update_restart_hint">更新後重啟 Theta 生效，原有啟用狀態和資料會保留。</string>
+    <string name="plugin_install_embedded_hook_target">目標：%1$s</string>
+    <string name="plugin_install_technical_details">技術詳情</string>
+    <string name="plugin_install_technical_details_advanced">技術詳情與進階選項</string>
+    <string name="plugin_install_env_missing_title">部分執行環境未就緒</string>
 </resources>
