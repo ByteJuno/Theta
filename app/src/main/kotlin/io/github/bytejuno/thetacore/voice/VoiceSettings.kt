@@ -280,12 +280,28 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
             }
             var techExpanded by rememberSaveable { mutableStateOf(false) }
             var assistantSettingsFailed by remember { mutableStateOf(false) }
+            var selected by remember(context) { mutableStateOf(assistantSelected(context)) }
+            val requestRole = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+                selected = assistantSelected(context)
+            }
+            LifecycleResumeEffect(context) {
+                selected = assistantSelected(context)
+                onPauseOrDispose {}
+            }
             SettingsSectionTitle(strings.get(R.string.wakeup_settings_section))
             SettingsCard {
                 SettingsLink(
-                    title = strings.get(R.string.voice_default_assistant_settings),
-                    summary = null,
-                    onClick = { assistantSettingsFailed = !openDefaultAssistantSettings(context) },
+                    title = strings.get(if (selected == true) R.string.assistant_role_manage
+                        else R.string.voice_default_assistant_settings),
+                    summary = strings.get(when (selected) {
+                        true -> R.string.assistant_role_current
+                        false -> R.string.assistant_role_choose
+                        null -> R.string.assistant_role_unknown
+                    }),
+                    onClick = {
+                        assistantSettingsFailed = !requestAssistantOrSettings(context, assistantRoleRequest(context),
+                            request = { requestRole.launch(it) })
+                    },
                 )
                 if (assistantSettingsFailed) {
                     Text(strings.get(R.string.voice_default_assistant_settings_unavailable),
