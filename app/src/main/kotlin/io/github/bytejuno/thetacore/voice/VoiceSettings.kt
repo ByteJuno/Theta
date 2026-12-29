@@ -166,12 +166,6 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
             reader.close()
             editing = selected
         }
-        SettingsCard {
-            SettingsLink(strings.get(R.string.oss_title), strings.get(R.string.oss_summary)) {
-                reader.close()
-                storageOpen = true
-            }
-        }
         SettingsHintText(strings.get(R.string.voice_hold_hint))
         if (loading) ThetaLinearProgress(Modifier.fillMaxWidth())
         if (!loading && (preference == null || failed)) {
@@ -275,6 +269,12 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
                     subtitle = strings.get(R.string.voice_auto_speak_hint),
                     checked = preference.autoSpeak, enabled = preference.enabled,
                     onCheckedChange = { on -> update { it.copy(autoSpeak = it.enabled && on) } })
+            }
+        }
+        SettingsCard {
+            SettingsLink(strings.get(R.string.oss_title), strings.get(R.string.oss_summary)) {
+                reader.close()
+                storageOpen = true
             }
         }
         if (wakeupPreference != null && onWakeupChange != null) {
