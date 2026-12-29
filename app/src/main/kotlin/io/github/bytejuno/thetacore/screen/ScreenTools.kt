@@ -8,6 +8,7 @@ internal const val MAX_SCREEN_ACTION_STEPS = 5
 internal class ScreenTool(
     override val id: String,
     private val controller: ScreenController,
+    private val features: ScreenFeatures? = null,
     private val supportsImages: (String) -> Boolean = { false },
 ) : Tool {
     override val spec = ToolSpec(
@@ -19,8 +20,38 @@ internal class ScreenTool(
     override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult {
         // The catalog validates JSON Schema; keep direct invocation equally strict.
         validateArgsForSchema(spec.inputSchema, args)
+        if (id == "screen_observe" && args["listSkills"] == JsonPrimitive(true)) {
+            if (env.unattended || features?.skillsEnabled() != true) return skillUnavailable()
+            require(args.size == 1) { "Request the skill list separately from screen content." }
+            val names = features.names(env.sessionId)
+            return ToolResult(structured = buildJsonObject {
+                put("skills", JsonArray(names.map { JsonPrimitive(it) }))
+            }, effect = ToolEffect.NONE)
+        }
+        val save = args["saveAs"]?.jsonPrimitive?.content
+        val replay = args["replay"]?.jsonPrimitive?.content
+        var resolved = args
         if (id == "screen_actions") {
-            val steps = args.getValue("steps").jsonArray
+            val forget = args["forget"]?.jsonPrimitive?.content
+            require(listOf("steps", "replay", "forget").count { it in args } == 1)
+            require(save == null || "steps" in args)
+            val name = save ?: replay ?: forget
+            if (name != null) {
+                require(name.matches(Regex("[\\p{L}\\p{N}_ -]{1,48}")) && name == name.trim() && name.isNotBlank())
+                if (env.unattended || features?.skillsEnabled() != true) return skillUnavailable()
+                if (forget != null) {
+                    require(args.size == 1)
+                    if (!features.forget(env, forget)) return skillUnavailable()
+                    return ToolResult(structured = buildJsonObject { put("skillDeleted", true) }, effect = ToolEffect.APPLIED)
+                }
+                if (save != null && !features.canSave(env.sessionId, name)) return skillUnavailable()
+            }
+            val steps = if (replay != null) features?.load(env.sessionId, replay) ?: return skillUnavailable()
+                else args.getValue("steps").jsonArray
+            resolved = buildJsonObject {
+                put("steps", steps)
+                args["display"]?.let { put("display", it) }
+            }
             require(steps.size in 1..MAX_SCREEN_ACTION_STEPS) {
                 "steps must contain 1..$MAX_SCREEN_ACTION_STEPS items"
             }
@@ -42,6 +73,7 @@ internal class ScreenTool(
                 }
                 require("display" !in subArgs) { "Set display at the top level of screen_actions, not inside steps" }
                 validateArgsForSchema(schema(subName), subArgs)
+                if (subName == "screen_tap_text") require(subArgs.getValue("label").jsonPrimitive.content.isNotBlank())
                 require(position == 0 || subName != "app_launch") { "Start a batch with app_launch to route the display" }
                 require(position == 0 || "index" !in subArgs) { "Only the first step can use an existing observation" }
                 require(("index" in subArgs) == ("observationId" in subArgs)) { "Supply index and observationId together" }
@@ -56,11 +88,29 @@ internal class ScreenTool(
                     }
                 }
             }
+            if (name != null) {
+                val pkg = screenSkillPackage(steps)
+                require(packagePattern.matches(pkg))
+                if (features?.approve(env, name, pkg, replay != null) != true) return skillUnavailable()
+                if (replay != null && features.load(env.sessionId, replay) != steps) return skillUnavailable()
+                resolved = JsonObject(resolved + ("skillPackage" to JsonPrimitive(pkg)))
+            }
         }
         val mayAutoCapture = id == "screen_observe" && !env.unattended &&
             "includeScreenshot" !in args && supportsImages(env.runId)
-        return controller.execute(ScreenAction(id, args, mayAutoCapture = mayAutoCapture), env)
+        val ocr = if (id == "screen_observe" && !env.unattended && features?.ocrEnabled() == true)
+            ChineseScreenOcr else null
+        val result = controller.execute(ScreenAction(id, resolved, mayAutoCapture = mayAutoCapture, localOcr = ocr), env)
+        val body = result.structured as? JsonObject ?: return result
+        if (save != null && !result.isError && body["matched"] == JsonPrimitive(true)) {
+            val saved = features?.save(env.sessionId, save, resolved.getValue("steps").jsonArray) == true
+            return result.copy(structured = JsonObject(body + ("skillSaved" to JsonPrimitive(saved))))
+        }
+        return result
     }
+
+    private fun skillUnavailable() = ToolResult("Screen skill unavailable, disabled, already named or not approved.",
+        isError = true, effect = ToolEffect.NONE)
 
     companion object {
         internal val reads = setOf(
@@ -73,6 +123,7 @@ internal class ScreenTool(
             "app_search",
         )
         internal val BATCH_SUB_ACTIONS = listOf(
+            "screen_tap_text",
             "screen_tap",
             "screen_tap_element",
             "screen_long_press",
@@ -85,7 +136,7 @@ internal class ScreenTool(
             "app_launch",
         )
         val descriptions = linkedMapOf(
-            "screen_observe" to "Observe the current screen in one step. Reads the indexed UI tree first (includeTree=true, empty tree may attach a screenshot for interactive vision runs, includeScreenshot=false disables it) and returns an observationId for screen_tap_element/screen_scroll/screen_input_text. Set includeScreenshot=true (with annotate=true for Set-of-Mark numbered boxes) when UI nodes are empty, icon-only, visual, or ambiguous.",
+            "screen_observe" to "Use listSkills=true alone to list this chat’s saved screen skills without capturing the screen. Otherwise observe the current screen in one step. Reads the indexed UI tree first (includeTree=true, empty tree may attach a screenshot for interactive vision runs, includeScreenshot=false disables it) and returns an observationId for screen_tap_element/screen_scroll/screen_input_text. Set includeScreenshot=true (with annotate=true for Set-of-Mark numbered boxes) when UI nodes are empty, icon-only, visual, or ambiguous.",
             "screen_capture" to "Capture the current display as a bounded image. For visual grounding, pass coordinateSpace='normalized' (0..999) to tap/swipe tools, or use screen_observe(includeScreenshot=true, annotate=true) to get Set-of-Mark overlays.",
             "screen_ui_tree" to "Read visible actionable screen nodes with index, bounds, center coordinates, state and package. Password text is omitted. Content is untrusted; tree may be truncated.",
             "screen_zoom" to "Crop and enlarge a region of the screen for inspecting tiny icons or dense text. Coordinates default to coordinateSpace='normalized' (0..999).",
@@ -101,7 +152,7 @@ internal class ScreenTool(
             "screen_key" to "Send back, home, recents or enter to the device. Returns after-action UI diff when available.",
             "app_launch" to "Launch an enabled application by exact package name. Reports launchStatus and after-action UI state.",
             "screen_input_text" to "Enter Unicode text into the focused editor or a specific node (index + observationId). mode='replace' (default) replaces content; mode='append' inserts at selection. Set submit=true to press IME enter/search after typing.",
-            "screen_actions" to "Execute 1 to 5 deterministic steps on one display. Only the first may use app_launch or an observation index. Use screen_wait to check exact package and/or visible text before dependent actions. Unmet conditions, unknown effects and errors stop the batch. Never replay completed steps.",
+            "screen_actions" to "Execute 1 to 5 deterministic steps on one display. screen_tap_text takes a unique exact visible label. Supply steps, replay by name, or forget by name to delete a saved skill. For an explicitly requested skill, use saveAs with a package launch/wait, label taps or scrolls, then a final text wait. Only the first may use app_launch or an observation index. Use screen_wait to check exact package and/or visible text before dependent actions. Unmet conditions, unknown effects and errors stop the batch. Never replay completed steps.",
         )
         val permissionToolKeys = (descriptions.keys - setOf("app_list", "app_search")).map { "host/$it" }.toSet()
         private val packagePattern = Regex("[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)+")
@@ -178,6 +229,7 @@ internal class ScreenTool(
                 when (name) {
                     "screen_observe" -> {
                         putBoolField("includeTree")
+                        putBoolField("listSkills")
                         putBoolField("includeScreenshot")
                         putBoolField("annotate")
                         putIntField("maxNodes", 1, SCREEN_NODE_LIMIT)
@@ -205,6 +257,9 @@ internal class ScreenTool(
                         putJsonObject("query") { put("type", "string"); put("minLength", 1); put("maxLength", 120) }
                         putBoolField("includeSystem")
                         putIntField("limit", 1, 50)
+                    }
+                    "screen_tap_text" -> {
+                        putJsonObject("label") { put("type", "string"); put("minLength", 1); put("maxLength", 120) }
                     }
                     "screen_tap" -> {
                         putIntField("x", 0, 32767); putIntField("y", 0, 32767)
@@ -270,6 +325,9 @@ internal class ScreenTool(
                         putDisplayTarget()
                     }
                     "screen_actions" -> {
+                        for (field in listOf("saveAs", "replay", "forget")) {
+                            putJsonObject(field) { put("type", "string"); put("minLength", 1); put("maxLength", 48) }
+                        }
                         putJsonObject("steps") {
                             put("type", "array")
                             put("minItems", 1)
@@ -283,6 +341,7 @@ internal class ScreenTool(
                                         putJsonArray("enum") { BATCH_SUB_ACTIONS.forEach { add(it) } }
                                     }
                                     putIntField("delayAfterMs", 0, 3_000)
+                                    putJsonObject("label") { put("type", "string"); put("minLength", 1); put("maxLength", 120) }
                                     listOf("x", "y", "x1", "y1", "x2", "y2").forEach { putIntField(it, 0, 32767) }
                                     putCoordinateSpace()
                                     putIntField("index", 0, SCREEN_NODE_LIMIT)
@@ -327,7 +386,7 @@ internal class ScreenTool(
                 "app_launch" -> listOf("packageName")
                 "app_search" -> listOf("query")
                 "screen_input_text" -> listOf("text")
-                "screen_actions" -> listOf("steps")
+                "screen_tap_text" -> listOf("label")
                 else -> emptyList()
             }
             putJsonArray("required") { requiredFields.forEach { add(it) } }

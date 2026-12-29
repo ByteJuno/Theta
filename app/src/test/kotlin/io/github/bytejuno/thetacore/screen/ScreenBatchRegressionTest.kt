@@ -302,4 +302,73 @@ class ScreenBatchRegressionTest {
         assertNotNull(activity.scrollSince(stale))
         assertNull(activity.scrollSince(activity.sequence()))
     }
+
+    @Test fun ocrClipsAndRescalesToOriginalDisplayPixels() {
+        val line = requireNotNull(ocrLine("  返回  ", ScreenBounds(-8, 25, 80, 228), 100, 200, 300, 600))
+        assertEquals(JsonPrimitive("返回"), line["text"])
+        assertEquals("[0,75,240,600]", line["bounds"].toString())
+        assertNull(ocrLine(" ", ScreenBounds(1, 1, 3, 3), 5, 5, 10, 10))
+        assertNull(ocrLine("out", ScreenBounds(5, 6, 8, 9), 5, 5, 10, 10))
+    }
+
+    @Test fun ocrIsOptInAndRejectsHiddenPasswordPartialAndChangingScreens() = runBlocking {
+        val interactive = ToolEnv("vision", "s", "c", false, { _, _ -> })
+        var reads = 0
+        var protected = false
+        var change = false
+        val action = ScreenAction("screen_observe", buildJsonObject {}, mayAutoCapture = true,
+            localOcr = LocalScreenOcr { _, _, _ -> reads++; buildJsonArray { add("确定") } })
+        onSend = {
+            if (change) nodes = listOf(row(7).copy(password = true))
+            ToolResult(structured = buildJsonObject { put("protectedDisplay", protected) }, effect = ToolEffect.NONE)
+                .withContent(listOf(ToolContent.Media(ToolMediaKind.IMAGE, "image/jpeg", byteArrayOf(1))))
+        }
+        control.execute(action.copy(localOcr = null), interactive)
+        control.execute(action, env)
+        control.execute(action.copy(args = buildJsonObject { put("includeScreenshot", false) }), interactive)
+        nodes = List(3, ::row)
+        control.execute(action, interactive)
+        nodes = listOf(row(1).copy(password = true, visible = false))
+        control.execute(action, interactive)
+        val partial = ScreenController(backend, backend, { "offline" },
+            treeCollector = { compactScreenTreeWithNodes(emptyList(), sourceTruncated = true) })
+        partial.execute(action, interactive)
+        assertTrue(sent.isEmpty())
+        for (case in listOf(listOf(row(0)), emptyList())) {
+            nodes = case
+            val result = control.execute(action, interactive)
+            assertEquals(JsonPrimitive("确定"), result.structured!!.jsonObject.getValue("ocrLines").jsonArray.single())
+            assertTrue(result.content.isEmpty())
+        }
+        protected = true
+        assertTrue(control.execute(action, interactive).content.isEmpty())
+        protected = false
+        change = true
+        val changed = control.execute(action, interactive)
+        assertTrue(changed.isError)
+        assertTrue(changed.content.isEmpty())
+        assertEquals(2, reads)
+        assertEquals(List(4) { "screen_capture" }, sent)
+    }
+
+    @Test fun ocrTimeoutOrNativeFailureKeepsFrameLocalAndCancellationPropagates() = runTest {
+        val interactive = ToolEnv("vision", "s", "c", false, { _, _ -> })
+        nodes = emptyList()
+        onSend = { ToolResult(effect = ToolEffect.NONE)
+            .withContent(listOf(ToolContent.Media(ToolMediaKind.IMAGE, "image/jpeg", byteArrayOf(1)))) }
+        suspend fun read(reader: LocalScreenOcr) = control.execute(
+            ScreenAction("screen_observe", buildJsonObject {}, mayAutoCapture = true, localOcr = reader), interactive)
+        for (result in listOf(read { _, _, _ -> kotlinx.coroutines.awaitCancellation() },
+            read { _, _, _ -> error("reader offline") })) {
+            assertFalse(result.isError)
+            assertTrue(result.content.isEmpty())
+            assertEquals(JsonPrimitive(true), result.structured!!.jsonObject["ocrUnavailable"])
+        }
+        try {
+            read { _, _, _ -> throw kotlinx.coroutines.CancellationException("cancelled") }
+            fail("Reader cancellation was swallowed")
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            assertEquals("cancelled", cancelled.message)
+        }
+    }
 }

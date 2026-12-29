@@ -384,7 +384,9 @@ internal class PluginManager(context: Context,
             },
             policy = policy, skillReader = ::readSkill, rootTool = io.github.bytejuno.thetacore.root.RootRuntime.tool(app),
             webTools = io.github.bytejuno.thetacore.web.WebRuntime.tools(app),
-            screenTools = io.github.bytejuno.thetacore.screen.ScreenRuntime.tools(app, runModelSnapshots::supportsScreenImages),
+            screenTools = io.github.bytejuno.thetacore.screen.ScreenRuntime.tools(
+                app, runModelSnapshots::supportsScreenImages, chatFeatures = true,
+            ),
             utilityTools = io.github.bytejuno.thetacore.utility.androidUtilityTools(app),
             workspaceTools = io.github.bytejuno.thetacore.workspace.workspaceBuiltInTools(
                 io.github.bytejuno.thetacore.workspace.WorkspaceManager.get(app).operations,

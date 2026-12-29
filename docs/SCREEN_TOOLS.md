@@ -59,6 +59,52 @@ rejected submission, unknown write or error stops the batch. Inspect `failedStep
 Never replay the entire batch after a partial write. Explicit scheduled tool
 scopes must include screen read, screen input and device actions.
 
+## Optional screen features
+
+In **Settings → Device permissions → Screen control and Root**, local OCR and
+skill replay start disabled. The screen model initially follows the conversation.
+
+- **Local OCR** uses bundled ML Kit on the device for Chinese and Latin text when
+  an interactive observation has fewer than three labeled nodes. It requires a
+  complete Accessibility tree, no password nodes and an omitted `includeScreenshot`.
+  The controller checks the page again after capture. On success, `ocrLines`
+  includes up to 32 lines with bounds in original display pixels. These are
+  untrusted labels, never node indices. The model receives recognized text.
+  OCR takes precedence over automatic image attachment. The OCR frame stays
+  local even on a four-second recognition timeout. Explicit screenshots still
+  send images. Use `includeScreenshot=false` to suppress both implicit paths.
+- **Fast screen control model** applies a separate model and reasoning preference
+  to one main-chat task starting with `/screen `, for example `/screen 打开设置`.
+  The selected provider receives the conversation context, attachments and tool
+  outputs. A missing pinned model blocks that send. Ordinary chat and the
+  transparent assistant keep their existing model choices.
+- **Skill replay** is for explicit requests in an interactive chat. The host
+  checks device-control approval for saving, replaying and deleting. Pass
+  `saveAs` with three to five `steps`. Start with a package launch or package
+  wait. Use only unique exact button labels, scrolling and waits in that app.
+  A final wait must match an exact visible label in the same package. Only
+  verified flows are saved. Example arguments for `screen_actions` follow.
+
+```json
+{
+  "saveAs": "Open preferences",
+  "steps": [
+    {"action": "screen_wait", "waitForPackage": "com.example.shop"},
+    {"action": "screen_tap_text", "label": "Settings"},
+    {"action": "screen_wait", "waitForText": "Preferences"}
+  ]
+}
+```
+
+Request `screen_observe(listSkills=true)` alone to see names without reading the display. Pass only
+`{"replay":"Open preferences"}` or `{"forget":"Open preferences"}` to
+`screen_actions` to replay or remove a flow. Each replay locates buttons again.
+Ambiguous targets, incomplete trees and password pages stop execution. Skills
+store names, packages, labels and step options in private app storage per chat,
+up to 64 flows across chats. Avoid sensitive labels. Raw gestures, input text,
+screenshots and old observation indices cannot be recorded in a skill. Disabling
+replay clears all saved flows. Tool calls and results remain in chat history.
+
 ## Coordinates, Set-of-Mark & tool media
 
 - Coordinate tools (`screen_tap`, `screen_long_press`, `screen_swipe`, `screen_zoom`)

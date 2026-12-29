@@ -20,9 +20,12 @@ internal data class ScreenAction(
     val displayWidth: Int = 1080,
     val displayHeight: Int = 2400,
     val mayAutoCapture: Boolean = false,
+    val localOcr: LocalScreenOcr? = null,
     val targetEditor: ScreenNode? = null,
     val batchPackage: String? = null,
     val checkBatchFocus: Boolean = false,
+    val skillStep: Boolean = false,
+    val uniqueLabel: String? = null,
 ) {
     val writes get() = name !in READ_SCREEN_TOOLS
     fun number(key: String, default: Int = 0) = args[key]?.jsonPrimitive?.int ?: default
@@ -237,11 +240,31 @@ internal class ScreenController(
 
     private suspend fun executeSingleInBatch(action: ScreenAction, env: ToolEnv?): ToolResult = when (action.name) {
         "screen_wait" -> executeWait(action, env)
+        "screen_tap_text" -> tapUniqueLabel(action, env)
         "screen_tap_element", "screen_long_press_element", "screen_scroll" -> executeIndexedOrScroll(action, env, skipAfterAction = true)
         "screen_input_text" -> executeInputText(action, env, skipAfterAction = true)
         "screen_tap", "screen_long_press", "screen_swipe" -> executeCoordinateGesture(action, env, skipAfterAction = true)
         else -> executeStandard(action, env, skipAfterAction = true)
     }
+
+    private suspend fun tapUniqueLabel(action: ScreenAction, env: ToolEnv?): ToolResult {
+        val tree = collectSafely(SCREEN_NODE_LIMIT) ?: return staleTarget()
+        if (tree.packageName.isBlank() || action.batchPackage?.let { it != tree.packageName } == true) return staleTarget()
+        val label = action.text("label").trim()
+        val target = tree.uniqueButton(label) ?: return staleTarget()
+        val (dw, dh) = currentDisplayDimensions()
+        val snapshot = publishTree(tree, dw, dh)
+        return executeIndexedOrScroll(ScreenAction("screen_tap_element", buildJsonObject {
+            put("index", target.index)
+            put("observationId", snapshot.observationId)
+        }, uniqueLabel = label, skillStep = action.skillStep), env, skipAfterAction = true)
+    }
+
+    private fun CompactTreeResult.uniqueButton(label: String): IndexedScreenNode? =
+        if (truncated || containsPassword) null else kept.singleOrNull { (_, n) ->
+            n.packageName == packageName && n.visible && n.enabled && !n.editable && !n.password &&
+                (n.clickable || n.clickBounds != null) && (n.text.trim() == label || n.description.trim() == label)
+        }
 
     private suspend fun collectSafely(maxNodes: Int): CompactTreeResult? = try {
         treeCollector?.invoke(maxNodes)
@@ -255,6 +278,7 @@ internal class ScreenController(
         if (!action.checkBatchFocus && action.batchPackage == null) return true
         val tree = collectSafely(SCREEN_NODE_LIMIT) ?: return false
         if (tree.packageName.isBlank() || action.batchPackage != null && tree.packageName != action.batchPackage) return false
+        if (action.skillStep && (tree.containsPassword || tree.truncated)) return false
         if (!action.checkBatchFocus) return true
         val editor = tree.kept.singleOrNull { it.node.focused && it.node.editable }?.node ?: return false
         return editor.packageName == tree.packageName && !editor.password && editor.enabled && editor.visible
@@ -267,6 +291,7 @@ internal class ScreenController(
             return ToolResult("screen_actions requires at least 1 step.", isError = true, effect = ToolEffect.NONE)
         }
         val beforeBatch = latestSnapshot.get()
+        val skillPackage = action.optionalText("skillPackage")
         var expectedPackage = beforeBatch?.packageName?.takeIf { it.isNotBlank() }
         val firstAction = steps.first().jsonObject.getValue("action").jsonPrimitive.content
         // A raw tap can open another app. Bind subsequent writes even without an earlier observation.
@@ -292,7 +317,9 @@ internal class ScreenController(
                 stepObj.forEach { (k, v) ->
                     if (k != "action" && k != "delayAfterMs") put(k, v)
                 }
-                if (subName == "screen_wait" && lastAction?.name == "app_launch" &&
+                if (subName == "screen_wait" && skillPackage != null) {
+                    put("waitForPackage", skillPackage)
+                } else if (subName == "screen_wait" && lastAction?.name == "app_launch" &&
                     "waitForText" in stepObj && "waitForPackage" !in stepObj) {
                     put("waitForPackage", lastAction.text("packageName"))
                 }
@@ -308,10 +335,11 @@ internal class ScreenController(
                     else -> expectedPackage
                 },
                 checkBatchFocus = checkFocus,
+                skillStep = skillPackage != null,
             )
             val stepRes = executeSingleInBatch(subAction, env)
             val stepData = stepRes.structured as? JsonObject
-            val waitMissed = subName == "screen_wait" && stepData?.get("matched") != JsonPrimitive(true)
+            val waitMissed = subName == "screen_wait" && !stepRes.isError && stepData?.get("matched") != JsonPrimitive(true)
             val submitFailed = subName == "screen_input_text" && subAction.boolean("submit") &&
                 stepData?.get("submitted") == JsonPrimitive(false)
             val unknown = subAction.writes && (stepRes.effect == ToolEffect.UNKNOWN || stepRes.effect == null)
@@ -588,7 +616,9 @@ internal class ScreenController(
         currentCoroutineContext().ensureActive()
         val (width, height) = currentDisplayDimensions()
         if (old !== latestSnapshot.get()) return null
-        return old.confirmTarget(original, fresh, width, height)
+        val confirmed = old.confirmTarget(original, fresh, width, height) ?: return null
+        if (action.uniqueLabel != null && fresh.uniqueButton(action.uniqueLabel)?.node != confirmed) return null
+        return confirmed
     }
 
     private suspend fun prepareGesture(action: ScreenAction): ScreenAction? {
@@ -733,11 +763,15 @@ internal class ScreenController(
         val autoCapture = action.mayAutoCapture && env?.unattended == false && includeTree &&
             "includeScreenshot" !in action.args && treeResult != null && treeResult.kept.isEmpty() &&
             !treeResult.truncated && !treeResult.containsPassword && accessibility.ready
+        val reader = action.localOcr?.takeIf {
+            env?.unattended == false && treeResult?.needsLocalText() == true && accessibility.ready &&
+                "includeScreenshot" !in action.args
+        }
         var captureResult: ToolResult? = null
-        if (includeScreenshot || autoCapture) {
-            val marks = if (annotate && snapshot != null) snapshot.nodes else emptyList()
+        if (includeScreenshot || autoCapture || reader != null) {
+            val marks = if (includeScreenshot && annotate && snapshot != null) snapshot.nodes else emptyList()
             val captureAction = ScreenAction("screen_capture", buildJsonObject {}, annotateNodes = marks, displayWidth = dw, displayHeight = dh)
-            captureResult = if (autoCapture) {
+            captureResult = if (autoCapture || reader != null) {
                 // An implicit screenshot may only use the current display backend.
                 try {
                     visibility?.beforeCapture()
@@ -763,10 +797,26 @@ internal class ScreenController(
         val captureJson = captureResult?.structured as? JsonObject
         val protected = captureJson?.get("protectedBlackScreen") == JsonPrimitive(true) ||
             captureJson?.get("protectedDisplay") == JsonPrimitive(true)
-        val media = if (autoCapture && (protected || captureResult?.isError == true)) emptyList()
-            else captureResult?.content.orEmpty()
+        val localImage = (captureResult?.content?.singleOrNull() as? ToolContent.Media)
+            ?.takeIf { !protected && !captureResult.isError && it.kind == ToolMediaKind.IMAGE }
+        if ((reader != null || autoCapture) && localImage != null) {
+            val current = collectSafely(maxNodes)
+            if (current == null || current.truncated || current.containsPassword || treeResult == null ||
+                current.packageName != treeResult.packageName || current.kept != treeResult.kept ||
+                currentDisplayDimensions() != (dw to dh)) return staleTarget()
+        }
         val origW = captureJson?.get("originalWidth")?.jsonPrimitive?.intOrNull ?: dw
         val origH = captureJson?.get("originalHeight")?.jsonPrimitive?.intOrNull ?: dh
+        val recognized = if (reader == null || localImage == null) null else try {
+            withTimeoutOrNull(4_000) { reader.read(localImage.bytes, origW, origH) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+        // A frame taken only for OCR must never enter the session or the provider request.
+        val media = if (includeScreenshot || (autoCapture && reader == null && localImage != null))
+            captureResult?.content.orEmpty() else emptyList()
         val nodesJson = treeResult?.json?.get("nodes") ?: snapshot?.let { snap ->
             compactScreenTreeWithNodes(snap.nodes.map { it.node }, snap.truncated, maxNodes, snap.observationId).json["nodes"]
         } ?: JsonArray(emptyList())
@@ -783,9 +833,12 @@ internal class ScreenController(
                 put("nodes", nodesJson)
                 put("truncated", snapshot?.truncated ?: false)
             }
+            if (reader != null && !protected) {
+                if (recognized == null) put("ocrUnavailable", true) else put("ocrLines", recognized)
+            }
             if (autoCapture) put("autoScreenshot", media.isNotEmpty())
             if (captureResult?.isError == true) put("screenshotUnavailable", true)
-            if ((includeScreenshot || autoCapture) && captureJson != null) {
+            if ((includeScreenshot || autoCapture || reader != null) && captureJson != null) {
                 captureJson["width"]?.let { put("imageWidth", it) }
                 captureJson["height"]?.let { put("imageHeight", it) }
                 captureJson["annotated"]?.let { put("annotated", it) }
@@ -819,8 +872,12 @@ internal class ScreenController(
         var latest: ScreenObservationSnapshot? = null
         while (true) {
             currentCoroutineContext().ensureActive()
-            latest = collectLightweightObservation(dw, dh)
-            if (latest != null && matchesWaitCondition(latest, waitText, waitPkg)) {
+            latest = if (action.skillStep) {
+                val tree = collectSafely(SCREEN_NODE_LIMIT)
+                if (tree != null && (tree.containsPassword || tree.truncated)) return staleTarget()
+                tree?.let { publishTree(it, dw, dh) }
+            } else collectLightweightObservation(dw, dh)
+            if (latest != null && matchesWaitCondition(latest, waitText, waitPkg, action.skillStep)) {
                 return buildWaitResult(true, System.nanoTime() / 1_000_000L - start, latest, waitText, waitPkg)
             }
             val elapsed = System.nanoTime() / 1_000_000L - start
@@ -835,12 +892,16 @@ internal class ScreenController(
         snap: ScreenObservationSnapshot,
         waitText: String?,
         waitPkg: String?,
+        exact: Boolean,
     ): Boolean {
         val pkgOk = waitPkg == null || snap.packageName == waitPkg
         val textOk = waitText == null || snap.nodes.any { (_, n) ->
-            !n.password && (n.text.contains(waitText, ignoreCase = true) ||
-                n.description.contains(waitText, ignoreCase = true) ||
-                n.hint.contains(waitText, ignoreCase = true))
+            !n.password && if (exact) {
+                n.packageName == waitPkg && !n.editable && (n.text.trim() == waitText || n.description.trim() == waitText)
+            } else {
+                n.text.contains(waitText, ignoreCase = true) || n.description.contains(waitText, ignoreCase = true) ||
+                    n.hint.contains(waitText, ignoreCase = true)
+            }
         }
         return pkgOk && textOk
     }

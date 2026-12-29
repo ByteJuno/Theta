@@ -37,8 +37,8 @@ internal fun ProviderCatalog.quickRoute(): ChatModelRoute? {
 }
 
 /** Only identifiers are persisted. Both settings and quick windows observe this same instance. */
-internal class QuickChatModels(context: Context) {
-    private val store = context.getSharedPreferences("quick_chat_model", Context.MODE_PRIVATE)
+internal class QuickChatModels(context: Context, storeName: String = "quick_chat_model") {
+    private val store = context.getSharedPreferences(storeName, Context.MODE_PRIVATE)
     private val mutable = MutableStateFlow(read())
     val choice = mutable.asStateFlow()
     private fun read(): QuickModelChoice {
@@ -57,4 +57,12 @@ internal class QuickChatModels(context: Context) {
         mutable.value = next
         return next
     }
+}
+
+/** The main composer opts into this per-run route only with an explicit command. */
+internal fun QuickModelChoice.forScreenTask(text: String, quickWindow: Boolean): QuickModelChoice? {
+    if (quickWindow || model == null && effort == QuickModelChoice.CONFIGURED) return null
+    val input = text.trimStart()
+    return takeIf { input.startsWith("/screen") && input.getOrNull(7)?.isWhitespace() == true &&
+        input.drop(8).isNotBlank() }
 }

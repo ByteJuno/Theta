@@ -1,0 +1,12 @@
+<resources>
+    <string name="screen_local_text">On-device text recognition</string>
+    <string name="screen_local_text_hint">When few labels are available, read Chinese and Latin text from a local screenshot. Recognized text is shared with the chat model.</string>
+    <string name="screen_recipes">Screen skill replay</string>
+    <string name="screen_recipes_hint">Ask to save and replay short flows in this chat. App names and labels stay on this device. Turning this off clears all saved screen skills.</string>
+    <string name="screen_fast_model">Fast screen control model</string>
+    <string name="screen_fast_model_hint">In the main chat, start a request with /screen and a space to use this model for one task. It receives chat history and tool results, including any screenshots.</string>
+    <string name="screen_fast_model_missing">The selected screen model is unavailable. Choose another model in Screen control settings.</string>
+    <string name="screen_skill_save">Save verified screen steps in this chat as %1$s</string>
+    <string name="screen_skill_play">Replay screen skill %1$s in %2$s</string>
+    <string name="screen_skill_forget">Delete screen skill %1$s from this chat</string>
+</resources>
