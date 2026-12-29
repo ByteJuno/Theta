@@ -1,0 +1,20 @@
+<resources>
+    <string name="story_memory">Character memory</string>
+    <string name="story_memory_get">Read character memory</string>
+    <string name="story_memory_write">Edit character memory</string>
+    <string name="story_memory_share">Share across stories</string>
+    <string name="story_memory_hint">When enabled, stories with this card send this memory to the selected model. Tool edits require approval. Personal memory stays separate.</string>
+    <string name="story_memory_delete_notice">Deleting the card also clears its shared memory.</string>
+    <string name="story_memory_search">Find in memory</string>
+    <string name="story_memory_count">%1$d / 8000 characters · %2$d / 300 lines</string>
+    <string name="story_memory_found">Line %1$d · %2$s</string>
+    <string name="story_memory_none">No matching lines</string>
+    <string name="story_memory_title">%1$s · Character memory</string>
+    <string name="story_memory_clear">Clear memory</string>
+    <string name="story_memory_confirm">Clear shared memory and turn sharing off? Existing conversations are kept.</string>
+    <string name="story_memory_export">Export saved text</string>
+    <string name="story_memory_exported">Character memory exported</string>
+    <string name="story_memory_save">Save changes</string>
+    <string name="story_memory_conflict">Memory changed. Copy your edits before reopening.</string>
+    <string name="story_memory_invalid">Check the length, line count and unsupported characters.</string>
+</resources>

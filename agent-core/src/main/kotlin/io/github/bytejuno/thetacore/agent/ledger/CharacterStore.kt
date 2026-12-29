@@ -12,6 +12,10 @@ internal fun createCharacterSchema(db: SQLiteConnection) {
         id TEXT PRIMARY KEY NOT NULL, revision INTEGER NOT NULL, favorite INTEGER NOT NULL,
         updated INTEGER NOT NULL, card TEXT NOT NULL, portrait BLOB
     ) WITHOUT ROWID""")
+    db.execute("""CREATE TABLE IF NOT EXISTS character_memory(
+        character_id TEXT PRIMARY KEY NOT NULL REFERENCES local_characters(id) ON DELETE CASCADE,
+        revision INTEGER NOT NULL, enabled INTEGER NOT NULL, content TEXT NOT NULL
+    ) WITHOUT ROWID""")
     // Keep the last card separately so deletion from the library never changes the meaning of a chat.
     db.execute("""CREATE TABLE IF NOT EXISTS character_chats(
         session_id TEXT PRIMARY KEY NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
@@ -81,6 +85,38 @@ private fun characterField(value: String, limit: Int, singleLine: Boolean = fals
     require(value.none { it.isISOControl() && (singleLine || it !in "\n\r\t") })
 }
 
+data class CharacterMemory(val characterId: String, val revision: Long = 0, val enabled: Boolean = false,
+    val content: String = "") {
+    fun linesMatching(query: String) = content.lineSequence().mapIndexedNotNull { i, line ->
+        if (line.contains(query.trim(), ignoreCase = true)) (i + 1) to line else null
+    }.toList()
+
+    fun edited(mode: String, text: String, start: Int? = null, end: Int? = null): String {
+        require(enabled && !text.contains('\r'))
+        val lines = content.lines()
+        val result = when (mode) {
+            "append" -> {
+                require(start == null && end == null && text.isNotBlank())
+                if (content.isBlank()) text else content + "\n" + text
+            }
+            "replace_range" -> {
+                require(start != null && end != null && start in 1..lines.size && end in start..lines.size)
+                (lines.take(start - 1) + (if (text.isEmpty()) emptyList() else text.lines()) + lines.drop(end)).joinToString("\n")
+            }
+            else -> error("Invalid character memory edit")
+        }
+        return result.also { validate(it) }
+    }
+
+    companion object {
+        const val LIMIT = 8000
+        fun validate(text: String) {
+            characterField(text, LIMIT)
+            require(text.count { it == '\n' } < 300 && !text.contains('\r'))
+        }
+    }
+}
+
 data class LocalCharacter(val id: String, val revision: Long, val card: CharacterCard, val favorite: Boolean,
     val updated: Long, val hasPortrait: Boolean = false)
 
@@ -115,6 +151,29 @@ class CharacterStore internal constructor(private val db: AgentDatabase) {
                 q.getLong(3), q.getLong(4) != 0L)
         }
     }
+    fun memory(id: String): CharacterMemory? = db.access {
+        db.connection.prepare("""SELECT m.revision,m.enabled,m.content FROM local_characters AS c
+            LEFT JOIN character_memory AS m ON m.character_id=c.id WHERE c.id=?""").use { q ->
+            q.bindText(1, id)
+            if (!q.step()) null else if (q.isNull(0)) CharacterMemory(id)
+            else CharacterMemory(id, q.getLong(0), q.getLong(1) != 0L, q.getText(2))
+        }
+    }
+
+    fun saveMemory(expected: CharacterMemory, enabled: Boolean, content: String): CharacterMemory? = db.access {
+        CharacterMemory.validate(content)
+        if (memory(expected.characterId) != expected) return@access null
+        val next = expected.copy(revision = expected.revision + 1, enabled = enabled, content = content)
+        db.transaction {
+            db.connection.prepare("""INSERT OR REPLACE INTO character_memory(character_id,revision,enabled,content)
+                VALUES(?,?,?,?)""").use { q ->
+                q.bindText(1, next.characterId); q.bindLong(2, next.revision)
+                q.bindLong(3, if (next.enabled) 1L else 0L); q.bindText(4, next.content); q.step()
+            }
+        }
+        next
+    }
+
     fun portrait(id: String): ByteArray? = db.access {
         db.connection.prepare("SELECT portrait FROM local_characters WHERE id=? AND length(portrait) BETWEEN 1 AND 262144").use { q ->
             q.bindText(1, id)

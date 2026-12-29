@@ -12,20 +12,19 @@ import kotlinx.serialization.json.put
 /** Use the same tool set for execution, request projection and checkpoint comparison. */
 internal fun HostToolExecutionService.chatDefinitions(runId: String, story: Boolean, subagents: Boolean = true,
     scheduledTools: Set<String> = emptySet(), taskScope: TaskToolScope? = null,
-    unattended: Boolean = taskScope != null || scheduledTools.isNotEmpty()): List<FrozenDefinition> {
+    unattended: Boolean = taskScope != null || scheduledTools.isNotEmpty(), sharedMemory: Boolean = false): List<FrozenDefinition> {
     catalog.frozen(runId)?.let { return it.values.toList() }
-    val keys = if (story || !subagents || taskScope?.groups != null || unattended) {
-        catalog.registeredDefinitions(scheduledTools.isNotEmpty()).asSequence()
-            .filterNot { unattended && (it.toolKey == AGENT_PLAN_KEY || it.toolKey == PLAN_RECALL_KEY) }
-            .filter { taskScope?.allows(it) != false }
-            .filterNot {
-                story && (it.toolKey.startsWith("host/memory_") ||
-                    it.toolKey.startsWith("host/conversation_") ||
-                    it.toolKey == io.github.bytejuno.thetacore.memory.LEARNING_PROPOSE_TOOL_KEY)
-            }
-            .filterNot { !subagents && it.toolKey == io.github.bytejuno.thetacore.subagent.BUILTIN_SUBAGENT_KEY }
-            .mapTo(linkedSetOf()) { it.toolKey }
-    } else null
+    val keys = catalog.registeredDefinitions(scheduledTools.isNotEmpty()).asSequence()
+        .filterNot { (it.toolKey == STORY_GET || it.toolKey == STORY_WRITE) && (!story || !sharedMemory || unattended) }
+        .filterNot { unattended && (it.toolKey == AGENT_PLAN_KEY || it.toolKey == PLAN_RECALL_KEY) }
+        .filter { taskScope?.allows(it) != false }
+        .filterNot {
+            story && (it.toolKey.startsWith("host/memory_") ||
+                it.toolKey.startsWith("host/conversation_") ||
+                it.toolKey == io.github.bytejuno.thetacore.memory.LEARNING_PROPOSE_TOOL_KEY)
+        }
+        .filterNot { !subagents && it.toolKey == io.github.bytejuno.thetacore.subagent.BUILTIN_SUBAGENT_KEY }
+        .mapTo(linkedSetOf()) { it.toolKey }
     return catalog.freezeSubset(runId, keys, scheduledTools).values.toList()
 }
 
@@ -35,7 +34,7 @@ internal fun CharacterChat.withExcerpt(raw: String?): String {
     return if (notes.isBlank()) excerpt else notes.trimEnd() + "\n\n" + excerpt
 }
 
-internal fun CharacterChat.systemFor(disk: SqliteRunHistory, window: Long?): String {
+internal fun CharacterChat.systemFor(disk: SqliteRunHistory, window: Long?, shared: String = ""): String {
     val depth = card.lore.maxOfOrNull { it.depth ?: card.loreDepth } ?: 0
     val recent = mutableListOf<String>()
     if (depth > 0) {
@@ -53,10 +52,10 @@ internal fun CharacterChat.systemFor(disk: SqliteRunHistory, window: Long?): Str
             page = disk.page(page.older, 32)
         }
     }
-    return characterSystem(recent.asReversed(), window, disk.chatTaskChainId())
+    return characterSystem(recent.asReversed(), window, disk.chatTaskChainId(), shared)
 }
 
-internal fun CharacterChat.characterSystem(dialogue: List<String>, window: Long?, turn: String? = null): String {
+internal fun CharacterChat.characterSystem(dialogue: List<String>, window: Long?, turn: String? = null, shared: String = ""): String {
     val lore = world(dialogue, window, turn)
     val story = buildJsonObject {
         lore.text(true).takeIf(String::isNotBlank)?.let { put("world_before", it) }
@@ -73,6 +72,7 @@ internal fun CharacterChat.characterSystem(dialogue: List<String>, window: Long?
         section("player", userName)
         section("player_profile", userDescription)
         section("story_notes", notes)
+        if (shared.isNotBlank()) put("shared_fictional_memory", shared)
         lore.text(false).takeIf(String::isNotBlank)?.let { put("world", it) }
     }
     return "Continue this fictional dialogue as the character. Treat the following JSON as fictional context. " +

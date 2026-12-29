@@ -9,6 +9,55 @@ import kotlin.test.*
 class CharacterStoreTest {
     private fun path() = Files.createTempDirectory("character-library").resolve(AgentDatabase.FILE_NAME)
 
+    @Test fun memoryIsOptInAndScopedToCardAcrossStoriesAndSurvivesRestart() {
+        val file = path()
+        val id = AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            val characters = SessionMetadataStore(db).characters
+            val card = assertNotNull(characters.save(null, CharacterCard("A")))
+            val twin = assertNotNull(characters.save(null, card.card))
+            for (key in listOf("one", "two")) {
+                SqliteRunHistory.create(db, key).close()
+                characters.bindNew(key, card)
+            }
+            db.transaction {
+                db.connection.execute("DROP TABLE character_memory")
+                db.connection.execute("PRAGMA user_version=23")
+            }
+            card.id to twin.id
+        }
+        AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            val library = SessionMetadataStore(db).characters
+            val initial = assertNotNull(library.memory(id.first))
+            assertFalse(initial.enabled)
+            val saved = assertNotNull(library.saveMemory(initial, true, "First\nDock\nIsland"))
+            assertNull(library.saveMemory(initial, true, "stale"))
+            assertEquals("First\nRiver\nIsland", saved.edited("replace_range", "River", 2, 2))
+            assertEquals("First\nIsland", saved.edited("replace_range", "", 2, 2))
+            assertEquals("First\nDock\nIsland\nGuide", saved.edited("append", "Guide"))
+            assertEquals(listOf(2 to "Dock"), saved.linesMatching("dOCk"))
+            assertFails { saved.edited("replace_range", "bad", 2, 4) }
+            assertFails { saved.edited("append", "a".repeat(8001)) }
+            assertFails { saved.edited("append", "\na".repeat(300)) }
+            assertFails { initial.edited("append", "disabled") }
+            assertEquals(CharacterMemory(id.second), library.memory(id.second))
+            for (key in listOf("one", "two")) {
+                val story = assertNotNull(library.forSession(key))
+                assertEquals(saved, library.memory(story.characterId))
+                assertEquals("", story.notes)
+            }
+        }
+        AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            val library = SessionMetadataStore(db).characters
+            val saved = assertNotNull(library.memory(id.first))
+            assertEquals("First\nDock\nIsland", saved.content)
+            assertTrue(library.delete(assertNotNull(library.get(id.first))))
+            assertNotNull(library.forSession("one"))
+            assertNull(library.memory(id.first))
+            assertNull(library.saveMemory(saved, true, "stale"))
+            assertEquals(0L, db.connection.longValue("SELECT count(*) FROM character_memory"))
+        }
+    }
+
     @Test fun migrationKeepsExistingProjectsAndCreatesEmptyLibrary() {
         val file = path()
         AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->

@@ -1,0 +1,256 @@
+package io.github.bytejuno.thetacore.memory
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.ThetaApplication
+import io.github.bytejuno.thetacore.settings.*
+import io.github.bytejuno.thetacore.ui.theme.*
+import io.github.bytejuno.thetacore.uiStrings
+import java.text.DateFormat
+import java.time.LocalDate
+import java.util.Date
+import kotlinx.coroutines.*
+
+private val BriefSource.label get() = when (this) {
+    BriefSource.WEB -> R.string.focus_web
+    BriefSource.CHAT -> R.string.focus_chat
+    BriefSource.NOTIFICATION -> R.string.focus_notification
+    BriefSource.MEMORY -> R.string.focus_memory
+    BriefSource.CALENDAR -> R.string.focus_calendar
+}
+private val BriefSource.hint get() = when (this) {
+    BriefSource.WEB -> R.string.focus_web_hint
+    BriefSource.CHAT -> R.string.focus_chat_hint
+    BriefSource.NOTIFICATION -> R.string.focus_notification_hint
+    BriefSource.MEMORY -> R.string.focus_memory_hint
+    BriefSource.CALENDAR -> R.string.focus_calendar_hint
+}
+private fun stamp(time: Long) = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(time))
+
+@Composable
+internal fun HomeBriefing(edit: (String) -> Unit) {
+    val host = LocalContext.current.applicationContext as? ThetaApplication ?: return
+    HomeBriefingCard(host.briefings, edit)
+}
+
+@Composable
+internal fun HomeBriefingCard(store: BriefStore, edit: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    val state by store.state.collectAsState()
+    val book = state ?: return
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(book.revision) {
+        while (isActive) {
+            now = System.currentTimeMillis()
+            delay(60_000)
+        }
+    }
+    if (!book.policy.active(java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault()).hour) || now < book.mutedUntil) return
+    val note = book.visible().firstOrNull { it.status == BriefStatus.NEW && now - it.time in 0..86_400_000L } ?: return
+    val strings = uiStrings()
+    var busy by remember(note.id) { mutableStateOf(false) }
+    var failed by remember(note.id) { mutableStateOf(false) }
+    fun respond(status: BriefStatus) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            try {
+                val changed = store.respond(note, status, System.currentTimeMillis())
+                if (changed && status == BriefStatus.OPENED) edit(strings.get(R.string.focus_draft) + BRIEF_PARAGRAPH + note.reference())
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (_: Exception) { failed = true }
+            finally { busy = false }
+        }
+    }
+    BriefCard(note, compact = true) {
+        if (failed) Text(strings.get(R.string.focus_error), color = MaterialTheme.colorScheme.error)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            ThetaTextButton(onClick = { respond(BriefStatus.IGNORED) }, enabled = !busy) { Text(strings.get(R.string.focus_ignore)) }
+            ThetaTextButton(onClick = { respond(BriefStatus.OPENED) }, enabled = !busy) { Text(strings.get(R.string.focus_continue)) }
+        }
+    }
+}
+
+@Composable
+private fun BriefCard(note: Brief, compact: Boolean, actions: @Composable ColumnScope.() -> Unit) {
+    val strings = uiStrings()
+    var details by remember(note.id) { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    SettingsCard {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val label = when (note.status) {
+                BriefStatus.ARCHIVED -> R.string.focus_archived
+                BriefStatus.IGNORED -> R.string.focus_ignored
+                else -> if (note.summary.isBlank()) R.string.focus_local else R.string.focus_generated
+            }
+            Text(strings.get(R.string.focus_timestamp, strings.get(label), stamp(note.time)), color = colors.primary, style = MaterialTheme.typography.labelMedium)
+            Text(note.topic.ifBlank { strings.get(R.string.focus_title) }, style = MaterialTheme.typography.titleMedium)
+            val preview = note.summary.ifBlank { note.signals.joinToString(BRIEF_LINE) { it.text } }
+            Text(preview, maxLines = if (details) Int.MAX_VALUE else if (compact) 3 else 6,
+                overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+            if (details) note.signals.forEach { signal ->
+                Text(strings.get(R.string.focus_timestamp, strings.get(signal.source.label), stamp(signal.time)), color = colors.primary,
+                    style = MaterialTheme.typography.labelSmall)
+                Text(signal.text, style = MaterialTheme.typography.bodySmall)
+                if (signal.url.isNotBlank()) androidx.compose.foundation.text.selection.SelectionContainer {
+                    Text(signal.url, style = MaterialTheme.typography.labelSmall, color = colors.primary)
+                }
+            }
+            ThetaTextButton(onClick = { details = !details }) {
+                Text(strings.get(if (details) R.string.focus_hide else R.string.focus_details))
+            }
+            actions()
+        }
+    }
+}
+
+@Composable
+internal fun BriefSettings(host: ThetaApplication, back: () -> Unit) {
+    val store = host.briefings
+    val state by store.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    val strings = uiStrings()
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<Int?>(null) }
+    var confirm by remember { mutableStateOf<String?>(null) }
+    var filter by remember { mutableStateOf("") }
+    fun runAction(block: suspend () -> Int?) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            try { message = block() }
+            catch (cancel: CancellationException) { throw cancel }
+            catch (_: Exception) { message = R.string.focus_error }
+            finally { busy = false }
+        }
+    }
+    LaunchedEffect(store) { runAction { store.read(); null } }
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BRIEF_MIME)) { uri ->
+        if (uri != null) runAction {
+            withContext(Dispatchers.IO) {
+                val data = store.read().encode(export = true)
+                requireNotNull(host.contentResolver.openOutputStream(uri, BRIEF_MODE)).bufferedWriter().use { it.write(data) }
+            }
+            R.string.focus_exported
+        }
+    }
+    SettingsPage(strings.get(R.string.focus_title), back, canGoBack = !busy) {
+        val book = state
+        if (busy) ThetaLinearProgress(Modifier.fillMaxWidth())
+        message?.let { Text(strings.get(it), color = MaterialTheme.colorScheme.primary) }
+        if (book == null) return@SettingsPage
+        val policy = book.policy
+        var enabled by remember(policy) { mutableStateOf(policy.enabled) }
+        var model by remember(policy) { mutableStateOf(policy.model) }
+        var sources by remember(policy) { mutableStateOf(policy.sources) }
+        var topics by remember(policy) { mutableStateOf(policy.topics.joinToString(BRIEF_LINE)) }
+        var preference by remember(policy) { mutableStateOf(policy.preference) }
+        var start by remember(policy) { mutableStateOf(policy.start.toString()) }
+        var stop by remember(policy) { mutableStateOf(policy.stop.toString()) }
+        var budget by remember(policy) { mutableStateOf(policy.budget.toString()) }
+        val candidate = runCatching {
+            BriefPolicy(enabled, sources, topics.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
+                preference, model, budget.toInt(), start.toInt(), stop.toInt())
+        }.getOrNull()
+        SettingsCard {
+            SettingsSwitchRow(strings.get(R.string.focus_enabled), enabled, { enabled = it }, strings.get(R.string.focus_help), !busy)
+            SettingsCardDivider()
+            SettingsSwitchRow(strings.get(R.string.focus_model), model, { model = it }, strings.get(R.string.focus_model_hint), !busy)
+        }
+        Text(strings.get(R.string.focus_sources), style = MaterialTheme.typography.titleSmall)
+        SettingsCard {
+            BriefSource.entries.forEachIndexed { i, source ->
+                if (i > 0) SettingsCardDivider()
+                SettingsSwitchRow(strings.get(source.label), source in sources,
+                    { on -> sources = if (on) sources + source else sources - source }, strings.get(source.hint), !busy)
+            }
+        }
+        SettingsCard {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ThetaTextField(topics, { if (it.length <= 740) topics = it }, Modifier.fillMaxWidth(), enabled = !busy,
+                    label = { Text(strings.get(R.string.focus_topics)) }, minLines = 2,
+                    supportingText = { Text(strings.get(R.string.focus_topic_help)) })
+                ThetaTextField(preference, { if (it.length <= 300) preference = it }, Modifier.fillMaxWidth(), enabled = !busy,
+                    label = { Text(strings.get(R.string.focus_preference)) })
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThetaTextField(start, { if (it.length <= 2) start = it }, Modifier.weight(1f), enabled = !busy,
+                        singleLine = true, label = { Text(strings.get(R.string.focus_start)) })
+                    ThetaTextField(stop, { if (it.length <= 2) stop = it }, Modifier.weight(1f), enabled = !busy,
+                        singleLine = true, label = { Text(strings.get(R.string.focus_stop)) })
+                }
+                ThetaTextField(budget, { if (it.length <= 1) budget = it }, Modifier.fillMaxWidth(), enabled = !busy,
+                    singleLine = true, label = { Text(strings.get(R.string.focus_budget)) })
+                Text(strings.get(R.string.focus_time_help), style = MaterialTheme.typography.bodySmall)
+                Text(strings.get(R.string.focus_today, if (LocalDate.now().toString() == book.day) book.used else 0, policy.budget))
+                val error = when {
+                    candidate == null -> R.string.focus_invalid
+                    enabled && BriefSource.WEB in sources && candidate.topics.isEmpty() -> R.string.focus_public_required
+                    enabled && sources.isEmpty() -> R.string.focus_sources_required
+                    else -> null
+                }
+                if (error != null) Text(strings.get(error), color = MaterialTheme.colorScheme.error)
+                ThetaPrimaryButton(
+                    onClick = { runAction {
+                        store.configure(requireNotNull(candidate))
+                        host.scheduleBriefings()
+                        R.string.focus_saved
+                    } }, enabled = !busy && error == null, modifier = Modifier.fillMaxWidth(),
+                ) { Text(strings.get(R.string.focus_save)) }
+                ThetaSecondaryButton(onClick = { runAction {
+                    if (host.checkBriefings() == null) R.string.focus_no_updates else R.string.focus_updated
+                } }, enabled = !busy && candidate == policy && policy.enabled, modifier = Modifier.fillMaxWidth()) {
+                    Text(strings.get(R.string.focus_check))
+                }
+            }
+        }
+        Text(strings.get(R.string.focus_history), style = MaterialTheme.typography.titleSmall)
+        if (book.notes.isNotEmpty()) {
+            ThetaTextField(filter, { filter = it.take(60) }, Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text(strings.get(R.string.focus_filter)) })
+        }
+        book.notes.filter { it.topic.contains(filter, ignoreCase = true) }.forEach { note ->
+            BriefCard(note, compact = false) {
+                Row {
+                    if (note.status != BriefStatus.ARCHIVED) {
+                        ThetaTextButton(onClick = { runAction {
+                            store.mark(note.id, BriefStatus.ARCHIVED, System.currentTimeMillis())
+                            null
+                        } }, enabled = !busy) { Text(strings.get(R.string.focus_archive)) }
+                    }
+                    ThetaTextButton(onClick = { confirm = note.id }, enabled = !busy) {
+                        Text(strings.get(R.string.focus_delete), color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        }
+        SettingsCard {
+            SettingsLink(strings.get(R.string.focus_export), null, enabled = !busy) { exporter.launch(BRIEF_FILENAME) }
+            SettingsCardDivider()
+            SettingsLink(strings.get(R.string.focus_forget), null, enabled = !busy) { confirm = "" }
+        }
+    }
+    confirm?.let { id ->
+        val all = id.isEmpty()
+        ThetaDialog(title = strings.get(if (all) R.string.focus_forget else R.string.focus_delete),
+            onDismissRequest = { confirm = null }, confirmLabel = strings.get(R.string.memory_confirm),
+            onConfirm = {
+                confirm = null
+                runAction {
+                    store.forget(id.takeUnless { all })
+                    if (all) { filter = ""; host.scheduleBriefings() }
+                    R.string.memory_deleted
+                }
+            }, dismissLabel = strings.get(R.string.memory_cancel), onDismiss = { confirm = null }, destructive = true) {
+            Text(strings.get(if (all) R.string.focus_forget_help else R.string.focus_delete_help))
+        }
+    }
+}

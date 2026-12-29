@@ -260,6 +260,9 @@ internal fun ChatWelcome(access: ChatModelAccess, actions: ChatUiActions, compac
             ProjectWelcome(project, compact, actions.openProjectFiles, actions.openProjectTerminal, actions.saveProject)
         } else {
             WelcomeHeader(compact, active)
+            if (showSuggestions && project == null && !active && !compact) {
+                io.github.bytejuno.thetacore.memory.HomeBriefing(actions.edit)
+            }
         }
         if (access != ChatModelAccess.READY) {
             val connect = access == ChatModelAccess.CONNECT
