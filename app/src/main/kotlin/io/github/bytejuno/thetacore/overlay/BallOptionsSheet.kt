@@ -181,7 +181,7 @@ internal fun BallOptionsSheet(initial: BallOptions, items: List<QuickWorkflowPre
                 }
                 SettingsHintText(strings.get(R.string.ball_long))
                 SettingsHintText(strings.get(R.string.ball_double))
-                HorizontalDivider(color = colors.outlineVariant)
+                ThetaDivider()
                 val idle = strings.get(R.string.ball_idle, draft.idleOpacity)
                 Text(idle, style = MaterialTheme.typography.titleMedium)
                 ThetaSlider(draft.idleOpacity.toFloat(), { draft = draft.copy(idleOpacity = it.roundToInt()) },
