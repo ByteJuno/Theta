@@ -19,6 +19,12 @@ class CalendarServiceTest {
         override fun event(id: Long) = rows[id]
         override fun instances(start: Long, end: Long, limit: Int, filter: String) =
             rows.values.filter { it.start < end && it.end > start && it.title.contains(filter) }.take(limit)
+        override fun search(query: AgendaSearch) = AgendaPage(query).apply {
+            rows.values.filter { row ->
+                row.start < query.end && row.end > query.start &&
+                    listOf(row.title, row.location, row.description).any { it.contains(query.keyword, true) }
+            }.forEach(::add)
+        }.rows()
         override fun apply(changes: List<Change>) = changes.map { change ->
             check(!fail)
             val before = change.before
@@ -59,7 +65,11 @@ class CalendarServiceTest {
         assertEquals(today.last + 1, tomorrow.first)
         assertEquals(today.first, displayInstant(Instant.parse("2025-03-09T00:00:00Z").toEpochMilli(), true, clock.zone))
         rejected { agendaWindow(json("""{"day":"today","start_ms":1,"end_ms":10}"""), clock) }
-        rejected { agendaWindow(json("""{"start_ms":1,"end_ms":9999999999}"""), clock) }
+        val yearEnd = 1L + 366 * ONE_DAY_MS
+        val accepted = agendaWindow(json("""{"start_ms":1,"end_ms":$yearEnd}"""), clock)
+        assertEquals(366 * ONE_DAY_MS, accepted.last - accepted.first + 1)
+        val beyond = yearEnd + 1
+        rejected { agendaWindow(json("""{"start_ms":1,"end_ms":$beyond}"""), clock) }
     }
 
     @Test fun mixedBatchAndUndoPreserveEditableFields() {
@@ -153,4 +163,29 @@ class CalendarServiceTest {
         assertFalse("description" in hit.toString())
         assertEquals("Walk", service.query("A", json("""{"action":"read","id":100}""")).getValue("title").jsonPrimitive.content)
     }
+    @Test fun pagesMatchedEventsWithStableTiesAndKeepsNotesOutOfSummaries() {
+        val rows = listOf(3L to 1_000L, 2L to 2_000L, 1L to 2_000L, 4L to 3_000L)
+        rows.forEach { (id, at) ->
+            store.rows[id] = Appointment(id, 1, "Meeting", at, at + 5, "UTC",
+                description = if (id == 4L) "unrelated" else "Private Voucher")
+        }
+        fun find(extra: String = "") = service.query("A", json(
+            """{"start_ms":1,"end_ms":5000,"query":"voucher","limit":2$extra}"""))
+        fun ids(page: JsonObject) = page.getValue("events").jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.long }
+        val first = find(",\"sort\":\"newest\"")
+        assertEquals(listOf(1L, 2L), ids(first))
+        assertEquals(2, first.getValue("next_offset").jsonPrimitive.int)
+        assertTrue(first.getValue("more").jsonPrimitive.boolean)
+        assertFalse("Private Voucher" in first.toString())
+        val second = find(",\"sort\":\"newest\",\"offset\":2")
+        assertEquals(listOf(3L), ids(second))
+        assertFalse(second.getValue("more").jsonPrimitive.boolean)
+        assertFalse("next_offset" in second)
+        assertEquals(listOf(3L, 1L), ids(find()))
+        assertTrue(ids(find(",\"offset\":10000")).isEmpty())
+        for (invalid in listOf(",\"offset\":-1", ",\"offset\":10001", ",\"offset\":\"2\"", ",\"sort\":\"random\"")) {
+            rejected { find(invalid) }
+        }
+    }
+
 }
