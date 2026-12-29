@@ -171,6 +171,7 @@ internal class FloatingProgressRuntime(private val host: Application,
         }
     }
     val isOverlayActive: Boolean get() = state.overlayOwned || state.liveUpdateTaskId != null
+    val isFloatingWindowOwned: Boolean get() = state.overlayOwned
     private var foregroundObserver: ((Boolean) -> Unit)? = null
 
     fun liveUpdate(taskId: String?) {

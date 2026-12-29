@@ -122,14 +122,6 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
         if (fraction == null) name(current)
         else strings.get(R.string.timeline_task_progress, name(current), (fraction * 100).toInt())
     } else null
-    val issuePreview = if (!expanded && needsReview && issues.isNotEmpty()) {
-        val call = issues.first()
-        val issue = state.records.getValue(call.binding.callId)
-        val cause = remember(issue.result?.text) { issue.result?.text?.let(::toolFailureSummary) }
-        val reason = cause?.let { toolFailureMessageRes(it)?.let { res -> strings.get(res) } ?: it }
-            ?: strings.get(toolState(issue))
-        strings.get(R.string.timeline_issue_preview, name(call), reason)
-    } else null
     val summary = when {
         requiresAction -> strings.get(R.string.timeline_action, calls.size)
         failures > 0 && recovered.isNotEmpty() && !qaOnly -> strings.get(R.string.timeline_partial_recovery, failures, recovered.size)
@@ -175,19 +167,15 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
                 return@Column
             }
             val toggle = if (requiresAction) Modifier else Modifier.timelineToggle(expanded) { manual = !expanded }
-            Row(Modifier.fillMaxWidth().then(toggle).heightIn(min = 40.dp).padding(vertical = 4.dp),
+            Row(Modifier.fillMaxWidth().then(toggle).heightIn(min = TimelineRowHeight).padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TimelineGutterGap)) {
                 val pulse = rememberPulseAlpha(working && !requiresAction)
                 Box(Modifier.width(TimelineGutterWidth), contentAlignment = Alignment.Center) {
                     Icon(painterResource(headerIcon), null, Modifier.size(15.dp).graphicsLayer { alpha = pulse }, tint = tint)
                 }
-                Column(Modifier.weight(1f)) {
-                    Text(taskTitle ?: summary,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 19.sp),
-                        color = tint, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (issuePreview != null) Text(issuePreview, style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
+                Text(taskTitle ?: summary, Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp, lineHeight = 19.sp),
+                    color = tint, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 if (!requiresAction) ThetaExpandChevron(expanded, Modifier.padding(end = 4.dp).size(14.dp))
             }
             ThetaExpandable(expanded) {

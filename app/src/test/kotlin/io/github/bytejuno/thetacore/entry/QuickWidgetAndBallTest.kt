@@ -7,13 +7,11 @@ import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.LayerDrawable
 import android.view.View
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageButton
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import io.github.bytejuno.thetacore.R
@@ -290,11 +288,14 @@ class QuickWidgetAndBallTest {
             ball.refresh()
             assertEquals(updated.title, (ball.view as LinearLayout).getChildAt(0).contentDescription)
             store.remove(direct.id)
-            (ball.view as LinearLayout).getChildAt(0).performClick()
-            assertTrue(ball.state.expanded)
+            val face = (ball.view as LinearLayout).getChildAt(0) as QuickBallFace
+            face.performClick()
+            assertFalse(ball.state.expanded)
+            assertEquals(1, face.pokeCount)
+            assertEquals(app.getString(R.string.quick_ball_title), face.contentDescription)
             assertNull(shadowOf(app).nextStartedActivity)
-            assertEquals(BallOptions.MENU, QuickBallPreferences(app).options().tap)
-            assertEquals(1f, (ball.view!!.layoutParams as WindowManager.LayoutParams).alpha, .001f)
+            assertEquals(BallOptions.POKE, QuickBallPreferences(app).options().tap)
+            assertEquals(.45f, (ball.view!!.layoutParams as WindowManager.LayoutParams).alpha, .001f)
         } finally { ball.destroy() }
     }
 
@@ -343,171 +344,102 @@ class QuickWidgetAndBallTest {
         } finally { ball.destroy() }
     }
 
-    @Test fun ballTouchDragAndMenuUseSharedPresetAndHidePersistently() {
+    @Test fun singleTapPokesWithoutPopupAndLegacyMenuMigratesAndOptionsClearHidden() {
+        app.getSharedPreferences("quick_floating_ball", 0).edit()
+            .putString("tap", "menu")
+            .putLong("hiddenUntil", System.currentTimeMillis() + 60_000L)
+            .commit()
         ShadowSettings.setCanDrawOverlays(true)
         val ball = QuickFloatingBall(app, { false })
         ball.install()
         try {
+            assertEquals(BallOptions.POKE, ball.options.value.tap)
+            ball.setEnabled(false)
+            ball.hideToday()
             ball.setEnabled(true)
-            val target = (ball.view as LinearLayout).getChildAt(0)
+            ball.hideToday()
+            assertTrue(ball.hidden.value)
+            assertNull(ball.view)
+            ball.applyOptions(BallOptions(tap = BallOptions.POKE))
+            assertFalse(ball.hidden.value)
+            assertEquals(0L, QuickBallPreferences(app).hiddenUntil)
+            assertNotNull(ball.view)
+            val content = ball.view as LinearLayout
+            assertEquals(1, content.childCount)
+            val face = content.getChildAt(0) as QuickBallFace
             fun touch(action: Int, x: Float, y: Float) {
                 val event = MotionEvent.obtain(0, 0, action, x, y, 0)
-                try { assertTrue(target.dispatchTouchEvent(event)) } finally { event.recycle() }
+                try { assertTrue(face.dispatchTouchEvent(event)) } finally { event.recycle() }
             }
             touch(MotionEvent.ACTION_DOWN, 350f, 400f)
             touch(MotionEvent.ACTION_MOVE, 0f, 600f)
             touch(MotionEvent.ACTION_UP, 0f, 600f)
             assertTrue(QuickBallPreferences(app).read().dockLeft)
             assertFalse(ball.state.expanded)
-            val preset = store.add("Pinned", "Explain this screen", true).last()
-            store.pin(preset.id)
-            fun expand(): LinearLayout {
-                (ball.view as LinearLayout).getChildAt(0).performClick()
-                assertTrue(ball.state.expanded)
-                return ball.view as LinearLayout
-            }
-            val menu = expand()
-            assertEquals(preset.title, (menu.getChildAt(3) as TextView).text.toString())
-            menu.getChildAt(3).performClick()
-            assertNull(ball.view)
+            assertEquals(0, face.pokeCount)
+            assertTrue(face.performClick())
             assertFalse(ball.state.expanded)
-            val workflow = shadowOf(app).nextStartedActivity
-            assertEquals(preset.prompt, workflow.getStringExtra(QuickEntryContract.EXTRA_INITIAL_TEXT))
-            assertTrue(QuickEntryContract.wantsScreenshot(workflow))
-            for (index in 1..2) {
-                ball.refresh()
-                expand().getChildAt(index).performClick()
-                val request = shadowOf(app).nextStartedActivity
-                assertEquals(ComponentName(app, QuickAskActivity::class.java), request.component)
-                assertEquals(index == 2, QuickEntryContract.wantsScreenshot(request))
-                assertNull(request.getStringExtra(QuickEntryContract.EXTRA_INITIAL_TEXT))
-            }
-            ball.refresh()
-            expand().getChildAt(4).performClick()
-            assertNull(ball.view)
-            assertFalse(QuickBallPreferences(app).enabled)
+            assertEquals(1, face.pokeCount)
+            assertEquals(1, (ball.view as LinearLayout).childCount)
+            assertNull(shadowOf(app).nextStartedActivity)
         } finally { ball.destroy() }
     }
 
-    @Test fun outsideTouchCollapsesPopoverAndPreservesOrbHeaderAndActionIcons() {
+    @Test fun compactOrbPreservesTouchBoundsAndAccessibilityActionAndThemeWithoutPopup() {
         ShadowSettings.setCanDrawOverlays(true)
         val ball = QuickFloatingBall(app, { false })
         ball.install()
         try {
             ball.setEnabled(true)
-            fun assertOrb(): LinearLayout {
-                val content = ball.view as LinearLayout
-                val params = content.layoutParams as WindowManager.LayoutParams
-                assertEquals(LinearLayout.VERTICAL, content.orientation)
-                assertEquals(1, content.childCount)
-                assertTrue(params.width in 1..app.dp(56))
-                assertTrue(params.height in 1..app.dp(56))
-                assertTrue(params.flags and WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH != 0)
-                assertTrue(params.flags and WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED != 0)
-                val orb = content.getChildAt(0) as ImageButton
-                assertEquals(app.dp(48), orb.layoutParams.width)
-                assertEquals(app.dp(48), orb.layoutParams.height)
-                assertEquals(app.getString(R.string.quick_ball_title), orb.contentDescription)
-                assertTrue(orb is QuickBallFace)
-                assertFalse((orb as QuickBallFace).dark)
-                assertNull(orb.background)
-                assertEquals(0f, orb.elevation, 0f)
-                return content
-            }
-            for (withPreset in listOf(true, false)) {
-                if (!withPreset) store.read().forEach { store.remove(it.id) }
-                ball.refresh()
-                assertTrue(assertOrb().getChildAt(0).performClick())
-                assertTrue(ball.state.expanded)
-                val menu = ball.view as LinearLayout
-                assertEquals(LinearLayout.VERTICAL, menu.orientation)
-                assertEquals(if (withPreset) 5 else 4, menu.childCount)
-                val params = menu.layoutParams as WindowManager.LayoutParams
-                assertEquals(app.dp(224), params.width)
-                assertEquals(app.dp(if (withPreset) 260 else 212), params.height)
-                assertTrue(params.flags and WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH != 0)
-                val header = menu.getChildAt(0) as LinearLayout
-                assertEquals(app.getString(R.string.quick_ball_collapse), header.contentDescription)
-                assertEquals(LinearLayout.HORIZONTAL, header.orientation)
-                assertEquals(app.dp(48), header.layoutParams.height)
-                assertEquals(app.dp(8), header.paddingLeft)
-                assertEquals(app.dp(8), header.paddingRight)
-                assertEquals(app.dp(4), header.paddingBottom)
-                assertEquals(3, header.childCount)
-                assertEquals(R.drawable.theta_mascot_blue, shadowOf((header.getChildAt(0) as ImageView).drawable).createdFromResId)
-                assertNull((header.getChildAt(0) as ImageView).imageTintList)
-                assertEquals(app.getString(R.string.app_name), (header.getChildAt(1) as TextView).text.toString())
-                assertEquals(R.drawable.ic_chat_remove_image, shadowOf((header.getChildAt(2) as ImageView).drawable).createdFromResId)
-                assertTrue(header.background is LayerDrawable)
-                val rows = mutableListOf(
-                    app.getString(R.string.quick_widget_ask) to R.drawable.ic_chat_new,
-                    app.getString(R.string.quick_widget_capture) to R.drawable.ic_chat_camera,
-                )
-                if (withPreset) rows += store.read().first().title to R.drawable.ic_settings_automation
-                rows += app.getString(R.string.quick_ball_hide) to R.drawable.ic_visibility_off
-                rows.forEachIndexed { index, (title, iconResource) ->
-                    val row = menu.getChildAt(index + 1) as TextView
-                    assertEquals(TextView::class.java, row.javaClass)
-                    assertEquals(title, row.text.toString())
-                    assertEquals(app.dp(10), row.paddingLeft)
-                    assertEquals(app.dp(10), row.paddingRight)
-                    assertEquals(app.dp(48), row.layoutParams.height)
-                    val icon = row.compoundDrawablesRelative[0]
-                    assertNotNull(icon)
-                    assertEquals(iconResource, shadowOf(icon).createdFromResId)
-                    val size = app.dp(if (index == rows.lastIndex) 16 else 18)
-                    assertEquals(size, icon.bounds.width())
-                    assertEquals(size, icon.bounds.height())
-                }
-                assertTrue(menu.getChildAt(menu.childCount - 1).background is LayerDrawable)
-                fun touchHeader(action: Int, x: Float, y: Float) {
-                    val event = MotionEvent.obtain(0, 0, action, x, y, 0)
-                    try { assertTrue(header.dispatchTouchEvent(event)) } finally { event.recycle() }
-                }
-                touchHeader(MotionEvent.ACTION_DOWN, 200f, 300f)
-                touchHeader(MotionEvent.ACTION_MOVE, -200f, 500f)
-                touchHeader(MotionEvent.ACTION_UP, -200f, 500f)
-                assertTrue(QuickBallPreferences(app).read().dockLeft)
-                assertTrue(ball.state.expanded)
-                val outside = MotionEvent.obtain(0, 0, MotionEvent.ACTION_OUTSIDE, -1f, -1f, 0)
-                try { assertTrue(menu.dispatchTouchEvent(outside)) } finally { outside.recycle() }
-                assertFalse(ball.state.expanded)
-                assertTrue(ball.enabled.value)
-                assertTrue(assertOrb().getChildAt(0).performClick())
-                assertTrue((ball.view as LinearLayout).getChildAt(0).performClick())
-                assertFalse(ball.state.expanded)
-                assertOrb()
-                assertNull(shadowOf(app).nextStartedActivity)
-            }
+            val content = ball.view as LinearLayout
+            val params = content.layoutParams as WindowManager.LayoutParams
+            assertEquals(LinearLayout.VERTICAL, content.orientation)
+            assertEquals(1, content.childCount)
+            assertTrue(params.width in 1..app.dp(56))
+            assertTrue(params.height in 1..app.dp(56))
+            assertTrue(params.flags and WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH != 0)
+            assertTrue(params.flags and WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED != 0)
+            val orb = content.getChildAt(0) as ImageButton
+            assertEquals(app.dp(48), orb.layoutParams.width)
+            assertEquals(app.dp(48), orb.layoutParams.height)
+            assertEquals(app.getString(R.string.quick_ball_title), orb.contentDescription)
+            assertTrue(orb is QuickBallFace)
+            assertFalse((orb as QuickBallFace).dark)
+            assertNull(orb.background)
+            assertEquals(0f, orb.elevation, 0f)
+            assertTrue(orb.performClick())
+            assertFalse(ball.state.expanded)
+            assertEquals(1, orb.pokeCount)
+            assertSame(content, ball.view)
+            assertNull(shadowOf(app).nextStartedActivity)
         } finally { ball.destroy() }
     }
 
-    @Test fun themeChangesRebuildOrbAndPopoverWithoutChangingExpansion() {
+    @Test fun liveUpdateDoesNotHideBallViaFloatingWindowOwned() {
+        val state = FloatingProgressState { false }
+        state.liveUpdate("task-1")
+        assertEquals("task-1", state.liveUpdateTaskId)
+        assertFalse(state.overlayOwned)
+    }
+
+    @Test fun themeChangesRebuildOrbWithoutOpeningPopup() {
         ShadowSettings.setCanDrawOverlays(true)
         val ball = QuickFloatingBall(app, { false })
         val originalQualifiers = RuntimeEnvironment.getQualifiers()
         ball.install()
         try {
             ball.setEnabled(true)
-            for (expanded in listOf(false, true)) {
-                if (expanded) (ball.view as LinearLayout).getChildAt(0).performClick()
-                for (dark in listOf(false, true, false)) {
-                    RuntimeEnvironment.setQualifiers(if (dark) "+night" else "+notnight")
-                    ball.refresh()
-                    assertEquals(expanded, ball.state.expanded)
-                    val palette = io.github.bytejuno.thetacore.overlay.resolveOverlayThemePalette(app)
-                    val content = ball.view as LinearLayout
-                    if (expanded) {
-                        assertEquals(palette.surface, (content.background as GradientDrawable).color!!.defaultColor)
-                        assertEquals(palette.onSurface, (content.getChildAt(1) as TextView).currentTextColor)
-                    } else {
-                        val face = content.getChildAt(0) as QuickBallFace
-                        assertEquals(palette.dark, face.dark)
-                        assertNull(face.background)
-                    }
-                    ball.refresh()
-                    assertSame(content, ball.view)
-                }
+            for (dark in listOf(false, true, false)) {
+                RuntimeEnvironment.setQualifiers(if (dark) "+night" else "+notnight")
+                ball.refresh()
+                assertFalse(ball.state.expanded)
+                val palette = io.github.bytejuno.thetacore.overlay.resolveOverlayThemePalette(app)
+                val content = ball.view as LinearLayout
+                val face = content.getChildAt(0) as QuickBallFace
+                assertEquals(palette.dark, face.dark)
+                assertNull(face.background)
+                ball.refresh()
+                assertSame(content, ball.view)
             }
         } finally {
             ball.destroy()

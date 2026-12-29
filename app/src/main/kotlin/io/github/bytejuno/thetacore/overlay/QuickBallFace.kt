@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.os.PowerManager
 import android.os.SystemClock
+import android.view.HapticFeedbackConstants
 import android.widget.ImageButton
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.toArgb
@@ -19,6 +20,26 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaMascotBulb
 import io.github.bytejuno.thetacore.ui.theme.ThetaMascotPose
 import io.github.bytejuno.thetacore.ui.theme.buildThetaMascotBodyPath
 import io.github.bytejuno.thetacore.ui.theme.thetaMascotPose
+import kotlin.math.PI
+import kotlin.math.sin
+
+internal const val POKE_DURATION_MS = 520L
+
+internal fun pokeMascotPose(progress: Float, dir: Float): Pair<ThetaMascotPose, Float> {
+    val p = progress.coerceIn(0f, 1f)
+    val hop = -sin(p * PI).toFloat() * 14f * (1f - p * 0.25f)
+    val wobble = sin(p * PI * 3f).toFloat() * (1f - p)
+    val tilt = dir * sin(p * PI * 2.5f).toFloat() * 13f * (1f - p * 0.35f)
+    val antenna = -dir * sin(p * PI * 3.5f).toFloat() * 24f * (1f - p * 0.25f)
+    val blink = if (p in 0.18f..0.44f) 1f - sin((p - 0.18f) / 0.26f * PI).toFloat() * 0.88f else 1f
+    return ThetaMascotPose(
+        translateY = hop,
+        scaleX = 1f + wobble * 0.22f,
+        scaleY = 1f - wobble * 0.22f,
+        antennaRotation = antenna,
+        eyeScaleY = blink,
+    ) to tilt
+}
 
 /** The entire touch target stays fixed. Only the transparent mascot moves inside it. */
 internal class QuickBallFace(context: Context) : ImageButton(context) {
@@ -29,8 +50,12 @@ internal class QuickBallFace(context: Context) : ImageButton(context) {
     private val resting = ThetaMascotPose()
     private var diameter = 0
     private var start = 0L
+    private var pokeStart = 0L
+    private var pokeDir = 1f
     private var visible = false
     private var animateMascot = true
+    internal var pokeCount = 0
+        private set
     internal val canAnimate: Boolean
         get() = visible && isAttachedToWindow && animateMascot && ValueAnimator.areAnimatorsEnabled() &&
             power?.isPowerSaveMode != true
@@ -51,6 +76,15 @@ internal class QuickBallFace(context: Context) : ImageButton(context) {
         invalidate()
     }
 
+    fun poke() {
+        pokeCount += 1
+        pokeDir = -pokeDir
+        pokeStart = SystemClock.uptimeMillis()
+        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        removeCallbacks(nextFrame)
+        invalidate()
+    }
+
     override fun onVisibilityAggregated(isVisible: Boolean) {
         super.onVisibilityAggregated(isVisible)
         visible = isVisible
@@ -68,12 +102,24 @@ internal class QuickBallFace(context: Context) : ImageButton(context) {
 
     override fun onDraw(canvas: Canvas) {
         removeCallbacks(nextFrame)
+        val now = SystemClock.uptimeMillis()
+        val pokeElapsed = if (pokeStart > 0L) now - pokeStart else POKE_DURATION_MS
+        if (pokeElapsed in 0L until POKE_DURATION_MS) {
+            val (pose, tilt) = pokeMascotPose(pokeElapsed / POKE_DURATION_MS.toFloat(), pokeDir)
+            drawPose(canvas, pose, tiltDeg = tilt)
+            if (visible && isAttachedToWindow && ValueAnimator.areAnimatorsEnabled()) {
+                postDelayed(nextFrame, 16L)
+            }
+            return
+        } else if (pokeStart > 0L) {
+            pokeStart = 0L
+        }
         if (!canAnimate) {
             drawPose(canvas, resting)
             return
         }
         // Reuse the in-app bounce and blink. Sleep through the still portions of each cycle.
-        val elapsed = (SystemClock.uptimeMillis() - start) % (THETA_MASCOT_CYCLE_MS * 2L)
+        val elapsed = (now - start) % (THETA_MASCOT_CYCLE_MS * 2L)
         val t = elapsed / 2f
         drawPose(canvas, thetaMascotPose(t))
         val delay = when {
@@ -85,7 +131,7 @@ internal class QuickBallFace(context: Context) : ImageButton(context) {
         postDelayed(nextFrame, delay)
     }
 
-    internal fun drawPose(canvas: Canvas, pose: ThetaMascotPose) {
+    internal fun drawPose(canvas: Canvas, pose: ThetaMascotPose, tiltDeg: Float = 0f) {
         val side = minOf(diameter, width, height).toFloat()
         if (side <= 0f) return
         val scale = side / 84f
@@ -97,6 +143,7 @@ internal class QuickBallFace(context: Context) : ImageButton(context) {
         canvas.translate(width / 2f, height / 2f)
         canvas.scale(scale, scale)
         canvas.translate(-40f, -40f + pose.translateY * .42f)
+        if (tiltDeg != 0f) canvas.rotate(tiltDeg, 40f, 52f)
         canvas.scale(1f + (pose.scaleX - 1f) * .53f, 1f + (pose.scaleY - 1f) * .53f, 40f, 73f)
         canvas.save()
         canvas.rotate(pose.antennaRotation, 43f, 25f)

@@ -116,10 +116,6 @@ internal fun ToolCard(
                 val colors = MaterialTheme.colorScheme
                 val running = record?.state == Status.RUNNING
                 val status = strings.get(toolState(record))
-                val outcomeLine = remember(toolKey, argPreview, record?.state, record?.result?.text, record?.result?.effect) {
-                    // Do not start exposing raw content from argument-free reads (e.g. clipboard).
-                    if (argPreview != null || isTerminalToolKey(toolKey)) toolTimelineOutcomeLine(record) else null
-                }
                 val rowSource = remember { MutableInteractionSource() }
                 val hyper = LocalThetaThemeTokens.current.hyper
                 Row(
@@ -132,42 +128,29 @@ internal fun ToolCard(
                             expanded = true
                         }
                         .heightIn(min = TimelineRowHeight)
-                        .padding(vertical = 3.dp),
+                        .padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            buildAnnotatedString {
-                                val label = when {
-                                    argPreview != null -> formatTimelineToolTitle(title, argPreview)
-                                    record?.isTimelineSuccess() == true -> title
-                                    else -> strings.get(R.string.chat_tool_capsule, title, status)
-                                }
-                                append(label)
-                                val start = label.indexOf(title)
-                                if (start >= 0) addStyle(SpanStyle(color = if (running) colors.primary else colors.onSurface,
-                                    fontWeight = FontWeight.Medium), start, start + title.length)
-                            },
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
-                            color = colors.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (outcomeLine != null && outcomeLine != argPreview) {
-                            Text(
-                                outcomeLine,
-                                style = if (isTerminalToolKey(toolKey)) {
-                                    MaterialTheme.typography.labelSmall.copy(fontFamily = ThetaMonospace)
-                                } else {
-                                    MaterialTheme.typography.labelSmall
-                                },
-                                color = colors.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
+                    Text(
+                        buildAnnotatedString {
+                            val label = when {
+                                argPreview != null -> formatTimelineToolTitle(title, argPreview)
+                                record?.isTimelineSuccess() == true -> title
+                                else -> strings.get(R.string.chat_tool_capsule, title, status)
+                            }
+                            append(label)
+                            val start = label.indexOf(title)
+                            if (start >= 0) addStyle(SpanStyle(color = if (running) colors.primary else colors.onSurface,
+                                fontWeight = FontWeight.Medium), start, start + title.length)
+                        },
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     if (argPreview != null && record?.state != Status.SUCCEEDED) Text(status,
                         style = MaterialTheme.typography.labelSmall, color = if (running) colors.primary else colors.onSurfaceVariant)
                     if (elapsed != null) Text(elapsed, style = MaterialTheme.typography.labelSmall,
@@ -182,7 +165,8 @@ internal fun ToolCard(
                             strings.get(R.string.mcp_running) else progress.text,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = if (inTimeline) 2 else Int.MAX_VALUE,
+                        maxLines = if (inTimeline) 1 else Int.MAX_VALUE,
+                        softWrap = !inTimeline,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -240,11 +224,10 @@ internal fun ToolCard(
                         ThetaExpandChevron(showRaw, Modifier.size(14.dp))
                     }
                 }
-                if (!actionRequired && !showRaw && summary != null) {
+                if (!compactIssue && !actionRequired && !showRaw && summary != null) {
                     val message = toolFailureMessageRes(summary)?.let { strings.get(it) } ?: summary
                     Text(message, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        modifier = if (compactIssue) Modifier.padding(top = 2.dp) else Modifier)
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             } else {
                 Row(Modifier.fillMaxWidth().timelineToggle(showRaw) {

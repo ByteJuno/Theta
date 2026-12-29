@@ -4,6 +4,7 @@
     <string name="ball_customize">自定义悬浮球</string>
     <string name="ball_tap">单击操作</string>
     <string name="ball_long">长按滑动选择，原地松手保留轮盘。</string>
+    <string name="ball_poke">动一下</string>
     <string name="ball_menu">展开菜单</string>
     <string name="ball_small">小号</string>
     <string name="ball_regular">标准</string>

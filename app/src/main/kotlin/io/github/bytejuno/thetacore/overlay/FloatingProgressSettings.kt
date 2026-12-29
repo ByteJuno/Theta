@@ -211,6 +211,11 @@ private fun QuickBallSettings(host: ThetaApplication) {
     SettingsCard {
         SettingsSwitchRow(strings.get(R.string.quick_ball_title), enabled, ball::setEnabled,
             strings.get(R.string.quick_ball_description))
+        val hidden by ball.hidden.collectAsState()
+        if (enabled && hidden) {
+            SettingsCardDivider()
+            SettingsLink(strings.get(R.string.ball_resume), strings.get(R.string.ball_asleep)) { ball.setEnabled(true) }
+        }
         SettingsCardDivider()
         BallOptionsLink(ball, remember(host) { QuickWorkflowPresets(host) })
     }

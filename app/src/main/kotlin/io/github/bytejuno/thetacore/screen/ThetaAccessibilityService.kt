@@ -41,6 +41,7 @@ class ThetaAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         connected = this
         connectionGenerationState.value += 1
+        (application as? io.github.bytejuno.thetacore.ThetaApplication)?.quickFloatingBall?.refresh()
     }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || foregroundListeners.isEmpty()) return
@@ -48,8 +49,20 @@ class ThetaAccessibilityService : AccessibilityService() {
         foregroundListeners.forEach { listener -> runCatching { listener(pkg) } }
     }
     override fun onInterrupt() = Unit
-    override fun onUnbind(intent: Intent?): Boolean { if (connected === this) connected = null; return super.onUnbind(intent) }
-    override fun onDestroy() { if (connected === this) connected = null; super.onDestroy() }
+    override fun onUnbind(intent: Intent?): Boolean {
+        if (connected === this) {
+            connected = null
+            (application as? io.github.bytejuno.thetacore.ThetaApplication)?.quickFloatingBall?.refresh()
+        }
+        return super.onUnbind(intent)
+    }
+    override fun onDestroy() {
+        if (connected === this) {
+            connected = null
+            (application as? io.github.bytejuno.thetacore.ThetaApplication)?.quickFloatingBall?.refresh()
+        }
+        super.onDestroy()
+    }
 
     internal suspend fun execute(action: ScreenAction): ScreenReply {
         currentCoroutineContext().ensureActive()

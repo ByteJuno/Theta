@@ -66,7 +66,7 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
         io.github.bytejuno.thetacore.agent.transport.OkHttpModelTransport()
     }
     internal val floatingProgress by lazy { io.github.bytejuno.thetacore.overlay.FloatingProgressRuntime(this) }
-    internal val quickFloatingBall by lazy { io.github.bytejuno.thetacore.overlay.QuickFloatingBall(this, { crashRecovery.policy.skipCode || crashRecovery.policy.skipData }, { floatingProgress.isOverlayActive }) }
+    internal val quickFloatingBall by lazy { io.github.bytejuno.thetacore.overlay.QuickFloatingBall(this, { crashRecovery.policy.skipCode || crashRecovery.policy.skipData }, { floatingProgress.isFloatingWindowOwned }) }
     internal val chatTaskPresence by lazy { io.github.bytejuno.thetacore.overlay.floatingTaskPresence(this) }
     internal val usagePricing by lazy { io.github.bytejuno.thetacore.usage.UsagePricingCatalog(noBackupFilesDir) }
     internal val usageLedger by lazy { io.github.bytejuno.thetacore.usage.UsageLedger(noBackupFilesDir) }

@@ -107,7 +107,7 @@ class QuickModelSettingsTest {
                 }
             } })
             settle()
-            text("展开菜单").assertIsSelected()
+            text("动一下").assertIsSelected()
             text("小号").performClick()
             text("启动工作流").performClick()
             settle()
