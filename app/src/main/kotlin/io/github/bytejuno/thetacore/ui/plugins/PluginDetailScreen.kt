@@ -96,7 +96,7 @@ internal fun PluginDetailScreen(
     onResetHookQuarantine: (String) -> Unit,
     onUpdatePlugin: (String, Long) -> Unit,
     marketIcons: Map<String, String> = emptyMap(),
-    marketLocales: Map<String, Map<String, io.github.bytejuno.thetacore.plugin.market.LocalizedPluginText>> = emptyMap(),
+    marketLocales: Map<String, Map<String, io.github.bytejuno.thetacore.plugin.LocalizedPluginText>> = emptyMap(),
 ) {
     val strings = uiStrings()
     val tokens = LocalThetaThemeTokens.current

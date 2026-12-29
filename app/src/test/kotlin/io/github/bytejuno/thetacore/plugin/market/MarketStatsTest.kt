@@ -3,6 +3,8 @@ package io.github.bytejuno.thetacore.plugin.market
 import android.app.Application
 import android.os.Looper
 import io.github.bytejuno.thetacore.plugin.PluginManager
+import io.github.bytejuno.thetacore.plugin.parsePluginLocales
+import io.github.bytejuno.thetacore.plugin.resolveLocalizedPluginText
 import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId

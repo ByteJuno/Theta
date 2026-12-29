@@ -45,7 +45,7 @@ internal fun DataPackages(
     availableUpdates: Map<String, io.github.bytejuno.thetacore.plugin.market.MarketVersionEntry> = emptyMap(),
     onUpdatePlugin: (String, Long) -> Unit = { _, _ -> },
     marketIcons: Map<String, String> = emptyMap(),
-    marketLocales: Map<String, Map<String, io.github.bytejuno.thetacore.plugin.market.LocalizedPluginText>> = emptyMap(),
+    marketLocales: Map<String, Map<String, io.github.bytejuno.thetacore.plugin.LocalizedPluginText>> = emptyMap(),
 ) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
@@ -133,7 +133,7 @@ internal fun CodePackages(
     onUpdatePlugin: (String, Long) -> Unit = { _, _ -> },
     onOpenDetail: ((ManagedPlugin) -> Unit)? = null,
     marketIcons: Map<String, String> = emptyMap(),
-    marketLocales: Map<String, Map<String, io.github.bytejuno.thetacore.plugin.market.LocalizedPluginText>> = emptyMap(),
+    marketLocales: Map<String, Map<String, io.github.bytejuno.thetacore.plugin.LocalizedPluginText>> = emptyMap(),
 ) {
     val strings = uiStrings()
     SettingsSectionTitle(strings.get(R.string.code_packages))

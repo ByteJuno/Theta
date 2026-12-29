@@ -44,7 +44,7 @@ internal fun ScriptPluginsSection(
     onAskAiCreateScript: (() -> Unit)? = null,
     onRollbackScript: ((ManagedScriptEntry) -> Boolean)? = null,
     marketIcons: Map<String, String> = emptyMap(),
-    marketLocales: Map<String, Map<String, io.github.bytejuno.thetacore.plugin.market.LocalizedPluginText>> = emptyMap(),
+    marketLocales: Map<String, Map<String, io.github.bytejuno.thetacore.plugin.LocalizedPluginText>> = emptyMap(),
 ) {
     if (entries.isEmpty() && !showEmptyWorkbench) return
     val strings = uiStrings()

@@ -129,7 +129,7 @@ internal fun PluginsScreen(
         val live = activeMarket?.stats.orEmpty().mapNotNull { (id, s) -> s.iconBase64?.let { id to it } }.toMap()
         if (live.isNotEmpty()) live else cachedCompanion.icons
     }
-    val marketLocales: Map<String, Map<String, io.github.bytejuno.thetacore.plugin.market.LocalizedPluginText>> =
+    val marketLocales: Map<String, Map<String, io.github.bytejuno.thetacore.plugin.LocalizedPluginText>> =
         remember(activeMarket?.stats, cachedCompanion) {
             val live = activeMarket?.stats.orEmpty().mapNotNull { (id, s) -> s.locales.takeIf { it.isNotEmpty() }?.let { id to it } }.toMap()
             if (live.isNotEmpty()) live else cachedCompanion.locales

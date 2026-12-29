@@ -3,8 +3,6 @@ package io.github.bytejuno.thetacore.plugin
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import io.github.bytejuno.thetacore.plugin.market.LocalizedPluginText
-import io.github.bytejuno.thetacore.plugin.market.resolveLocalizedPluginText
 import java.util.Locale
 
 internal fun resolvePluginDisplayName(

@@ -203,11 +203,11 @@ class PluginOverhaulUiTest {
                 stars = 3,
                 latestPublishedAtEpochMs = null,
                 locales = mapOf(
-                    "zh" to io.github.bytejuno.thetacore.plugin.market.LocalizedPluginText(
+                    "zh" to io.github.bytejuno.thetacore.plugin.LocalizedPluginText(
                         name = "测试插件中文名",
                         summary = "这是中文插件简介",
                     ),
-                    "en" to io.github.bytejuno.thetacore.plugin.market.LocalizedPluginText(
+                    "en" to io.github.bytejuno.thetacore.plugin.LocalizedPluginText(
                         name = "Sample English Name",
                         summary = "English plugin summary",
                     ),
@@ -261,11 +261,11 @@ class PluginOverhaulUiTest {
         )!!
         val index = fixture.verified(fixture.json(type = "code", expires = Long.MAX_VALUE)).index
         val locales = mapOf(
-            "zh" to io.github.bytejuno.thetacore.plugin.market.LocalizedPluginText(
+            "zh" to io.github.bytejuno.thetacore.plugin.LocalizedPluginText(
                 name = "中文名称",
                 summary = "中文简介",
             ),
-            "en" to io.github.bytejuno.thetacore.plugin.market.LocalizedPluginText(
+            "en" to io.github.bytejuno.thetacore.plugin.LocalizedPluginText(
                 name = "Localized English Name",
                 summary = "Localized English summary",
             ),
@@ -316,7 +316,7 @@ class PluginOverhaulUiTest {
 
     @Test fun codePackagesLocalizesNameAndSummary() {
         val locales = mapOf(
-            "en" to io.github.bytejuno.thetacore.plugin.market.LocalizedPluginText(
+            "en" to io.github.bytejuno.thetacore.plugin.LocalizedPluginText(
                 name = "Localized English Name",
                 summary = "Localized English summary",
             ),

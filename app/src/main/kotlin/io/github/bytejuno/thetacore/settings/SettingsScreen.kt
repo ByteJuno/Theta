@@ -32,7 +32,7 @@ internal fun collectHostPluginSettingsPages(
     plugins: List<io.github.bytejuno.thetacore.plugin.ManagedPlugin>,
     inSafeMode: Boolean,
     marketIcons: Map<String, String> = emptyMap(),
-    marketLocales: Map<String, Map<String, io.github.bytejuno.thetacore.plugin.market.LocalizedPluginText>> = emptyMap(),
+    marketLocales: Map<String, Map<String, io.github.bytejuno.thetacore.plugin.LocalizedPluginText>> = emptyMap(),
     locale: java.util.Locale = java.util.Locale.getDefault(),
 ): List<HostPluginSettingsItem> {
     if (inSafeMode) return emptyList()
