@@ -44,6 +44,25 @@ class ActivitySummaryTest {
         assertFalse(ask("""{"kind":"sleep"}""").toString().contains("private"))
     }
 
+    @Test fun environmentIsCurrentOnlyAndRequiresAttendanceAndAccess() {
+        val raw = """{"kind":"environment"}"""
+        assertTrue(ask(raw, true).isError)
+        assertTrue(ask("""{"kind":"environment","hours":1}""").isError)
+        assertTrue(ask("""{"kind":"environment","limit":1}""").isError)
+        open = false
+        assertTrue(ask(raw).isError)
+        assertEquals(0, reads)
+        open = true
+        reader = { q, start, end ->
+            assertEquals(ActivityKind.ENVIRONMENT, q.kind)
+            assertEquals(start, end)
+            buildJsonObject { put("available", true) }
+        }
+        val doc = requireNotNull(ask(raw).structured).jsonObject
+        assertEquals(JsonPrimitive(3000000000L), doc["queried_at_ms"])
+        assertFalse("start_ms" in doc || "end_ms" in doc)
+    }
+
     @Test fun approvedWindowUsesLongArithmeticAndPreservesMissingData() {
         reader = { query, start, end ->
             assertEquals(ActivityKind.HEART, query.kind)

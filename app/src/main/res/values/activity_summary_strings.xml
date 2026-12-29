@@ -16,4 +16,7 @@
     <string name="activity_health_policy">Theta reads only the selected Health Connect metric for the approved time range. It sends the summary or most recent oxygen measurement to the current conversation and its model. It does not write to Health Connect or collect records in the background. Revoke access in Android settings. Delete conversations separately. Model providers may retain previously submitted results.</string>
     <string name="activity_privacy">How health data is used</string>
     <string name="activity_usage_hint">Grant usage access in Android settings and then turn on the desired source here.</string>
+    <string name="activity_environment">Current device environment</string>
+    <string name="activity_environment_hint">Lock and screen state, Do Not Disturb, ringer, available audio output types and display counts. No device names.</string>
+    <string name="activity_environment_review">Share the current lock and screen state, Do Not Disturb, ringer, available audio output types and display counts with this chat and its model?</string>
 </resources>

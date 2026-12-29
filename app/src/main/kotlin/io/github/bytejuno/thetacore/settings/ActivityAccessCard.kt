@@ -65,6 +65,7 @@ internal fun ActivityAccessCard() {
                                 .onFailure { failed = kind }
                         }
                     }, subtitle = when {
+                        kind == ActivityKind.ENVIRONMENT -> strings.get(R.string.activity_environment_hint)
                         failed != kind -> null
                         kind.isUsage -> strings.get(R.string.activity_usage_hint)
                         else -> strings.get(R.string.personal_denied)
