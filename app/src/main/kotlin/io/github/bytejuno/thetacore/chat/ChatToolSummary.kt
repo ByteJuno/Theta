@@ -138,7 +138,7 @@ internal fun timelineToolIconRes(toolKey: String?): Int = when (toolKey) {
     "host/browser_eval_js", "host/browser_snapshot", "host/device_open_url",
     -> R.drawable.ic_settings_web
     "host/memory_search", "host/memory_save", "host/memory_delete", "host/memory_update",
-    "host/memory_block_update", CONVERSATION_READ_TOOL_KEY,
+    STORY_GET, STORY_WRITE, "host/memory_block_update", CONVERSATION_READ_TOOL_KEY,
     io.github.bytejuno.thetacore.memory.LEARNING_PROPOSE_TOOL_KEY,
     -> R.drawable.ic_settings_memory
     "host/generate_image" -> R.drawable.ic_chat_gallery

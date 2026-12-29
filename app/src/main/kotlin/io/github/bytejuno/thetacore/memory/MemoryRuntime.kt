@@ -10,11 +10,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 internal fun memoryTools(context: android.content.Context, store: InvocationStore): List<io.github.bytejuno.thetacore.sdk.Tool> {
-    val memories = (store as? AndroidAgentStore)?.memories ?: return emptyList()
+    val agent = store as? AndroidAgentStore ?: return emptyList()
+    val memories = agent.memories
     val notices = (context.applicationContext as? ThetaApplication)?.memoryNotices
     return listOf("memory_search", "memory_save", "memory_update", "memory_block_update", "memory_delete").map { id ->
         MemoryTool(id, memories, notices) { context.getString(memoryErrorResource(it)) }
-    }
+    } + listOf(false, true).map { io.github.bytejuno.thetacore.chat.CharacterMemoryTool(agent.sessionMetadata.characters, it) }
 }
 
 internal fun memoryErrorResource(error: MemoryError): Int = when (error) {
