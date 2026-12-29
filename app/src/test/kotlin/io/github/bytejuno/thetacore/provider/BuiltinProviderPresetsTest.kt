@@ -18,9 +18,9 @@ class BuiltinProviderPresetsTest {
     @get:Rule val temp = TemporaryFolder()
 
     @Test fun everyPresetAndStarterPassesValidation() {
-        assertEquals(16, BuiltinProviderPresets.all.size)
-        assertEquals(16, BuiltinProviderPresets.all.map { it.id }.distinct().size)
-        assertEquals(mapOf(BuiltinProviderCategory.GLOBAL to 5, BuiltinProviderCategory.CHINA to 9,
+        assertEquals(17, BuiltinProviderPresets.all.size)
+        assertEquals(17, BuiltinProviderPresets.all.map { it.id }.distinct().size)
+        assertEquals(mapOf(BuiltinProviderCategory.GLOBAL to 6, BuiltinProviderCategory.CHINA to 9,
             BuiltinProviderCategory.LOCAL to 2), BuiltinProviderPresets.all.groupingBy { it.category }.eachCount())
         BuiltinProviderPresets.all.forEach { preset ->
             val connection = ProviderConnection(preset.id, preset.defaultName, preset.baseUrl,

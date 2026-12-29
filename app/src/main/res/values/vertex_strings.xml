@@ -1,0 +1,13 @@
+<resources>
+    <string name="vertex_preset">Google Vertex AI</string>
+    <string name="vertex_express">Express</string>
+    <string name="vertex_project_mode">Cloud project</string>
+    <string name="vertex_project">Project ID or number</string>
+    <string name="vertex_region">Location</string>
+    <string name="vertex_region_hint">Examples include global, us, eu and us-central1.</string>
+    <string name="vertex_api_hint">Use a Google Cloud Express API key.</string>
+    <string name="vertex_token_hint">Enter a short-lived OAuth access token without the Bearer prefix. Replace it here when it expires.</string>
+    <string name="vertex_token">Access token</string>
+    <string name="vertex_models_hint">Choose a model available to this account and location, or add its ID manually. Open a chat model to test it. The test may incur charges.</string>
+    <string name="vertex_invalid">Check the project ID and location.</string>
+</resources>

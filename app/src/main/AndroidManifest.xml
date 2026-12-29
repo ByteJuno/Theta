@@ -156,6 +156,11 @@
                 <action android:name="io.github.bytejuno.thetacore.action.STOP_RUN" />
             </intent-filter>
         </receiver>
+        <service android:name=".voice.ThetaRecognitionService" android:exported="true"
+            android:permission="android.permission.BIND_SPEECH_RECOGNITION_SERVICE">
+            <intent-filter><action android:name="android.speech.RecognitionService" /></intent-filter>
+            <meta-data android:name="android.speech" android:resource="@xml/theta_recognition_service" />
+        </service>
         <service android:name=".entry.ThetaVoiceInteractionService" android:exported="true"
             android:permission="android.permission.BIND_VOICE_INTERACTION">
             <intent-filter><action android:name="android.service.voice.VoiceInteractionService" /></intent-filter>

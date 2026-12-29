@@ -26,8 +26,18 @@ internal fun RecognitionFields(config: OpenAiVoiceConfig, enabled: Boolean, chan
     SettingsCard {
         Column(Modifier.fillMaxWidth().padding(horizontal = inset, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            VoiceConfigField(config.asrModel, if (config.inputChatProtocol) R.string.dictation_model else R.string.voice_asr_model,
+            if (config.asrEngine == VoiceEngineMode.DEEPSEEK) {
+                SettingsHintText(strings.get(R.string.live_deepseek_hint))
+                return@Column
+            }
+            if (config.asrEngine.realtime) SettingsHintText(strings.get(R.string.live_voice_hint))
+            VoiceConfigField(config.asrModel, when {
+                config.asrEngine == VoiceEngineMode.DOUBAO_REALTIME -> R.string.live_resource
+                config.inputChatProtocol -> R.string.dictation_model
+                else -> R.string.voice_asr_model
+            },
                 enabled) { change(config.copy(asrModel = it)) }
+            if (config.asrEngine == VoiceEngineMode.DOUBAO_REALTIME) return@Column
             if (config.asrEngine != VoiceEngineMode.MIMO) {
                 VoiceConfigField(config.asrLanguage, R.string.voice_asr_language, enabled) { change(config.copy(asrLanguage = it)) }
             } else Text(strings.get(R.string.dictation_language), style = MaterialTheme.typography.bodyMedium)
@@ -37,12 +47,18 @@ internal fun RecognitionFields(config: OpenAiVoiceConfig, enabled: Boolean, chan
                         strings.get(label), enabled = enabled)
                 }
             }
-            if (config.asrEngine != VoiceEngineMode.MIMO) {
+            if (config.asrEngine != VoiceEngineMode.MIMO && !config.asrEngine.realtime) {
                 ThetaTextField(value = config.recognitionContext, onValueChange = { change(config.copy(recognitionContext = it.take(1000))) },
                     modifier = Modifier.fillMaxWidth(), enabled = enabled, maxLines = 3,
                     label = { Text(strings.get(R.string.dictation_context)) })
             }
         }
+        SettingsCardDivider()
+        SettingsSwitchRow(title = strings.get(R.string.file_voice_review), subtitle = strings.get(R.string.file_voice_review_hint),
+            checked = config.reviewTranscript, enabled = enabled, onCheckedChange = { change(config.copy(reviewTranscript = it)) })
+        SettingsCardDivider()
+        SettingsSwitchRow(title = strings.get(R.string.live_silence), subtitle = strings.get(R.string.live_silence_hint),
+            checked = config.stopOnSilence, enabled = enabled, onCheckedChange = { change(config.copy(stopOnSilence = it)) })
         if (config.asrEngine == VoiceEngineMode.QWEN_FLASH) {
             SettingsCardDivider()
             SettingsSwitchRow(title = strings.get(R.string.dictation_numbers), subtitle = strings.get(R.string.dictation_numbers_hint),

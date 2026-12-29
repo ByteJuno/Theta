@@ -30,6 +30,7 @@ import androidx.core.net.toUri
 import io.github.bytejuno.thetacore.*
 import io.github.bytejuno.thetacore.plugin.ProviderTemplateProtocol
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.agent.provider.gemini.VertexEndpoint
 import io.github.bytejuno.thetacore.agent.provider.openai.*
 import io.github.bytejuno.thetacore.chat.*
 import io.github.bytejuno.thetacore.plugin.ProviderTemplate
@@ -123,7 +124,9 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
             finally { busy = false }
         }
     }
+    var vertexDraft by remember { mutableStateOf<VertexDraft?>(null) }
     fun edit(provider: ConfiguredProvider?) {
+        vertexDraft = null
         page = ProviderPage.EDIT
         tab = EditorTab.CONNECTION
         error = null
@@ -155,11 +158,22 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
     val headerValidation = validateHeaderDrafts(headers)
     val versionValid = validVersionDraft(version)
     val providerExtraValid = validExtraBodyDraft(providerExtraBody, protocol, form.reasoningField.ifBlank { null })
-    val connectionValid = headerValidation.headers != null && versionValid && providerExtraValid && form.canTest(secret)
+    val vertex = vertexDraft ?: if (protocol == ProviderTemplateProtocol.GEMINI.wire)
+        VertexEndpoint.parse(form.endpoint)?.let(::VertexDraft) else null
+    fun changeVertex(next: VertexDraft) {
+        if (next == vertex) return
+        vertexDraft = next
+        form = form.copy(endpoint = next.endpoint?.baseUrl.orEmpty(), noAuth = false)
+        secret = ""
+        showSecret = false
+        fetched = emptyList()
+    }
+    val connectionValid = (vertex == null || vertex.endpoint != null) && headerValidation.headers != null && versionValid && providerExtraValid && form.canTest(secret)
     LaunchedEffect(form.endpoint, secret, protocol, headers, version, form.noAuth) {
         testCount = null; testFailure = null
     }
     fun fetchRemote(openSheet: Boolean) {
+        if (vertex != null) return
         val validated = headerValidation.headers ?: return
         testingConnection = true; testCount = null; testFailure = null
         scope.launch {
@@ -341,7 +355,7 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                                             label = { Text(strings.get(R.string.providers_name)) }, modifier = Modifier.fillMaxWidth())
                                     }
                                 }
-                                ProviderProtocolChoice(protocol, editable) {
+                                if (vertex == null) ProviderProtocolChoice(protocol, editable) {
                                     protocol = it; fetched = emptyList()
                                     if (it in setOf(ProviderTemplateProtocol.ANTHROPIC.wire, ProviderTemplateProtocol.GEMINI.wire)) {
                                         form = form.copy(noAuth = false)
@@ -352,7 +366,15 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                                     Column(Modifier.fillMaxWidth().padding(LocalThetaThemeTokens.current.pageInset),
                                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                         val invalidEndpoint = form.endpoint.isNotBlank() && form.targetHost == null
-                                        ThetaTextField(form.endpoint, { form = form.copy(endpoint = it); fetched = emptyList() }, enabled = editable,
+                                        if (vertex != null) VertexFields(vertex, editable, ::changeVertex)
+                                        else ThetaTextField(form.endpoint, {
+                                            if (protocol == ProviderTemplateProtocol.GEMINI.wire && VertexEndpoint.parse(it) != null) {
+                                                secret = ""
+                                                showSecret = false
+                                            }
+                                            form = form.copy(endpoint = it)
+                                            fetched = emptyList()
+                                        }, enabled = editable,
                                             isError = invalidEndpoint,
                                             label = { Text(strings.get(R.string.chat_endpoint)) },
                                             supportingText = when {
@@ -385,7 +407,7 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                                                 onToggleVisible = { showSecret = !showSecret },
                                                 toggleDescription = strings.get(if (showSecret) R.string.provider_key_hide else R.string.provider_key_show),
                                                 enabled = editable,
-                                                label = { Text(strings.get(R.string.chat_key)) },
+                                                label = { Text(strings.get(if (vertex?.express == false) R.string.vertex_token else R.string.chat_key)) },
                                                 supportingText = {
                                                     Text(strings.get(when {
                                                         form.canReuseKey -> R.string.providers_key_reuse
@@ -409,7 +431,12 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                                 SettingsCard {
                                     Column(Modifier.fillMaxWidth().padding(LocalThetaThemeTokens.current.pageInset),
                                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        ThetaSecondaryButton(modifier = Modifier.fillMaxWidth(), enabled = editable && connectionValid, onClick = { fetchRemote(false) }) {
+                                        if (vertex != null) {
+                                            Text(strings.get(R.string.vertex_models_hint), style = MaterialTheme.typography.bodySmall)
+                                            ThetaSecondaryButton(modifier = Modifier.fillMaxWidth(), enabled = editable, onClick = { tab = EditorTab.MODELS }) {
+                                                Text(strings.get(R.string.provider_open_models))
+                                            }
+                                        } else ThetaSecondaryButton(modifier = Modifier.fillMaxWidth(), enabled = editable && connectionValid, onClick = { fetchRemote(false) }) {
                                             Text(strings.get(if (testingConnection) R.string.provider_test_testing else R.string.provider_test_connection))
                                         }
                                         testCount?.let {
@@ -458,7 +485,8 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                                 SettingsCard {
                                     Column(Modifier.fillMaxWidth().padding(LocalThetaThemeTokens.current.pageInset),
                                         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        ThetaSecondaryButton(modifier = Modifier.fillMaxWidth(), enabled = editable && connectionValid, onClick = { fetchRemote(true) }) {
+                                        if (vertex != null) Text(strings.get(R.string.vertex_models_hint), style = MaterialTheme.typography.bodySmall)
+                                        else ThetaSecondaryButton(modifier = Modifier.fillMaxWidth(), enabled = editable && connectionValid, onClick = { fetchRemote(true) }) {
                                             Text(strings.get(R.string.chat_models_fetch))
                                         }
                                         if (testingConnection) ThetaLinearProgress(Modifier.fillMaxWidth())

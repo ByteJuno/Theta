@@ -9,6 +9,11 @@ private fun one(item: JSONObject) = JSONArray().put(item)
 
 internal val OpenAiVoiceConfig.speechPath: String
     get() = when (ttsEngine) {
+        VoiceEngineMode.QWEN_FLASH -> "/services/aigc/multimodal-generation/generation"
+        VoiceEngineMode.MIMO -> "/chat/completions"
+        VoiceEngineMode.DEEPSEEK -> "/tools/tts"
+        VoiceEngineMode.DOUBAO_TTS -> "/tts/unidirectional"
+        VoiceEngineMode.DOUBAO_TTS_V3 -> "/text-to-speech/$ttsVoice/streaming"
         VoiceEngineMode.MINIMAX -> "/t2a_v2"
         VoiceEngineMode.GEMINI -> if (legacyGemini) "/models/$ttsModel:generateContent" else "/interactions"
         else -> "/audio/speech"
@@ -17,6 +22,7 @@ internal val OpenAiVoiceConfig.speechPath: String
 internal fun OpenAiVoiceConfig.speechBody(text: String, rate: Float): JSONObject {
     val prompt = JSONObject().put("text", text)
     return when {
+        ttsEngine.pcmReading -> pcmRequest(text)
         ttsEngine == VoiceEngineMode.MINIMAX -> JSONObject().put("model", ttsModel).put("text", text)
             .put("stream", false).put("language_boost", "auto").put("output_format", "hex")
             .put("voice_setting", JSONObject().put("voice_id", ttsVoice).put("speed", rate.coerceIn(.5f, 2f).toDouble()))
