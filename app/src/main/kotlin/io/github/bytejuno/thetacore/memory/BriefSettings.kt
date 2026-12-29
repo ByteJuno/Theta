@@ -123,6 +123,7 @@ internal fun BriefSettings(host: ThetaApplication, back: () -> Unit) {
     var message by remember { mutableStateOf<Int?>(null) }
     var confirm by remember { mutableStateOf<String?>(null) }
     var filter by remember { mutableStateOf("") }
+    var confirmTopic by remember { mutableStateOf<BriefTopicRemoval?>(null) }
     fun runAction(block: suspend () -> Int?) {
         if (busy) return
         busy = true
@@ -212,6 +213,18 @@ internal fun BriefSettings(host: ThetaApplication, back: () -> Unit) {
                 }
             }
         }
+        val removals = book.topicRemovals()
+        if (removals.isNotEmpty()) {
+            Text(strings.get(R.string.focus_manage_topics), style = MaterialTheme.typography.titleSmall)
+            if (candidate != policy) Text(strings.get(R.string.focus_topic_save_first), style = MaterialTheme.typography.bodySmall)
+            SettingsCard {
+                removals.forEachIndexed { index, plan ->
+                    if (index > 0) SettingsCardDivider()
+                    SettingsLink(plan.title, strings.get(R.string.focus_topic_note_count, plan.briefingIds.size),
+                        enabled = !busy && candidate == policy) { confirmTopic = plan }
+                }
+            }
+        }
         Text(strings.get(R.string.focus_history), style = MaterialTheme.typography.titleSmall)
         if (book.notes.isNotEmpty()) {
             ThetaTextField(filter, { filter = it.take(60) }, Modifier.fillMaxWidth(), singleLine = true,
@@ -236,6 +249,26 @@ internal fun BriefSettings(host: ThetaApplication, back: () -> Unit) {
             SettingsLink(strings.get(R.string.focus_export), null, enabled = !busy) { exporter.launch(BRIEF_FILENAME) }
             SettingsCardDivider()
             SettingsLink(strings.get(R.string.focus_forget), null, enabled = !busy) { confirm = "" }
+        }
+    }
+    confirmTopic?.let { plan ->
+        ThetaDialog(title = strings.get(R.string.focus_remove_topic),
+            onDismissRequest = { confirmTopic = null }, confirmLabel = strings.get(R.string.memory_confirm),
+            onConfirm = {
+                confirmTopic = null
+                runAction {
+                    if (!store.removeTopic(plan)) R.string.focus_topic_changed else {
+                        filter = ""
+                        host.scheduleBriefings()
+                        R.string.focus_topic_removed
+                    }
+                }
+            }, dismissLabel = strings.get(R.string.memory_cancel), onDismiss = { confirmTopic = null }, destructive = true) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(plan.title, style = MaterialTheme.typography.titleMedium)
+                Text(strings.get(R.string.focus_remove_topic_help, plan.briefingIds.size))
+                if (plan.pausesUpdates) Text(strings.get(R.string.focus_last_topic_help))
+            }
         }
     }
     confirm?.let { id ->

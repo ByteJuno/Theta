@@ -91,6 +91,69 @@ class BriefStoreTest {
         assertTrue(store.read().visible().isEmpty())
     }
 
+    @Test fun removeTopicClearsArchivedAndIgnoredNotesAndKeepsOtherTopics() = runBlocking {
+        val store = BriefStore(dir.root)
+        store.configure(policy.copy(topics = listOf("Trip", "TRIP", "Trip reports", "release"), budget = 4))
+        val first = requireNotNull(store.check(now, listOf(chat)))
+        store.mark(first.id, BriefStatus.ARCHIVED, now)
+        val second = requireNotNull(store.check(now + 3 * hour, listOf(chat.copy(time = now + 3 * hour, text = "Trip booked"))))
+        val other = requireNotNull(store.check(now + 6 * hour, listOf(notification)))
+        val reference = store.references("Trip booked").single()
+        store.mark(second.id, BriefStatus.IGNORED, now + 6 * hour)
+
+        val plan = store.read().topicRemovals().single { it.title == "Trip" }
+        assertEquals(setOf(first.id, second.id), plan.briefingIds)
+        assertFalse(plan.pausesUpdates)
+        assertTrue(store.removeTopic(plan))
+        val saved = BriefStore(dir.root).read()
+        assertEquals(listOf("Trip reports", "release"), saved.policy.topics)
+        assertEquals(listOf(other), saved.notes)
+        assertTrue(saved.policy.enabled)
+        assertEquals(3, saved.used)
+        assertEquals(now + 30 * hour, saved.mutedUntil)
+        assertTrue(store.references("Trip booked").isEmpty())
+        try { reference.load(); fail("Removed briefing must not load") } catch (_: IllegalStateException) { }
+    }
+
+    @Test fun lastTrackedTopicPausesUpdatesAndDiscardsAnInflightBriefing() = runBlocking {
+        val store = BriefStore(dir.root)
+        store.configure(policy.copy(topics = listOf("Trip"), model = true))
+        val draft = store.generate(now, zone, { sample }) {
+            val plan = store.read().topicRemovals().single()
+            assertTrue(plan.pausesUpdates)
+            assertTrue(store.removeTopic(plan))
+            "Late summary"
+        }
+        assertNull(draft)
+        val saved = BriefStore(dir.root).read()
+        assertTrue(saved.notes.isEmpty())
+        assertTrue(saved.policy.topics.isEmpty())
+        assertFalse(saved.policy.enabled)
+        assertEquals(policy.sources, saved.policy.sources)
+        assertEquals(1, saved.used)
+        assertNull(store.generate(now + 24 * hour, zone, { error("paused") }) { error("paused") })
+    }
+
+    @Test fun staleRemovalRequiresReviewAndHistoryOnlyRemovalKeepsTheSchedule() = runBlocking {
+        val store = BriefStore(dir.root)
+        store.configure(policy.copy(budget = 3))
+        val first = requireNotNull(store.check(now, listOf(chat)))
+        val plan = requireNotNull(store.read().topicRemoval("Trip"))
+        requireNotNull(store.check(now + 3 * hour, listOf(chat.copy(time = now + 3 * hour, text = "Trip booked"))))
+        assertFalse(store.removeTopic(plan))
+        assertEquals(2, store.read().notes.size)
+        assertTrue(store.read().notes.any { it.id == first.id })
+
+        store.configure(policy.copy(topics = listOf("release")))
+        val history = requireNotNull(store.read().topicRemoval("trip"))
+        assertTrue(history.savedTopicNames.isEmpty())
+        assertFalse(history.pausesUpdates)
+        assertTrue(store.removeTopic(history))
+        assertTrue(store.read().notes.isEmpty())
+        assertTrue(store.read().policy.enabled)
+        assertEquals(listOf("release"), store.read().policy.topics)
+    }
+
     @Test fun policyChangeDuringCollectionPreventsModelCall() = runBlocking {
         val store = BriefStore(dir.root)
         store.configure(policy.copy(model = true))

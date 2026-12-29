@@ -50,4 +50,12 @@
     <string name="focus_filter">按主題篩選</string>
     <string name="focus_today">今日已用 %1$d / %2$d 份</string>
     <string name="focus_timestamp">%1$s · %2$s</string>
+    <string name="focus_manage_topics">移除主題</string>
+    <string name="focus_topic_note_count">已儲存簡報 · %1$d 份</string>
+    <string name="focus_remove_topic">移除主題</string>
+    <string name="focus_remove_topic_help">要移除本機的這個主題及其 %1$d 份已儲存簡報嗎？原始資料、已匯出的檔案和聊天副本會保留。</string>
+    <string name="focus_last_topic_help">這是最後一個關注主題，移除後將暫停檢查更新。你可以在偏好設定中重新開啟。</string>
+    <string name="focus_topic_removed">已移除主題</string>
+    <string name="focus_topic_changed">主題或關聯簡報已有變更。請重新開啟主題，核對最新記錄。</string>
+    <string name="focus_topic_save_first">移除主題前請儲存偏好設定。</string>
 </resources>
