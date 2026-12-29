@@ -35,6 +35,7 @@ internal data class Subtask(
     val inheritedTurns: Int? = null,
     val outputTruncated: Boolean = false,
     val reasonTruncated: Boolean = false,
+    val waitingForTask: Int? = null,
 ) {
     val active get() = stage == TaskStage.RUNNING || stage == TaskStage.QUEUED
     val problem get() = !active && stage != TaskStage.COMPLETED
@@ -99,6 +100,14 @@ internal class TaskProgress(private var state: Subtask, val taskIndex: Int = 0, 
         return state
     }
 
+    // This is the one direct receipt currently being awaited, not the whole dependency graph.
+    // Updating a queue label must not refresh the idle clock or emit a parent tool event.
+    @Synchronized fun awaitingTask(number: Int?) {
+        if (state.stage != TaskStage.QUEUED || state.waitingForTask == number) return
+        state = state.copy(waitingForTask = number)
+        publish(state)
+    }
+
     // A queue note is not worker activity and must never extend a deadline. No parent
     // callbacks here: offer() and worker admission can race with cancellation.
     @Synchronized fun noteAvailable() {
@@ -111,7 +120,7 @@ internal class TaskProgress(private var state: Subtask, val taskIndex: Int = 0, 
         state = state.copy(supplement = if (state.active) SupplementState.QUEUED else SupplementState.DISCARDED)
         publish(state)
     }
-    fun running(included: Boolean = false) { update { it.copy(stage = TaskStage.RUNNING,
+    fun running(included: Boolean = false) { update { it.copy(stage = TaskStage.RUNNING, waitingForTask = null,
         supplement = if (included) SupplementState.INCLUDED else null) } }
 
     private var liveText: String? = null
@@ -204,7 +213,7 @@ internal class TaskProgress(private var state: Subtask, val taskIndex: Int = 0, 
             SupplementState.AVAILABLE -> null
             SupplementState.QUEUED -> SupplementState.DISCARDED
             else -> it.supplement
-        }, childId = result.sessionId.ifBlank { it.childId }, steps = result.steps, currentTool = null,
+        }, childId = result.sessionId.ifBlank { it.childId }, steps = result.steps, currentTool = null, waitingForTask = null,
             output = preview, outputTruncated = preview.length < output.length,
             reason = reason, reasonTruncated = reason.length < result.reason.length) }
         return TrackedResult(result, completed)

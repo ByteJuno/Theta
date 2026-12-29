@@ -169,11 +169,13 @@ internal class BuiltinSubagents(
                         current.run(index, policy) {
                             // Cancellable and covered by the queue deadline, but holds no admission slot.
                             val outputs = upstream.map { (number, receipt) ->
+                                if (!receipt.isCompleted) tracker.awaitingTask(number)
                                 val result = receipt.await()
                                 if (result.status != SubagentStatus.COMPLETED) return@run subagentRunResult(
                                     "", "", SubagentStatus.FAILED, "", "DEPENDENCY_NOT_COMPLETED #$number: ${result.status.name}")
                                 number to result.outputText
                             }
+                            if (upstream.isNotEmpty()) tracker.awaitingTask(null)
                             withSlot {
                                 val resume = resumeSessions[index]
                                 if (resume != null && (batches(session).values.any { rows ->

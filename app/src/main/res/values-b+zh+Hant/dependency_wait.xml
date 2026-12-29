@@ -1,0 +1,3 @@
+<resources>
+    <string name="subagent_waiting_for_task">等待任務 %1$d</string>
+</resources>

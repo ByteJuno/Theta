@@ -102,6 +102,19 @@ class SubagentCardTest {
         text("子任务进度").assertDoesNotExist()
     }
 
+    @Test fun queuedChildShowsItsUpstreamNumberUntilItJoinsTheNormalQueue() {
+        val child = Subtask("核对结果", waitingForTask = 1)
+        live.value = listOf(tasks.first(), child)
+        show {
+            text("等待任务 1").assertIsDisplayed()
+            text("排队中").assertDoesNotExist()
+            live.value = listOf(tasks.first(), child.copy(waitingForTask = null))
+            settle()
+            text("等待任务 1").assertDoesNotExist()
+            text("排队中").assertIsDisplayed()
+        }
+    }
+
     @Test fun reasonPreviewIsLabeledOnlyWhileTruncated() {
         val row = tasks[2].copy(reasonTruncated = true)
         live.value = listOf(row)
