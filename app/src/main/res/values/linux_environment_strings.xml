@@ -1,0 +1,31 @@
+<resources>
+    <string name="linux_pinned_sha">ARM64 · Verified before extraction with SHA-256 %1$s</string>
+    <string name="linux_custom_sha">SHA-256 (optional, 64 hex digits)</string>
+    <string name="linux_no_sha">No digest supplied. Only install archives you trust.</string>
+    <string name="linux_check_intro">Check for tool files in the installed environment. A match does not guarantee a working runtime.</string>
+    <string name="linux_refresh">Refresh</string>
+    <string name="linux_python">Python and uv</string>
+    <string name="linux_node">Node.js and npm</string>
+    <string name="linux_ssh">SSH client</string>
+    <string name="linux_present">All tool files found</string>
+    <string name="linux_missing">Missing tools · %1$s</string>
+    <string name="linux_unsupported_manager">No unique apk or apt-get installation found. Use the terminal.</string>
+    <string name="linux_review_install">Review %1$s installation</string>
+    <string name="linux_confirm_install">Install in this Linux environment?</string>
+    <string name="linux_package_notice">Downloads packages and runs their installation scripts in the current Linux mode. Root mode uses elevated privileges. This can change dependencies and use data.\n\n%1$s</string>
+    <string name="linux_packages_done">Installation and command lookup succeeded.</string>
+    <string name="linux_packages_failed">Installation incomplete. Check the terminal output.</string>
+    <string name="linux_files">Linux files · %1$s</string>
+    <string name="linux_custom_image">Local environment</string>
+    <string name="linux_files_hint">Read-only. Links and special files are hidden. Preview UTF-8 text up to 32 KiB.</string>
+    <string name="linux_previous">Previous</string>
+    <string name="linux_next">Next</string>
+    <string name="linux_up">Up one level</string>
+    <string name="linux_mounted">Stop Linux sessions and unmount shared directories before browsing. This may require Root.</string>
+    <string name="linux_unmount">Unmount shared directories and retry</string>
+    <string name="linux_read_error">Cannot preview this item. Check the file format, size and permissions, then stop active Linux sessions and retry.</string>
+    <string name="linux_empty_text">Empty file</string>
+    <string name="linux_empty_dir">No visible files</string>
+    <string name="linux_folder">%1$s/</string>
+    <string name="linux_file">%1$s · %2$d B</string>
+</resources>

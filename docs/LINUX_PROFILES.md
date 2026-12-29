@@ -1,0 +1,8 @@
+# Linux 环境与工具
+
+在设置的宿主能力页操作。Theta 只保留一个已安装的根文件系统。重装会替换现有环境，请先保存文件。内置镜像针对 ARM64。
+
+- 安装页在解压前校验内置 URL 的 SHA-256，切换到自定义地址也不能覆盖官方校验值。自定义归档可提供独立校验值，留空时会提示风险。
+- Alpine 3.21.3 [发布校验文件](https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/aarch64/alpine-minirootfs-3.21.3-aarch64.tar.gz.sha256) 和 Ubuntu Base 24.04.5 [发布校验清单](https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/SHA256SUMS) 与预设一一对应。Ubuntu 保留历史配置 ID `debian-toolchain`。
+- 工具页按当前环境里的文件检查 Python、uv、Node.js、npm 和 SSH 客户端。安装命令经用户确认后在 Linux 终端运行，使用环境自带的包源，uv 通过独立虚拟环境中的 pip 安装，不启动 SSH 服务。软件包和安装脚本随上游包源变化，使用 Root 模式前请核实来源。安装结束通过 `command -v` 复查。
+- 文件页按实际安装的发行版显示目录，不影响工作区设置。只读浏览隐藏符号链接和特殊文件。每页最多 24 项，每个目录最多检查 16,384 项，预览上限为 32 KiB UTF-8 文本。运行中、存在挂载或处于恢复模式时不可读取。结束会话后可显式解除遗留挂载，浏览文件本身不会申请 Root。

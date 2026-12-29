@@ -383,6 +383,7 @@ private class TerminalBgManageTool(
                                 put("id", preset.id)
                                 put("displayName", preset.displayName)
                                 put("defaultArchiveUrl", preset.defaultArchiveUrl)
+                                put("defaultSha256", preset.defaultSha256)
                                 put("arch", "arm64/aarch64")
                                 put("licenseNotice", preset.licenseNotice)
                             })

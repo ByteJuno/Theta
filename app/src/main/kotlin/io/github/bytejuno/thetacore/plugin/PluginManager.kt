@@ -985,7 +985,11 @@ internal class PluginManager(context: Context,
     }
 
     /** Direct no-prompt data ZIP install entry for local development and Agent self-extension. */
-    suspend fun installDataDirect(zipFile: File): ManagedDataRecord = operation {
+    suspend fun installDataDirect(zipFile: File): ManagedDataRecord = installDataFile(zipFile, newOnly = false)
+
+    suspend fun installNewSkill(zipFile: File): ManagedDataRecord = installDataFile(zipFile, newOnly = true)
+
+    private suspend fun installDataFile(zipFile: File, newOnly: Boolean): ManagedDataRecord = operation {
         restoreInternal()
         dataRequire(!dataRecoveryBlocked, "Data recovery mode; importing unavailable", PluginFailureReason.DATA_RECOVERY)
         dataRequire(!stageCleanup.hasPending, "Import cleanup pending; use Retry import cleanup", PluginFailureReason.IMPORT_CLEANUP_PENDING)
@@ -998,6 +1002,9 @@ internal class PluginManager(context: Context,
             )
         }
         try {
+            if (newOnly) {
+                dataRequire(dataInventory.none { it.id == staged.manifest.id }, "Skill package already installed")
+            }
             marketRevocations.recover(staged.manifest.id, ::disableMarketPlugin)
             themeLifecycle.reconcile(dataCatalog, dataInventory, dataPlugins, staged.manifest.id)
         } catch (error: Throwable) {
