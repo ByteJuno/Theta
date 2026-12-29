@@ -59,6 +59,9 @@ internal suspend fun subagentHistory(session: String, record: InvocationRecord,
         val task = if (batch.isNullOrEmpty()) args else batch.getOrNull(i) as? JsonObject
         val metrics = result["activity"] as? JsonObject
         Subtask(prompt = task?.text("prompt").orEmpty().take(8192), stage = phase,
+            readonly = (metrics?.get("readonly") as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull,
+            inheritedTurns = (metrics?.get("inheritedTurns") as? JsonPrimitive)?.takeUnless { it.isString }
+                ?.intOrNull?.takeIf { it in 0..40 },
             liveNote = when (metrics?.text("liveNote")) {
                 "SUBMITTED" -> LiveNoteState.SUBMITTED
                 "DISCARDED" -> LiveNoteState.DISCARDED

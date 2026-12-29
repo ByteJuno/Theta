@@ -31,6 +31,8 @@ internal data class Subtask(
     val elapsedMs: Long = 0,
     val supplement: SupplementState? = null,
     val liveNote: LiveNoteState? = null,
+    val readonly: Boolean? = null,
+    val inheritedTurns: Int? = null,
 ) {
     val active get() = stage == TaskStage.RUNNING || stage == TaskStage.QUEUED
     val problem get() = !active && stage != TaskStage.COMPLETED
@@ -75,6 +77,9 @@ internal class TaskProgress(private var state: Subtask, val taskIndex: Int = 0, 
     @Synchronized fun bind(session: String, run: String) {
         runId = run
         update { it.copy(childId = session) }
+    }
+    fun contextApplied(readonly: Boolean, inheritedTurns: Int) {
+        update { it.copy(readonly = readonly, inheritedTurns = inheritedTurns) }
     }
     @Synchronized fun pulse() {
         if (System.nanoTime() - lastActivity >= 1_000_000_000L) update { it }
@@ -208,5 +213,7 @@ internal class TrackedResult(result: SubagentRunResult, private val row: Subtask
         put("elapsedMs", row.elapsedMs)
         row.supplement?.let { put("supplement", it.name) }
         row.liveNote?.let { put("liveNote", it.name) }
+        row.readonly?.let { put("readonly", it) }
+        row.inheritedTurns?.let { put("inheritedTurns", it) }
     }
 }

@@ -210,6 +210,7 @@ internal class HostSessionBridge(
                 }) { "Unexpected tool in read-only delegation" }
                 check(resumeSessionId == null || prefix.isEmpty())
                 history.append(history.revision(), prefix + protoMessage(ProtoRole.USER, *userParts.toTypedArray()))
+                progress?.contextApplied(readonly, prefix.size / 2)
                 val system = listOfNotNull(snapshot.settings.systemPrompt, spec.systemPrompt)
                     .map { it.trim() }
                     .filter { it.isNotEmpty() }
