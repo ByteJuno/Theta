@@ -6,11 +6,19 @@
     <string name="personal_calls">通话记录</string>
     <string name="personal_images">共享图片</string>
     <string name="personal_audio">共享音频</string>
-    <string name="personal_notifications">近期通知历史</string>
+    <string name="personal_notifications">近期未划掉的通知</string>
     <string name="personal_calendar">日历日程</string>
     <string name="personal_notify_help">需先在通知读取页开启系统权限和应用内历史记录。</string>
     <string name="personal_cal_help">需先开启日历读取。可查过去 7 天、今天及未来 30 天。</string>
     <string name="personal_denied">权限不可用，请检查系统权限或设备限制。</string>
     <string name="personal_review">在「%1$s」搜索“%2$s”，最多把 %3$d 条结果交给当前对话和模型。</string>
     <string name="personal_owner">仅来自 %1$s</string>
+    <string name="personal_recordings">录音</string>
+    <string name="personal_wechat_images">微信共享图片</string>
+    <string name="personal_qq_images">QQ 共享图片</string>
+    <string name="personal_messenger_help">只查系统标明来自该应用的共享图片，不读取私聊记录或应用内部缓存。</string>
+    <string name="personal_recordings_help">只查系统标为录音的音频信息，不播放、不转写。</string>
+    <string name="personal_all_media_help">此项可查系统允许的该类全部媒体。只想查特定来源时，请仅开启下方对应开关。</string>
+    <string name="personal_notification_history">含已划掉的通知历史</string>
+    <string name="personal_history_help">需先授予通知使用权并开启通知历史读取。只检索开启后收到的通知，包括手动划掉的通知。内存共用 100 条上限，最多查 7 天。关闭会清空已划掉的记录。</string>
 </resources>

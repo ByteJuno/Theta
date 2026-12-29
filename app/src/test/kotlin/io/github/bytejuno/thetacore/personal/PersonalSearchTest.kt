@@ -37,6 +37,17 @@ class PersonalSearchTest {
         assertEquals(0, reads)
     }
 
+    @Test fun narrowSourcesCannotBeRetargetedOrUsedUnattended() {
+        for (source in listOf("qq_chat_images", "wechat_chat_images", "recordings")) {
+            assertTrue(invoke("""{"source":"$source","query":"note"}""", background = true).isError)
+        }
+        assertTrue(invoke("""{"source":"wechat_chat_images","query":"abc","package":"com.tencent.mobileqq"}""").isError)
+        assertTrue(invoke("""{"source":"qq_chat_images","query":"abc","package":"com.other"}""").isError)
+        assertEquals(0, reads)
+        load = { q -> assertEquals("com.tencent.mobileqq", q.owner); emptyList() }
+        assertFalse(invoke("""{"source":"qq_chat_images","query":"abc"}""").isError)
+    }
+
     @Test fun revocationDuringQueryDiscardsRows() {
         load = { open = false; listOf(PersonalHit("1", "secret", null, null)) }
         val result = invoke()
