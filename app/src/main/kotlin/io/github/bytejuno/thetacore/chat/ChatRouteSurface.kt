@@ -5,7 +5,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.*
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.provider.*
@@ -440,8 +439,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
                     }
                     if (quick != null) {
                         Surface(
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 360.dp),
-                            shape = io.github.bytejuno.thetacore.ui.theme.thetaShape(io.github.bytejuno.thetacore.ui.theme.Corner.DOCK),
+                            modifier = Modifier.fillMaxSize(),
                             color = io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens.current.canvas,
                         ) { settingsContent() }
                     } else settingsContent()

@@ -20,8 +20,8 @@
     <string name="market_hook_framework_required">LSPosed framework is not connected. Enable Theta in LSPosed Manager, then try again.</string>
     <string name="wakeup_settings_section">Assistant wakeup</string>
     <string name="wakeup_destination_title">Wakeup interface</string>
-    <string name="wakeup_destination_quick_ask">Quick Ask sheet</string>
-    <string name="wakeup_destination_quick_ask_desc">Open the compact bottom dialog over the current app.</string>
+    <string name="wakeup_destination_quick_ask">Assistant screen</string>
+    <string name="wakeup_destination_quick_ask_desc">Ask a question or choose a screen action over the current app.</string>
     <string name="wakeup_destination_full_chat">Full chat screen</string>
     <string name="wakeup_destination_full_chat_desc">Open the main Theta chat window directly.</string>
     <string name="wakeup_auto_voice_title">Auto-start voice dictation on wakeup</string>

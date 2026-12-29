@@ -86,7 +86,7 @@ import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 // Stay in the chat window: a focusable sheet would steal the microphone's pointer stream.
 private val LocalHoldInput = staticCompositionLocalOf<MutableState<Dictation?>?> { null }
-internal val LocalVoiceListeningState = staticCompositionLocalOf<MutableState<Boolean>?> { null }
+internal val LocalAssistantDictation = staticCompositionLocalOf<MutableState<Dictation?>?> { null }
 
 @Composable
 internal fun VoiceHoldHost(content: @Composable () -> Unit) {
@@ -109,16 +109,14 @@ internal fun VoiceHoldHost(content: @Composable () -> Unit) {
 @Composable
 internal fun ChatVoiceFeedback(control: Dictation) {
     val active = LocalHoldInput.current
-    val listeningReporter = LocalVoiceListeningState.current
+    val assistant = LocalAssistantDictation.current
     if (active != null) DisposableEffect(active, control) {
         active.value = control
         onDispose { if (active.value === control) active.value = null }
     }
-    LaunchedEffect(listeningReporter, control.listening) {
-        listeningReporter?.value = control.listening
-    }
-    DisposableEffect(listeningReporter) {
-        onDispose { listeningReporter?.value = false }
+    if (assistant != null) DisposableEffect(assistant, control) {
+        assistant.value = control
+        onDispose { if (assistant.value === control) assistant.value = null }
     }
     if (active == null || !control.holding) DictationFeedback(control)
 }

@@ -61,7 +61,7 @@ class QuickModelSettingsTest {
             rule.chooseSetting("推理强度", "高")
             rule.waitUntil(5000) { quick.choice.value.effort == "high" }
             settle()
-            text("小窗模型").performClick()
+            text("助手模型").performClick()
             settle()
             text("跟随对话模型").assertIsDisplayed()
             text("disabled").assertDoesNotExist()
@@ -79,7 +79,7 @@ class QuickModelSettingsTest {
             capture("dark")
             assertEquals(QuickModelChoice(secondary, "medium"), QuickChatModels(activity).choice.value)
             assertEquals(primary, sessions.get("s"))
-            text("小窗模型").performClick()
+            text("助手模型").performClick()
             settle()
             text("跟随对话模型").performClick()
             rule.waitUntil(5000) { quick.choice.value.model == null }

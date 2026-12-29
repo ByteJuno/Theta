@@ -9,16 +9,22 @@ one-shot attachment parser into the shared session composer, never sent automati
 Unsupported, empty, unreadable or oversized attachments leave the existing draft intact.
 
 The share alias also handles `ACTION_PROCESS_TEXT` for selected text. Sharing and
-private shortcuts stage content in the composer. Expanding the quick window uses the
-same chat owner and draft. The quick window targets 60% of the available window
-height with a 360 dp minimum.
+private shortcuts stage content in the composer. A translucent assistant screen keeps
+the current app visible. The bottom composer sits above the keyboard. With a blank
+draft, tap the three dots for the model and full chat controls.
+Choosing a suggestion prepares a prompt and one screenshot for review before sending.
+
+An idle launch keeps previous messages out of view. A running task or a new turn opens
+a separate scrollable reply card, capped at 56% of the screen. Drag its header down or
+tap the backdrop to dismiss the assistant. Open full chat to see the earlier history.
+Both surfaces use the same chat owner and draft.
 
 ## Assistant and shortcut behavior
 
 | Entry | Behavior |
 |---|---|
-| Quick Settings tile | Opens quick chat. The tile requests an unlock on the lock screen. |
-| Android assistant (`ACTION_ASSIST`) | Follows the user's quick-window or full-chat preference. The launch can carry initial text or a voice-start request. |
+| Quick Settings tile | Opens the assistant screen. The tile requests an unlock on the lock screen. |
+| Android assistant (`ACTION_ASSIST`) | Follows the user's assistant-screen or full-chat preference. The launch can carry initial text or a voice-start request. |
 | Floating ball and widget shortcuts | A private shortcut may prefill a prompt or request a screenshot. The shortcut path clears auto-send and automatic voice start. |
 | Vendor assistant (`QUICK_ASK`) | Opens the visible UI after caller checks. The assistant-specific wakeup extras below do not apply. |
 
@@ -51,7 +57,7 @@ system animations also pause the mascot.
 
 After ten seconds the ball dims to 60% of its usual opacity by default. Set idle
 opacity to 100% to skip dimming. Optional half-tuck starts after 30 seconds and
-reverses on touch. The ball steps aside during screen capture, quick chat, task
+reverses on touch. The ball steps aside during screen capture, the assistant screen, task
 progress overlays and recovery, and disappears when overlay access is lost.
 
 ## Vendor assistant integration
@@ -68,8 +74,8 @@ Hook installation and scope selection are separate from opening the visible UI.
 
 ## One-shot screen capture
 
-The screen chip is explicit one-shot user consent for `host/screen_capture`. It hides
-the quick window before capture, uses the existing durable tool/approval/resource gates,
+The screen button and suggestions request a single `host/screen_capture`. Theta hides
+the keyboard and assistant before capture, uses the existing durable tool/approval/resource gates,
 and copies the validated image to the draft. It does not read the UI tree or send a model
 request. Permission failures and resource/recovery blocks preserve the draft. The Activity
 never enables show-when-locked or dismiss-keyguard.

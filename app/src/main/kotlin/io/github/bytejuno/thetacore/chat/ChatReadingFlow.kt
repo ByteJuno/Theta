@@ -82,16 +82,17 @@ internal val LocalOnChatItemExpand = staticCompositionLocalOf<() -> Unit> { {} }
 internal fun ColumnScope.ChatReadingFlow(snapshot: ChatUiSnapshot, actions: ChatUiActions,
     entryFeedback: (@Composable () -> Unit)? = null,
     listModifier: Modifier = Modifier, chromePadding: PaddingValues = PaddingValues(),
-    compact: Boolean = false, trail: ChatTrailState = rememberChatTrail(snapshot.chat.sessionId)) {
+    compact: Boolean = false, assistant: Boolean = false, trail: ChatTrailState = rememberChatTrail(snapshot.chat.sessionId)) {
     val identity = readingMotionIdentity(snapshot)
     val style = LocalThetaThemeTokens.current.uiStyle
-    AnimatedContent(snapshot, modifier = Modifier.weight(1f).fillMaxWidth(),
+    val body = if (assistant) Modifier.fillMaxWidth() else Modifier.fillMaxSize()
+    AnimatedContent(snapshot, modifier = Modifier.weight(1f, fill = !assistant).fillMaxWidth(),
         contentKey = ::readingMotionIdentity, transitionSpec = { thetaSessionCrossfade(style) }) { page ->
-        ThetaMotionTarget(readingMotionIdentity(page) == identity, Modifier.fillMaxSize()) {
+        ThetaMotionTarget(readingMotionIdentity(page) == identity, body) {
             CompositionLocalProvider(LocalStoryName provides page.chat.character?.card?.name,
                 LocalStoryPortrait provides rememberPortrait(page.chat.characterPortrait)) {
-                Column(Modifier.fillMaxSize()) {
-                    ChatReadingTimeline(page, actions, entryFeedback, listModifier, chromePadding, compact,
+                Column(body) {
+                    ChatReadingTimeline(page, actions, entryFeedback, listModifier, chromePadding, compact, assistant,
                         remember(page.chat.sessionId) { trail })
                 }
             }
@@ -104,7 +105,7 @@ internal fun readingMotionIdentity(snapshot: ChatUiSnapshot) = snapshot.chat.ses
 
 @Composable
 private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatUiActions,
-    entryFeedback: (@Composable () -> Unit)?, listModifier: Modifier, chromePadding: PaddingValues, compact: Boolean, trail: ChatTrailState) {
+    entryFeedback: (@Composable () -> Unit)?, listModifier: Modifier, chromePadding: PaddingValues, compact: Boolean, assistant: Boolean, trail: ChatTrailState) {
     val strings = uiStrings()
     val current = live.chat
     var window by trail.window
@@ -299,7 +300,7 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
 
     val archivedTask = state.archivedTask
     var showArchivedTimeline by rememberSaveable(archivedTask?.key?.taskId) { mutableStateOf(false) }
-    val showGreeting = state.character != null && state.messages.isNotEmpty() && state.messageOffset == 0L &&
+    val showGreeting = !assistant && state.character != null && state.messages.isNotEmpty() && state.messageOffset == 0L &&
         state.character.greeting.isNotBlank()
     val headerItemCount = listOf(state.personaUnavailable, state.personaRecovered, archivedTask != null,
         state.older != null || state.loadingOlder, showGreeting).count { it }
@@ -346,10 +347,10 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
         }
     }
 
-    Box(Modifier.weight(1f).fillMaxWidth()) {
+    Box(Modifier.weight(1f, fill = !assistant).fillMaxWidth()) {
         CompositionLocalProvider(LocalOnChatItemExpand provides { tail.following = false }) {
         LazyColumn(
-            Modifier.fillMaxSize().nestedScroll(tail).then(listModifier).then(if (tokens.hyper) Modifier.scrollEndHaptic().overScrollVertical() else Modifier),
+            (if (assistant) Modifier.fillMaxWidth() else Modifier.fillMaxSize()).nestedScroll(tail).then(listModifier).then(if (tokens.hyper) Modifier.scrollEndHaptic().overScrollVertical() else Modifier),
             state = listState,
             contentPadding = PaddingValues(
                 top = chromePadding.calculateTopPadding() + if (qaOnly) 48.dp else 8.dp,
@@ -394,7 +395,7 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
             }
             // An empty archive still has its own preview and actions. A full-height welcome
             // below it would push those actions out of view when the timeline follows its tail.
-            if (archivedTask == null && !state.loading && !snapshot.models.loading && state.messages.isEmpty()) item(key = -5) {
+            if (!assistant && archivedTask == null && !state.loading && !snapshot.models.loading && state.messages.isEmpty()) item(key = -5) {
                 // A spacer sets a minimum, so a long project or a short window still scrolls.
                 Box(Modifier.fillMaxWidth(), contentAlignment = androidx.compose.ui.BiasAlignment(0f, -.08f)) {
                     if (headerItemCount == 0) Spacer(Modifier.fillParentMaxHeight())

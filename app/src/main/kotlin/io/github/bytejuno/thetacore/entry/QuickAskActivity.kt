@@ -2,20 +2,19 @@ package io.github.bytejuno.thetacore.entry
 
 import android.content.Intent
 import android.os.Bundle
-import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
-import io.github.bytejuno.thetacore.MainActivity
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
 import io.github.bytejuno.thetacore.chat.*
@@ -81,9 +80,8 @@ class QuickAskActivity : ComponentActivity() {
         if (QuickEntryContract.isPrivateShortcut(intent) && !shortcutConsumed) {
             pendingWakeup = QuickEntryContract.extractWakeupRequest(intent, 1)?.copy(autoSend = false, autoStartVoice = false)
         }
-        val bounds = windowManager.currentWindowMetrics.bounds
-        val density = resources.displayMetrics.density
-        val targetHeight = (bounds.height() / density * .6f).coerceAtLeast(360f).dp
+        enableEdgeToEdge()
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         setContent {
             val drafts = rememberChatComposerDrafts(host.chat)
             LaunchedEffect(host) {
@@ -93,12 +91,7 @@ class QuickAskActivity : ComponentActivity() {
             }
             ThetaTheme(manager = host.plugins) {
                 val current by host.chat.state.collectAsState()
-                val expandedSheet = quickEntryExpanded(current)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(if (expandedSheet) Modifier.height(targetHeight) else Modifier.heightIn(max = targetHeight)),
-                ) {
+                Box(Modifier.fillMaxSize()) {
                     LaunchedEffect(current.sessionId, current.loading, resumed, pendingWakeup) {
                         if (resumed && !current.loading && current.sessionId != null && pendingWakeup == null &&
                             !shortcutCaptureConsumed && QuickEntryContract.wantsScreenshot(intent)) {
@@ -114,7 +107,8 @@ class QuickAskActivity : ComponentActivity() {
                         resumed,
                         QuickEntryControls(::expand, ::finish, ::capture, capturing,
                             if (misplaced) R.string.quick_share_session_unavailable else message,
-                            if ((retryShare || misplaced) && !receiving) ::receiveShare else null, receiving),
+                            if ((retryShare || misplaced) && !receiving) ::receiveShare else null, receiving,
+                            requestKeyboard = !QuickEntryContract.wantsScreenshot(intent) && pendingWakeup == null),
                         ::expand,
                         wakeupRequest = pendingWakeup,
                         onWakeupConsumed = { shortcutConsumed = true; pendingWakeup = null },
@@ -123,16 +117,6 @@ class QuickAskActivity : ComponentActivity() {
                 }
             }
         }
-        // Installing the decor for a floating activity resets the theme's window layout.
-        val gap = (10 * density).toInt()
-        val width = (bounds.width() - 2 * gap).coerceIn(1, (640 * density).toInt())
-        window.attributes = window.attributes.apply {
-            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            y = gap
-        }
-        // Let WindowManager shorten the sheet when the IME leaves less than the target height.
-        window.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT)
-        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         if (!retryShare) receiveShare()
     }
 
@@ -229,8 +213,15 @@ class QuickAskActivity : ComponentActivity() {
         captureJob = lifecycleScope.launch {
             val decor = window.decorView
             try {
-                // Remove the sheet and dim layer before capture; wait for traversal to submit it.
-                window.setDimAmount(0f); decor.visibility = View.INVISIBLE
+                // Hide the entire translucent assistant, including its scrim, before capture.
+                val ime = WindowInsetsCompat.Type.ime()
+                if (ViewCompat.getRootWindowInsets(decor)?.isVisible(ime) == true) {
+                    WindowCompat.getInsetsController(window, decor).hide(ime)
+                    withTimeout(1000) {
+                        while (ViewCompat.getRootWindowInsets(decor)?.getInsets(ime)?.bottom != 0) awaitFrame()
+                    }
+                }
+                decor.visibility = View.INVISIBLE
                 awaitFrame(); awaitFrame()
                 val image = captureQuickAttachment(host.hostTools(), id)
                 if (drafts.isLiveDraft(id, draft)) {
@@ -239,9 +230,10 @@ class QuickAskActivity : ComponentActivity() {
                     draft.images = draft.images + image
                     drafts.checkpoint()
                 }
-            } catch (cancelled: CancellationException) { throw cancelled }
+            } catch (_: TimeoutCancellationException) { message = R.string.quick_capture_failed }
+            catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { message = R.string.quick_capture_failed }
-            finally { decor.visibility = View.VISIBLE; window.setDimAmount(.32f); draft.entryImporting = false; capturing = false }
+            finally { decor.visibility = View.VISIBLE; draft.entryImporting = false; capturing = false }
         }
     }
 }

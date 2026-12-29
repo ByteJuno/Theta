@@ -128,14 +128,17 @@ class QuickEntryActivityTest {
         budget.close(); store.close()
     }
 
-    @Test fun manualShortcutKeepsTheWindowAtTheBottomAndLetsTheKeyboardResizeIt() {
+    @Test fun manualShortcutUsesATranslucentFullScreenHostAndLetsTheKeyboardResizeIt() {
         val controller = Robolectric.buildActivity(QuickAskActivity::class.java, QuickEntryContract.shortcutIntent(host)).setup()
         try {
             val activity = controller.get()
             val params = activity.window.attributes
-            assertEquals(android.view.Gravity.BOTTOM, params.gravity and android.view.Gravity.VERTICAL_GRAVITY_MASK)
-            assertTrue(params.width in 1 until activity.windowManager.currentWindowMetrics.bounds.width())
-            assertEquals(android.view.WindowManager.LayoutParams.WRAP_CONTENT, params.height)
+            assertFalse(activity.window.isFloating)
+            assertEquals(android.view.WindowManager.LayoutParams.MATCH_PARENT, params.width)
+            assertEquals(android.view.WindowManager.LayoutParams.MATCH_PARENT, params.height)
+            assertEquals(0, params.flags and android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            val theme = activity.obtainStyledAttributes(intArrayOf(android.R.attr.windowIsTranslucent))
+            try { assertTrue(theme.getBoolean(0, false)) } finally { theme.recycle() }
             assertEquals(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE,
                 params.softInputMode and android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST)
             assertEquals(0L, owner.state.value.acceptedMessages)
@@ -313,6 +316,7 @@ class QuickEntryActivityTest {
             assertEquals(session, owner.state.value.sessionId)
             val full = shadowOf(second.get()).nextStartedActivity
             assertEquals(QuickEntryContract.ACTION_FULL_CHAT, full.action)
+            assertNotEquals(0, full.flags and Intent.FLAG_ACTIVITY_NEW_TASK)
             assertEquals("share for original", store.composerDrafts.read(session).text)
         } finally { second.pause().stop().destroy() }
     }
@@ -434,6 +438,7 @@ class QuickEntryActivityTest {
             val navigation = requireNotNull(shadowOf(quick.get()).nextStartedActivity)
             assertEquals(QuickEntryContract.ACTION_FULL_CHAT, navigation.action)
             assertEquals(0, navigation.flags and Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            assertEquals(0, navigation.flags and Intent.FLAG_ACTIVITY_NEW_TASK)
             assertFalse("The failed share remains below full chat", quick.get().isFinishing)
             assertEquals(R.string.quick_share_invalid, entryMessage(quick.get()))
             assertEquals(original, store.composerDrafts.read(session).text)

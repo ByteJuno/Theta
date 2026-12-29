@@ -20,8 +20,8 @@
     <string name="market_hook_framework_required">未连接到 LSPosed 框架。请先在 LSPosed 管理器中启用 Theta 模块后再试。</string>
     <string name="wakeup_settings_section">助手唤醒</string>
     <string name="wakeup_destination_title">唤醒后打开界面</string>
-    <string name="wakeup_destination_quick_ask">底部快捷提问弹窗</string>
-    <string name="wakeup_destination_quick_ask_desc">在当前应用上方弹出轻量级底部输入框。</string>
+    <string name="wakeup_destination_quick_ask">助手唤醒页</string>
+    <string name="wakeup_destination_quick_ask_desc">保留当前页面，在底部输入问题或选择屏幕操作。</string>
     <string name="wakeup_destination_full_chat">完整聊天页面</string>
     <string name="wakeup_destination_full_chat_desc">直接打开 Theta 主聊天界面。</string>
     <string name="wakeup_auto_voice_title">唤醒后自动开始语音听写</string>
