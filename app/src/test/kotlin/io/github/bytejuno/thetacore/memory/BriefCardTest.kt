@@ -1,0 +1,59 @@
+package io.github.bytejuno.thetacore.memory
+
+import android.app.Application
+import androidx.activity.ComponentActivity
+import androidx.compose.material3.*
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import io.github.bytejuno.thetacore.R
+import kotlinx.coroutines.runBlocking
+import java.time.ZonedDateTime
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.nio.file.Files
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [33], qualifiers = "en-w360dp-h640dp-mdpi")
+class BriefCardTest {
+    @get:Rule val rule = createEmptyComposeRule()
+
+    @Test fun continuingPrefillsDraftOnceAndPersistsOpened() = respond(true)
+    @Test fun ignoringDoesNotEditAndMutesAcrossRestart() = respond(false)
+
+    private fun respond(open: Boolean) {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        val dir = Files.createTempDirectory("brief-card").toFile()
+        val store = BriefStore(dir)
+        val now = ZonedDateTime.now()
+        val time = now.toInstant().toEpochMilli()
+        val note = runBlocking {
+            store.configure(BriefPolicy(true, setOf(BriefSource.CHAT), listOf("Trip"),
+                start = (now.hour + 23) % 24, stop = (now.hour + 2) % 24))
+            requireNotNull(store.generate(time, now.zone, { listOf(BriefSignal(BriefSource.CHAT, time, "Trip plans")) }, complete = { error("offline") }))
+        }
+        val drafts = mutableListOf<String>()
+        try {
+            val activity = controller.get()
+            val view = ComposeView(activity)
+            activity.setContentView(view)
+            view.setContent { MaterialTheme { HomeBriefingCard(store) { drafts.add(it) } } }
+            rule.onNodeWithText("Trip plans").assertIsDisplayed()
+            val label = activity.getString(if (open) R.string.focus_continue else R.string.focus_ignore)
+            rule.onNodeWithText(label).performClick()
+            rule.waitUntil(10_000) { rule.onAllNodesWithText(label).fetchSemanticsNodes().isEmpty() }
+            rule.runOnIdle {
+                if (open) assertTrue(drafts.single().endsWith(note.reference())) else assertTrue(drafts.isEmpty())
+            }
+            val disk = runBlocking { BriefStore(dir).read() }
+            assertEquals(if (open) BriefStatus.OPENED else BriefStatus.IGNORED, disk.notes.single().status)
+            assertEquals(!open, disk.mutedUntil > time)
+            assertFalse(runBlocking { store.respond(note, BriefStatus.OPENED, time) })
+        } finally { controller.pause().stop().destroy() }
+    }
+}

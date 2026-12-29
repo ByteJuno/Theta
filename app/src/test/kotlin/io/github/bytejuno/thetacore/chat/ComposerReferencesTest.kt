@@ -23,7 +23,7 @@ class ComposerReferencesTest {
     }
 
     @Test fun redactedReferencesDoNotLeakLabelsOrHalfAnEmoji() {
-        for (kind in listOf(ReferenceKind.CHAT, ReferenceKind.MEMORY, ReferenceKind.MCP)) {
+        for (kind in listOf(ReferenceKind.CHAT, ReferenceKind.MEMORY, ReferenceKind.BRIEF, ReferenceKind.MCP)) {
             assertEquals("Excerpt", referenceCaption(kind, "Excerpt") { "private text" })
         }
         val text = referenceTranscript(listOf(message(Role.USER, textPart("x".repeat(3999) + "😀"))))
