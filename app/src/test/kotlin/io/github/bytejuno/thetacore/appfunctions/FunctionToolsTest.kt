@@ -13,10 +13,12 @@ class FunctionToolsTest {
     private fun json(s: String) = Json.parseToJsonElement(s).jsonObject
     private val valid = json("""{"package":"example.notes","function_id":"Notes#create","parameters":{"body":"private"}}""")
     private var requests = 0
+    private var discoveryQuery = FunctionQuery.parse("")
     private var before: () -> Unit = {}
     private var after: suspend () -> Unit = {}
     private val gateway = object : FunctionGateway {
-        override suspend fun discover(target: String?, id: String?): JsonObject {
+        override suspend fun discover(target: String?, id: String?, query: FunctionQuery): JsonObject {
+            discoveryQuery = query
             requests++
             return buildJsonObject { put("target", target); put("id", id) }
         }
@@ -43,6 +45,36 @@ class FunctionToolsTest {
         assertTrue(read.call(valid, env).isError)
         assertTrue(read.call(json("""{"function_id":"bad"}"""), env).isError)
         assertEquals(2, requests)
+    }
+
+    @Test fun keywordSearchIsReadOnlyAndCannotMixWithExactId() = runBlocking {
+        val result = read.call(json("""{"package":"example.notes","query":"  cal 创建 CAL "}"""), env)
+        assertFalse(result.isError)
+        assertEquals(ToolEffect.NONE, result.effect)
+        assertTrue(discoveryQuery.matches("Calendar", "创建活动"))
+        assertFalse(discoveryQuery.matches("Calendar"))
+        assertTrue(read.call(json("""{"package":"example.notes","function_id":"create","query":"foo"}"""), env).isError)
+        assertTrue(read.call(json("""{"query":4}"""), env).isError)
+        assertTrue(read.call(json("""{"query":"a\u202eb"}"""), env).isError)
+        assertTrue(read.call(buildJsonObject { put("query", "x".repeat(201)) }, env).isError)
+        assertTrue(write.call(JsonObject(valid + ("query" to JsonPrimitive("create"))), env).isError)
+        assertEquals(1, requests)
+    }
+
+    @Test fun filterRunsBeforePageLimitAndReportsIncompleteScans() {
+        val rows = (1..4200).toList()
+        val needle = functionCatalogPage(rows.take(400)) { it == 400 }
+        assertEquals(listOf(400), needle.entries)
+        assertFalse(needle.truncated)
+        val first = functionCatalogPage(rows) { it > 100 }
+        assertEquals((101..164).toList(), first.entries)
+        assertTrue(first.truncated)
+        var inspected = 0
+        val beyondScan = functionCatalogPage(rows) { inspected++; it == 4199 }
+        assertTrue(beyondScan.entries.isEmpty())
+        assertTrue(beyondScan.truncated)
+        assertEquals(4096, inspected)
+        assertFalse(functionCatalogPage((1..64).toList()) { true }.truncated)
     }
 
     @Test fun noBackgroundAccess() = runBlocking {

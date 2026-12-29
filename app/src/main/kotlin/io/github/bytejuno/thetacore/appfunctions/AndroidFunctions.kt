@@ -32,6 +32,16 @@ internal fun Context.setFunctionAccess(write: Boolean, enabled: Boolean) {
 private const val SERVICE = "android.app.appfunctions.AppFunctionService"
 private const val BIND = "android.permission.BIND_APP_FUNCTION_SERVICE"
 
+private class FunctionLabels(private val context: Context) {
+    private val labels = mutableMapOf<String, String>()
+    fun label(packageName: String): String = labels.getOrPut(packageName) {
+        val pm = context.packageManager
+        try {
+            pm.getApplicationLabel(pm.getApplicationInfo(packageName, PackageManager.ApplicationInfoFlags.of(0))).toString().take(256)
+        } catch (_: PackageManager.NameNotFoundException) { "" }
+    }
+}
+
 internal fun appFunctionTools(context: Context) =
     if (Build.VERSION.SDK_INT >= 36) functionTools(AndroidFunctions(context)) else emptyList()
 
@@ -40,20 +50,22 @@ private class AndroidFunctions(private val context: Context) : FunctionGateway {
     private val executor = Executor { it.run() }
     private fun manager() = context.getSystemService(AppFunctionManager::class.java) ?: throw UnsupportedOperationException()
 
-    override suspend fun discover(target: String?, id: String?): JsonObject {
+    override suspend fun discover(target: String?, id: String?, query: FunctionQuery): JsonObject {
         if (!context.appFunctionAccess(false)) throw FunctionAccessDisabled()
+        val labels = FunctionLabels(context)
         if (Build.VERSION.SDK_INT >= 37) {
-            try { return Search37.search(manager(), executor, target, id) }
+            try { return Search37.search(manager(), executor, target, id, query, labels) }
             catch (_: SecurityException) { /* Show visible providers and report partial discovery. */ }
         }
         val intent = Intent(SERVICE).apply { if (target != null) setPackage(target) }
         val packages = context.packageManager.queryIntentServices(intent, PackageManager.ResolveInfoFlags.of(0))
             .mapNotNull { it.serviceInfo?.takeIf { service -> service.exported && service.permission == BIND }?.packageName }
             .distinct().sorted()
+        val page = functionCatalogPage(packages) { query.matches(it, if (query.isEmpty) "" else labels.label(it)) }
         return buildJsonObject {
             put("providers_only", true)
-            put("truncated", packages.size > 64)
-            put("packages", JsonArray(packages.take(64).map(::JsonPrimitive)))
+            put("truncated", page.truncated)
+            put("packages", JsonArray(page.entries.map(::JsonPrimitive)))
             put("notice", "Full metadata discovery requires Android 17 and system permission.")
             if (target != null && id != null && target in packages) {
                 try { put("enabled", enabled(target, id)) }
@@ -95,22 +107,31 @@ private class AndroidFunctions(private val context: Context) : FunctionGateway {
 
 @RequiresApi(37)
 private object Search37 {
-    suspend fun search(manager: AppFunctionManager, executor: Executor, target: String?, id: String?): JsonObject {
-        val query = AppFunctionSearchSpec.Builder().setScopes(setOf(AppFunctionMetadata.SCOPE_GLOBAL)).apply {
+    suspend fun search(manager: AppFunctionManager, executor: Executor, target: String?, id: String?,
+        query: FunctionQuery, labels: FunctionLabels): JsonObject {
+        val spec = AppFunctionSearchSpec.Builder().setScopes(setOf(AppFunctionMetadata.SCOPE_GLOBAL)).apply {
             if (id != null && target != null) setFunctionNames(setOf(AppFunctionName(target, id)))
             else if (target != null) setPackageNames(setOf(target))
         }.build()
         val rows = suspendCancellableCoroutine<List<AppFunctionMetadata>> { pending ->
-            manager.searchAppFunctions(query, executor, object : OutcomeReceiver<List<AppFunctionMetadata>, Exception> {
+            manager.searchAppFunctions(spec, executor, object : OutcomeReceiver<List<AppFunctionMetadata>, Exception> {
                 override fun onResult(result: List<AppFunctionMetadata>) { if (pending.isActive) pending.resume(result) }
                 override fun onError(error: Exception) { if (pending.isActive) pending.resumeWithException(error) }
             })
         }
+        val page = functionCatalogPage(rows) { row ->
+            if (query.isEmpty) true else {
+                val name = row.name
+                val schema = row.schemaMetadata
+                query.matches(name.packageName, name.functionIdentifier, labels.label(name.packageName),
+                    schema?.name.orEmpty(), schema?.category.orEmpty())
+            }
+        }
         return buildJsonObject {
             put("providers_only", false)
-            put("truncated", rows.size > 64)
+            put("truncated", page.truncated)
             putJsonArray("functions") {
-                for (row in rows.take(64)) add(buildJsonObject {
+                for (row in page.entries) add(buildJsonObject {
                     put("package", row.name.packageName)
                     put("function_id", row.name.functionIdentifier)
                     if (id != null) put("metadata", documentJson(row.metadataDocument))
