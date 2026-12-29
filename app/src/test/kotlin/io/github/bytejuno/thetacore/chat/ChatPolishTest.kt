@@ -109,7 +109,7 @@ class ChatPolishTest {
             assertTrue(titles.single().isLineEllipsized(0))
             rule.onNodeWithContentDescription(text(R.string.chat_drawer_new_chat)).assertIsEnabled()
             val labels = mutableListOf<TextLayoutResult>()
-            rule.onNodeWithText(activity.getString(R.string.drawer_active_section, 1), useUnmergedTree = true)
+            rule.onNodeWithText(activity.getString(if (scale > 1.25f) R.string.drawer_running_compact else R.string.drawer_running_short, 1), useUnmergedTree = true)
                 .assertIsDisplayed()
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(labels)) }
             capture("drawer-running")
