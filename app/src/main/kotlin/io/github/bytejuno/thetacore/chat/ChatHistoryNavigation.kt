@@ -104,6 +104,42 @@ private fun Message.standalone(state: ChatState): Boolean = role != Role.ASSISTA
     }
 }
 
+// A standalone viewer splits the layout, not necessarily the run. Walk backwards once
+// from each turn's final reply; never move a card or infer recovery across a split.
+private fun answeredBeforeCards(indices: List<Int>, state: ChatState, revealIndex: Int?): BooleanArray {
+    val answers = BooleanArray(indices.size)
+    var atEnd = true
+    var answered = false
+    var run: String? = null
+    for (position in indices.indices.reversed()) {
+        val index = indices[position]
+        val message = state.messages[index]
+        if (message.role != Role.ASSISTANT) {
+            atEnd = true
+            continue
+        }
+        if (atEnd) {
+            atEnd = false
+            run = null
+            answered = message.hasAnswerBody() && (position != indices.lastIndex || state.showingOlder ||
+                (!state.active && !state.interruptedTurn))
+        }
+        if (index == revealIndex) answered = false
+        if (!answered) continue
+        for (part in message.parts) {
+            if (part !is ContentPart.ToolCall) continue
+            val input = state.records[part.binding.callId]?.input
+            if (input == null || input.sessionId != state.sessionId || (run != null && input.runId != run)) {
+                answered = false
+                break
+            }
+            run = input.runId
+        }
+        answers[position] = answered
+    }
+    return answers
+}
+
 /** Project assistant runs without rewriting messages. A split reply still owns its original index. */
 internal fun buildTimelineEntries(
     indices: List<Int>,
@@ -116,6 +152,7 @@ internal fun buildTimelineEntries(
     // target, even for a note that would otherwise be inside a collapsed run.
     fun standalone(index: Int): Boolean = !compactThinking || index == revealIndex ||
         state.messages[index].standalone(state)
+    val answeredAcrossCards by lazy(LazyThreadSafetyMode.NONE) { answeredBeforeCards(indices, state, revealIndex) }
     var cursor = 0
     while (cursor < indices.size) {
         val first = indices[cursor]
@@ -144,6 +181,8 @@ internal fun buildTimelineEntries(
         // Render the latest readable reply at full width even before the run closes.
         // If a tool follows it, it naturally moves back into the process on the next update.
         val answer = last.takeIf { state.messages[it].hasAnswerBody() }
+        val hasReply = answer != null || (cursor < indices.size && state.messages[indices[cursor]].role == Role.ASSISTANT &&
+            standalone(indices[cursor]) && answeredAcrossCards[start])
         val process = indices.subList(start, if (answer == null) cursor else cursor - 1)
         val unfinished = latest && (state.interruptedTurn || state.active)
         val recovered = if (answer != null && !unfinished) recoveredReads(process.flatMap { index ->
@@ -154,7 +193,7 @@ internal fun buildTimelineEntries(
         val work = if (!qaOnly) process else process.filter { index ->
             val message = state.messages[index]
             message.parts.any { it is ContentPart.ToolCall && it.binding.callId !in recovered && !it.canFoldInHistory(state) } ||
-                (answer == null && message.hasAnswerBody())
+                (!hasReply && message.hasAnswerBody())
         }
         val thoughts = if (qaOnly || answer == null) 0 else state.messages[answer].parts.count {
             it is ContentPart.Reasoning && it.isTimelineContent()
@@ -162,14 +201,14 @@ internal fun buildTimelineEntries(
         val split = thoughts > 0 && (work.isNotEmpty() || thoughts > 1)
         if (work.isNotEmpty() || split) {
             // Without a final reply, preserve the only readable narration even after a restart.
-            val narration = answer == null && work.any { i ->
+            val narration = !hasReply && work.any { i ->
                 state.messages[i].parts.any { it is ContentPart.Text && it.text.isNotBlank() }
             }
             add(ReadingTimelineEntry.WorkGroup(
                 messageIndices = work.ifEmpty { listOf(last) },
                 answerReasoningIndex = answer.takeIf { split },
-                keepOpen = (unfinished && (answer == null || state.interruptedTurn)) || narration || (qaOnly && answer == null),
-                hasAnswer = answer != null,
+                keepOpen = (unfinished && (!hasReply || state.interruptedTurn)) || narration || (qaOnly && !hasReply),
+                hasAnswer = hasReply,
                 recovered = recovered,
             ))
         }
