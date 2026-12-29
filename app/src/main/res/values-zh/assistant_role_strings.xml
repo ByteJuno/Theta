@@ -1,0 +1,6 @@
+<resources>
+    <string name="assistant_role_manage">管理默认数字助理</string>
+    <string name="assistant_role_current">已选择 Theta。可在系统设置中指定电源键或手势。</string>
+    <string name="assistant_role_choose">在系统选择页中选择 Theta。可用的唤醒手势由手机系统决定。</string>
+    <string name="assistant_role_unknown">请在系统设置中查看当前助理。</string>
+</resources>
