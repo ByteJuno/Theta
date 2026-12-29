@@ -84,7 +84,7 @@ class MarketDiscoverTest {
         assertFalse(marketInventory(emptyList(), emptyList(), true, scripts = listOf(zip)).single().canEnable)
     }
 
-    @Test fun scriptConfirmationRequiresRevocationConsent() {
+    @Test fun scriptConfirmationShowsNoticeAndInstallsDirectly() {
         val zip = File.createTempFile("market-script-ui", ".zip")
         try {
             val bytes = fixture.scriptBundle()
@@ -96,8 +96,18 @@ class MarketDiscoverTest {
             val session = io.github.bytejuno.thetacore.plugin.PluginImportSession().apply { marketConfirmation = confirmation }
             var acknowledged = false
             render(content = { MarketScriptConfirmation(staged, session, {}, { acknowledged = it }) }) { activity ->
-                rule.onNodeWithText(activity.getString(R.string.install)).assertIsNotEnabled()
-                rule.onNodeWithText(activity.getString(R.string.market_authority)).performScrollTo().performClick()
+                rule.onNodeWithText(activity.getString(R.string.market_authority_notice)).assertExists()
+                rule.onNodeWithText(activity.getString(R.string.install)).assertIsEnabled()
+                rule.onNodeWithText(activity.getString(R.string.plugin_install_technical_details)).performScrollTo().performClick()
+                rule.onNodeWithText(
+                    activity.getString(
+                        R.string.market_script_confirm_metadata,
+                        staged.manifest.id,
+                        staged.manifest.version,
+                        staged.manifest.versionCode,
+                        confirmation.version.repositoryUrl,
+                    ),
+                ).assertExists()
                 rule.onNodeWithText(activity.getString(R.string.install)).assertIsEnabled().performClick()
                 assertTrue(acknowledged)
             }

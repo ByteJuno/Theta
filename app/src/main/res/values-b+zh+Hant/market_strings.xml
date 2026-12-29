@@ -44,6 +44,7 @@
     <string name="market_disabled_name">%1$s 因下架已停用</string>
     <string name="market_reenable">手動重新啟用</string>
     <string name="market_authority">我知道此索引的維護者可以遠端停用已下架的擴充套件包，我可以手動重新啟用。</string>
+    <string name="market_authority_notice">市場索引維護者可遠端停用已下架擴充套件，你仍可隨時手動重新啟用。</string>
     <string name="market_sort_default">預設排序</string>
     <string name="market_sort_downloads">按下載量</string>
     <string name="market_sort_updated">按最近更新</string>
