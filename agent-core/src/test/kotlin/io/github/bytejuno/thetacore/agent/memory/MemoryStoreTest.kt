@@ -147,6 +147,53 @@ class MemoryStoreTest {
         assertEquals(MemoryPrompt.TieredSnapshot("", emptyList()), store.promptSnapshot("tea"))
     }
 
+    @Test fun bothPromptTiersShareOneExpiryBoundaryAndKeepCategoryProvenance() = database().use { db ->
+        var now = 10L
+        val store = MemoryStore(db) { now++ }
+        val pinned = store.save("green tea", "preferences", pinned = true, expiresAt = 101)
+        val other = store.save("green tea", "shopping", expiresAt = 101)
+        store.save("green tea", "expired", expiresAt = 100)
+        now = 100L
+        val snapshot = store.promptSnapshot("green tea")
+        assertEquals(101L, now)
+        assertEquals(listOf(pinned.id, other.id), snapshot.entryIds)
+        assertEquals(listOf("preferences", "shopping"), snapshot.entries.map { it.category })
+        assertTrue(store.promptSnapshot("green tea").entries.isEmpty())
+        assertFailsWith<IllegalArgumentException> { store.saveBlock("preferences", "bad\u0000input") }
+        assertTrue(store.blocks().isEmpty())
+    }
+
+    @Test fun sparseScoringMatchesFullTokenReferenceAcrossScriptsTiesAndLiteralFallback() {
+        val entries = List(80) { i ->
+            val content = listOf("Tea tea tea", "茶绿色茶", "café 12", "🙂", "東京かな", "한국어", "tea 中文", "🔎")
+            MemoryEntry("id$i", if (i % 3 == 0) "tea" else "general", content[i % content.size], i % 11 == 0,
+                0, (i % 4).toLong(), null, importance = 1 + i % 5, accessCount = (i % 7).toLong(),
+                expiresAt = if (i % 13 == 0) 10 else null, archived = i % 17 == 0)
+        }
+        val active = entries.filter { it.active(10) }
+        val docs = active.associateWith { MemoryRanker.tokenize(it.category + " " + it.content) }
+        val average = docs.values.map { it.size }.average()
+        for (query in listOf("茶 tea tea", "CAFÉ 12", "かな 한국어", "🙂", "nohit", "tea", "中文 tea", "ea", "茶".repeat(120))) {
+            val terms = MemoryRanker.tokenize(query).distinct()
+            val expected = active.mapNotNull { entry ->
+                val tokens = docs.getValue(entry)
+                val lexical = terms.sumOf { term ->
+                    val count = tokens.count { it == term }
+                    val df = docs.values.count { term in it }
+                    kotlin.math.ln(1 + (active.size - df + 0.5) / (df + 0.5)) * count * 2.2 /
+                        (count + 1.2 * (0.25 + 0.75 * tokens.size / average))
+                }
+                val literal = entry.content.contains(query, true) || entry.category.contains(query, true)
+                if (!literal && lexical == 0.0) return@mapNotNull null
+                val recency = kotlin.math.exp(-kotlin.math.ln(2.0) * (10.0 - entry.updatedAt) / 2_592_000_000.0)
+                entry to (lexical + (if (literal) 1.0 else 0.0) + (if (entry.pinned) 1.5 else 0.0) +
+                    0.25 * entry.importance + 0.5 * recency + 0.15 * kotlin.math.ln(1.0 + entry.accessCount))
+            }.sortedWith(compareByDescending<Pair<MemoryEntry, Double>> { it.second }
+                .thenByDescending { it.first.updatedAt }.thenBy { it.first.id }).map { it.first.id }
+            assertEquals(expected, MemoryRanker.rank(entries, query, 10).map { it.id }, query)
+        }
+    }
+
     @Test fun editorRejectsConcurrentChangesAndKeepsTheLatestProvenance() = database().use { db ->
         val store = MemoryStore(db)
         assertTrue(store.editBlock("preferences", null, "hello"))
