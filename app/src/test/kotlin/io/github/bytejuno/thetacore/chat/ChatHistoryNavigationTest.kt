@@ -58,6 +58,44 @@ class ChatHistoryNavigationTest {
             buildTimelineEntries(listOf(0, 1, 2), resolved, qaOnly = true).single())
     }
 
+    @Test fun finalReplyFoldsWorkBeforeIndependentViewersWithoutMovingThem() {
+        val failed = readAttempt("failed", Status.FAILED)
+        fun card(step: String, key: String): InvocationRecord {
+            val row = readAttempt(step, Status.SUCCEEDED)
+            val definition = row.input.definition!!.copy(toolKey = key)
+            return row.copy(input = row.input.copy(definition = definition), definitionDigest = definition.digest)
+        }
+        val image = card("image", IMAGE_TOOL_KEY)
+        val child = card("child", io.github.bytejuno.thetacore.subagent.BUILTIN_SUBAGENT_KEY)
+        val rows = listOf(failed, image, child)
+        val messages = listOf(message(Role.ASSISTANT, textPart("Checking"))) + rows.map {
+            message(Role.ASSISTANT, toolCallPart(it.input.binding, it.input.modelName, "{}"))
+        } + message(Role.ASSISTANT, textPart("Final"))
+        val state = ChatState(sessionId = "s", messages = messages, records = rows.associateBy { it.callId })
+        fun entries(page: ChatState = state, qa: Boolean = false, reveal: Int? = null) =
+            buildTimelineEntries(page.messages.indices.toList(), page, qaOnly = qa, revealIndex = reveal)
+        fun first(page: ChatState = state, reveal: Int? = null) = entries(page, reveal = reveal).first() as ReadingTimelineEntry.WorkGroup
+        for (qa in listOf(false, true)) {
+            val timeline = entries(qa = qa)
+            val work = timeline.first() as ReadingTimelineEntry.WorkGroup
+            assertTrue(work.hasAnswer)
+            assertFalse(work.keepOpen)
+            assertEquals(if (qa) listOf(1) else listOf(0, 1), work.messageIndices)
+            assertEquals(listOf(2, 3, 4), timeline.drop(1).map { (it as ReadingTimelineEntry.Single).messageIndex })
+            assertTrue(work.recovered.isEmpty())
+        }
+        val foreign = child.copy(input = child.input.copy(runId = "other"))
+        for (page in listOf(state.copy(active = true), state.copy(pending = true), state.copy(error = 1),
+            state.copy(messages = messages.dropLast(1)),
+            state.copy(messages = messages.dropLast(1) + message(Role.USER, textPart("Next")) + messages.last()),
+            state.copy(records = state.records + (child.callId to foreign)), state.copy(records = state.records - child.callId))) {
+            assertFalse(first(page).hasAnswer)
+            assertTrue(first(page).keepOpen)
+        }
+        assertFalse(first(reveal = 2).hasAnswer)
+        assertTrue(first(state.copy(active = true, messages = messages + message(Role.USER, textPart("Next")))).hasAnswer)
+    }
+
     @Test fun monitorCountsTrackLiveWorkIndependentlyOfExecutionAndDelivery() {
         val watch = SessionWakeupSummary("ci", SessionWakeupKind.CONDITION_WATCH, "CI", null, null, 1)
         val state = ChatState(sessionId = "a", activeSessionIds = setOf("b")).withSessionWatches(mapOf(
