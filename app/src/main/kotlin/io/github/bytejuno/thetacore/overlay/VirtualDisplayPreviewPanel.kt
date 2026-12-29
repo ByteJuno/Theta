@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.overlay
 
+import android.annotation.SuppressLint
 import android.view.Gravity
 import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.GradientDrawable
@@ -40,6 +41,8 @@ internal class VirtualDisplayPreviewPanel(context: Context) : LinearLayout(conte
     private var touch: VirtualTouchEvent? = null
     private var strength = 0f
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
+    // This preview is drawn in a platform-themed overlay.
+    @SuppressLint("AppCompatCustomView")
     internal val image: ImageView = object : ImageView(context) {
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)

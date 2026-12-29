@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:padding="10dp"
     android:background="@drawable/quick_widget_background">
@@ -15,8 +16,10 @@
         <LinearLayout android:id="@+id/quick_widget_capture" style="@style/QuickWidgetTile"
             android:layout_marginStart="8dp" android:background="@drawable/quick_widget_action"
             android:contentDescription="@string/quick_widget_capture">
+            <!-- RemoteViews inflates a framework ImageView, which supports android:tint. -->
             <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_quick_capture"
-                android:tint="@color/quick_widget_accent" android:importantForAccessibility="no" />
+                android:tint="@color/quick_widget_accent" android:importantForAccessibility="no"
+                tools:ignore="UseAppTint" />
             <TextView android:id="@+id/quick_widget_capture_label" style="@style/QuickWidgetLabel"
                 android:text="@string/quick_widget_screen" />
         </LinearLayout>
