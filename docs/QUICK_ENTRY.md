@@ -9,18 +9,33 @@ one-shot attachment parser into the shared session composer, never sent automati
 Unsupported, empty, unreadable or oversized attachments leave the existing draft intact.
 
 The share alias also handles `ACTION_PROCESS_TEXT` for selected text. Sharing and
-private shortcuts stage content in the composer. Expanding the quick window uses the
-same chat owner and draft. The quick window targets 60% of the available window
-height with a 360 dp minimum.
+private shortcuts stage content in the composer. A translucent assistant screen keeps
+the current app visible. The bottom composer sits above the keyboard. With a blank
+draft, tap the three dots for the model and full chat controls.
+Choosing a suggestion prepares a prompt and one screenshot for review before sending.
+
+Choose **Open on wakeup** in the floating assistant settings. **Main page** resumes
+the current conversation. **Transparent assistant screen** starts an independent
+conversation over the current app. The voice settings control automatic dictation.
+
+The transparent assistant keeps a separate unsent draft, including attachments.
+Opening, dismissing or expanding it leaves the history list unchanged. A single
+private draft slot is reused until the first message commits. That transaction
+publishes the conversation in history. Follow-ups stay in that conversation until
+the assistant is dismissed. Rotation restores the same conversation. Android shares
+and selected text keep their original receipt-bound destination.
+
+Replies appear in a separate scrollable card capped at 56% of the screen. Drag its
+header down or tap the backdrop to dismiss. Open full chat to continue there.
 
 ## Assistant and shortcut behavior
 
 | Entry | Behavior |
 |---|---|
-| Quick Settings tile | Opens quick chat. The tile requests an unlock on the lock screen. |
-| Android assistant (`ACTION_ASSIST`) | Follows the user's quick-window or full-chat preference. The launch can carry initial text or a voice-start request. |
-| Floating ball and widget shortcuts | A private shortcut may prefill a prompt or request a screenshot. The shortcut path clears auto-send and automatic voice start. |
-| Vendor assistant (`QUICK_ASK`) | Opens the visible UI after caller checks. The assistant-specific wakeup extras below do not apply. |
+| Quick Settings tile | Follows the wakeup preference. The tile requests an unlock on the lock screen. |
+| Android assistant (`ACTION_ASSIST`) | Follows the wakeup preference. The launch can carry initial text or a voice-start request. |
+| Floating ball and widget shortcuts | Plain wakeups honor the preference. Preset prompts and screenshots open the review screen. The shortcut path clears auto-send and automatic voice start. |
+| Vendor assistant (`QUICK_ASK`) | Opens the selected destination after caller checks. The assistant-specific wakeup extras below do not apply. |
 
 For `ACTION_ASSIST`, [QuickEntryContract](../app/src/main/kotlin/io/github/bytejuno/thetacore/entry/QuickEntryContract.kt)
 reads `EXTRA_INITIAL_TEXT` with Android `Intent.EXTRA_TEXT` as a fallback.
@@ -51,7 +66,7 @@ system animations also pause the mascot.
 
 After ten seconds the ball dims to 60% of its usual opacity by default. Set idle
 opacity to 100% to skip dimming. Optional half-tuck starts after 30 seconds and
-reverses on touch. The ball steps aside during screen capture, quick chat, task
+reverses on touch. The ball steps aside during screen capture, the assistant screen, task
 progress overlays and recovery, and disappears when overlay access is lost.
 
 ## Vendor assistant integration
@@ -68,8 +83,8 @@ Hook installation and scope selection are separate from opening the visible UI.
 
 ## One-shot screen capture
 
-The screen chip is explicit one-shot user consent for `host/screen_capture`. It hides
-the quick window before capture, uses the existing durable tool/approval/resource gates,
+The screen button and suggestions request a single `host/screen_capture`. Theta hides
+the keyboard and assistant before capture, uses the existing durable tool/approval/resource gates,
 and copies the validated image to the draft. It does not read the UI tree or send a model
 request. Permission failures and resource/recovery blocks preserve the draft. The Activity
 never enables show-when-locked or dismiss-keyguard.

@@ -1,6 +1,11 @@
 <resources>
-    <string name="quick_dock_screen">Screen</string>
     <string name="quick_dock_hint">Ask Theta anything</string>
     <string name="quick_dock_attached">What would you like to know about this?</string>
     <string name="quick_dock_follow_up">Ask a follow-up</string>
+    <string name="quick_dock_summary">Summarize</string>
+    <string name="quick_dock_explain">Explain</string>
+    <string name="quick_dock_extract">Key points</string>
+    <string name="quick_dock_explain_prompt">Explain what the page in this screenshot does and how to use it.</string>
+    <string name="quick_dock_extract_prompt">List the key information from the attached screenshot.</string>
+    <string name="quick_dock_dismiss">Dismiss assistant</string>
 </resources>

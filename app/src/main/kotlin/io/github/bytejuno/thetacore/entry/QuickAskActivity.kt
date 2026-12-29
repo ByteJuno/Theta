@@ -2,20 +2,19 @@ package io.github.bytejuno.thetacore.entry
 
 import android.content.Intent
 import android.os.Bundle
-import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
-import io.github.bytejuno.thetacore.MainActivity
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
 import io.github.bytejuno.thetacore.chat.*
@@ -35,6 +34,8 @@ class QuickAskActivity : ComponentActivity() {
     private var consumed = false
     private var importJob: Job? = null
     private var captureJob: Job? = null
+    internal var assistantId by mutableStateOf<String?>(null)
+        private set
     private var entrySession by mutableStateOf<String?>(null)
     private var shareRequestId = restoredShareRequestId(null)
     private var pendingWakeup by mutableStateOf<WakeupRequest?>(null)
@@ -48,13 +49,13 @@ class QuickAskActivity : ComponentActivity() {
         if (intent.action == QuickEntryContract.ACTION_INTERNAL && intent.component?.className != javaClass.name) {
             finish(); return
         }
-        if (intent.action == Intent.ACTION_ASSIST && savedInstanceState == null) {
+        if (savedInstanceState == null && QuickEntryContract.followsWakeupDestination(intent)) {
             val wakeupPrefs = WakeupPreferences.inDirectory(noBackupFilesDir).read()
-            val wakeup = QuickEntryContract.extractWakeupRequest(
+            val wakeup = if (intent.action == Intent.ACTION_ASSIST) QuickEntryContract.extractWakeupRequest(
                 intent = intent,
                 requestId = 1,
                 defaultAutoStartVoice = wakeupPrefs.autoStartVoice,
-            )
+            ) else null
             if (wakeupPrefs.destination == WakeupDestination.FULL_CHAT) {
                 startActivity(
                     fullChatIntent(
@@ -81,9 +82,20 @@ class QuickAskActivity : ComponentActivity() {
         if (QuickEntryContract.isPrivateShortcut(intent) && !shortcutConsumed) {
             pendingWakeup = QuickEntryContract.extractWakeupRequest(intent, 1)?.copy(autoSend = false, autoStartVoice = false)
         }
-        val bounds = windowManager.currentWindowMetrics.bounds
-        val density = resources.displayMetrics.density
-        val targetHeight = (bounds.height() / density * .6f).coerceAtLeast(360f).dp
+        // Explicit Android shares retain their existing receipt-bound destination across recreation.
+        val share = intent.action in setOf(Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE, Intent.ACTION_PROCESS_TEXT)
+        val restored = savedInstanceState?.getString("assistant_session")
+        if (!share) lifecycleScope.launch {
+            try {
+                assistantId = host.chat.assistantSession(restored)
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                android.widget.Toast.makeText(this@QuickAskActivity, R.string.chat_operation_failed, android.widget.Toast.LENGTH_SHORT).show()
+                finish()
+            }
+        }
+        enableEdgeToEdge()
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         setContent {
             val drafts = rememberChatComposerDrafts(host.chat)
             LaunchedEffect(host) {
@@ -92,13 +104,17 @@ class QuickAskActivity : ComponentActivity() {
                 catch (_: Exception) { message = R.string.chat_operation_failed }
             }
             ThetaTheme(manager = host.plugins) {
-                val current by host.chat.state.collectAsState()
-                val expandedSheet = quickEntryExpanded(current)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(if (expandedSheet) Modifier.height(targetHeight) else Modifier.heightIn(max = targetHeight)),
-                ) {
+                val id = assistantId
+                if (!share && id == null) return@ThetaTheme
+                val selected by host.chat.state.collectAsState()
+                val current = id?.let(selected::forAssistant) ?: selected
+                var wasSelected by remember(id) { mutableStateOf(false) }
+                LaunchedEffect(selected.sessionId) {
+                    if (id == null) return@LaunchedEffect
+                    if (selected.sessionId == id) wasSelected = true
+                    else if (wasSelected && !receiving) finish()
+                }
+                Box(Modifier.fillMaxSize()) {
                     LaunchedEffect(current.sessionId, current.loading, resumed, pendingWakeup) {
                         if (resumed && !current.loading && current.sessionId != null && pendingWakeup == null &&
                             !shortcutCaptureConsumed && QuickEntryContract.wantsScreenshot(intent)) {
@@ -114,7 +130,9 @@ class QuickAskActivity : ComponentActivity() {
                         resumed,
                         QuickEntryControls(::expand, ::finish, ::capture, capturing,
                             if (misplaced) R.string.quick_share_session_unavailable else message,
-                            if ((retryShare || misplaced) && !receiving) ::receiveShare else null, receiving),
+                            if ((retryShare || misplaced) && !receiving) ::receiveShare else null, receiving,
+                            requestKeyboard = !QuickEntryContract.wantsScreenshot(intent) && pendingWakeup == null,
+                            assistantId = id),
                         ::expand,
                         wakeupRequest = pendingWakeup,
                         onWakeupConsumed = { shortcutConsumed = true; pendingWakeup = null },
@@ -123,17 +141,7 @@ class QuickAskActivity : ComponentActivity() {
                 }
             }
         }
-        // Installing the decor for a floating activity resets the theme's window layout.
-        val gap = (10 * density).toInt()
-        val width = (bounds.width() - 2 * gap).coerceIn(1, (640 * density).toInt())
-        window.attributes = window.attributes.apply {
-            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            y = gap
-        }
-        // Let WindowManager shorten the sheet when the IME leaves less than the target height.
-        window.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT)
-        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        if (!retryShare) receiveShare()
+        if (share && !retryShare) receiveShare()
     }
 
     override fun onResume() { super.onResume(); resumed = true }
@@ -145,6 +153,7 @@ class QuickAskActivity : ComponentActivity() {
         outState.putBoolean("share_consumed", consumed)
         outState.putString("share_request_id", shareRequestId)
         outState.putInt("entry_message", message ?: 0)
+        outState.putString("assistant_session", assistantId)
         outState.putString("entry_session", entrySession)
         outState.putBoolean("share_retry", retryShare)
         outState.putBoolean("share_expanded_pending", expandedPendingShare)
@@ -207,7 +216,7 @@ class QuickAskActivity : ComponentActivity() {
         receiving = true
         importJob = lifecycleScope.launch {
             try {
-                entrySession?.let { focusShareSession(it) }
+                (assistantId ?: entrySession)?.let { focusShareSession(it) }
                 host.chat.composerDrafts.checkpoint()
                 expandedPendingShare = retryShare
                 startActivity(fullChatIntent(this@QuickAskActivity, pendingShare = retryShare))
@@ -220,7 +229,8 @@ class QuickAskActivity : ComponentActivity() {
 
     private fun capture() {
         if (capturing || receiving || importJob?.isActive == true) return
-        val state = host.chat.state.value
+        val selected = host.chat.state.value
+        val state = assistantId?.let(selected::forAssistant) ?: selected
         val id = state.sessionId ?: return
         val drafts = host.chat.composerDrafts
         val draft = drafts[id]
@@ -229,8 +239,15 @@ class QuickAskActivity : ComponentActivity() {
         captureJob = lifecycleScope.launch {
             val decor = window.decorView
             try {
-                // Remove the sheet and dim layer before capture; wait for traversal to submit it.
-                window.setDimAmount(0f); decor.visibility = View.INVISIBLE
+                // Hide the entire translucent assistant, including its scrim, before capture.
+                val ime = WindowInsetsCompat.Type.ime()
+                if (ViewCompat.getRootWindowInsets(decor)?.isVisible(ime) == true) {
+                    WindowCompat.getInsetsController(window, decor).hide(ime)
+                    withTimeout(1000) {
+                        while (ViewCompat.getRootWindowInsets(decor)?.getInsets(ime)?.bottom != 0) awaitFrame()
+                    }
+                }
+                decor.visibility = View.INVISIBLE
                 awaitFrame(); awaitFrame()
                 val image = captureQuickAttachment(host.hostTools(), id)
                 if (drafts.isLiveDraft(id, draft)) {
@@ -239,9 +256,10 @@ class QuickAskActivity : ComponentActivity() {
                     draft.images = draft.images + image
                     drafts.checkpoint()
                 }
-            } catch (cancelled: CancellationException) { throw cancelled }
+            } catch (_: TimeoutCancellationException) { message = R.string.quick_capture_failed }
+            catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { message = R.string.quick_capture_failed }
-            finally { decor.visibility = View.VISIBLE; window.setDimAmount(.32f); draft.entryImporting = false; capturing = false }
+            finally { decor.visibility = View.VISIBLE; draft.entryImporting = false; capturing = false }
         }
     }
 }
