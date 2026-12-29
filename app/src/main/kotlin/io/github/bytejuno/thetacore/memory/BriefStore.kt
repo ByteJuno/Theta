@@ -20,9 +20,12 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 
-internal enum class BriefSource { CHAT, NOTIFICATION, CALENDAR, MEMORY }
-internal data class BriefSignal(val source: BriefSource, val time: Long, val text: String) {
-    fun json() = buildJsonObject { put("source", source.name); put("time", time); put("text", text) }
+internal enum class BriefSource { CHAT, NOTIFICATION, CALENDAR, MEMORY, WEB }
+internal data class BriefSignal(val source: BriefSource, val time: Long, val text: String, val url: String = "") {
+    fun json() = buildJsonObject {
+        put("source", source.name); put("time", time); put("text", text)
+        if (url.isNotEmpty()) put("url", url)
+    }
 }
 
 internal data class BriefPolicy(
@@ -65,14 +68,14 @@ internal data class Brief(
         put("status", status.name); put("signals", JsonArray(signals.map { it.json() }))
     }
     fun reference() = listOf(topic, summary, signals.joinToString("\n") {
-        "[" + it.source.name + " · " + Instant.ofEpochMilli(it.time) + "] " + it.text
+        "[" + it.source.name + " · " + Instant.ofEpochMilli(it.time) + "] " + it.text + if (it.url.isNotBlank()) "\n" + it.url else ""
     }).filter { it.isNotBlank() }.joinToString("\n\n")
 }
 
 internal data class BriefBook(
     val policy: BriefPolicy = BriefPolicy(), val notes: List<Brief> = emptyList(),
     val day: String = "", val used: Int = 0, val last: Long = 0, val mutedUntil: Long = 0,
-    val revision: Long = 0,
+    val revision: Long = 0, val cursor: Int = 0,
 ) {
     fun visible() = notes.filter { policy.enabled && it.status != BriefStatus.IGNORED &&
         it.signals.all { signal -> signal.source in policy.sources } }
@@ -82,7 +85,7 @@ internal data class BriefBook(
             if (export) note.json() else JsonObject(note.json() + ("digest" to JsonPrimitive(note.digest)))
         }))
         if (!export) {
-            put("day", day); put("used", used); put("last", last); put("mutedUntil", mutedUntil); put("revision", revision)
+            put("day", day); put("used", used); put("last", last); put("mutedUntil", mutedUntil); put("revision", revision); put("cursor", cursor)
         }
     }.toString()
 
@@ -100,14 +103,14 @@ internal data class BriefBook(
                 with(entry.jsonObject) {
                     val signals = getValue("signals").jsonArray.map { item ->
                         val s = item.jsonObject
-                        BriefSignal(BriefSource.valueOf(s.str("source")), s.str("time").toLong(), s.str("text"))
+                        BriefSignal(BriefSource.valueOf(s.str("source")), s.str("time").toLong(), s.str("text"), s["url"]?.jsonPrimitive?.content.orEmpty())
                     }
                     Brief(str("id"), str("time").toLong(), str("topic"), signals, str("digest"), str("summary"),
                         BriefStatus.valueOf(str("status")))
                 }
             }
             return BriefBook(policy, notes, root.str("day"), root.str("used").toInt(), root.str("last").toLong(),
-                root.str("mutedUntil").toLong(), root.str("revision").toLong())
+                root.str("mutedUntil").toLong(), root.str("revision").toLong(), root["cursor"]?.jsonPrimitive?.int ?: 0)
         }
     }
 }
@@ -198,18 +201,43 @@ internal class BriefStore(dir: File) {
 
     suspend fun generate(
         now: Long, zone: ZoneId, collect: suspend (BriefPolicy) -> List<BriefSignal>,
+        research: suspend (String) -> List<BriefSignal> = { emptyList() },
+        allowed: suspend (BriefSource) -> Boolean = { true },
         complete: suspend (String) -> String,
     ): Brief? = runLock.withLock {
         val original = read()
         if (!original.canRun(now, zone)) return@withLock null
-        val proposed = original.candidate(collect(original.policy), now) ?: return@withLock null
+        val collected = collect(original.policy)
+        val permitted = original.policy.sources.filter { it != BriefSource.WEB && allowed(it) }.toSet()
+        val local = original.candidate(collected.filter { it.source in permitted }, now)
+        val topics = original.policy.topics
+        val query = if (BriefSource.WEB in original.policy.sources && topics.isNotEmpty())
+            (local?.topic ?: topics[original.cursor % topics.size]).takeIf(::briefSafe) else null
+        if (local == null && query == null) return@withLock null
         val day = Instant.ofEpochMilli(now).atZone(zone).toLocalDate().toString()
         val reserved = update { book ->
             if (book != original) book else book.copy(last = now, day = day,
+                cursor = if (query == null) book.cursor else (topics.indexOf(query) + 1) % topics.size,
                 used = if (day == book.day) book.used + 1 else 1)
         }
         if (reserved.revision != original.revision + 1 || reserved.policy != original.policy || reserved.last != now)
             return@withLock null
+        if (read() != reserved) return@withLock null
+        val online = if (query == null || !allowed(BriefSource.WEB)) emptyList() else {
+            val seen = reserved.notes.flatMap { it.signals }.filter { it.source == BriefSource.WEB }.map { it.url }.toSet()
+            try {
+                research(query).filter { it.source == BriefSource.WEB && it.url !in seen && it.url.length <= 512 &&
+                    it.url.startsWith("https://") && briefSafe(it.text) && !MemoryExtractor.containsSecret(it.url) }
+                    .distinctBy { it.url }.take(3).map { it.copy(text = it.text.clipped(280), time = now) }
+            } catch (_: TimeoutCancellationException) { currentCoroutineContext().ensureActive(); emptyList() }
+            catch (cancel: CancellationException) { throw cancel }
+            catch (_: Exception) { emptyList() }
+        }
+        val proposed = if (online.isEmpty()) local ?: return@withLock null else {
+            val base = local ?: Brief(UUID.randomUUID().toString(), now, requireNotNull(query), emptyList(), "")
+            base.copy(signals = base.signals.take(6 - online.size) + online)
+        }
+        if (proposed.signals.any { !allowed(it.source) } || read() != reserved) return@withLock null
         val note = if (reserved.policy.model) {
             val data = buildJsonObject {
                 put("preference", reserved.policy.preference)
@@ -225,6 +253,7 @@ internal class BriefStore(dir: File) {
             catch (_: Exception) { "" }
             proposed.copy(summary = summary)
         } else proposed
+        if (proposed.signals.any { !allowed(it.source) }) return@withLock null
         update { if (it != reserved) it else it.copy(notes = (listOf(note) + it.notes).take(30)) }
             .notes.firstOrNull { it.id == note.id }
     }

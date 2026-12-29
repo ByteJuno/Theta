@@ -21,12 +21,14 @@ import java.util.Date
 import kotlinx.coroutines.*
 
 private val BriefSource.label get() = when (this) {
+    BriefSource.WEB -> R.string.focus_web
     BriefSource.CHAT -> R.string.focus_chat
     BriefSource.NOTIFICATION -> R.string.focus_notification
     BriefSource.MEMORY -> R.string.focus_memory
     BriefSource.CALENDAR -> R.string.focus_calendar
 }
 private val BriefSource.hint get() = when (this) {
+    BriefSource.WEB -> R.string.focus_web_hint
     BriefSource.CHAT -> R.string.focus_chat_hint
     BriefSource.NOTIFICATION -> R.string.focus_notification_hint
     BriefSource.MEMORY -> R.string.focus_memory_hint
@@ -99,6 +101,9 @@ private fun BriefCard(note: Brief, compact: Boolean, actions: @Composable Column
                 Text(strings.get(R.string.focus_timestamp, strings.get(signal.source.label), stamp(signal.time)), color = colors.primary,
                     style = MaterialTheme.typography.labelSmall)
                 Text(signal.text, style = MaterialTheme.typography.bodySmall)
+                if (signal.url.isNotBlank()) androidx.compose.foundation.text.selection.SelectionContainer {
+                    Text(signal.url, style = MaterialTheme.typography.labelSmall, color = colors.primary)
+                }
             }
             ThetaTextButton(onClick = { details = !details }) {
                 Text(strings.get(if (details) R.string.focus_hide else R.string.focus_details))
@@ -188,6 +193,7 @@ internal fun BriefSettings(host: ThetaApplication, back: () -> Unit) {
                 Text(strings.get(R.string.focus_today, if (LocalDate.now().toString() == book.day) book.used else 0, policy.budget))
                 val error = when {
                     candidate == null -> R.string.focus_invalid
+                    enabled && BriefSource.WEB in sources && candidate.topics.isEmpty() -> R.string.focus_public_required
                     enabled && sources.isEmpty() -> R.string.focus_sources_required
                     else -> null
                 }

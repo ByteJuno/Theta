@@ -9,6 +9,8 @@ import io.github.bytejuno.thetacore.calendar.AndroidAgendaStore
 import io.github.bytejuno.thetacore.calendar.displayInstant
 import io.github.bytejuno.thetacore.chat.documentExportText
 import io.github.bytejuno.thetacore.notification.NotificationRuntime
+import io.github.bytejuno.thetacore.web.*
+import kotlinx.serialization.json.*
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
@@ -45,6 +47,7 @@ internal suspend fun ThetaApplication.checkBriefings(): Brief? = withContext(Dis
         for (source in policy.sources) {
             try {
                 when (source) {
+                    BriefSource.WEB -> Unit // Network work is deferred until the slot has been reserved.
                     BriefSource.CHAT -> {
                         val store = requireNotNull(hostTools().sessionStore)
                         for (preview in store.recentSessionPreviews(10)) {
@@ -79,6 +82,24 @@ internal suspend fun ThetaApplication.checkBriefings(): Brief? = withContext(Dis
             catch (_: Exception) { signals.removeAll { it.source == source } }
         }
         signals
+    }, research = { topic ->
+        val saved = WebRuntime.settings(this@checkBriefings).read()
+        check(!saved.unreadable)
+        val config = saved.value ?: WebSearchSettings.default()
+        val response = WebHttp().request(searchRequest(config, topic, 3), redirects = false)
+        searchResults(config.backend, response, 3).getValue("results").jsonArray.map { item ->
+            val row = item.jsonObject
+            fun field(name: String) = row[name]?.jsonPrimitive?.contentOrNull.orEmpty()
+            BriefSignal(BriefSource.WEB, now, listOf(field("title"), field("snippet"))
+                .filter { it.isNotBlank() }.joinToString(" · "), field("url"))
+        }
+    }, allowed = { source ->
+        when (source) {
+            BriefSource.CALENDAR -> AndroidAgendaStore(this@checkBriefings).permitted(false)
+            BriefSource.MEMORY -> hostTools().sessionStore?.memories?.enabled() == true
+            BriefSource.NOTIFICATION -> NotificationRuntime.history(this@checkBriefings).recent(1) != null
+            else -> true
+        }
     }, complete = { input -> completeMemory(this@checkBriefings, input, 640) })
 }
 
