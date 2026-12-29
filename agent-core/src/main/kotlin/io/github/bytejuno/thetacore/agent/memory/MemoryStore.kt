@@ -89,12 +89,11 @@ class MemoryStore(private val database: AgentDatabase, private val clock: () -> 
         val filter = category?.let(::category)
         if (requireEnabled) checkEnabled()
         val now = clock()
-        val entries = allEntries().filter { it.active(now) && (filter == null || it.category == filter) }
-        val matches = if (keyword.isBlank()) entries else {
-            val literal = entries.filter { it.content.contains(keyword, true) || it.category.contains(keyword, true) }
-            if (MemoryRanker.semanticQuery(keyword)) (MemoryRanker.rank(entries, keyword, now) + literal).distinctBy { it.id }
+        if (keyword.isBlank()) return@access activeEntries(now, filter, limit, offset)
+        val entries = activeEntries(now, filter)
+        val literal = entries.filter { it.content.contains(keyword, true) || it.category.contains(keyword, true) }
+        val matches = if (MemoryRanker.semanticQuery(keyword)) (MemoryRanker.rank(entries, keyword, now) + literal).distinctBy { it.id }
             else literal
-        }
         matches.drop(offset).take(limit)
     }
 
@@ -150,11 +149,10 @@ class MemoryStore(private val database: AgentDatabase, private val clock: () -> 
         // Use one ordered read and one expiry boundary for both tiers. The prompt
         // builder deduplicates IDs after the ranked cutoff, preserving pinned priority.
         val now = clock()
-        val rows = allEntries()
-        val recent = rows.asSequence().filter { it.active(now) }.take(100)
-        val entries = if (hint.isNullOrBlank()) recent.toList() else {
+        val entries = if (hint.isNullOrBlank()) activeEntries(now, limit = 100) else {
             require(HistoryCodec.isUtf8(hint))
-            recent.filter { it.pinned }.toList() + MemoryRanker.rank(rows, normalize(hint), now).take(30)
+            val rows = activeEntries(now)
+            rows.take(100).filter { it.pinned } + MemoryRanker.rank(rows, normalize(hint), now).take(30)
         }
         MemoryPrompt.tieredSnapshot(blocks(), entries)
     }
@@ -165,12 +163,34 @@ class MemoryStore(private val database: AgentDatabase, private val clock: () -> 
     private fun allEntries(): List<MemoryEntry> = db.prepare("SELECT * FROM memories ORDER BY pinned DESC,updated_at DESC,id").use {
         buildList { while (it.step()) add(it.entry()) }
     }
+    // Only page before ranking for a blank query. BM25 needs the entire active corpus,
+    // including rows without hits, to preserve document frequency and average length.
+    private fun activeEntries(now: Long, category: String? = null, limit: Int? = null, offset: Int = 0): List<MemoryEntry> {
+        val sql = buildString {
+            append("SELECT * FROM memories WHERE archived=0 AND (expires_at IS NULL OR expires_at>?)")
+            if (category != null) append(" AND category=?")
+            append(" ORDER BY pinned DESC,updated_at DESC,id")
+            if (limit != null) append(" LIMIT ? OFFSET ?")
+        }
+        return db.prepare(sql).use { rows ->
+            rows.bindLong(1, now)
+            var index = 2
+            if (category != null) rows.bindText(index++, category)
+            if (limit != null) {
+                rows.bindLong(index++, limit.toLong())
+                rows.bindLong(index, offset.toLong())
+            }
+            buildList { while (rows.step()) add(rows.entry()) }
+        }
+    }
     fun rankForQuery(query: String, limit: Int = 20, nowMs: Long = clock(), category: String? = null,
         requireEnabled: Boolean = false): List<MemoryEntry> = database.access {
         require(query.length <= MAX_QUERY_CHARS && HistoryCodec.isUtf8(query) && limit in 1..100)
         if (requireEnabled) checkEnabled()
         val filter = category?.let(::category)
-        MemoryRanker.rank(allEntries().filter { filter == null || it.category == filter }, normalize(query), nowMs).take(limit)
+        val keyword = normalize(query)
+        if (keyword.isBlank()) activeEntries(nowMs, filter, limit)
+        else MemoryRanker.rank(activeEntries(nowMs, filter), keyword, nowMs).take(limit)
     }
     fun update(id: String, content: String? = null, category: String? = null, pinned: Boolean? = null,
         importance: Int? = null, expiresAt: Long? = null, clearExpiry: Boolean = false,

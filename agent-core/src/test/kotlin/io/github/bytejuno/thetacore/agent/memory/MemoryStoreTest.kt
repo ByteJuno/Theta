@@ -163,6 +163,37 @@ class MemoryStoreTest {
         assertTrue(store.blocks().isEmpty())
     }
 
+    @Test fun activeSqlPagesAndPromptSnapshotsMatchFullCorpusAcrossCutoffs() = database().use { db ->
+        var now = 1L
+        val store = MemoryStore(db) { now }
+        val special = "项目'_%"
+        val oldest = store.save("unique needle", special)
+        val rows = listOf(oldest) + List(133) { i ->
+            now = 2L + i / 4
+            store.save("entry $i", if (i % 2 == 0) special else "General", pinned = i % 7 == 0,
+                expiresAt = when (i % 11) { 0 -> 100L; 1 -> 101L; else -> null }, archived = i % 13 == 0)
+        }
+        now = 100L
+        val active = rows.filter { it.active(now) }.sortedWith(compareByDescending<MemoryEntry> { it.pinned }
+            .thenByDescending { it.updatedAt }.thenBy { it.id })
+        assertTrue(active.indexOf(oldest) >= 100)
+        for (category in listOf(null, special, "General", "general")) {
+            val filtered = active.filter { category == null || it.category == category }
+            for (offset in listOf(0, 17, 97, 100, 1000)) {
+                assertEquals(filtered.drop(offset).take(23), store.search("  ", category, 23, offset))
+            }
+            assertEquals(filtered.take(19), store.rankForQuery("", 19, category = category))
+            assertEquals(MemoryRanker.rank(filtered, "entry 8", now).take(19),
+                store.rankForQuery("entry 8", 19, category = category))
+        }
+        assertEquals(active.take(100), store.promptEntries())
+        assertEquals(MemoryPrompt.tieredSnapshot(emptyList(), active.take(100)), store.promptSnapshot("\n"))
+        val ranked = active.take(100).filter { it.pinned } + MemoryRanker.rank(rows, "unique needle", now).take(30)
+        assertEquals(MemoryPrompt.tieredSnapshot(emptyList(), ranked), store.promptSnapshot("unique needle"))
+        assertEquals(listOf(oldest), store.search("unique needle", special, limit = 1))
+        assertEquals(listOf(oldest), store.search("NEEDLE", special, limit = 1))
+    }
+
     @Test fun sparseScoringMatchesFullTokenReferenceAcrossScriptsTiesAndLiteralFallback() {
         val entries = List(80) { i ->
             val content = listOf("Tea tea tea", "茶绿色茶", "café 12", "🙂", "東京かな", "한국어", "tea 中文", "🔎")
