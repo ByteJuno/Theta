@@ -11,4 +11,6 @@ abstract class ThetaExtension {
     abstract val entry: Property<String>
     abstract val provides: ListProperty<String>
     abstract val declares: ListProperty<String>
+    abstract val requiresRoot: Property<Boolean>
+    abstract val requiresLsposed: Property<Boolean>
 }

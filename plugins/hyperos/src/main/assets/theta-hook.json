@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "id": "io.github.bytejuno.theta.plugin.hyperos",
+  "apiLevel": 2,
+  "version": 1,
+  "target": "system",
+  "targets": ["system", "com.miui.voiceassist"],
+  "entry": "io.github.bytejuno.theta.plugin.hyperos.HyperOsHook"
+}

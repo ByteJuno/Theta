@@ -22,6 +22,8 @@ abstract class GenerateThetaManifest : DefaultTask() {
     @get:Input abstract val entry: Property<String>
     @get:Input abstract val provides: ListProperty<String>
     @get:Input abstract val declares: ListProperty<String>
+    @get:Input abstract val requiresRoot: Property<Boolean>
+    @get:Input abstract val requiresLsposed: Property<Boolean>
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
 
     @TaskAction
@@ -41,7 +43,7 @@ abstract class GenerateThetaManifest : DefaultTask() {
             "entry" to entry.get(),
             "provides" to provides.get(),
             "declares" to declares.get(),
-            "requires" to linkedMapOf("root" to false, "lsposed" to false),
+            "requires" to linkedMapOf("root" to requiresRoot.get(), "lsposed" to requiresLsposed.get()),
             "hooks" to emptyList<Any>(),
         )
         val json = JsonOutput.prettyPrint(JsonOutput.toJson(manifest))

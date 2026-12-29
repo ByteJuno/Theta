@@ -69,6 +69,8 @@ class ThetaGradlePlugin : Plugin<Project> {
                     entry.set(theta.entry)
                     provides.set(theta.provides)
                     declares.set(theta.declares)
+                    requiresRoot.set(theta.requiresRoot.orElse(false))
+                    requiresLsposed.set(theta.requiresLsposed.orElse(false))
                 }
                 variant.sources.assets?.addGeneratedSourceDirectory(task, GenerateThetaManifest::outputDir)
             }
