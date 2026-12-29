@@ -1,0 +1,12 @@
+<resources>
+    <string name="calendar_review_target">日历 %1$d · 日程 %2$d · %3$s</string>
+    <string name="calendar_review_range">%1$s 至 %2$s（%3$s）</string>
+    <string name="calendar_review_day">全天，结束日期当天不包含在内</string>
+    <string name="calendar_review_alert">提前提醒（分钟） · %1$s</string>
+    <string name="calendar_review_undo">撤销以下日程变更</string>
+    <string name="calendar_review_conflict">允许与其他日程重叠</string>
+    <string name="calendar_review_add">%1$d. 新建</string>
+    <string name="calendar_review_delete">%1$d. 删除 · 撤销时将生成新编号</string>
+    <string name="calendar_review_edit">%1$d. 修改 · 当前日程</string>
+    <string name="calendar_review_after">修改后</string>
+</resources>

@@ -222,7 +222,7 @@ internal fun ToolRulesContent(data: ToolApprovalSnapshot, saved: ChatApprovalSet
         itemsIndexed(filteredTools, key = { _, tool -> tool.toolKey }) { index, tool ->
             SettingsListItem(index, filteredTools.size) {
                 val denied = tool.toolKey in saved.deniedTools
-                val fixedAsk = tool.toolKey == STORY_WRITE
+                val fixedAsk = tool.toolKey in alwaysConfirmTools
                 val askBeforeRun = fixedAsk || tool.toolKey in saved.askTools
                 val riskOverride = saved.riskOverrides[tool.toolKey]
                 val effectiveRisk = maxOf(tool.declaredRisk, riskOverride ?: Risk.READ)

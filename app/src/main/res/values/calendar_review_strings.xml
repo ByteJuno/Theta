@@ -1,0 +1,12 @@
+<resources>
+    <string name="calendar_review_target">Calendar %1$d · Event %2$d · %3$s</string>
+    <string name="calendar_review_range">%1$s – %2$s (%3$s)</string>
+    <string name="calendar_review_day">All day, ending before the last date shown</string>
+    <string name="calendar_review_alert">Alert minutes before start · %1$s</string>
+    <string name="calendar_review_undo">Undo these calendar changes</string>
+    <string name="calendar_review_conflict">Allow overlapping events</string>
+    <string name="calendar_review_add">%1$d. Create</string>
+    <string name="calendar_review_delete">%1$d. Delete · Undo creates a new ID</string>
+    <string name="calendar_review_edit">%1$d. Edit · Current event</string>
+    <string name="calendar_review_after">New details</string>
+</resources>

@@ -32,8 +32,12 @@ internal data class ChatApprovalSettings(
     val rulesUnavailable: Boolean = false,
 )
 
-internal fun canGrantMultiCallApproval(approval: ApprovalRequest, allowRootLongTerm: Boolean): Boolean =
-    approval.unknownCalls.isEmpty() && (approval.risk != Risk.ROOT || allowRootLongTerm)
+internal val alwaysConfirmTools = setOf(STORY_WRITE, io.github.bytejuno.thetacore.calendar.CALENDAR_APPLY)
+
+internal fun canGrantMultiCallApproval(
+    approval: ApprovalRequest, allowRootLongTerm: Boolean, toolKey: String? = null,
+): Boolean = toolKey !in alwaysConfirmTools && approval.unknownCalls.isEmpty() &&
+    (approval.risk != Risk.ROOT || allowRootLongTerm)
 
 /**
  * Host-owned local persistence for per-tool rules and grant preferences.
@@ -101,7 +105,7 @@ internal class ChatApprovalSettingsStore(noBackupDirectory: File) {
         mode = { current().mode },
         grantRevoked = { it.request.id in current().revokedReceipts },
         riskOverride = { current().riskOverrides[it] },
-        askTools = { current().askTools + STORY_WRITE },
+        askTools = { current().askTools + alwaysConfirmTools },
     )
 
     private fun updateLocked(next: ChatApprovalSettings): ChatApprovalSettings {
