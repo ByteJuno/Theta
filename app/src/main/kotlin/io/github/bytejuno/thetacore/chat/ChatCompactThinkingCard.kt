@@ -6,6 +6,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
+import io.github.bytejuno.thetacore.agent.ledger.Effect
+import io.github.bytejuno.thetacore.agent.ledger.InstanceState
 import io.github.bytejuno.thetacore.agent.ledger.Status
 import io.github.bytejuno.thetacore.agent.ledger.InvocationRecord
 import androidx.compose.animation.core.*
@@ -92,19 +94,24 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
     val completed = records.count(InvocationRecord::isTimelineSuccess)
     val working = state.active && (current != null || (atLiveEdge && !hasAnswer && snapshot.stream.isBlank()))
     val unresolved = current != null && !state.active
-    val needsReview = failures > 0 || unresolved || calls.any { call ->
-        val record = state.records[call.binding.callId]
-        record?.restartRequired == true || record?.result?.inconsistentRead == true || record?.result?.output?.warning != null
+    // A settled failure belongs in the count once there's a reply. Don't fold uncertain
+    // execution, a partially applied change or a warning into an ordinary history row.
+    val needsReview = unresolved || (failures > 0 && (!hasAnswer || keepOpen)) || records.any { record ->
+        val result = record.result
+        record.restartRequired || (record.state.terminal && record.instance?.state == InstanceState.UNCONFIRMED) ||
+            result?.inconsistentRead == true || result?.output?.warning != null ||
+            result?.effect == Effect.UNKNOWN || record.evidence.any { it.outcome?.effect == Effect.UNKNOWN } ||
+            (record.state.terminal && record.state != Status.SUCCEEDED && result?.effect != Effect.NONE)
     }
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val rows = remember(parts, state.records, state.toolInputs, state.recoveries) { workRows(parts, state) }
     val repeated = rows.singleOrNull()?.takeIf { it.size > 1 }
     val openByDefault = working || needsReview || (keepOpen && snapshot.stream.isBlank())
-    // A new failure or pending approval must surface even after the reader hid the live trace.
-    var manual by rememberSaveable(state.sessionId, state.messageOffset + indices.first(),
-        openByDefault, working, needsReview, requiresAction, failures) {
-        mutableStateOf<Boolean?>(null)
+    // Separate saved live and answered disclosures, including when the row was off screen.
+    var manual by key(hasAnswer) {
+        rememberSaveable(state.sessionId, state.messageOffset + indices.first(),
+            openByDefault, working, needsReview, requiresAction, failures) { mutableStateOf<Boolean?>(null) }
     }
     val expanded = requiresAction || (manual ?: openByDefault)
     fun name(call: ContentPart.ToolCall) =
@@ -115,7 +122,7 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
         if (fraction == null) name(current)
         else strings.get(R.string.timeline_task_progress, name(current), (fraction * 100).toInt())
     } else null
-    val issuePreview = if (!expanded && issues.isNotEmpty()) {
+    val issuePreview = if (!expanded && needsReview && issues.isNotEmpty()) {
         val call = issues.first()
         val issue = state.records.getValue(call.binding.callId)
         val cause = remember(issue.result?.text) { issue.result?.text?.let(::toolFailureSummary) }
@@ -149,17 +156,11 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
     }
     val headerIcon = when {
         requiresAction -> R.drawable.ic_chat_task
-        failures > 0 -> R.drawable.ic_chat_error
         working -> R.drawable.ic_chat_thinking
-        needsReview || keepOpen -> R.drawable.ic_chat_task
+        failures > 0 || needsReview || keepOpen -> R.drawable.ic_chat_task
         else -> R.drawable.ic_chat_check
     }
-    val tint = when {
-        requiresAction -> colors.primary
-        failures > 0 -> colors.error
-        working -> colors.primary
-        else -> colors.onSurfaceVariant
-    }
+    val tint = if (requiresAction || working) colors.primary else colors.onSurfaceVariant
     ChatAssistantBody {
         Column {
             if (showAssistantLabel) ChatAssistantLabel(snapshot.historicalModel(indices.first()), active = activeAssistant)

@@ -168,7 +168,7 @@ internal fun buildTimelineEntries(
             add(ReadingTimelineEntry.WorkGroup(
                 messageIndices = work.ifEmpty { listOf(last) },
                 answerReasoningIndex = answer.takeIf { split },
-                keepOpen = (unfinished && (answer == null || state.interruptedTurn)) || narration || qaOnly,
+                keepOpen = (unfinished && (answer == null || state.interruptedTurn)) || narration || (qaOnly && answer == null),
                 hasAnswer = answer != null,
                 recovered = recovered,
             ))
