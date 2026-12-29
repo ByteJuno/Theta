@@ -301,6 +301,40 @@ class MemoryStoreTest {
         assertEquals(listOf(entry), store.search(original, originalCategory))
     }
 
+    @Test fun usageCountsUtf8AndKeepsInactiveDuplicatesOutOfActiveTotals() = database().use { db ->
+        var now = 10L
+        val store = MemoryStore(db) { now }
+        val a = store.save("cafe\u0301😀", "Work", sourceSessionId = "会话😀")
+        val b = store.save("备注", "work")
+        val c = store.save("second", "Work", expiresAt = 20L)
+        val archived = store.save("old", "资料", archived = true, expiresAt = 20L)
+        fun expected(vararg entries: MemoryEntry) = MemoryUsage(entries.size, entries.sumOf {
+            (it.category + it.content + it.sourceSessionId.orEmpty()).toByteArray(Charsets.UTF_8).size.toLong()
+        })
+        assertEquals(expected(a, b, c), store.usage())
+        assertEquals(listOf("Work", "work"), store.categories())
+        assertEquals(a, store.findDuplicate(" cafe\u0301😀 ", "Work"))
+        assertNull(store.findDuplicate("\ud800"))
+        assertNull(store.findDuplicate("old\u0000", "资料"))
+        now = 20L
+        assertEquals(expected(a, b), store.usage())
+        assertEquals(archived, store.findDuplicate("old", "资料"))
+        assertEquals(c, store.findDuplicate("second", "Work"))
+        assertFailsWith<IllegalArgumentException> { store.update(a.id, content = "second") }
+        assertFailsWith<IllegalArgumentException> { store.update(b.id, content = "old", category = "资料") }
+        assertEquals(2, store.pruneExpired())
+        assertEquals(0, store.pruneExpired())
+        assertNull(store.findDuplicate("old", "资料"))
+        val edited = store.update(a.id, content = "second")
+        assertEquals(expected(edited, b), store.usage())
+        assertTrue(store.restoreEntry(edited, a))
+        assertEquals(expected(a, b), store.usage())
+        store.archive(a.id)
+        assertEquals(expected(b), store.usage())
+        assertEquals(listOf("work"), store.categories())
+        db.ready()
+    }
+
     @Test fun invalidAndCountCapacityRejectionsNeverPoisonSharedDatabase() = database().use { db ->
         val store = MemoryStore(db)
         for (text in listOf("", " ", "x".repeat(2001), "\uD800", "x\u0000y"))
