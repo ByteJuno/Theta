@@ -257,6 +257,9 @@ internal fun ToolCard(
                     ThetaExpandChevron(showRaw)
                 }
             }
+            if (record?.state == Status.SUCCEEDED) {
+                SkillDiscoveryResults(record.input.definition?.builtinToolKey, record.result?.text)
+            }
             if (showRaw && toolName != call.name) SelectionContainer {
                 Text(call.name, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
