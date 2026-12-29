@@ -1,0 +1,18 @@
+<resources>
+    <string name="plan_title">ChatGPT 订阅 · 预览</string>
+    <string name="plan_explain">通过系统浏览器授权符合条件的账号，再从聊天页选择模型。请求会消耗该账号的订阅额度。</string>
+    <string name="plan_sign_in">使用 ChatGPT 继续</string>
+    <string name="plan_reconnect">重新授权</string>
+    <string name="plan_models">刷新模型</string>
+    <string name="plan_sign_out">退出登录</string>
+    <string name="plan_out">已退出</string>
+    <string name="plan_count">%1$d 个模型</string>
+    <string name="plan_no_models">暂无可用模型，请刷新列表或检查订阅。</string>
+    <string name="plan_catalog_failure">已登录，但模型列表刷新失败。请重试。</string>
+    <string name="plan_remote">已在本机退出，未能确认远端撤销。请在 ChatGPT 设置中断开 Theta。</string>
+    <string name="plan_permission">未获得 ChatGPT 订阅使用权限。</string>
+    <string name="plan_timeout">授权超时，请重试。</string>
+    <string name="plan_failure">账号更新失败，请检查网络或重新授权。</string>
+    <string name="plan_cancel">取消</string>
+    <string name="plan_status">%1$s · %2$s</string>
+</resources>

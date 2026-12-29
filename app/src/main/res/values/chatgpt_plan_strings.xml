@@ -1,0 +1,18 @@
+<resources>
+    <string name="plan_title">ChatGPT plan · Preview</string>
+    <string name="plan_explain">Use the system browser to connect an eligible account. Select its model in chat. Requests use your plan allowance.</string>
+    <string name="plan_sign_in">Continue with ChatGPT</string>
+    <string name="plan_reconnect">Reconnect</string>
+    <string name="plan_models">Refresh models</string>
+    <string name="plan_sign_out">Sign out</string>
+    <string name="plan_out">Signed out</string>
+    <string name="plan_count">%1$d models</string>
+    <string name="plan_no_models">No models available. Refresh the list or check your plan.</string>
+    <string name="plan_catalog_failure">Signed in, but the model list could not be refreshed. Please try again.</string>
+    <string name="plan_remote">Signed out locally. Revocation could not be confirmed. Disconnect Theta in ChatGPT settings.</string>
+    <string name="plan_permission">ChatGPT plan access was not granted.</string>
+    <string name="plan_timeout">Sign-in timed out. Please try again.</string>
+    <string name="plan_failure">Could not update the account. Check the network or reconnect.</string>
+    <string name="plan_cancel">Cancel</string>
+    <string name="plan_status">%1$s · %2$s</string>
+</resources>
