@@ -998,6 +998,10 @@ open class SqliteRunHistory private constructor(
                 it.bindLong(1, value.revision); it.bindLong(2, System.currentTimeMillis()); it.bindText(3, sessionId); it.bindLong(4, expectedRevision); it.step()
             }
             require(db.longValue("SELECT changes()") == 1L) { "Revision conflict" }
+            // Publish even image-only chats in the same transaction as their first input and receipt.
+            if (expectedRevision == 0L) db.prepare("DELETE FROM assistant_draft WHERE session_id=?").use {
+                it.bindText(1, sessionId); it.step()
+            }
             writeValue(batchPath(value.revision), value)
             next.singleOrNull()?.taskEventId?.let { writeValue("last-task-event", it) }
             when {
@@ -1249,6 +1253,12 @@ open class SqliteRunHistory private constructor(
                    fault: (HistoryWritePoint) -> Unit = {}): SqliteRunHistory =
             createHistory(database, sessionId, null, fault)
 
+        /** Reuse a single draft across Activity lifetimes without selecting a chat or opening a second handle. */
+        fun assistantDraftId(database: AgentDatabase): String = database.access {
+            SessionMetadataStore(database).assistantDraft() ?: createHistory(database,
+                "${System.currentTimeMillis()}-${UUID.randomUUID()}", null, {}, assistantDraft = true).use { it.sessionId }
+        }
+
         /** Insert the child and the parent link together. Neither can become visible by itself. */
         fun createDelegated(database: AgentDatabase, parentId: String): SqliteRunHistory =
             createHistory(database, UUID.randomUUID().toString(), parentId, {})
@@ -1269,7 +1279,7 @@ open class SqliteRunHistory private constructor(
         }
 
         private fun createHistory(database: AgentDatabase, sessionId: String, parentId: String?,
-            fault: (HistoryWritePoint) -> Unit, archive: TaskArchiveKey? = null): SqliteRunHistory {
+            fault: (HistoryWritePoint) -> Unit, archive: TaskArchiveKey? = null, assistantDraft: Boolean = false): SqliteRunHistory {
             database.bindSession(sessionId)
             try {
                 database.access {
@@ -1277,7 +1287,7 @@ open class SqliteRunHistory private constructor(
                     val exists = database.connection.prepare("SELECT 1 FROM sessions WHERE session_id=?").use {
                         it.bindText(1, sessionId); it.step()
                     }
-                    if (archive != null) require(!exists && parentId == null)
+                    if (archive != null || assistantDraft) require(!exists && parentId == null)
                     if (parentId != null) {
                         require(!exists && parentId.isNotBlank())
                         require(database.connection.prepare("""SELECT 1 FROM sessions WHERE session_id=?
@@ -1292,6 +1302,9 @@ open class SqliteRunHistory private constructor(
                             database.connection.prepare("INSERT INTO sessions(session_id,revision) VALUES(?,0)").use {
                                 it.bindText(1, sessionId); it.step()
                             }
+                            if (assistantDraft) database.connection.prepare(
+                                "INSERT INTO assistant_draft(slot,session_id) VALUES(1,?)"
+                            ).use { it.bindText(1, sessionId); it.step() }
                             if (archive != null) archive.insert(database.connection, sessionId)
                             if (parentId != null) database.connection.prepare(
                                 "INSERT INTO delegated_sessions(session_id,parent_id) VALUES(?,?)"

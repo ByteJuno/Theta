@@ -5,7 +5,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.*
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.provider.*
@@ -42,11 +41,16 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
     var conversationJump by remember { mutableStateOf<ConversationJump?>(null) }
     var error by remember { mutableStateOf<Int?>(null) }
     var pluginNotice by remember { mutableStateOf<String?>(null) }
-    fun locked(): Boolean = owner.state.value.let { it.active || it.pending || it.loading } ||
+    fun liveState() = quick?.assistantId?.let(owner.state.value::forAssistant) ?: owner.state.value
+    fun firstAssistantMessage() = quick?.assistantId != null && state.sessionId != owner.state.value.sessionId
+    fun rejected(label: Int) {
+        scope.launch { if (drafts.isLiveDraft(state.sessionId, composer)) composer.error = label }
+    }
+    fun locked(): Boolean = liveState().let { it.active || it.pending || it.loading } ||
         operating || submittingReceipt != null || composer.importing || models.state.value.saving || persona.state.busy
-    fun navigationLocked(): Boolean = owner.state.value.loading ||
+    fun navigationLocked(): Boolean = liveState().loading ||
         operating || composer.importing || models.state.value.saving || persona.state.busy
-    fun draftLocked(): Boolean = owner.state.value.let { it.loading || it.queueLocksDraft() || (it.pending && !it.active) } ||
+    fun draftLocked(): Boolean = liveState().let { it.loading || it.queueLocksDraft() || (it.pending && !it.active) } ||
         operating || submittingReceipt != null || composer.importing || models.state.value.saving || persona.state.busy
     val exportSession = rememberSessionExporter(host, ::navigationLocked)
     fun backSettings() = backFromSettings(settings, { owner.latest() }, persona::load)
@@ -101,13 +105,16 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         pluginNotice = pluginNotice,
         liveReasoning = liveReasoning, conversationJump = conversationJump,
         tailAnchorToken = tailAnchorToken)
-    fun liveComposer() = state.sessionId == owner.state.value.sessionId && drafts.isLiveDraft(state.sessionId, composer)
+    fun liveComposer() = state.sessionId == liveState().sessionId && drafts.isLiveDraft(state.sessionId, composer)
     fun sendDirectText(rawText: String) {
         val id = state.sessionId ?: return
         if (!locked() && liveComposer() && rawText.isNotBlank()) {
             if (quick != null && route == null) { settings.open(SettingsDestination.PROVIDERS); return }
             tailAnchorToken++
-            launchTask { owner.sendDirectText(id, rawText, route) }
+            launchTask {
+                if (firstAssistantMessage()) owner.sendAssistant(id, rawText, modelRoute = route, rejected = ::rejected)
+                else owner.sendDirectText(id, rawText, route)
+            }
             requestNotifications()
         }
     }
@@ -115,7 +122,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         val session = state.sessionId ?: return
         val version = composer.textVersion
         fun current() = drafts.isLiveDraft(session, composer) &&
-            composer.matchesSlashInvocation(session, owner.state.value.sessionId, version)
+            composer.matchesSlashInvocation(session, liveState().sessionId, version)
         val currentDraft = composer.input
         val cmdCtx = createSlashCommandContext(
             sessionId = state.sessionId,
@@ -177,7 +184,9 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
                 composer.error = null
                 var sendJob: Job? = null
                 launchTask {
-                    sendJob = owner.send(text, images, pendingSend.receipt, documents, route, beforeSend = pendingSend.pendingFlush)
+                    sendJob = if (firstAssistantMessage()) owner.sendAssistant(state.sessionId, text, images,
+                        pendingSend.receipt, documents, route, pendingSend.pendingFlush, ::rejected)
+                    else owner.send(text, images, pendingSend.receipt, documents, route, beforeSend = pendingSend.pendingFlush)
                 }
                 if (sendJob != null) {
                     val job = sendJob!!
@@ -440,8 +449,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
                     }
                     if (quick != null) {
                         Surface(
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 360.dp),
-                            shape = io.github.bytejuno.thetacore.ui.theme.thetaShape(io.github.bytejuno.thetacore.ui.theme.Corner.DOCK),
+                            modifier = Modifier.fillMaxSize(),
                             color = io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens.current.canvas,
                         ) { settingsContent() }
                     } else settingsContent()

@@ -26,6 +26,16 @@ class SettingsIndexTest {
         assertEquals(listOf(SettingsDestination.SKILLS), matches("技能管理"))
     }
 
+    @Test fun wakeupHasOneSearchDestinationIncludingPreviousShortcutNames() {
+        for (term in listOf("唤醒后打开", "主页面", "透明助手页", "助手唤醒页", "transparent assistant screen", "main page",
+            "快捷小窗", "小窗模型", "助手模型", "quick window", "屏幕建议")) {
+            assertEquals(term, listOf(SettingsDestination.FLOATING_PROGRESS), matches(term))
+        }
+        // A broad query can also match device permissions for the assistant and screen control.
+        assertTrue(SettingsDestination.FLOATING_PROGRESS in matches("assistant screen"))
+        assertFalse(SettingsDestination.VOICE in matches("assistant screen"))
+    }
+
     @Test fun everyDirectDestinationAppearsOnce() {
         val all = matches("  ")
         assertEquals(all.distinct(), all)

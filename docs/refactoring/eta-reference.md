@@ -183,6 +183,13 @@ for Miuix and Material 3, preserves error colors and applies night background
 overrides after generation. Plugin rendering stays on its own theme path.
 This design does not require switching to Eta's Miuix release candidate.
 
+## Assistant wake screen
+
+The interaction reference is [EtaVoicePanel](https://github.com/Mangi-11/Eta/blob/114ef8bd37534a30023d1cf698df48eb69abbb5a/app/src/main/kotlin/io/github/mangi/eta/agent/voice/ui/EtaVoicePanel.kt).
+Theta implements the translucent backdrop, brief edge glow, suggestions and separate
+reply card with its own activity, voice input, shared composer and reading timeline.
+Screen actions stage a draft. Normal wake does not capture the foreground app.
+
 ## Android shortcuts and selected text, 2026-12-16
 
 Eta 4.0.1 (437ffbd) routes shared text and attachments through
@@ -218,8 +225,8 @@ Search can open a single group, including Shizuku and virtual display or
 notification access. A vertical directory switches groups. Returning from
 Android settings refreshes system state without prompting for permission.
 
-The manual shortcut opens a rounded, bottom-aligned activity with no overlay
-permission. The draggable ball remains opt-in. The quick window can follow
+The manual shortcut opens the assistant without overlay permission. The
+draggable ball remains opt-in. The assistant can follow
 the current chat or pin a model. Its reasoning preference can use a configured
 level, the protocol default or a supported explicit value. Each queued item
 retains its routing identifiers. Admission writes those identifiers with the

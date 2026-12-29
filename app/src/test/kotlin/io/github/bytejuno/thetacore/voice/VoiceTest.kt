@@ -16,12 +16,29 @@ class VoiceTest {
         lateinit var finish: (String?, Int?) -> Unit
         var stops = 0
         var closes = 0
+        lateinit var level: (Float) -> Unit
+        override fun reportLevel(report: (Float) -> Unit) { level = report }
         override fun start(partial: (String) -> Unit, finish: (String?, Int?) -> Unit) {
             this.partial = partial
             this.finish = finish
         }
         override fun stop() { stops++ }
         override fun close() { closes++ }
+    }
+
+    @Test fun lateVolumeEventsCannotChangeTheNextListeningSession() {
+        val sources = mutableListOf<Recognition>()
+        val input = Dictation({ Recognition().also { sources += it } }) { fail() }
+        input.start(true)
+        sources.first().level(0.75f)
+        assertEquals(0.75f, input.speechLevel)
+        input.start(true)
+        sources.first().level(1f)
+        assertEquals(0f, input.speechLevel)
+        sources.last().level(0.5f)
+        assertEquals(0.5f, input.speechLevel)
+        input.close()
+        assertEquals(0f, input.speechLevel)
     }
 
     @Test fun deniedPermissionNeverOpensRecorderAndMissingServiceLeavesDraftIntact() {

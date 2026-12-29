@@ -32,6 +32,11 @@ internal fun createSessionMetadataSchema(db: SQLiteConnection) {
     ) WITHOUT ROWID""")
     db.execute("CREATE INDEX IF NOT EXISTS delegated_parent ON delegated_sessions(parent_id)")
     createTaskArchiveSchema(db)
+    // One durable composer outside the drawer. A committed first turn releases this slot.
+    db.execute("""CREATE TABLE IF NOT EXISTS assistant_draft (
+        slot INTEGER PRIMARY KEY CHECK(slot=1),
+        session_id TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE
+    )""")
     db.execute("""CREATE TABLE IF NOT EXISTS chat_selection (
         slot INTEGER PRIMARY KEY CHECK(slot=1),
         session_id TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE
@@ -85,6 +90,12 @@ class SessionMetadataStore(private val database: AgentDatabase) {
         }
     }
 
+    fun assistantDraft(): String? = database.access {
+        database.connection.prepare("SELECT session_id FROM assistant_draft WHERE slot=1").use {
+            if (it.step()) it.getText(0) else null
+        }
+    }
+
     fun selectedChat(): String? = database.access {
         database.connection.prepare("""SELECT session_id FROM chat_selection JOIN sessions USING(session_id)
             WHERE slot=1 AND session_id NOT IN (SELECT session_id FROM delegated_sessions)""").use {
@@ -94,7 +105,7 @@ class SessionMetadataStore(private val database: AgentDatabase) {
 
     /** Opening an older chat or viewing an archived task run must not promote, mutate activity time, pinning or group. */
     fun selectChat(id: String) = database.access {
-        if (selectedChat() == id) return@access
+        if (selectedChat() == id || assistantDraft() == id) return@access
         requireSession(id)
         require(!isDelegated(id))
         database.transaction {
@@ -349,6 +360,7 @@ class SessionMetadataStore(private val database: AgentDatabase) {
     private fun visibleRevision(id: String, scope: SessionGroupFilter): Long? = database.access {
         database.connection.prepare("""SELECT group_id, revision FROM sessions WHERE session_id=?
             AND session_id NOT IN (SELECT session_id FROM delegated_sessions)
+            AND session_id NOT IN (SELECT session_id FROM assistant_draft)
             AND session_id NOT IN (SELECT session_id FROM task_archives WHERE opened=0)""").use { q ->
             q.bindText(1, id)
             if (!q.step()) return@access null
@@ -422,6 +434,7 @@ class SessionMetadataStore(private val database: AgentDatabase) {
             FROM sessions s
             WHERE (? IS NULL OR pinned < ? OR (pinned = ? AND session_id < ?))
             AND session_id NOT IN (SELECT session_id FROM delegated_sessions)
+            AND session_id NOT IN (SELECT session_id FROM assistant_draft)
             AND session_id NOT IN (SELECT session_id FROM task_archives WHERE opened=0)
             $membership ORDER BY pinned DESC, session_id DESC $pageLimit""").use { q ->
             if (before == null) q.bindNull(1) else q.bindText(1,before)
