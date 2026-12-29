@@ -154,7 +154,8 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
             navigate(SettingsDestination.PROVIDERS)
         }
         SettingsDestination.WEB_SEARCH -> io.github.bytejuno.thetacore.web.WebSearchSettingsScreen(back)
-        SettingsDestination.DEVICE_PERMISSIONS -> DevicePermissionsScreen(back, initialSection = deviceSectionFor(search.value))
+        SettingsDestination.DEVICE_PERMISSIONS -> DevicePermissionsScreen(back, initialSection = deviceSectionFor(search.value),
+            manageModels = { navigate(SettingsDestination.PROVIDERS) })
         SettingsDestination.HOST_CAPABILITIES -> HostCapabilitiesScreen(host, back)
         SettingsDestination.WORKSPACE -> io.github.bytejuno.thetacore.workspace.WorkspaceScreen(
             io.github.bytejuno.thetacore.workspace.WorkspaceManager.get(host), back,

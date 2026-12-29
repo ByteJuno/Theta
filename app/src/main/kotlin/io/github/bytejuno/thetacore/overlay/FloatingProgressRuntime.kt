@@ -409,7 +409,9 @@ internal class FloatingProgressRuntime(private val host: Application,
     }
 
     override suspend fun beforeCapture() = withContext(Dispatchers.Main.immediate) {
-        (host as? ThetaApplication)?.quickFloatingBall?.setCapturing(true)
+        val ball = (host as? ThetaApplication)?.quickFloatingBall
+        val hadOverlay = ball?.hasVisibleOverlay == true || window.isAttached || state.overlayOwned || state.glowVisible
+        ball?.setCapturing(true)
         if (!state.capturing) {
             capturedGlowTask = state.task?.taskId?.takeIf { state.glowVisible }
             window.prepareForCapture(state.task?.taskId)
@@ -417,9 +419,10 @@ internal class FloatingProgressRuntime(private val host: Application,
         state.beforeCapture()
         // A normal fade can outlast the two frame boundaries and leak into a capture.
         glowWindow.remove()
-        // removeViewImmediate detaches the surface; cross two vsync boundaries before capture.
-        // This is ordering, not a claim that OEM compositor latency has been device-verified.
-        repeat(2) { awaitFrame() }
+        // removeViewImmediate detaches the surface; cross two vsync boundaries only when an overlay was shown.
+        if (hadOverlay) {
+            repeat(2) { awaitFrame() }
+        }
     }
 
     override suspend fun afterCapture() = withContext(Dispatchers.Main.immediate) {

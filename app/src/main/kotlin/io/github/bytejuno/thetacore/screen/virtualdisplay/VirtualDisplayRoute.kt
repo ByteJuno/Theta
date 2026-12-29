@@ -41,6 +41,26 @@ internal class VirtualDisplayRoute(
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeByteArray(frame.jpeg, 0, frame.jpeg.size, bounds)
                 require(bounds.outWidth in 1..SCREEN_IMAGE_EDGE && bounds.outHeight in 1..SCREEN_IMAGE_EDGE)
+                // Fast path: daemon already encoded a bounded JPEG with FLAG_SECURE detection;
+                // skip decoding and re-encoding when no zoom crop or SoM annotation is needed.
+                if (action.name == "screen_capture" && action.annotateNodes.isEmpty()) {
+                    val protected = frame.isLikelyProtectedBlackFrame
+                    return ScreenReply(
+                        ToolResult(
+                            text = if (protected) FLAG_SECURE_BLACK_NOTICE else "",
+                            structured = buildJsonObject {
+                                put("width", bounds.outWidth); put("height", bounds.outHeight)
+                                put("originalWidth", frame.width); put("originalHeight", frame.height)
+                                put("coordinateSpace", "original display pixels")
+                                put("normalizedRange", "0..$NORMALIZED_COORD_MAX")
+                                put("displayId", id)
+                                if (protected) put("protectedBlackScreen", true)
+                                put("protectedDisplay", protected)
+                            },
+                            effect = ToolEffect.NONE,
+                        ).withContent(listOf(ToolContent.Media(ToolMediaKind.IMAGE, "image/jpeg", frame.jpeg))),
+                    )
+                }
                 val bitmap = requireNotNull(BitmapFactory.decodeByteArray(frame.jpeg, 0, frame.jpeg.size))
                 val image = try {
                     if (action.name == "screen_zoom") cropAndEncodeScreenRegion(bitmap,
@@ -76,7 +96,7 @@ internal class VirtualDisplayRoute(
                                 session.size.width * 9 / 10, session.size.height * 5 / 6)
                             val vector = computeScrollSwipe(area, action.text("direction"), action.optionalText("amount") ?: "page")
                             put("x1", vector.x1); put("y1", vector.y1); put("x2", vector.x2); put("y2", vector.y2)
-                            put("durationMs", 480)
+                            put("durationMs", if (action.optionalText("amount") == "small") 160 else 240)
                         } else {
                             listOf("x1", "y1", "x2", "y2").forEach { put(it, action.number(it)) }; put("durationMs", action.number("durationMs", 400))
                         }
@@ -101,6 +121,16 @@ internal class VirtualDisplayRoute(
                 session.exchange(VirtualDisplayCommand("tap", buildJsonObject {
                     put("x", action.targetBounds.centerX); put("y", action.targetBounds.centerY)
                 }))
+                // A tap can move focus to a different editor or even a different app.
+                kotlinx.coroutines.delay(120)
+                val expected = action.targetEditor
+                val fresh = collect(id, SCREEN_NODE_LIMIT)
+                val focused = fresh?.kept?.singleOrNull { it.node.editable && it.node.focused }?.node
+                if (expected == null || focused == null || !focused.enabled || focused.password ||
+                    fresh.packageName != expected.packageName || !expected.sameTarget(focused) ||
+                    expected.bounds != focused.bounds) {
+                    throw VirtualDisplayFailure("EDITOR_FOCUS_CHANGED", priorWriteApplied = true, connectionUsable = true)
+                }
             }
             if (op == "tap" || op == "long_press") {
                 val w = session.size.width.coerceAtLeast(1).toFloat()
@@ -136,6 +166,11 @@ internal class VirtualDisplayRoute(
     },
         displaySizeProvider = { session.size.width to session.size.height },
         afterActionPolicy = DefaultScreenAfterActionPolicy,
+        activityProvider = {
+            session.state.value.displayId?.let {
+                io.github.bytejuno.thetacore.screen.ThetaAccessibilityService.connected?.activityFor(it)
+            }
+        },
         treeCollector = { n -> session.state.value.displayId?.let { collect(it, n) } })
 
     override suspend fun execute(action: ScreenAction, env: ToolEnv?): ToolResult? {
@@ -148,7 +183,15 @@ internal class VirtualDisplayRoute(
             )
         val runKey = env?.runId
         val sticky = runKey?.let { runCanvasOverrides[it] }
-        val targetPkg = if (action.name == "app_launch") action.optionalText("packageName") else null
+        val firstBatchStep = if (action.name == "screen_actions") {
+            (action.args["steps"] as? JsonArray)?.firstOrNull() as? JsonObject
+        } else null
+        val targetPkg = when {
+            action.name == "app_launch" -> action.optionalText("packageName")
+            firstBatchStep?.get("action")?.jsonPrimitive?.contentOrNull == "app_launch" ->
+                firstBatchStep["packageName"]?.jsonPrimitive?.contentOrNull
+            else -> null
+        }
         val decision = decideCanvasRoute(preferred(), requested, sticky, targetPkg, mainForegroundPackage(), ownPackage)
         if (!decision.useVirtual) {
             if (preferred() && requested == RequestedDisplay.MAIN && env != null && !env.unattended && runKey != null) {
@@ -171,7 +214,7 @@ internal class VirtualDisplayRoute(
             if (runKey != null) routed(runKey, RequestedDisplay.MAIN)
             return null
         }
-        if (runKey != null && (requested == RequestedDisplay.VIRTUAL || action.name == "app_launch")) {
+        if (runKey != null && (requested == RequestedDisplay.VIRTUAL || action.name == "app_launch" || targetPkg != null)) {
             runCanvasOverrides[runKey] = RequestedDisplay.VIRTUAL
         }
         if (!session.ready && env != null) confirmRoot(env)

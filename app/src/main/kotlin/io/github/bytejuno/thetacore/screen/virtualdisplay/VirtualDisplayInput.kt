@@ -11,7 +11,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import kotlinx.serialization.json.*
 
-private const val TAP_HOLD_MS = 35L
+private const val TAP_HOLD_MS = 20L
 
 /** Omit --display when targeting Display 0 so main-screen launches match plain am start across ROMs. */
 internal fun buildAmStartCommand(component: String, displayId: Int): List<String> =

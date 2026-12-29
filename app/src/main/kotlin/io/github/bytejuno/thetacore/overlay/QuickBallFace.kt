@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.overlay
 
+import android.annotation.SuppressLint
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
@@ -21,6 +22,8 @@ import io.github.bytejuno.thetacore.ui.theme.buildThetaMascotBodyPath
 import io.github.bytejuno.thetacore.ui.theme.thetaMascotPose
 
 /** The entire touch target stays fixed. Only the transparent mascot moves inside it. */
+// Keep the platform widget for the Theme.Material overlay and its custom rendering.
+@SuppressLint("AppCompatCustomView")
 internal class QuickBallFace(context: Context) : ImageButton(context) {
     private val nextFrame = Runnable { invalidate() }
     private val body = buildThetaMascotBodyPath().asAndroidPath()

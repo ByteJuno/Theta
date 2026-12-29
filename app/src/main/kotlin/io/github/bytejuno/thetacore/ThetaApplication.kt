@@ -38,6 +38,7 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
     internal val plugins by lazy { PluginManager(this) }
     internal val approvalSettings by lazy { io.github.bytejuno.thetacore.chat.ChatApprovalSettingsStore.android(this) }
     internal val sessionChatModels by lazy { io.github.bytejuno.thetacore.provider.SessionChatModels(this) }
+    internal val screenChatModels by lazy { io.github.bytejuno.thetacore.provider.QuickChatModels(this, "screen_task_model") }
     internal val quickChatModels by lazy { io.github.bytejuno.thetacore.provider.QuickChatModels(this) }
     internal val builtinSubagents: io.github.bytejuno.thetacore.subagent.BuiltinSubagents by lazy {
         io.github.bytejuno.thetacore.subagent.createSubagents(this).also {
