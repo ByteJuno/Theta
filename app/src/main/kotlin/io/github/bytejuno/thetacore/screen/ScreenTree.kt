@@ -45,6 +45,7 @@ internal data class ScreenNode(
     val clickBounds: ScreenBounds? = null,
     val longClickBounds: ScreenBounds? = null,
     val scrollBounds: ScreenBounds? = null,
+    val windowId: Int? = null,
 ) {
     val bounds: ScreenBounds get() = ScreenBounds(left, top, right, bottom)
     val centerX: Int get() = left + (right - left) / 2
@@ -61,6 +62,7 @@ internal data class CompactTreeResult(
     val packageName: String,
     val kept: List<IndexedScreenNode>,
     val truncated: Boolean,
+    val containsPassword: Boolean = false,
 )
 
 internal data class ScreenObservationSnapshot(
@@ -94,18 +96,26 @@ internal fun screenNodeSignature(nodes: List<IndexedScreenNode>): List<String> =
     nodes.map { (_, n) ->
         "${n.packageName}|${n.className.substringAfterLast('.')}|${n.resourceId.substringAfter(":id/")}|" +
             "${if (n.password) "<pw>" else n.text}|${if (n.password) "" else n.description}|" +
-            "${n.left},${n.top},${n.right},${n.bottom}|${n.checked}|${n.selected}|${n.focused}"
+            "${n.left},${n.top},${n.right},${n.bottom}|${n.checked}|${n.selected}|${n.focused}|" +
+            "${n.enabled}|${n.windowId}|${if (n.password) "" else n.hint}"
     }
 
 internal fun computeScreenDiff(
     before: ScreenObservationSnapshot?,
     after: ScreenObservationSnapshot?,
 ): ScreenDiffSummary {
-    if (after == null || after.nodes.isEmpty()) return ScreenDiffSummary(null, null)
-    if (before == null) return ScreenDiffSummary(true, null)
-    val changed = before.signature != after.signature
-    val pkgChanged = before.packageName.isNotBlank() && after.packageName.isNotBlank() &&
-        before.packageName != after.packageName
+    if (before == null || after == null || before.nodes.isEmpty() || after.nodes.isEmpty()) {
+        return ScreenDiffSummary(null, null)
+    }
+    val pkgChanged = if (before.packageName.isBlank() || after.packageName.isBlank()) null
+        else before.packageName != after.packageName
+    val common = minOf(before.signature.size, after.signature.size)
+    val changed = when {
+        pkgChanged == true -> true
+        before.signature.take(common) != after.signature.take(common) -> true
+        before.truncated || after.truncated -> null
+        else -> before.signature.size != after.signature.size
+    }
     return ScreenDiffSummary(screenChanged = changed, packageChanged = pkgChanged)
 }
 
@@ -163,7 +173,7 @@ internal fun compactScreenTreeWithNodes(
         put("nodes", JsonArray(keptJson))
         put("truncated", truncated)
     }
-    return CompactTreeResult(json, packageName, keptNodes, truncated)
+    return CompactTreeResult(json, packageName, keptNodes, truncated, nodes.any { it.password })
 }
 
 internal fun compactScreenTree(

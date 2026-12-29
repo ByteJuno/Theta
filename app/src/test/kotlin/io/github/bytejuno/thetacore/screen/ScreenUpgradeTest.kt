@@ -176,7 +176,10 @@ class ScreenUpgradeTest {
 
         // Now UI changes to a new package -> screenChanged=true, packageChanged=true, stagnantCount cleared.
         currentPkg = "com.example.results"
-        currentNodes = sampleNodes("Results", currentPkg)
+        root.handler = {
+            currentNodes = sampleNodes("Results", currentPkg)
+            ScreenReply(ToolResult("ok", effect = ToolEffect.APPLIED))
+        }
         val tap3 = ScreenTool("screen_tap_element", control).call(
             buildJsonObject { put("index", 1); put("observationId", obsId3) },
             env,
@@ -189,7 +192,7 @@ class ScreenUpgradeTest {
         assertTrue(access.actions.isEmpty())
     }
 
-    @Test fun elementActionsAndScrollUseRootWhenReadyFallbackToAccessibilityAndPopulateBoundary() = runBlocking {
+    @Test fun elementActionsAndScrollUseRootWhenReadyFallbackToAccessibilityAndReportEvidence() = runBlocking {
         val root = RecordingBackend(ready = true)
         val access = RecordingBackend(ready = true)
         var currentNodes = sampleNodes("Page1")
@@ -208,7 +211,7 @@ class ScreenUpgradeTest {
         val obs = ScreenTool("screen_observe", control).call(buildJsonObject {}, env)
         val obsId = obs.structured!!.jsonObject["observationId"]!!.jsonPrimitive.content
 
-        // Root scroll populates moved=false and atBoundary=true from Accessibility after-action diff.
+        // A stationary screen alone cannot establish that a list reached its boundary.
         val boundaryScroll = ScreenTool("screen_scroll", control).call(
             buildJsonObject { put("direction", "down"); put("index", 2); put("observationId", obsId) },
             env,
@@ -220,7 +223,8 @@ class ScreenUpgradeTest {
         assertEquals("down", boundaryObj["direction"]!!.jsonPrimitive.content)
         assertEquals("page", boundaryObj["amount"]!!.jsonPrimitive.content)
         assertFalse(boundaryObj["moved"]!!.jsonPrimitive.boolean)
-        assertTrue(boundaryObj["atBoundary"]!!.jsonPrimitive.boolean)
+        assertFalse("atBoundary" in boundaryObj)
+        assertEquals("unchanged", boundaryObj.getValue("scrollEvidence").jsonPrimitive.content)
 
         // When Root returns UNKNOWN, never retry on Accessibility.
         root.handler = { ScreenReply(ToolResult("unknown", isError = true, effect = ToolEffect.UNKNOWN)) }
@@ -267,7 +271,7 @@ class ScreenUpgradeTest {
             unavailableMessage = { "missing" },
             displaySizeProvider = { 1080 to 2400 },
             afterActionPolicy = zeroSettle,
-            treeCollector = { compactScreenTreeWithNodes(sampleNodes("Search")) },
+            treeCollector = { compactScreenTreeWithNodes(sampleNodes("Search").map { it.copy(focused = it.editable) }) },
         )
 
         // Append without index prefers Accessibility first, then falls back to Root when Accessibility cannot edit.
@@ -427,7 +431,10 @@ class ScreenUpgradeTest {
         // Valid 2-step batch: tap search box (via obsId) -> type & submit on focused editor -> single fresh after snapshot.
         val obs = ScreenTool("screen_observe", control).call(buildJsonObject {}, env)
         val obsId = obs.structured!!.jsonObject["observationId"]!!.jsonPrimitive.content
-        currentNodes = sampleNodes("Results")
+        root.handler = {
+            currentNodes = sampleNodes("Results").map { it.copy(focused = it.editable) }
+            ScreenReply(ToolResult("ok", effect = ToolEffect.APPLIED))
+        }
         val okBatch = batchTool.call(
             buildJsonObject {
                 putJsonArray("steps") {
@@ -504,7 +511,10 @@ class ScreenUpgradeTest {
 
         // Simulate UI changing immediately after tap: adaptive settle finishes at 60ms + 70ms breath = 130ms (<< 500ms).
         val beforeTime = testScheduler.currentTime
-        currentPkg = "com.example.after"
+        root.handler = {
+            currentPkg = "com.example.after"
+            ScreenReply(ToolResult("ok", effect = ToolEffect.APPLIED))
+        }
         val res = ScreenTool("screen_tap_element", control).call(
             buildJsonObject { put("index", 1); put("observationId", obsId) },
             env,

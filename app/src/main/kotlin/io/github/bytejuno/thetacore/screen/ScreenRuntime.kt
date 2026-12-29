@@ -34,7 +34,7 @@ internal object ScreenRuntime {
             ).also { mainRootInputClient = it }
         }
 
-    fun tools(context: Context): List<Tool> {
+    fun tools(context: Context, supportsImages: (String) -> Boolean = { false }): List<Tool> {
         val app = context.applicationContext
         val apps = ScreenApps(app)
         val root = RootScreenBackend(
@@ -84,6 +84,7 @@ internal object ScreenRuntime {
             ensureAccessibilityReady = { AccessibilityEnhancerRuntime.get(app).ensureAutomatically() },
             displaySizeProvider = displaySize,
             afterActionPolicy = DefaultScreenAfterActionPolicy,
+            activityProvider = { ThetaAccessibilityService.connected?.activityFor(android.view.Display.DEFAULT_DISPLAY) },
             treeCollector = { maxNodes -> ThetaAccessibilityService.connected?.collectCompactTree(maxNodes) },
             confirmRoot = confirmRoot,
             mainScreenGuardProvider = { mainScreenGuard },
@@ -103,7 +104,7 @@ internal object ScreenRuntime {
         }
         val appControl = ScreenController(appBackend, accessibility, { app.getString(R.string.screen_permission_required) })
         return ScreenTool.descriptions.keys.map {
-            ScreenTool(it, if (it in setOf("app_list", "app_search")) appControl else control)
+            ScreenTool(it, if (it in setOf("app_list", "app_search")) appControl else control, supportsImages)
         } + io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime.get(app).presentToUserTool()
     }
 }

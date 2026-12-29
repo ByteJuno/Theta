@@ -37,13 +37,29 @@ class ThetaAccessibilityService : AccessibilityService() {
         internal fun addForegroundListener(listener: (String) -> Unit) { foregroundListeners.add(listener) }
         internal fun removeForegroundListener(listener: (String) -> Unit) { foregroundListeners.remove(listener) }
     }
+    private val activity = java.util.concurrent.ConcurrentHashMap<Int, ScreenActivity>()
+    internal fun activityFor(displayId: Int): ScreenActivity {
+        // A recreated virtual display has a new id. Keep only it and the main display.
+        if (displayId != Display.DEFAULT_DISPLAY && displayId !in activity.keys) {
+            activity.keys.removeAll { it != Display.DEFAULT_DISPLAY && it != displayId }
+        }
+        return activity.computeIfAbsent(displayId) { ScreenActivity() }
+    }
+
     override fun onServiceConnected() {
         connected = this
         connectionGenerationState.value += 1
     }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || foregroundListeners.isEmpty()) return
-        val pkg = event.packageName?.toString()?.takeIf { it.isNotBlank() && it != packageName } ?: return
+        if (event == null) return
+        val eventPackage = event.packageName?.toString()
+        if (eventPackage != packageName) activity[event.displayId]?.let { counter ->
+            if (event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
+                counter.scrolled(event.windowId, eventPackage.orEmpty(), event.scrollDeltaX, event.scrollDeltaY)
+            } else counter.changed()
+        }
+        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || foregroundListeners.isEmpty()) return
+        val pkg = eventPackage?.takeIf { it.isNotBlank() && it != packageName } ?: return
         foregroundListeners.forEach { listener -> runCatching { listener(pkg) } }
     }
     override fun onInterrupt() = Unit
@@ -99,7 +115,7 @@ class ThetaAccessibilityService : AccessibilityService() {
     }
 
     internal fun currentForegroundPackage(): String? = runCatching {
-        val active = rootInActiveWindow ?: return@runCatching null
+        val active = resolveDefaultDisplayRoots().singleOrNull() ?: return@runCatching null
         try {
             val pkg = active.packageName?.toString()
             val window = runCatching { active.window }.getOrNull()
@@ -123,7 +139,9 @@ class ThetaAccessibilityService : AccessibilityService() {
         if (activeRoot != null) {
             val activeWindow = runCatching { activeRoot.window }.getOrNull()
             val isOverlay = try {
-                isOwnOverlayWindow(activeWindow, activeRoot.packageName?.toString())
+                (activeWindow != null && activeWindow.displayId != Display.DEFAULT_DISPLAY &&
+                    activeWindow.displayId != Display.INVALID_DISPLAY) ||
+                    isOwnOverlayWindow(activeWindow, activeRoot.packageName?.toString())
             } finally {
                 activeWindow?.recycle()
             }
@@ -204,7 +222,7 @@ class ThetaAccessibilityService : AccessibilityService() {
             scrollableAncestor: ScreenBounds?,
         ) {
             if (depth > MAX_TREE_DEPTH || visited >= SCREEN_SCAN_LIMIT || !activePath.add(node)) {
-                if (visited >= SCREEN_SCAN_LIMIT) truncated = true
+                truncated = true
                 return
             }
             try {
@@ -263,6 +281,7 @@ class ThetaAccessibilityService : AccessibilityService() {
                     clickBounds = clickTarget,
                     longClickBounds = longClickTarget,
                     scrollBounds = scrollTarget,
+                    windowId = node.windowId,
                 )
                 for (i in 0 until node.childCount) {
                     if (visited >= SCREEN_SCAN_LIMIT) {
@@ -300,7 +319,7 @@ class ThetaAccessibilityService : AccessibilityService() {
 
     private suspend fun pressKey(key: String): ScreenReply = withContext(Dispatchers.Main.immediate) {
         if (key == "enter") {
-            val root = rootInActiveWindow ?: return@withContext unavailableScreenReply(getString(R.string.screen_focus_required))
+            val root = resolveDefaultDisplayRoots().singleOrNull() ?: return@withContext unavailableScreenReply(getString(R.string.screen_focus_required))
             try {
                 val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
                     ?: return@withContext unavailableScreenReply(getString(R.string.screen_focus_required))
@@ -322,7 +341,7 @@ class ThetaAccessibilityService : AccessibilityService() {
         submit: Boolean,
         targetBounds: ScreenBounds?,
     ): ScreenReply = withContext(Dispatchers.Main.immediate) {
-        val root = rootInActiveWindow ?: return@withContext unavailableScreenReply(getString(R.string.screen_focus_required))
+        val root = resolveDefaultDisplayRoots().singleOrNull() ?: return@withContext unavailableScreenReply(getString(R.string.screen_focus_required))
         var target: AccessibilityNodeInfo? = null
         try {
             target = if (targetBounds != null) {
@@ -404,7 +423,7 @@ class ThetaAccessibilityService : AccessibilityService() {
     ): ScreenReply {
         if (targetBounds != null) {
             val clicked = withContext(Dispatchers.Main.immediate) {
-                val root = rootInActiveWindow ?: return@withContext false
+                val root = resolveDefaultDisplayRoots().singleOrNull() ?: return@withContext false
                 try {
                     val node = findNodeMatchingBounds(root, targetBounds) { it.isClickable && it.isEnabled && it.isVisibleToUser }
                     if (node != null) {
@@ -426,7 +445,7 @@ class ThetaAccessibilityService : AccessibilityService() {
     ): ScreenReply {
         if (targetBounds != null) {
             val clicked = withContext(Dispatchers.Main.immediate) {
-                val root = rootInActiveWindow ?: return@withContext false
+                val root = resolveDefaultDisplayRoots().singleOrNull() ?: return@withContext false
                 try {
                     val node = findNodeMatchingBounds(root, targetBounds) { it.isLongClickable && it.isEnabled && it.isVisibleToUser }
                     if (node != null) {
@@ -446,7 +465,7 @@ class ThetaAccessibilityService : AccessibilityService() {
         targetBounds: ScreenBounds?,
     ): ScreenReply {
         val containerBounds: ScreenBounds? = withContext(Dispatchers.Main.immediate) {
-            val root = rootInActiveWindow ?: return@withContext null
+            val root = resolveDefaultDisplayRoots().singleOrNull() ?: return@withContext null
             try {
                 val candidate = if (targetBounds != null) {
                     findNodeMatchingBounds(root, targetBounds) { (it.isScrollable || hasScrollAction(it)) && it.isEnabled }
@@ -486,7 +505,7 @@ class ThetaAccessibilityService : AccessibilityService() {
             if (gestureReply.result.isError) return gestureReply
         }
 
-        // ScreenController.maybeAttachAfterAction handles adaptive settle and moved/atBoundary diffing once.
+        // The controller waits once and checks direction against the observations and scroll events.
         return ScreenReply(
             ToolResult(
                 text = getString(R.string.screen_action_sent),

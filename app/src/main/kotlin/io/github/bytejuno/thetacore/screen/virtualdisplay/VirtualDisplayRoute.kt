@@ -121,6 +121,16 @@ internal class VirtualDisplayRoute(
                 session.exchange(VirtualDisplayCommand("tap", buildJsonObject {
                     put("x", action.targetBounds.centerX); put("y", action.targetBounds.centerY)
                 }))
+                // A tap can move focus to a different editor or even a different app.
+                kotlinx.coroutines.delay(120)
+                val expected = action.targetEditor
+                val fresh = collect(id, SCREEN_NODE_LIMIT)
+                val focused = fresh?.kept?.singleOrNull { it.node.editable && it.node.focused }?.node
+                if (expected == null || focused == null || !focused.enabled || focused.password ||
+                    fresh.packageName != expected.packageName || !expected.sameTarget(focused) ||
+                    expected.bounds != focused.bounds) {
+                    throw VirtualDisplayFailure("EDITOR_FOCUS_CHANGED", priorWriteApplied = true, connectionUsable = true)
+                }
             }
             if (op == "tap" || op == "long_press") {
                 val w = session.size.width.coerceAtLeast(1).toFloat()
@@ -156,6 +166,11 @@ internal class VirtualDisplayRoute(
     },
         displaySizeProvider = { session.size.width to session.size.height },
         afterActionPolicy = DefaultScreenAfterActionPolicy,
+        activityProvider = {
+            session.state.value.displayId?.let {
+                io.github.bytejuno.thetacore.screen.ThetaAccessibilityService.connected?.activityFor(it)
+            }
+        },
         treeCollector = { n -> session.state.value.displayId?.let { collect(it, n) } })
 
     override suspend fun execute(action: ScreenAction, env: ToolEnv?): ToolResult? {

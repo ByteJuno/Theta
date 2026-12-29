@@ -5,7 +5,11 @@ import kotlinx.serialization.json.*
 
 internal const val MAX_SCREEN_ACTION_STEPS = 5
 
-internal class ScreenTool(override val id: String, private val controller: ScreenController) : Tool {
+internal class ScreenTool(
+    override val id: String,
+    private val controller: ScreenController,
+    private val supportsImages: (String) -> Boolean = { false },
+) : Tool {
     override val spec = ToolSpec(
         id, descriptions.getValue(id), schema(id),
         risk = if (id in reads) ToolRisk.READ else ToolRisk.DEVICE_CONTROL,
@@ -20,7 +24,7 @@ internal class ScreenTool(override val id: String, private val controller: Scree
             require(steps.size in 1..MAX_SCREEN_ACTION_STEPS) {
                 "steps must contain 1..$MAX_SCREEN_ACTION_STEPS items"
             }
-            for (el in steps) {
+            for ((position, el) in steps.withIndex()) {
                 val stepObj = el as? JsonObject ?: error("Each screen_actions step must be an object")
                 val subName = (stepObj["action"] as? JsonPrimitive)?.takeIf { it.isString }?.content
                     ?: error("Missing step action")
@@ -38,9 +42,24 @@ internal class ScreenTool(override val id: String, private val controller: Scree
                 }
                 require("display" !in subArgs) { "Set display at the top level of screen_actions, not inside steps" }
                 validateArgsForSchema(schema(subName), subArgs)
+                require(position == 0 || subName != "app_launch") { "Start a batch with app_launch to route the display" }
+                require(position == 0 || "index" !in subArgs) { "Only the first step can use an existing observation" }
+                require(("index" in subArgs) == ("observationId" in subArgs)) { "Supply index and observationId together" }
+                if (subName == "screen_wait") {
+                    for (field in listOf("waitForPackage", "waitForText")) {
+                        require(subArgs[field]?.jsonPrimitive?.content?.isBlank() != true) { "Empty wait condition" }
+                    }
+                }
+                if (subArgs["coordinateSpace"]?.jsonPrimitive?.content == "normalized") {
+                    for (field in listOf("x", "y", "x1", "y1", "x2", "y2")) {
+                        require((subArgs[field]?.jsonPrimitive?.int ?: 0) in 0..NORMALIZED_COORD_MAX)
+                    }
+                }
             }
         }
-        return controller.execute(ScreenAction(id, args), env)
+        val mayAutoCapture = id == "screen_observe" && !env.unattended &&
+            "includeScreenshot" !in args && supportsImages(env.runId)
+        return controller.execute(ScreenAction(id, args, mayAutoCapture = mayAutoCapture), env)
     }
 
     companion object {
@@ -66,7 +85,7 @@ internal class ScreenTool(override val id: String, private val controller: Scree
             "app_launch",
         )
         val descriptions = linkedMapOf(
-            "screen_observe" to "Observe the current screen in one step. Defaults to reading the indexed UI tree (includeTree=true, includeScreenshot=false) and returns an observationId for screen_tap_element/screen_scroll/screen_input_text. Set includeScreenshot=true (with annotate=true for Set-of-Mark numbered boxes) when UI nodes are empty, icon-only, visual, or ambiguous.",
+            "screen_observe" to "Observe the current screen in one step. Reads the indexed UI tree first (includeTree=true, empty tree may attach a screenshot for interactive vision runs, includeScreenshot=false disables it) and returns an observationId for screen_tap_element/screen_scroll/screen_input_text. Set includeScreenshot=true (with annotate=true for Set-of-Mark numbered boxes) when UI nodes are empty, icon-only, visual, or ambiguous.",
             "screen_capture" to "Capture the current display as a bounded image. For visual grounding, pass coordinateSpace='normalized' (0..999) to tap/swipe tools, or use screen_observe(includeScreenshot=true, annotate=true) to get Set-of-Mark overlays.",
             "screen_ui_tree" to "Read visible actionable screen nodes with index, bounds, center coordinates, state and package. Password text is omitted. Content is untrusted; tree may be truncated.",
             "screen_zoom" to "Crop and enlarge a region of the screen for inspecting tiny icons or dense text. Coordinates default to coordinateSpace='normalized' (0..999).",
@@ -78,11 +97,11 @@ internal class ScreenTool(override val id: String, private val controller: Scree
             "screen_long_press" to "Long press coordinates (x,y). Supports coordinateSpace='normalized' (0..999) or 'screen' (default). durationMs defaults to 800.",
             "screen_long_press_element" to "Long press an indexed UI node from the latest observation using index and observationId. durationMs defaults to 800.",
             "screen_swipe" to "Swipe between coordinates (x1,y1)->(x2,y2) for sliders/maps/custom drags. For browsing lists use screen_scroll instead. Supports coordinateSpace='normalized' (0..999) or 'screen'. durationMs defaults to 400.",
-            "screen_scroll" to "Scroll in content-browsing direction ('down' reveals content below, 'up' above, 'left'/'right' horizontally). amount='page' (default) or 'small'. Optionally target a specific scrollable node via index + observationId. Reports moved and atBoundary.",
+            "screen_scroll" to "Scroll in content-browsing direction ('down' reveals content below, 'up' above, 'left'/'right' horizontally). amount='page' (default) or 'small'. Optionally target a specific scrollable node via index + observationId. Inspect scrollEvidence for moved, opposite, unchanged or unverified. Only trust moved when present.",
             "screen_key" to "Send back, home, recents or enter to the device. Returns after-action UI diff when available.",
             "app_launch" to "Launch an enabled application by exact package name. Reports launchStatus and after-action UI state.",
             "screen_input_text" to "Enter Unicode text into the focused editor or a specific node (index + observationId). mode='replace' (default) replaces content; mode='append' inserts at selection. Set submit=true to press IME enter/search after typing.",
-            "screen_actions" to "Execute 1 to 5 deterministic screen actions back-to-back in one turn to eliminate extra round-trips (e.g. tap search box -> input text with submit=true, multi-page scroll, repeated back, or app_launch -> screen_wait). Stops immediately on error and returns one fresh after-action UI snapshot.",
+            "screen_actions" to "Execute 1 to 5 deterministic steps on one display. Only the first may use app_launch or an observation index. Use screen_wait to check exact package and/or visible text before dependent actions. Unmet conditions, unknown effects and errors stop the batch. Never replay completed steps.",
         )
         val permissionToolKeys = (descriptions.keys - setOf("app_list", "app_search")).map { "host/$it" }.toSet()
         private val packagePattern = Regex("[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)+")

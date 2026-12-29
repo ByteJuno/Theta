@@ -351,6 +351,7 @@ internal class PluginManager(context: Context,
         // Multiple manager instances must never multiply the process execution allowance.
         val executionBudget = PluginExecutionBudget()
         val hostToolBridge = HostToolBridgeRoot(executionBudget)
+        val runModelSnapshots = io.github.bytejuno.thetacore.provider.RunModelSnapshots()
         val pluginToolBridge = PluginToolBridge(onRegistrationError = { _, _, error -> logHostFailure(error) })
     }
 
@@ -366,6 +367,7 @@ internal class PluginManager(context: Context,
                 val workspace = io.github.bytejuno.thetacore.workspace.WorkspaceManager.get(app)
                 io.github.bytejuno.thetacore.plugin.tools.HostImageGenerationTool(
                     attachments = attachments,
+                    configurations = runModelSnapshots,
                     generateWithOptions = imageClient::generate,
                     normalizeGenerated = { io.github.bytejuno.thetacore.chat.normalizeGeneratedImage(it) },
                     defaultOptions = { io.github.bytejuno.thetacore.provider.ImageGenerationPreferenceStore(app).read().toOptions() },
@@ -382,7 +384,7 @@ internal class PluginManager(context: Context,
             },
             policy = policy, skillReader = ::readSkill, rootTool = io.github.bytejuno.thetacore.root.RootRuntime.tool(app),
             webTools = io.github.bytejuno.thetacore.web.WebRuntime.tools(app),
-            screenTools = io.github.bytejuno.thetacore.screen.ScreenRuntime.tools(app),
+            screenTools = io.github.bytejuno.thetacore.screen.ScreenRuntime.tools(app, runModelSnapshots::supportsScreenImages),
             utilityTools = io.github.bytejuno.thetacore.utility.androidUtilityTools(app),
             workspaceTools = io.github.bytejuno.thetacore.workspace.workspaceBuiltInTools(
                 io.github.bytejuno.thetacore.workspace.WorkspaceManager.get(app).operations,

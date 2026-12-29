@@ -53,6 +53,10 @@ internal data class TaskToolScope(val groups: Set<TaskToolGroup>? = null) {
         io.github.bytejuno.thetacore.chat.SESSION_WAKEUP_TOOL_KEY,
         io.github.bytejuno.thetacore.chat.SESSION_WATCH_TOOL_KEY,
         -> false // Never expose task/wakeup/watch creation inside unattended runs.
+        // A batch can read a window and launch an app as well as inject input.
+        "host/screen_actions" -> groups == null || groups.containsAll(
+            setOf(TaskToolGroup.SCREEN_INPUT, TaskToolGroup.SCREEN_READ, TaskToolGroup.DEVICE_ACTION),
+        )
         TASK_REPORT_KEY, TASK_PROGRESS_KEY -> true // Also gated by this occurrence's scheduledTools.
         else -> groups == null || TaskToolGroup.forTool(definition) in groups
     }

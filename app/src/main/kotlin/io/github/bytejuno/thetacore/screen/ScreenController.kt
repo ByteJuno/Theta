@@ -19,6 +19,10 @@ internal data class ScreenAction(
     val targetBounds: ScreenBounds? = null,
     val displayWidth: Int = 1080,
     val displayHeight: Int = 2400,
+    val mayAutoCapture: Boolean = false,
+    val targetEditor: ScreenNode? = null,
+    val batchPackage: String? = null,
+    val checkBatchFocus: Boolean = false,
 ) {
     val writes get() = name !in READ_SCREEN_TOOLS
     fun number(key: String, default: Int = 0) = args[key]?.jsonPrimitive?.int ?: default
@@ -93,10 +97,15 @@ internal class ScreenController(
     private val treeCollector: (suspend (Int) -> CompactTreeResult?)? = null,
     private val preferredRoute: ScreenRoute? = null,
     private val mainScreenGuardProvider: () -> MainScreenControlGuard? = { null },
+    private val activityProvider: () -> ScreenActivity? = { null },
     private val confirmRoot: suspend (ToolEnv) -> Boolean = { false },
 ) {
     private val latestSnapshot = AtomicReference<ScreenObservationSnapshot?>(null)
     private val consecutiveStagnant = AtomicInteger(0)
+    private var activityStart: Pair<ScreenActivity, Long>? = null
+    private fun markDispatch() {
+        activityStart = activityProvider()?.let { it to it.sequence() }
+    }
 
     internal fun currentSnapshot(): ScreenObservationSnapshot? = latestSnapshot.get()
     internal fun clearSnapshot() {
@@ -219,8 +228,7 @@ internal class ScreenController(
             "screen_zoom" -> executeZoom(action, env)
             "screen_wait" -> executeWait(action, env)
             "screen_actions" -> withMainScreenWriteGuard(env, true) { executeBatch(action, env) }
-            "screen_tap_element", "screen_long_press_element" -> withMainScreenWriteGuard(env, action.writes) { executeElementTouch(action, env) }
-            "screen_scroll" -> withMainScreenWriteGuard(env, action.writes) { executeScroll(action, env) }
+            "screen_tap_element", "screen_long_press_element", "screen_scroll" -> withMainScreenWriteGuard(env, action.writes) { executeIndexedOrScroll(action, env) }
             "screen_input_text" -> withMainScreenWriteGuard(env, action.writes) { executeInputText(action, env) }
             "screen_tap", "screen_long_press", "screen_swipe" -> withMainScreenWriteGuard(env, action.writes) { executeCoordinateGesture(action, env) }
             else -> withMainScreenWriteGuard(env, action.writes) { executeStandard(action, env) }
@@ -229,11 +237,27 @@ internal class ScreenController(
 
     private suspend fun executeSingleInBatch(action: ScreenAction, env: ToolEnv?): ToolResult = when (action.name) {
         "screen_wait" -> executeWait(action, env)
-        "screen_tap_element", "screen_long_press_element" -> executeElementTouch(action, env, skipAfterAction = true)
-        "screen_scroll" -> executeScroll(action, env, skipAfterAction = true)
+        "screen_tap_element", "screen_long_press_element", "screen_scroll" -> executeIndexedOrScroll(action, env, skipAfterAction = true)
         "screen_input_text" -> executeInputText(action, env, skipAfterAction = true)
         "screen_tap", "screen_long_press", "screen_swipe" -> executeCoordinateGesture(action, env, skipAfterAction = true)
         else -> executeStandard(action, env, skipAfterAction = true)
+    }
+
+    private suspend fun collectSafely(maxNodes: Int): CompactTreeResult? = try {
+        treeCollector?.invoke(maxNodes)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
+    }
+
+    private suspend fun checkBatchTarget(action: ScreenAction): Boolean {
+        if (!action.checkBatchFocus && action.batchPackage == null) return true
+        val tree = collectSafely(SCREEN_NODE_LIMIT) ?: return false
+        if (tree.packageName.isBlank() || action.batchPackage != null && tree.packageName != action.batchPackage) return false
+        if (!action.checkBatchFocus) return true
+        val editor = tree.kept.singleOrNull { it.node.focused && it.node.editable }?.node ?: return false
+        return editor.packageName == tree.packageName && !editor.password && editor.enabled && editor.visible
     }
 
     private suspend fun executeBatch(action: ScreenAction, env: ToolEnv?): ToolResult {
@@ -243,9 +267,17 @@ internal class ScreenController(
             return ToolResult("screen_actions requires at least 1 step.", isError = true, effect = ToolEffect.NONE)
         }
         val beforeBatch = latestSnapshot.get()
+        var expectedPackage = beforeBatch?.packageName?.takeIf { it.isNotBlank() }
+        val firstAction = steps.first().jsonObject.getValue("action").jsonPrimitive.content
+        // A raw tap can open another app. Bind subsequent writes even without an earlier observation.
+        if (expectedPackage == null && firstAction != "app_launch" && firstAction != "screen_wait" &&
+            steps.drop(1).any { it.jsonObject["action"] != JsonPrimitive("screen_wait") }) {
+            expectedPackage = collectSafely(1)?.packageName?.takeIf { it.isNotBlank() }
+        }
+        var beforeLast = beforeBatch
         var anyApplied = false
         var completed = 0
-        var lastActionName = "screen_tap"
+        var lastAction: ScreenAction? = null
         var lastStepResult: ToolResult? = null
         val stepReports = mutableListOf<JsonObject>()
         val settleEnabled = afterActionPolicy?.enabled == true
@@ -260,31 +292,69 @@ internal class ScreenController(
                 stepObj.forEach { (k, v) ->
                     if (k != "action" && k != "delayAfterMs") put(k, v)
                 }
+                if (subName == "screen_wait" && lastAction?.name == "app_launch" &&
+                    "waitForText" in stepObj && "waitForPackage" !in stepObj) {
+                    put("waitForPackage", lastAction.text("packageName"))
+                }
             }
-            val subAction = ScreenAction(subName, subArgs)
+            beforeLast = latestSnapshot.get()
+            val checkFocus = subName == "screen_input_text" && "index" !in subArgs ||
+                subName == "screen_key" && subArgs["key"] == JsonPrimitive("enter")
+            val subAction = ScreenAction(
+                subName, subArgs,
+                batchPackage = when {
+                    subName == "screen_wait" || subName == "app_launch" -> null
+                    idx > 0 -> expectedPackage.orEmpty() // No verifiable origin means no dependent write.
+                    else -> expectedPackage
+                },
+                checkBatchFocus = checkFocus,
+            )
             val stepRes = executeSingleInBatch(subAction, env)
+            val stepData = stepRes.structured as? JsonObject
+            val waitMissed = subName == "screen_wait" && stepData?.get("matched") != JsonPrimitive(true)
+            val submitFailed = subName == "screen_input_text" && subAction.boolean("submit") &&
+                stepData?.get("submitted") == JsonPrimitive(false)
+            val unknown = subAction.writes && (stepRes.effect == ToolEffect.UNKNOWN || stepRes.effect == null)
             if (stepRes.effect == ToolEffect.APPLIED) anyApplied = true
-            lastActionName = subName
+            lastAction = subAction
             lastStepResult = stepRes
 
-            if (stepRes.isError) {
+            if (stepRes.isError || waitMissed || unknown || submitFailed) {
+                if (subAction.writes) latestSnapshot.set(null)
+                val reason = when {
+                    waitMissed -> stepRes.text.ifBlank { "Wait condition was not met." }
+                    submitFailed -> "Text was entered but the editor did not accept submit."
+                    unknown -> "Action outcome is unknown. Inspect the screen before continuing."
+                    else -> stepRes.text.ifBlank { "Batch stopped at step $idx ($subName)." }
+                }
                 stepReports += buildJsonObject {
                     put("step", idx)
                     put("action", subName)
                     put("ok", false)
-                    put("error", stepRes.text)
+                    put("error", reason)
                 }
                 val finalEffect = when {
-                    stepRes.effect == ToolEffect.UNKNOWN -> ToolEffect.UNKNOWN
+                    unknown -> ToolEffect.UNKNOWN
                     anyApplied || stepRes.effect == ToolEffect.APPLIED -> ToolEffect.APPLIED
                     else -> ToolEffect.NONE
                 }
                 val (dw, dh) = currentDisplayDimensions()
-                val afterFailure = if (settleEnabled) collectLightweightObservation(dw, dh) else null
+                val afterFailure = when {
+                    waitMissed -> latestSnapshot.get()?.takeIf { stepData?.get("observationId") == JsonPrimitive(it.observationId) }
+                    settleEnabled -> collectLightweightObservation(dw, dh)
+                    else -> null
+                }
                 val structured = buildJsonObject {
                     put("completedSteps", completed)
                     put("totalSteps", steps.size)
                     put("failedStep", idx)
+                    if (waitMissed) {
+                        put("matched", false)
+                        put("code", "WAIT_TIMEOUT")
+                        stepData?.get("elapsedMs")?.let { put("elapsedMs", it) }
+                    } else {
+                        stepData?.get("code")?.let { put("code", it) }
+                    }
                     put("steps", JsonArray(stepReports))
                     if (afterFailure != null) {
                         val afterNodes = compactScreenTreeWithNodes(
@@ -302,7 +372,7 @@ internal class ScreenController(
                     }
                 }
                 return ToolResult(
-                    text = stepRes.text.ifBlank { "Batch stopped at step $idx ($subName)." },
+                    text = reason,
                     structured = structured,
                     isError = true,
                     effect = finalEffect,
@@ -310,6 +380,11 @@ internal class ScreenController(
             }
 
             completed++
+            when (subName) {
+                "app_launch" -> expectedPackage = subAction.text("packageName")
+                "screen_wait" -> expectedPackage = subAction.optionalText("waitForPackage")?.trim()
+                    ?: expectedPackage ?: stepData?.get("package")?.jsonPrimitive?.contentOrNull
+            }
             // Invalidate prior observation after a mutating step so subsequent steps cannot blindly use stale indices.
             if (subAction.writes) latestSnapshot.set(null)
             stepReports += buildJsonObject {
@@ -328,7 +403,7 @@ internal class ScreenController(
             put("completedSteps", completed)
             put("totalSteps", steps.size)
             put("steps", JsonArray(stepReports))
-            if (lastActionName == "screen_wait") {
+            if (lastAction?.name == "screen_wait") {
                 val waitObj = lastStepResult?.structured as? JsonObject
                 waitObj?.get("matched")?.let { put("matched", it) }
                 waitObj?.get("observationId")?.let { put("observationId", it) }
@@ -342,8 +417,9 @@ internal class ScreenController(
             isError = false,
             effect = if (anyApplied) ToolEffect.APPLIED else ToolEffect.NONE,
         )
-        if (lastActionName == "screen_wait") return base
-        return maybeAttachAfterAction(ScreenAction(lastActionName, buildJsonObject {}), base, beforeBatch)
+        val finalAction = checkNotNull(lastAction)
+        if (finalAction.name == "screen_wait") return base
+        return maybeAttachAfterAction(finalAction, base, beforeLast)
     }
 
     private fun defaultBatchStepDelayMs(actionName: String): Long = when (actionName) {
@@ -493,43 +569,49 @@ internal class ScreenController(
         return node to null
     }
 
-    private suspend fun executeElementTouch(
-        action: ScreenAction,
-        env: ToolEnv?,
-        skipAfterAction: Boolean = false,
-    ): ToolResult {
-        val (indexed, error) = resolveObservationNode(action.args)
-        if (error != null) return error
-        val n = indexed!!.node
-        val targetBounds = if (action.name == "screen_long_press_element") {
-            n.longClickBounds ?: n.bounds
-        } else {
-            n.clickBounds ?: n.bounds
-        }
-        val (dw, dh) = currentDisplayDimensions()
-        val resolvedArgs = buildJsonObject {
+    private fun staleTarget(): ToolResult {
+        clearSnapshot()
+        return ToolResult(
+            "Target changed or cannot be verified. Call screen_observe again before acting.",
+            structured = buildJsonObject { put("code", "STALE_TARGET") },
+            isError = true, effect = ToolEffect.NONE,
+        )
+    }
+
+    private suspend fun freshTarget(action: ScreenAction): ScreenNode? {
+        val old = latestSnapshot.get() ?: return null
+        if (old.observationId != action.optionalText("observationId")?.trim()) return null
+        val original = old.nodeAt(action.number("index"))?.node ?: return null
+        // The same collector is scoped to Display 0 or to the leased virtual display.
+        // A disconnected reader must never turn an old index into an unchecked tap.
+        val fresh = collectSafely(SCREEN_NODE_LIMIT) ?: return null
+        currentCoroutineContext().ensureActive()
+        val (width, height) = currentDisplayDimensions()
+        if (old !== latestSnapshot.get()) return null
+        return old.confirmTarget(original, fresh, width, height)
+    }
+
+    private suspend fun prepareGesture(action: ScreenAction): ScreenAction? {
+        if ("index" !in action.args) return action.takeIf { checkBatchTarget(it) }
+        val n = freshTarget(action) ?: return null
+        if (action.name == "screen_scroll") return action.copy(targetBounds = n.scrollBounds ?: n.bounds)
+        val target = if (action.name == "screen_long_press_element") n.longClickBounds else n.clickBounds
+        val args = buildJsonObject {
             put("x", n.centerX)
             put("y", n.centerY)
             action.optionalNumber("durationMs")?.let { put("durationMs", it) }
         }
-        val enriched = action.copy(args = resolvedArgs, targetBounds = targetBounds, displayWidth = dw, displayHeight = dh)
-        return executeStandard(enriched, env, skipAfterAction)
+        return action.copy(args = args, targetBounds = target ?: n.bounds)
     }
 
-    private suspend fun executeScroll(
+    private suspend fun executeIndexedOrScroll(
         action: ScreenAction,
         env: ToolEnv?,
         skipAfterAction: Boolean = false,
     ): ToolResult {
+        if ("index" in action.args) resolveObservationNode(action.args).second?.let { return it }
         val (dw, dh) = currentDisplayDimensions()
-        var targetBounds: ScreenBounds? = null
-        if (action.args.containsKey("index")) {
-            val (indexed, error) = resolveObservationNode(action.args)
-            if (error != null) return error
-            targetBounds = indexed!!.node.scrollBounds ?: indexed.node.bounds
-        }
-        val enriched = action.copy(targetBounds = targetBounds, displayWidth = dw, displayHeight = dh)
-        return executeStandard(enriched, env, skipAfterAction)
+        return executeStandard(action.copy(displayWidth = dw, displayHeight = dh), env, skipAfterAction)
     }
 
     private suspend fun executeInputText(
@@ -538,27 +620,26 @@ internal class ScreenController(
         skipAfterAction: Boolean = false,
     ): ToolResult {
         val (dw, dh) = currentDisplayDimensions()
-        var targetBounds: ScreenBounds? = null
-        var targetCenter: Pair<Int, Int>? = null
-        if (action.args.containsKey("index")) {
-            val (indexed, error) = resolveObservationNode(action.args)
-            if (error != null) return error
-            targetBounds = indexed!!.node.bounds
-            targetCenter = indexed.node.centerX to indexed.node.centerY
-        }
-        val enriched = action.copy(targetBounds = targetBounds, displayWidth = dw, displayHeight = dh)
+        val targeted = "index" in action.args
+        if (targeted) resolveObservationNode(action.args).second?.let { return it }
+        val enriched = action.copy(displayWidth = dw, displayHeight = dh)
         val before = latestSnapshot.get()
         val guard = mainScreenGuardProvider()
         val mode = action.optionalText("mode") ?: "replace"
         val submit = action.boolean("submit", false)
         // Prefer Accessibility ACTION_SET_TEXT when targeting a node or appending so the user's
         // clipboard stays untouched and slow Root JVM cold starts are avoided; fall back to Root otherwise.
-        val preferAccessibility = targetBounds != null || mode == "append"
+        val preferAccessibility = targeted || mode == "append"
         if (preferAccessibility) {
             if (!accessibility.ready) ensureAccessibilityReady()
             var accessReply: ScreenReply? = null
             if (accessibility.ready) {
-                accessReply = withSelfInjection(guard) { accessibility.execute(enriched) }
+                val checked = if (targeted) {
+                    val editor = freshTarget(action)?.takeIf { it.editable && !it.password } ?: return staleTarget()
+                    enriched.copy(targetBounds = editor.bounds, targetEditor = editor)
+                } else if (checkBatchTarget(enriched)) enriched else return staleTarget()
+                markDispatch()
+                accessReply = withSelfInjection(guard) { accessibility.execute(checked) }
                 if (!accessReply.unavailableBeforeStart) {
                     return if (skipAfterAction) accessReply.result
                     else maybeAttachAfterAction(action, accessReply.result, before)
@@ -569,10 +650,11 @@ internal class ScreenController(
                 if (action.text("text").isEmpty() && mode == "append" && !submit) {
                     return ToolResult(text = "", effect = ToolEffect.NONE)
                 }
-                if (targetCenter != null) {
-                    val tapArgs = buildJsonObject { put("x", targetCenter.first); put("y", targetCenter.second) }
+                if (targeted) {
                     val tapReply = try {
                         visibility?.beforeCapture()
+                        val editor = freshTarget(action)?.takeIf { it.editable && !it.password } ?: return staleTarget()
+                        val tapArgs = buildJsonObject { put("x", editor.centerX); put("y", editor.centerY) }
                         withSelfInjection(guard) {
                             root.execute(ScreenAction("screen_tap", tapArgs, displayWidth = dw, displayHeight = dh))
                         }
@@ -587,6 +669,8 @@ internal class ScreenController(
                         }
                     }
                     delay(120)
+                    if (freshTarget(action)?.focused != true) return staleTarget().copy(effect = ToolEffect.APPLIED)
+                    markDispatch()
                     val pasteReply = withSelfInjection(guard) { root.execute(enriched) }
                     val finalResult = if (pasteReply.result.isError && pasteReply.result.effect == ToolEffect.NONE) {
                         pasteReply.result.copy(effect = ToolEffect.APPLIED)
@@ -596,6 +680,8 @@ internal class ScreenController(
                     return if (skipAfterAction) finalResult
                     else maybeAttachAfterAction(action, finalResult, before)
                 }
+                if (!checkBatchTarget(enriched)) return staleTarget()
+                markDispatch()
                 val pasteReply = withSelfInjection(guard) { root.execute(enriched) }
                 return if (skipAfterAction) pasteReply.result
                 else maybeAttachAfterAction(action, pasteReply.result, before)
@@ -619,15 +705,13 @@ internal class ScreenController(
         if (includeTree) {
             if (!accessibility.ready) ensureAccessibilityReady()
             if (accessibility.ready) {
-                val collected = runCatching { treeCollector?.invoke(maxNodes) }.getOrNull()
+                val collected = collectSafely(maxNodes)
                 if (collected != null) {
                     treeResult = collected
                     snapshot = publishTree(collected, dw, dh)
                     treeStatus = if (collected.kept.isEmpty()) "empty" else "available"
                 } else {
-                    val reply = runCatching {
-                        accessibility.execute(ScreenAction("screen_ui_tree", buildJsonObject { put("maxNodes", maxNodes) }))
-                    }.getOrNull()
+                    val reply = readAccessibleTree(maxNodes)
                     val obj = reply?.result?.structured as? JsonObject
                     if (reply != null && !reply.result.isError && obj != null) {
                         snapshot = publishTreeJson(obj, dw, dh)
@@ -646,11 +730,29 @@ internal class ScreenController(
             }
         }
 
+        val autoCapture = action.mayAutoCapture && env?.unattended == false && includeTree &&
+            "includeScreenshot" !in action.args && treeResult != null && treeResult.kept.isEmpty() &&
+            !treeResult.truncated && !treeResult.containsPassword && accessibility.ready
         var captureResult: ToolResult? = null
-        if (includeScreenshot) {
+        if (includeScreenshot || autoCapture) {
             val marks = if (annotate && snapshot != null) snapshot.nodes else emptyList()
             val captureAction = ScreenAction("screen_capture", buildJsonObject {}, annotateNodes = marks, displayWidth = dw, displayHeight = dh)
-            captureResult = captureScreen(captureAction, env)
+            captureResult = if (autoCapture) {
+                // An implicit screenshot may only use the current display backend.
+                try {
+                    visibility?.beforeCapture()
+                    accessibility.execute(captureAction).result
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    // Let the virtual session retire a broken connection before its next command.
+                    if (error is io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayFailure &&
+                        !error.connectionUsable) throw error
+                    ToolResult("Automatic screenshot unavailable.", isError = true, effect = ToolEffect.NONE)
+                } finally {
+                    withContext(NonCancellable) { visibility?.afterCapture() }
+                }
+            } else captureScreen(captureAction, env)
             if (captureResult.isError && !includeTree) return captureResult
         }
 
@@ -659,12 +761,17 @@ internal class ScreenController(
         }
 
         val captureJson = captureResult?.structured as? JsonObject
+        val protected = captureJson?.get("protectedBlackScreen") == JsonPrimitive(true) ||
+            captureJson?.get("protectedDisplay") == JsonPrimitive(true)
+        val media = if (autoCapture && (protected || captureResult?.isError == true)) emptyList()
+            else captureResult?.content.orEmpty()
         val origW = captureJson?.get("originalWidth")?.jsonPrimitive?.intOrNull ?: dw
         val origH = captureJson?.get("originalHeight")?.jsonPrimitive?.intOrNull ?: dh
         val nodesJson = treeResult?.json?.get("nodes") ?: snapshot?.let { snap ->
             compactScreenTreeWithNodes(snap.nodes.map { it.node }, snap.truncated, maxNodes, snap.observationId).json["nodes"]
         } ?: JsonArray(emptyList())
 
+        if (snapshot == null) latestSnapshot.set(null)
         val combined = buildJsonObject {
             snapshot?.let { put("observationId", it.observationId) }
             put("package", snapshot?.packageName.orEmpty())
@@ -676,7 +783,9 @@ internal class ScreenController(
                 put("nodes", nodesJson)
                 put("truncated", snapshot?.truncated ?: false)
             }
-            if (includeScreenshot && captureJson != null) {
+            if (autoCapture) put("autoScreenshot", media.isNotEmpty())
+            if (captureResult?.isError == true) put("screenshotUnavailable", true)
+            if ((includeScreenshot || autoCapture) && captureJson != null) {
                 captureJson["width"]?.let { put("imageWidth", it) }
                 captureJson["height"]?.let { put("imageHeight", it) }
                 captureJson["annotated"]?.let { put("annotated", it) }
@@ -690,7 +799,6 @@ internal class ScreenController(
             isError = false,
             effect = ToolEffect.NONE,
         )
-        val media = captureResult?.content.orEmpty()
         return if (media.isNotEmpty()) base.withContent(media) else base
     }
 
@@ -707,15 +815,15 @@ internal class ScreenController(
         }
 
         val timeoutMs = action.number("timeoutMs", 5000).coerceIn(500, 15_000).toLong()
-        val start = System.currentTimeMillis()
+        val start = System.nanoTime() / 1_000_000L
         var latest: ScreenObservationSnapshot? = null
         while (true) {
             currentCoroutineContext().ensureActive()
             latest = collectLightweightObservation(dw, dh)
             if (latest != null && matchesWaitCondition(latest, waitText, waitPkg)) {
-                return buildWaitResult(true, System.currentTimeMillis() - start, latest, waitText, waitPkg)
+                return buildWaitResult(true, System.nanoTime() / 1_000_000L - start, latest, waitText, waitPkg)
             }
-            val elapsed = System.currentTimeMillis() - start
+            val elapsed = System.nanoTime() / 1_000_000L - start
             if (elapsed >= timeoutMs) {
                 return buildWaitResult(false, elapsed, latest, waitText, waitPkg)
             }
@@ -728,12 +836,11 @@ internal class ScreenController(
         waitText: String?,
         waitPkg: String?,
     ): Boolean {
-        val pkgOk = waitPkg == null || snap.packageName.equals(waitPkg, ignoreCase = true) ||
-            snap.packageName.contains(waitPkg, ignoreCase = true)
+        val pkgOk = waitPkg == null || snap.packageName == waitPkg
         val textOk = waitText == null || snap.nodes.any { (_, n) ->
-            n.text.contains(waitText, ignoreCase = true) ||
+            !n.password && (n.text.contains(waitText, ignoreCase = true) ||
                 n.description.contains(waitText, ignoreCase = true) ||
-                n.hint.contains(waitText, ignoreCase = true)
+                n.hint.contains(waitText, ignoreCase = true))
         }
         return pkgOk && textOk
     }
@@ -778,20 +885,26 @@ internal class ScreenController(
         val useRoot = if (recovered && accessibility.ready) false else rootAvailable(env)
         // A capsule omitted from a screenshot must not intercept the subsequent tool gesture.
         val hideOverlay = action.name in OVERLAY_HIDDEN_TOOLS
+        var dispatched = action
         val result = try {
             if (hideOverlay) visibility?.beforeCapture()
             val guard = if (action.writes) mainScreenGuardProvider() else null
+            dispatched = prepareGesture(action) ?: return staleTarget()
+            if (action.writes) markDispatch()
             if (useRoot) {
-                val reply = withSelfInjection(guard) { root.execute(action) }
+                val reply = withSelfInjection(guard) { root.execute(dispatched) }
                 if (!reply.unavailableBeforeStart) reply.result
-                else executeAccessibilityFallback(action, attemptRecovery)
+                else {
+                    dispatched = prepareGesture(action) ?: return staleTarget()
+                    executeAccessibilityFallback(dispatched, attemptRecovery)
+                }
             } else {
-                executeAccessibilityFallback(action, attemptRecovery)
+                executeAccessibilityFallback(dispatched, attemptRecovery)
             }
         } finally {
             if (hideOverlay) withContext(NonCancellable) { visibility?.afterCapture() }
         }
-        return if (skipAfterAction || !action.writes) result else maybeAttachAfterAction(action, result, before)
+        return if (skipAfterAction || !action.writes) result else maybeAttachAfterAction(dispatched, result, before)
     }
 
     private suspend fun executeAccessibilityFallback(action: ScreenAction, attemptRecovery: Boolean): ToolResult {
@@ -818,6 +931,17 @@ internal class ScreenController(
             if (briefMs > 0L) delay(briefMs)
             return null
         }
+        val activity = activityStart
+        if (activity != null && activity.first === activityProvider()) {
+            val quietMs = when (actionName) {
+                "screen_swipe", "screen_scroll" -> 110L
+                "app_launch" -> 130L
+                "screen_input_text" -> 60L
+                else -> 80L
+            }
+            activity.first.awaitQuiet(activity.second, initialMs, maxSettleMs, quietMs)
+            return collectLightweightObservation(dw, dh)
+        }
         if (initialMs > 0L) delay(initialMs)
         var elapsed = initialMs
         if (before == null || before.nodes.isEmpty()) {
@@ -827,7 +951,7 @@ internal class ScreenController(
         while (true) {
             currentCoroutineContext().ensureActive()
             val after = collectLightweightObservation(dw, dh)
-            if (after != null && after.signature != before.signature) {
+            if (after != null && computeScreenDiff(before, after).screenChanged == true) {
                 val pkgChanged = before.packageName.isNotBlank() && after.packageName != before.packageName
                 val breath = minOf(if (pkgChanged) 70L else 40L, (maxSettleMs - elapsed).coerceAtLeast(0L))
                 if (breath > 0L) {
@@ -873,12 +997,13 @@ internal class ScreenController(
 
         val launchConfirmed = if (action.name == "app_launch") {
             val expectedPkg = action.optionalText("packageName")
-            if (expectedPkg != null && after.packageName.equals(expectedPkg, ignoreCase = true)) "confirmed" else "unconfirmed"
+            if (expectedPkg != null && after.packageName == expectedPkg) "confirmed" else "unconfirmed"
         } else null
 
         val note = when {
             stagnant >= 2 -> "Screen has NOT changed for $stagnant consecutive actions. Do NOT repeat the same action; call screen_observe(includeScreenshot=true) to inspect visually, try a different target, scroll, zoom, or go back."
             diff.screenChanged == false -> "No visible UI change detected after action; verify before retrying or try a different target/approach."
+            diff.screenChanged == null -> "UI change is unverified. Check the returned nodes before continuing or retrying."
             else -> "Action applied. Use after.observationId and after.nodes to continue without an extra screen_observe call unless you need more nodes or a screenshot."
         }
 
@@ -892,11 +1017,14 @@ internal class ScreenController(
                 if (existingStructured?.containsKey("amount") != true) {
                     put("amount", action.optionalText("amount") ?: "page")
                 }
-                if (existingStructured?.containsKey("moved") != true) {
-                    diff.screenChanged?.let { put("moved", it) }
-                }
-                if (existingStructured?.containsKey("atBoundary") != true) {
-                    put("atBoundary", diff.screenChanged == false)
+                val event = activityStart?.takeIf { it.first === activityProvider() }?.let { it.first.scrollSince(it.second) }
+                val evidence = scrollEvidence(before, after, action, event)
+                put("scrollEvidence", evidence.name.lowercase())
+                when (evidence) {
+                    ScrollEvidence.MOVED -> put("moved", true)
+                    ScrollEvidence.UNCHANGED -> put("moved", false)
+                    ScrollEvidence.OPPOSITE -> put("directionMismatch", true)
+                    ScrollEvidence.UNVERIFIED -> Unit
                 }
             }
             launchConfirmed?.let { put("launchStatus", it) }
@@ -915,13 +1043,19 @@ internal class ScreenController(
             .let { if (result.content.isNotEmpty()) it.withContent(result.content) else it }
     }
 
+    private suspend fun readAccessibleTree(limit: Int): ScreenReply? = try {
+        accessibility.execute(ScreenAction("screen_ui_tree", buildJsonObject { put("maxNodes", limit) }))
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
+    }
+
     private suspend fun collectLightweightObservation(displayW: Int, displayH: Int): ScreenObservationSnapshot? {
         if (!accessibility.ready) return null
-        val direct = runCatching { treeCollector?.invoke(SCREEN_AFTER_ACTION_NODES) }.getOrNull()
+        val direct = collectSafely(SCREEN_AFTER_ACTION_NODES)
         if (direct != null) return publishTree(direct, displayW, displayH)
-        val reply = runCatching {
-            accessibility.execute(ScreenAction("screen_ui_tree", buildJsonObject { put("maxNodes", SCREEN_AFTER_ACTION_NODES) }))
-        }.getOrNull() ?: return null
+        val reply = readAccessibleTree(SCREEN_AFTER_ACTION_NODES) ?: return null
         val obj = reply.result.structured as? JsonObject ?: return null
         if (reply.result.isError) return null
         return publishTreeJson(obj, displayW, displayH)
