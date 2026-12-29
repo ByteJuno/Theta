@@ -6,12 +6,12 @@ import io.github.bytejuno.thetacore.plugin.resolveModelSnapshot
 import kotlinx.coroutines.withTimeout
 
 /** Reuses configured model credentials and transport. No tools or passthrough server actions. */
-internal suspend fun completeMemory(host: ThetaApplication, input: String): String = withTimeout(60_000) {
+internal suspend fun completeMemory(host: ThetaApplication, input: String, outputLimit: Int = 4096): String = withTimeout(60_000) {
     val config = resolveModelSnapshot(null, null, host.plugins.modelProviders, host.providerSettings)
     val target = config.target(host.modelTransport)
     val request = chatRequest(config.settings.model) {
         messages = listOf(message(Role.USER, textPart(input)))
-        toolChoice = ToolChoice.None; maxOutputTokens = 4096
+        toolChoice = ToolChoice.None; maxOutputTokens = outputLimit
     }
     val text = StringBuilder(); var completed = false
     var latestUsage: TokenUsage? = null

@@ -354,6 +354,16 @@ internal class ChatSessionOwner(
 
     private fun characters() = requireNotNull(tools?.sessionStore).sessionMetadata.characters
 
+    suspend fun characterMemory(id: String) = withContext(Dispatchers.IO) { characters().memory(id) }
+
+    suspend fun saveCharacterMemory(expected: io.github.bytejuno.thetacore.agent.ledger.CharacterMemory,
+        enabled: Boolean, content: String) = withContext(Dispatchers.IO) {
+        gate.withLock { characters().saveMemory(expected, enabled, content) }
+    }
+
+    private fun sharedMemory(character: io.github.bytejuno.thetacore.agent.ledger.CharacterChat?) =
+        character?.let { characters().memory(it.characterId) }?.takeIf { it.enabled }
+
     suspend fun characterLibrary() = withContext(Dispatchers.IO) {
         gate.withLock { characters().list() }
     }
@@ -934,10 +944,11 @@ internal class ChatSessionOwner(
             val chain = disk.chatTaskChainId()
             val identity = RunIdentity(chain, sid, UUID.randomUUID().toString(), unattended = false)
             val character = characters().forSession(sid)
-            val definitions = host.chatDefinitions(identity.runId, character != null, subagentsEnabled())
+            val shared = sharedMemory(character)
+            val definitions = host.chatDefinitions(identity.runId, character != null, subagentsEnabled(), sharedMemory = shared != null)
             val prompts = if (character == null) chatPrompts(disk) else ChatPromptSnapshot()
             val request = configuredRequest(snapshot, prompts, definitions, requestWindow, disk.withGoal(projectForSession(sid).guidance()),
-                character?.systemFor(disk, requestWindow))
+                character?.systemFor(disk, requestWindow, shared?.content.orEmpty()))
             val mediaReader = MediaContentReader { blob ->
                 io.github.bytejuno.thetacore.plugin.sharedBlobBytes(host, blob.id)
                     ?: host.sessionStore?.privateImages?.readUserImage(sid, blob.id)
@@ -1807,16 +1818,17 @@ internal class ChatSessionOwner(
             tools!!.bindModels(id.runId, config)
             val context = requireNotNull(disk.chatContext())
             val window = context.contextWindowTokens ?: config.contextWindowTokens
+            val shared = if (id.unattended) null else sharedMemory(run.character)
             val definitions = requireNotNull(tools).chatDefinitions(id.runId, run.character != null, subagentsEnabled(),
                 scheduledTools = if (id.unattended) run.scheduled?.scheduledTools.orEmpty() else emptySet(),
-                taskScope = run.scheduled?.toolScope, unattended = id.unattended)
+                taskScope = run.scheduled?.toolScope, unattended = id.unattended, sharedMemory = shared != null)
             tools?.catalog?.bindOwnerDisplayNames(id.runId, ownerDisplayNamesProvider())
             val prompts = if (run.character != null) ChatPromptSnapshot() else run.prompts { chatPrompts(disk) }
             tools!!.bindSkills(id.runId, prompts.data)
             if (history?.sessionId == run.sessionId) {
                 mutable.update { it.copy(personaUnavailable = prompts.unavailable, personaRecovered = prompts.recovered) }
             }
-            val character = run.character?.takeUnless { id.unattended }?.systemFor(disk, window)
+            val character = run.character?.takeUnless { id.unattended }?.systemFor(disk, window, shared?.content.orEmpty())
             val project = if (id.unattended) run.projectInstructions else disk.withGoal(run.projectInstructions)
             val request = configuredRequest(config, prompts, definitions, window, project, character, runId = id.runId)
             val mediaReader = MediaContentReader { blob ->
@@ -2005,7 +2017,7 @@ internal class ChatSessionOwner(
         val story = characters().forSession(disk.sessionId)
         val prompts = if (story == null) promptSnapshot() else ChatPromptSnapshot()
         val character = story?.takeUnless { checkpoint.nextIdentity?.unattended == true }
-            ?.systemFor(disk, disk.chatContextWindow() ?: config.contextWindowTokens)
+            ?.systemFor(disk, disk.chatContextWindow() ?: config.contextWindowTokens, sharedMemory(story)?.content.orEmpty())
         val request = configuredRequest(config, prompts, checkpoint.catalog, disk.chatContextWindow(), project, character, runId = checkpoint.previousRunId)
         val reader = MediaContentReader { blob -> tools?.let { io.github.bytejuno.thetacore.plugin.sharedBlobBytes(it, blob.id) ?: it.sessionStore?.privateImages?.readUserImage(disk.sessionId, blob.id) } }
         val target = targetWithMediaForRun?.invoke(config, reader) ?: targetForRun(config)

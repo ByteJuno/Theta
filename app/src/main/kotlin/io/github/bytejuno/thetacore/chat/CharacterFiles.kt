@@ -256,3 +256,7 @@ internal object CharacterFiles {
         return result.toByteArray()
     }
 }
+
+internal const val MEMORY_TYPE = "text/plain"
+internal const val MEMORY_FILE = "character-memory.txt"
+internal const val MEMORY_MODE = "wt"

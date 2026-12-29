@@ -1,0 +1,197 @@
+package io.github.bytejuno.thetacore.memory
+
+import android.app.Application
+import io.github.bytejuno.thetacore.chat.references
+import java.time.Instant
+import java.time.ZoneId
+import kotlinx.coroutines.*
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+private val now = Instant.parse("2026-12-29T10:00:00Z").toEpochMilli()
+private const val hour = 3_600_000L
+private val zone = ZoneId.of("UTC")
+private val policy = BriefPolicy(true, BriefSource.entries.toSet() - BriefSource.WEB, listOf("release", "Trip"))
+private val chat = BriefSignal(BriefSource.CHAT, now, "Plan a trip")
+private val schedule = BriefSignal(BriefSource.CALENDAR, now + hour, "Trip briefing")
+private val notification = BriefSignal(BriefSource.NOTIFICATION, now - hour, "Release complete")
+private val sample = listOf(chat, notification, schedule)
+
+class BriefPolicyTest {
+    @Test fun noSourceOrNoOptInMeansNoWork() {
+        assertFalse(BriefBook().canRun(now, zone))
+        assertFalse(BriefBook(BriefPolicy(enabled = true)).canRun(now, zone))
+        assertFalse(BriefBook(policy.copy(enabled = false)).canRun(now, zone))
+        assertThrows(IllegalArgumentException::class.java) { policy.copy(start = 20, stop = 20) }
+        assertThrows(IllegalArgumentException::class.java) { policy.copy(budget = 0) }
+        assertThrows(IllegalArgumentException::class.java) { policy.copy(preference = "password: nope") }
+    }
+
+    @Test fun activeHoursAndDailyBoundaryUseLocalZone() {
+        val overnight = policy.copy(start = 21, stop = 7)
+        assertTrue(overnight.active(21))
+        assertTrue(overnight.active(0))
+        assertFalse(overnight.active(7))
+        assertFalse(overnight.active(20))
+        val book = BriefBook(policy, day = "2026-12-29", last = now, used = 1)
+        assertFalse(book.canRun(now + 4 * hour, zone))
+        assertTrue(book.canRun(now + 24 * hour, zone))
+        assertFalse(book.canRun(now + 24 * hour, ZoneId.of("America/Los_Angeles")))
+    }
+
+    @Test fun crossSourceTopicWinsAndSecretStaleAndFutureRecordsAreSkipped() {
+        val extra = listOf(chat.copy(text = "Trip password"), chat.copy(text = "Trip 123456"),
+            chat.copy(text = "Trip cancelled", time = now - 25 * hour), notification.copy(time = now + hour),
+            schedule.copy(time = now + 30 * hour), chat.copy(text = "Other"))
+        val book = BriefBook(policy)
+        val note = requireNotNull(book.candidate(sample + extra, now))
+        assertEquals("Trip", note.topic)
+        assertEquals(listOf(chat, schedule), note.signals)
+        assertNull(book.candidate(extra, now))
+        assertEquals("release", book.copy(notes = listOf(note)).candidate(sample, now)?.topic)
+        assertTrue(book.copy(notes = listOf(note)).copy(policy = policy.copy(sources = setOf(BriefSource.CHAT))).visible().isEmpty())
+    }
+
+    @Test fun excerptLimitAndUnicodeRoundTrip() {
+        val book = BriefBook(policy.copy(topics = emptyList()))
+        val note = requireNotNull(book.candidate(List(30) { chat.copy(text = "x".repeat(278) + it + "😊") }, now))
+        assertEquals(6, note.signals.size)
+        assertTrue(note.signals.all { it.text.length <= 280 && !it.text.last().isHighSurrogate() })
+        val saved = book.copy(notes = listOf(note))
+        assertEquals(saved, BriefBook.decode(saved.encode()))
+        assertFalse(saved.encode(true).contains("digest"))
+        assertTrue(saved.encode(true).contains("signals"))
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [33])
+class BriefStoreTest {
+    @get:Rule val dir = TemporaryFolder()
+    private suspend fun BriefStore.check(time: Long, items: List<BriefSignal> = sample) =
+        generate(time, zone, { items }) { throw AssertionError("Local mode must not call the model") }
+
+    @Test fun disabledModeSkipsCollectionAndRepeatsDoNotConsumeBudget() = runBlocking {
+        val store = BriefStore(dir.root)
+        assertNull(store.generate(now, zone, { error("disabled") }) { error("disabled") })
+        store.configure(policy.copy(budget = 3))
+        val note = requireNotNull(store.check(now, listOf(chat)))
+        assertNull(store.check(now + 2 * hour))
+        assertNull(store.check(now + 3 * hour, listOf(chat)))
+        assertEquals(1, store.read().used)
+        assertEquals(store.read(), BriefStore(dir.root).read())
+        assertTrue(note.reference().contains(chat.text))
+        store.mark(note.id, BriefStatus.IGNORED, now + hour)
+        assertNull(store.check(now + 24 * hour, listOf(chat.copy(time = now + 24 * hour, text = "Trip tomorrow"))))
+        assertTrue(store.read().visible().isEmpty())
+    }
+
+    @Test fun policyChangeDuringCollectionPreventsModelCall() = runBlocking {
+        val store = BriefStore(dir.root)
+        store.configure(policy.copy(model = true))
+        val result = store.generate(now, zone, { store.configure(BriefPolicy()); sample }) { error("revoked") }
+        assertNull(result)
+        assertEquals(0, store.read().used)
+    }
+
+    @Test fun forgetWhileGeneratingCannotRestoreTheNote() = runBlocking {
+        val store = BriefStore(dir.root)
+        store.configure(policy.copy(model = true))
+        val result = store.generate(now, zone, { sample }) { prompt ->
+            assertTrue(prompt.contains(chat.text))
+            assertFalse(prompt.contains(notification.text))
+            store.forget()
+            "Late response"
+        }
+        assertNull(result)
+        assertTrue(store.read().notes.isEmpty())
+        assertFalse(store.read().policy.enabled)
+        assertFalse(BriefStore(dir.root).read().encode().contains(chat.text))
+    }
+
+    @Test fun concurrentChecksShareOneSlotAndModelErrorsFallBackLocally() = runBlocking {
+        val store = BriefStore(dir.root)
+        store.configure(policy.copy(model = true))
+        var requests = 0
+        val notes = List(5) {
+            async { store.generate(now, zone, { sample }) { requests++; error("transport") } }
+        }.awaitAll().filterNotNull()
+        assertEquals(1, requests)
+        val note = notes.single()
+        assertTrue(note.summary.isEmpty())
+        store.mark(note.id, BriefStatus.ARCHIVED, now)
+        assertEquals(BriefStatus.ARCHIVED, store.read().visible().single().status)
+        store.forget(note.id)
+        assertTrue(store.read().notes.isEmpty())
+        assertEquals(1, store.read().used)
+    }
+
+    @Test fun researchUsesOnlyTypedTopicsReservesFirstDeduplicatesAndRotatesAcrossRestarts() = runBlocking {
+        val store = BriefStore(dir.root)
+        store.configure(policy.copy(sources = setOf(BriefSource.WEB), budget = 4, preference = "stay private"))
+        val source = BriefSignal(BriefSource.WEB, now, "Public result", "https://example.org/news")
+        val queries = mutableListOf<String>()
+        suspend fun check(hourOffset: Int) = BriefStore(dir.root).generate(now + hourOffset * hour, zone,
+            { sample }, research = {
+                queries.add(it)
+                assertEquals(queries.size, BriefStore(dir.root).read().used)
+                listOf(source, source, source.copy(url = "file:///private"), chat)
+            }) { error("no model") }
+        val note = requireNotNull(check(0))
+        assertEquals(listOf(source), note.signals)
+        assertTrue(note.reference().contains(source.url))
+        assertNull(check(1))
+        assertNull(check(3))
+        assertEquals(listOf("release", "Trip"), queries)
+        val active = BriefStore(dir.root)
+        val choice = active.references("PUBLIC").single()
+        assertEquals(note.reference(), choice.load())
+        active.configure(BriefPolicy())
+        assertTrue(active.references("").isEmpty())
+        try { choice.load(); fail() } catch (_: IllegalStateException) { }
+    }
+
+    @Test fun noSearchWithoutExplicitTopicAndNoModelAfterRevocation() = runBlocking {
+        val store = BriefStore(dir.root)
+        store.configure(policy.copy(topics = emptyList(), sources = setOf(BriefSource.WEB)))
+        assertNull(store.generate(now, zone, { sample }, research = { throw AssertionError() }) { error("no model") })
+        store.configure(policy.copy(model = true, sources = policy.sources + BriefSource.WEB))
+        var allowed = true
+        val result = store.generate(now, zone, { sample }, research = {
+            assertEquals("Trip", it)
+            allowed = false
+            emptyList()
+        }, allowed = { it != BriefSource.CALENDAR || allowed }) { throw AssertionError() }
+        assertNull(result)
+        assertEquals(1, store.read().used)
+    }
+
+    @Test fun ignoredSignalsNeverReturnAlongsideNewInformation() {
+        val old = requireNotNull(BriefBook(policy).candidate(listOf(chat), now))
+        val book = BriefBook(policy, listOf(old.copy(status = BriefStatus.IGNORED)))
+        assertEquals(listOf(schedule), book.candidate(listOf(chat, schedule), now)?.signals)
+    }
+
+    @Test fun failedSearchConsumesBudgetAndPreservesLocalEvidence() = runBlocking {
+        val store = BriefStore(dir.root)
+        store.configure(policy.copy(sources = policy.sources + BriefSource.WEB))
+        val note = store.generate(now, zone, { sample }, research = { error("offline") }) { throw AssertionError() }
+        assertEquals(listOf(chat, schedule), note?.signals)
+        assertEquals(1, BriefStore(dir.root).read().used)
+        assertNull(store.check(now + 4 * hour))
+    }
+
+    @Test fun cancellationDoesNotRefundAnAlreadyAttemptedRequest() = runBlocking {
+        val store = BriefStore(dir.root)
+        store.configure(policy.copy(model = true))
+        try { store.generate(now, zone, { sample }) { throw CancellationException() }; fail() }
+        catch (_: CancellationException) { }
+        assertEquals(1, store.read().used)
+        assertTrue(store.read().notes.isEmpty())
+    }
+}

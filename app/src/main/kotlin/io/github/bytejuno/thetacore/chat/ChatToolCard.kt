@@ -280,7 +280,7 @@ internal fun ToolCard(
             }
             if (record != null && showApproval(record)) {
                 val approval = requireNotNull(record.pending)
-                val canGrantMultiCall = toolKey != io.github.bytejuno.thetacore.calendar.CALENDAR_APPLY && toolKey != io.github.bytejuno.thetacore.appfunctions.APP_FUNCTION_EXECUTE && canGrantMultiCallApproval(approval, allowRootLongTerm)
+                val canGrantMultiCall = canGrantMultiCallApproval(approval, allowRootLongTerm, toolKey)
                 Text(strings.get(R.string.chat_approval_warning), style = MaterialTheme.typography.titleSmall)
                 val riskLabel = strings.get(when (approval.risk) {
                     Risk.READ -> R.string.chat_risk_read

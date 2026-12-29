@@ -1,5 +1,7 @@
 package io.github.bytejuno.thetacore
 
+import io.github.bytejuno.thetacore.memory.scheduleBriefings
+
 import android.app.ActivityManager
 import android.app.Application
 import android.app.ApplicationExitInfo
@@ -84,6 +86,7 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
     internal val capabilityBridges by lazy { io.github.bytejuno.thetacore.plugin.HostCapabilityBridges.create(this) }
 
     internal val memoryNotices = io.github.bytejuno.thetacore.memory.MemoryNotices()
+    internal val briefings by lazy { io.github.bytejuno.thetacore.memory.BriefStore(noBackupFilesDir) }
     internal val learningProposalStore by lazy {
         io.github.bytejuno.thetacore.memory.LearningProposalStore(noBackupFilesDir)
     }
@@ -273,6 +276,11 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
             }
         }
         automation.install()
+        hostToolsOwner.launch {
+            try { if (briefings.read().policy.enabled) scheduleBriefings() }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) { Log.e("ThetaBriefings", error.javaClass.simpleName) }
+        }
         hostToolsOwner.launch {
             try { io.github.bytejuno.thetacore.backup.AutoBackupScheduler.syncFromStore(this@ThetaApplication) }
             catch (cancelled: CancellationException) { throw cancelled }

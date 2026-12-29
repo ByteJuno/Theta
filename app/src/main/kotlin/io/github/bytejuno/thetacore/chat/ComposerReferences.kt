@@ -8,6 +8,7 @@ import io.github.bytejuno.thetacore.agent.protocol.Message
 import io.github.bytejuno.thetacore.agent.protocol.Role
 import io.github.bytejuno.thetacore.workspace.WorkspaceBrowser
 import io.github.bytejuno.thetacore.workspace.WorkspaceManager
+import io.github.bytejuno.thetacore.memory.BriefStore
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.*
@@ -26,7 +27,7 @@ internal fun referenceToken(input: String): ReferenceToken? {
 }
 
 internal enum class ReferenceKind(val title: Int) {
-    FILE(R.string.ref_files), CHAT(R.string.ref_chats), MEMORY(R.string.ref_memory), MCP(R.string.ref_mcp)
+    FILE(R.string.ref_files), CHAT(R.string.ref_chats), MEMORY(R.string.ref_memory), BRIEF(R.string.ref_briefs), MCP(R.string.ref_mcp)
 }
 
 internal data class ReferenceChoice(val label: String, val folder: String? = null,
@@ -49,6 +50,17 @@ internal fun referenceDocument(label: String, text: String): ComposerDocument {
     val safe = label.filterNot { it.isISOControl() || it in "/\\" }.trim().take(145).trimEnd { it.isHighSurrogate() }
     return ComposerDocument(UUID.randomUUID().toString(), "@$safe.txt", "text/plain", text.toByteArray().size.toLong(), text)
 }
+
+internal suspend fun BriefStore.references(query: String): List<ReferenceChoice> =
+    read().visible().filter { it.reference().contains(query, ignoreCase = true) }.map { note ->
+        val label = listOf(note.topic, java.text.DateFormat.getDateTimeInstance(
+            java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(note.time)))
+            .filter { it.isNotBlank() }.joinToString(" · ")
+        ReferenceChoice(label) {
+            check(note in read().visible())
+            note.reference()
+        }
+    }
 
 internal interface ReferenceLookup {
     val kinds: List<ReferenceKind>
@@ -98,6 +110,7 @@ internal class ReferenceSource(private val host: ThetaApplication, private val c
                     }
                 }
             }
+            ReferenceKind.BRIEF -> host.briefings.references(query)
             ReferenceKind.MCP -> host.mcp.connections.value
                 .filter { it.enabled && it.name.contains(query, true) }.map { server ->
                     // No endpoints, headers, tokens, or implicit tool invocation.
