@@ -58,4 +58,15 @@
     <string name="focus_topic_removed">已移除主题</string>
     <string name="focus_topic_changed">主题或关联简报已有变化。请重新打开主题，核对最新记录。</string>
     <string name="focus_topic_save_first">移除主题前请保存偏好设置。</string>
+    <string name="focus_forget_related">遗忘关联记录</string>
+    <string name="focus_forget_related_hint">删除前预览匹配的记忆、关注主题和简报</string>
+    <string name="focus_forget_keyword">关键词或短语</string>
+    <string name="focus_forget_preferences">同时清理互动偏好</string>
+    <string name="focus_forget_preview">预览匹配记录</string>
+    <string name="focus_forget_no_matches">没有找到关联记录</string>
+    <string name="focus_forget_counts">记忆 %1$d 条 · 画像 %2$d 行 · 主题 %3$d 个 · 简报 %4$d 份</string>
+    <string name="focus_forget_limits">匹配的记录将被删除。30 天内自动处理会跳过完全匹配的文字。原始聊天、系统资料和导出副本会保留。</string>
+    <string name="focus_forget_changed">匹配记录已有变化，请重新预览后再删除。</string>
+    <string name="focus_forget_partial">关联记忆已删除，但本地简报未能更新。请重新预览并移除剩余记录。</string>
+    <string name="focus_forgot_related">已遗忘关联记录</string>
 </resources>

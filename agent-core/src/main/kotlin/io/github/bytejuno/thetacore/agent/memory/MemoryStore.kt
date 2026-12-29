@@ -149,6 +149,72 @@ class MemoryStore(private val database: AgentDatabase, private val clock: () -> 
         db.execute("DELETE FROM memories"); db.execute("DELETE FROM memory_blocks")
     }; changed() }
 
+    fun previewForget(query: String, includePreferences: Boolean): MemoryForgetPlan = database.access {
+        val keyword = normalize(query)
+        require(keyword.length in 2..MAX_QUERY_CHARS && HistoryCodec.isUtf8(keyword) && keyword.none(Char::isISOControl))
+        val entries = db.prepare("SELECT * FROM memories ORDER BY id").use { cursor ->
+            buildList {
+                while (cursor.step()) {
+                    val entry = cursor.entry()
+                    if (entry.content.contains(keyword, true) || entry.category.equals(keyword, true)) {
+                        add(entry.copy(accessCount = 0, lastAccessedAt = 0))
+                    }
+                }
+            }
+        }
+        val blocks = blocks().mapNotNull { block ->
+            if (block.key == "preferences" && !includePreferences) return@mapNotNull null
+            val lines = block.content.lines().filter { it.contains(keyword, true) }
+            lines.takeIf { it.isNotEmpty() }?.let { MemoryBlockRemoval(block, it) }
+        }
+        MemoryForgetPlan(keyword, includePreferences, entries, blocks)
+    }
+
+    fun forget(plan: MemoryForgetPlan, briefTexts: Collection<String> = emptyList()): Boolean = database.access {
+        if (previewForget(plan.query, plan.includePreferences) != plan) return@access false
+        val texts = sequenceOf(plan.query) + plan.entries.asSequence().map { it.content } +
+            plan.blocks.asSequence().flatMap { it.lines.asSequence() } + briefTexts.asSequence()
+        val fingerprints = texts.mapNotNull(::memoryFingerprint).toSet()
+        val now = clock()
+        database.transaction {
+            db.prepare("DELETE FROM memory_suppression WHERE expires_at<=?").use { it.bindLong(1, now); it.step() }
+            db.prepare("""INSERT INTO memory_suppression VALUES(?,?)
+                ON CONFLICT(fingerprint) DO UPDATE SET expires_at=max(excluded.expires_at,expires_at)""").use { sql ->
+                fingerprints.forEach { fingerprint ->
+                    sql.bindText(1, fingerprint); sql.bindLong(2, now + MEMORY_SUPPRESSION_MS); sql.step(); sql.reset()
+                }
+            }
+            plan.entries.forEach { removeEntry(it.id) }
+            plan.blocks.forEach { removal ->
+                val content = removal.contentAfterRemoval
+                if (content.isBlank()) removeBlock(removal.original.key)
+                else writeBlock(removal.original.copy(content = content, updatedAt = maxOf(now, removal.original.updatedAt)))
+            }
+        }
+        changed()
+        true
+    }
+
+    fun suppresses(text: String): Boolean = database.access {
+        if (text.isBlank()) return@access false
+        val now = clock()
+        val active = db.prepare("SELECT 1 FROM memory_suppression WHERE expires_at>? LIMIT 1").use {
+            it.bindLong(1, now); it.step()
+        }
+        if (!active) return@access false
+        val fingerprints = sequenceOf(text).plus(text.lineSequence()).mapNotNull(::memoryFingerprint).distinct()
+        db.prepare("SELECT 1 FROM memory_suppression WHERE fingerprint=? AND expires_at>?").use { stmt ->
+            fingerprints.any { hash ->
+                stmt.bindText(1, hash); stmt.bindLong(2, now); val found = stmt.step(); stmt.reset(); found
+            }
+        }
+    }
+
+    /** Keep the suppression test and the automated write under the same database lock. */
+    fun <T : Any> writeExtracted(text: String, write: () -> T): T? = database.access {
+        if (suppresses(text)) null else write()
+    }
+
     /** A consistent enabled/content snapshot; search itself never changes recency. */
     fun promptEntries(): List<MemoryEntry> = database.access {
         if (!enabled()) emptyList() else search(limit = 100)
@@ -293,11 +359,12 @@ class MemoryStore(private val database: AgentDatabase, private val clock: () -> 
     fun restoreEntry(expected: MemoryEntry?, previous: MemoryEntry?): Boolean = database.access {
         val id = requireNotNull(expected?.id ?: previous?.id); val current = get(id)
         if (current?.copy(accessCount = 0, lastAccessedAt = 0) != expected?.copy(accessCount = 0, lastAccessedAt = 0)) return@access false
+        if (previous != null && suppresses(previous.content)) return@access false
         previous?.let { validateEntry(it); checkCapacity(it, current) }
         database.transaction { if (previous == null) removeEntry(id) else writeEntry(previous) }; changed(); true
     }
     fun restoreBlock(key: String, expected: MemoryBlock?, previous: MemoryBlock?): Boolean = database.access {
-        if (getBlock(key) != expected) return@access false
+        if (getBlock(key) != expected || previous?.let { suppresses(it.content) } == true) return@access false
         database.transaction { if (previous == null) removeBlock(key) else writeBlock(previous) }; changed(); true
     }
     private fun validateSource(value: String?) { value?.let {

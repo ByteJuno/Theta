@@ -3,6 +3,8 @@ package io.github.bytejuno.thetacore.memory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -12,6 +14,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
+import io.github.bytejuno.thetacore.agent.memory.MemoryForgetPlan
 import io.github.bytejuno.thetacore.settings.*
 import io.github.bytejuno.thetacore.ui.theme.*
 import io.github.bytejuno.thetacore.uiStrings
@@ -113,6 +116,15 @@ private fun BriefCard(note: Brief, compact: Boolean, actions: @Composable Column
     }
 }
 
+internal data class MemoryForgetPreview(val memory: MemoryForgetPlan, val briefs: BriefForgetPlan) {
+    val hasMatches get() = memory.entries.isNotEmpty() || memory.blocks.isNotEmpty() || briefs.topics.isNotEmpty() ||
+        briefs.notes.isNotEmpty() || briefs.preference != null
+
+    fun briefTexts(): List<String> = briefs.topics + listOfNotNull(briefs.preference) + briefs.notes.flatMap { note ->
+        listOf(note.topic, note.summary) + note.signals.flatMap { listOf(it.text, it.url) }
+    }
+}
+
 @Composable
 internal fun BriefSettings(host: ThetaApplication, back: () -> Unit) {
     val store = host.briefings
@@ -124,6 +136,10 @@ internal fun BriefSettings(host: ThetaApplication, back: () -> Unit) {
     var confirm by remember { mutableStateOf<String?>(null) }
     var filter by remember { mutableStateOf("") }
     var confirmTopic by remember { mutableStateOf<BriefTopicRemoval?>(null) }
+    var showForget by remember { mutableStateOf(false) }
+    var forgetQuery by remember { mutableStateOf("") }
+    var includePreferences by remember { mutableStateOf(false) }
+    var forgetPreview by remember { mutableStateOf<MemoryForgetPreview?>(null) }
     fun runAction(block: suspend () -> Int?) {
         if (busy) return
         busy = true
@@ -248,7 +264,97 @@ internal fun BriefSettings(host: ThetaApplication, back: () -> Unit) {
         SettingsCard {
             SettingsLink(strings.get(R.string.focus_export), null, enabled = !busy) { exporter.launch(BRIEF_FILENAME) }
             SettingsCardDivider()
+            SettingsLink(strings.get(R.string.focus_forget_related), strings.get(R.string.focus_forget_related_hint),
+                enabled = !busy && candidate == policy) { showForget = true }
+            SettingsCardDivider()
             SettingsLink(strings.get(R.string.focus_forget), null, enabled = !busy) { confirm = "" }
+        }
+    }
+    if (showForget) {
+        fun closeForget() {
+            if (busy) return
+            showForget = false
+            forgetQuery = ""
+            includePreferences = false
+            forgetPreview = null
+        }
+        val preview = forgetPreview
+        ThetaDialog(title = strings.get(R.string.focus_forget_related), onDismissRequest = ::closeForget,
+            confirmLabel = strings.get(if (preview == null) R.string.focus_forget_preview else R.string.memory_confirm),
+            confirmEnabled = !busy && (preview?.hasMatches ?: (forgetQuery.trim().length >= 2)),
+            dismissLabel = strings.get(R.string.memory_cancel), dismissEnabled = !busy,
+            destructive = preview != null, wide = true, onConfirm = {
+                runAction {
+                    val memories = requireNotNull(host.hostTools().sessionStore).memories
+                    if (preview == null) {
+                        val memory = withContext(Dispatchers.IO) {
+                            memories.previewForget(forgetQuery, includePreferences)
+                        }
+                        forgetPreview = MemoryForgetPreview(memory, store.read().previewForget(memory.query, includePreferences))
+                        null
+                    } else {
+                        var memoriesErased = false
+                        val removed = try {
+                            store.forgetMatches(preview.briefs) {
+                                memories.forget(preview.memory, preview.briefTexts()).also { memoriesErased = it }
+                            }
+                        } catch (cancel: CancellationException) { throw cancel }
+                        catch (error: Exception) {
+                            if (!memoriesErased) throw error
+                            forgetPreview = null
+                            return@runAction R.string.focus_forget_partial
+                        }
+                        forgetPreview = null
+                        if (removed) {
+                            showForget = false
+                            forgetQuery = ""
+                            includePreferences = false
+                            filter = ""
+                            withContext(Dispatchers.IO) { host.memoryNotices.dropForgotten(memories) }
+                            host.scheduleBriefings()
+                            R.string.focus_forgot_related
+                        } else R.string.focus_forget_changed
+                    }
+                }
+            }) {
+            Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ThetaTextField(forgetQuery, { value ->
+                    forgetQuery = value.take(200)
+                    forgetPreview = null
+                }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
+                    label = { Text(strings.get(R.string.focus_forget_keyword)) })
+                SettingsSwitchRow(strings.get(R.string.focus_forget_preferences), includePreferences, {
+                    includePreferences = it
+                    forgetPreview = null
+                }, enabled = !busy)
+                if (preview != null) {
+                    if (!preview.hasMatches) Text(strings.get(R.string.focus_forget_no_matches))
+                    else {
+                        Text(strings.get(R.string.focus_forget_counts, preview.memory.entries.size,
+                            preview.memory.blocks.sumOf { it.lines.size }, preview.briefs.topics.size, preview.briefs.notes.size))
+                        preview.memory.entries.forEach { Text(it.content, style = MaterialTheme.typography.bodySmall) }
+                        preview.memory.blocks.forEach { block ->
+                            Text(block.original.title, style = MaterialTheme.typography.labelMedium)
+                            block.lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        }
+                        preview.briefs.topics.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        preview.briefs.notes.forEach { note ->
+                            Text(strings.get(R.string.focus_timestamp, note.topic.ifBlank { strings.get(R.string.focus_title) }, stamp(note.time)),
+                                style = MaterialTheme.typography.labelMedium)
+                            Text(note.summary.ifBlank { note.signals.joinToString(BRIEF_LINE) { it.text } },
+                                maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                        }
+                        preview.briefs.preference?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        Text(strings.get(R.string.focus_forget_limits), style = MaterialTheme.typography.bodySmall)
+                        if (preview.briefs.pausesUpdates) Text(strings.get(R.string.focus_last_topic_help))
+                    }
+                }
+                if (busy) ThetaLinearProgress(Modifier.fillMaxWidth())
+                if (message in listOf(R.string.focus_forget_changed, R.string.focus_forget_partial, R.string.focus_error)) {
+                    message?.let { Text(strings.get(it), color = MaterialTheme.colorScheme.error) }
+                }
+            }
         }
     }
     confirmTopic?.let { plan ->

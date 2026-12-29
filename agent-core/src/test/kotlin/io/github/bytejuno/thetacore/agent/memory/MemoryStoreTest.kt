@@ -11,6 +11,61 @@ import kotlin.test.*
 class MemoryStoreTest {
     private fun database() = AgentDatabase.open(Files.createTempDirectory("memories").resolve(AgentDatabase.FILE_NAME), BundledSQLiteDriver())
 
+    @Test fun forgetMatchesAcrossMemoryVolumesAndSuppressesRecreationForThirtyDays() = database().use { db ->
+        var now = 1L
+        val store = MemoryStore(db) { now }
+        val removed = store.save("Client Orchid agreed", archived = true)
+        val expired = store.save("Old calendar for Orchid", expiresAt = 1L)
+        val kept = store.save("Tulip launch")
+        val before = store.saveBlock("active_context", "- Orchid delivery\n- Tulip delivery")
+        store.saveBlock("preferences", "Use Orchid labels")
+        val plan = store.previewForget("orchid", includePreferences = false)
+        assertEquals(setOf(removed.id, expired.id), plan.entries.map { it.id }.toSet())
+        assertEquals(listOf("- Orchid delivery"), plan.blocks.single().lines)
+        assertTrue(store.forget(plan, listOf("An Orchid briefing excerpt")))
+        assertNull(store.get(removed.id))
+        assertNull(store.get(expired.id))
+        assertEquals(kept, store.get(kept.id))
+        assertEquals("- Tulip delivery", store.getBlock("active_context")?.content)
+        assertEquals("Use Orchid labels", store.getBlock("preferences")?.content)
+        assertFalse(store.restoreEntry(null, removed))
+        assertFalse(store.restoreBlock("active_context", store.getBlock("active_context"), before))
+        assertTrue(MemoryStore(db) { now }.suppresses("Other text\nCLIENT  ORCHID agreed"))
+        assertTrue(store.suppresses("AN ORCHID BRIEFING EXCERPT"))
+        assertNull(store.writeExtracted("Client Orchid agreed") { fail("Forgotten automation must not run") })
+        assertFalse(store.suppresses("Client Orchid tentatively agreed"))
+        now += MEMORY_SUPPRESSION_MS
+        assertFalse(store.suppresses("Orchid"))
+        assertEquals("saved", store.writeExtracted("Client Orchid agreed") { "saved" })
+        val second = store.previewForget("Orchid", includePreferences = true)
+        assertTrue(store.forget(second))
+        assertNull(store.getBlock("preferences"))
+    }
+
+    @Test fun forgetRequiresReviewOfNewMatchesAndMigratesVersion26() {
+        val file = Files.createTempDirectory("memory-v26").resolve(AgentDatabase.FILE_NAME)
+        AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            MemoryStore(db).save("Orchid remains")
+            db.connection.execute("DROP TABLE memory_suppression")
+            db.connection.execute("PRAGMA user_version=26")
+        }
+        AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            val store = MemoryStore(db)
+            val initial = store.previewForget("Orchid", false)
+            assertEquals("Orchid remains", initial.entries.single().content)
+            store.save("Orchid again")
+            assertFalse(store.forget(initial))
+            assertFalse(store.suppresses("Orchid"))
+            assertEquals(2, store.previewForget("Orchid", false).entries.size)
+            assertTrue(store.forget(store.previewForget("Orchid", false)))
+        }
+        AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            val store = MemoryStore(db)
+            assertTrue(store.suppresses("Orchid remains"))
+            assertTrue(store.search().isEmpty())
+        }
+    }
+
     @Test fun versionEightUpgradeKeepsHistoryLedgerAndBlobBytes() {
         val file = Files.createTempDirectory("memory-upgrade").resolve(AgentDatabase.FILE_NAME)
         var records = emptyList<InvocationRecord>()

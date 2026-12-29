@@ -42,6 +42,7 @@ class BriefingWorker(context: Context, params: WorkerParameters) : CoroutineWork
 internal suspend fun ThetaApplication.checkBriefings(): Brief? = withContext(Dispatchers.IO) {
     val now = System.currentTimeMillis()
     val zone = ZoneId.systemDefault()
+    val memories = requireNotNull(hostTools().sessionStore).memories
     briefings.generate(now, zone, collect = { policy ->
         val signals = mutableListOf<BriefSignal>()
         for (source in policy.sources) {
@@ -100,7 +101,7 @@ internal suspend fun ThetaApplication.checkBriefings(): Brief? = withContext(Dis
             BriefSource.NOTIFICATION -> NotificationRuntime.history(this@checkBriefings).recent(1) != null
             else -> true
         }
-    }, complete = { input -> completeMemory(this@checkBriefings, input, 640) })
+    }, suppresses = memories::suppresses, complete = { input -> completeMemory(this@checkBriefings, input, 640) })
 }
 
 internal const val BRIEF_MIME = "application/json"
