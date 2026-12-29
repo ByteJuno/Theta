@@ -50,4 +50,12 @@
     <string name="focus_filter">Filter by topic</string>
     <string name="focus_today">Used today · %1$d of %2$d</string>
     <string name="focus_timestamp">%1$s · %2$s</string>
+    <string name="focus_manage_topics">Remove a topic</string>
+    <string name="focus_topic_note_count">Saved briefings · %1$d</string>
+    <string name="focus_remove_topic">Remove topic</string>
+    <string name="focus_remove_topic_help">Remove this topic and its saved briefings from this device? This will delete %1$d briefings. Original records, exported files and chat copies are kept.</string>
+    <string name="focus_last_topic_help">Updates will pause because this is the last tracked topic. You can enable them again in preferences.</string>
+    <string name="focus_topic_removed">Topic removed</string>
+    <string name="focus_topic_changed">The topic or its briefings changed. Open the topic again to review the current list.</string>
+    <string name="focus_topic_save_first">Save your preferences before removing a topic.</string>
 </resources>

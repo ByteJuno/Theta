@@ -7,6 +7,7 @@ import java.io.File
 import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneId
+import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -115,6 +116,28 @@ internal data class BriefBook(
     }
 }
 
+internal data class BriefTopicRemoval(
+    val title: String,
+    val savedTopicNames: List<String>,
+    val briefingIds: Set<String>,
+    val pausesUpdates: Boolean,
+)
+
+private fun String.briefTopicKey() = trim().lowercase(Locale.ROOT)
+
+internal fun BriefBook.topicRemovals(): List<BriefTopicRemoval> =
+    (policy.topics + notes.map { it.topic }).filter { it.isNotBlank() }
+        .distinctBy { it.briefTopicKey() }.mapNotNull { topicRemoval(it) }
+
+internal fun BriefBook.topicRemoval(title: String): BriefTopicRemoval? {
+    val key = title.briefTopicKey().takeIf { it.isNotEmpty() } ?: return null
+    val topics = policy.topics.filter { it.briefTopicKey() == key }
+    val matches = notes.filter { it.topic.briefTopicKey() == key }
+    if (topics.isEmpty() && matches.isEmpty()) return null
+    return BriefTopicRemoval(topics.firstOrNull() ?: matches.first().topic, topics, matches.map { it.id }.toSet(),
+        pausesUpdates = policy.enabled && topics.isNotEmpty() && topics.size == policy.topics.size)
+}
+
 private const val HOUR = 3_600_000L
 private val codes = Regex("""(?i)(one.time|verification code|security code|\botp\b|动态码|校验码|\b\d{5,8}\b)""")
 private fun briefSafe(text: String) = text.isNotBlank() && !MemoryExtractor.containsSecret(text) && !codes.containsMatchIn(text)
@@ -180,6 +203,21 @@ internal class BriefStore(dir: File) {
     suspend fun forget(id: String? = null) = update { book ->
         if (id == null) BriefBook(revision = book.revision) else book.copy(notes = book.notes.filterNot { it.id == id })
     }
+    suspend fun removeTopic(plan: BriefTopicRemoval): Boolean {
+        var removed = false
+        update { book ->
+            if (book.topicRemoval(plan.title) != plan) return@update book
+            removed = true
+            book.copy(
+                policy = book.policy.copy(enabled = book.policy.enabled && !plan.pausesUpdates,
+                    topics = book.policy.topics - plan.savedTopicNames.toSet()),
+                notes = book.notes.filterNot { it.id in plan.briefingIds },
+                cursor = if (plan.savedTopicNames.isEmpty()) book.cursor else 0,
+            )
+        }
+        return removed
+    }
+
     suspend fun respond(note: Brief, status: BriefStatus, now: Long): Boolean {
         require(status == BriefStatus.OPENED || status == BriefStatus.IGNORED)
         var changed = false
