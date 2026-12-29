@@ -1,0 +1,31 @@
+<resources>
+    <string name="linux_pinned_sha">ARM64 · 解壓前核對 SHA-256 %1$s</string>
+    <string name="linux_custom_sha">SHA-256（選填，64 位十六進位制）</string>
+    <string name="linux_no_sha">未提供校驗值，請僅安裝可信來源的歸檔。</string>
+    <string name="linux_check_intro">檢查已安裝環境中的工具檔案。檢測到檔案後，仍需在終端驗證能否執行。</string>
+    <string name="linux_refresh">重新整理</string>
+    <string name="linux_python">Python 和 uv</string>
+    <string name="linux_node">Node.js 和 npm</string>
+    <string name="linux_ssh">SSH 客戶端</string>
+    <string name="linux_present">工具檔案齊全</string>
+    <string name="linux_missing">缺少工具 · %1$s</string>
+    <string name="linux_unsupported_manager">無法確定使用 apk 還是 apt-get，請在終端手動安裝。</string>
+    <string name="linux_review_install">查看 %1$s 安裝命令</string>
+    <string name="linux_confirm_install">安裝到當前 Linux 環境？</string>
+    <string name="linux_package_notice">將在當前 Linux 模式下聯網下載軟體並執行安裝指令碼。Root 模式使用高權限，操作會消耗流量，可能改變已有依賴。\n\n%1$s</string>
+    <string name="linux_packages_done">安裝成功，已在環境中找到相應命令。</string>
+    <string name="linux_packages_failed">未完成安裝，請檢查終端輸出。</string>
+    <string name="linux_files">Linux 檔案 · %1$s</string>
+    <string name="linux_custom_image">本地環境</string>
+    <string name="linux_files_hint">只讀瀏覽，隱藏連結和特殊檔案。可預覽不超過 32 KiB 的 UTF-8 文字。</string>
+    <string name="linux_previous">上一頁</string>
+    <string name="linux_next">下一頁</string>
+    <string name="linux_up">上一級</string>
+    <string name="linux_mounted">請先停止 Linux 會話並解除目錄掛載。解除掛載可能需要 Root 權限。</string>
+    <string name="linux_unmount">解除目錄掛載並重試</string>
+    <string name="linux_read_error">暫時無法預覽。請檢查檔案格式、大小和權限，停止執行中的 Linux 會話後重試。</string>
+    <string name="linux_empty_text">空檔案</string>
+    <string name="linux_empty_dir">沒有可顯示的檔案</string>
+    <string name="linux_folder">%1$s/</string>
+    <string name="linux_file">%1$s · %2$d B</string>
+</resources>

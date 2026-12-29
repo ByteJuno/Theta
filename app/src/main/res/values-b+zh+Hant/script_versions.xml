@@ -1,0 +1,7 @@
+<resources>
+    <string name="script_shadowed">未生效，同名工具由此指令碼提供：%1$s</string>
+    <string name="script_current_version">版本號：%1$s</string>
+    <string name="script_restore_version">恢復上一版本</string>
+    <string name="script_restore_confirm">將 %1$s 從版本 %2$s 切換到 %3$s？該包正在執行的指令碼將停止，啟用狀態保持不變。</string>
+    <string name="script_restore_failed">未能恢復上一版本，請重新整理列表並檢查保留的安裝包。</string>
+</resources>

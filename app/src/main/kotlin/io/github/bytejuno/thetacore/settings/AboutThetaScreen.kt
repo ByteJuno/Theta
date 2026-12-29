@@ -75,6 +75,7 @@ internal fun AboutThetaScreen(back: () -> Unit) {
                     color = colors.onSurfaceVariant)
             }
         }
+        HostUpdateCard()
         SettingsSectionTitle(strings.get(R.string.theta_build_info))
         SettingsItemGroup(rows.size) { index ->
             val (label, value, mono) = rows[index]

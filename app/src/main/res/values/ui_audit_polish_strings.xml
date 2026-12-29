@@ -62,7 +62,7 @@
     <string name="web_tavily_subtitle">API key required · sends queries to api.tavily.com</string>
     <string name="web_searxng_subtitle">No key required · sends queries to your public HTTPS instance</string>
     <string name="web_default_subtitle">No setup required · sends queries to DuckDuckGo</string>
-    <string name="web_restore_default">Restore default search</string>
+    <string name="web_restore_default">Restore search and reading defaults</string>
 
     <!-- P2: Scheduled tasks -->
     <string name="automation_pick_time">Choose time</string>

@@ -1,0 +1,14 @@
+<resources>
+    <string name="session_pinned">置頂</string>
+    <string name="session_more">會話操作</string>
+    <string name="session_rename">重新命名會話</string>
+    <string name="session_title">自訂標題</string>
+    <string name="session_title_hint">請輸入 1–%1$d 個字元；選擇“恢復預設標題”可清空自訂標題。</string>
+    <string name="session_title_reset">恢復預設標題</string>
+    <string name="session_save">儲存</string>
+    <string name="session_pin">置頂</string>
+    <string name="session_unpin">取消置頂</string>
+    <string name="session_export">匯出 Markdown</string>
+    <string name="session_export_saved">已儲存脫敏 Markdown</string>
+    <string name="session_export_failed">匯出失敗。檔案可能不完整，請檢查儲存位置後重試。</string>
+</resources>

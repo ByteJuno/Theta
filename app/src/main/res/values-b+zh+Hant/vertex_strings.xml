@@ -1,0 +1,13 @@
+<resources>
+    <string name="vertex_preset">Google Vertex AI</string>
+    <string name="vertex_express">Express</string>
+    <string name="vertex_project_mode">雲專案</string>
+    <string name="vertex_project">專案 ID 或專案編號</string>
+    <string name="vertex_region">區域</string>
+    <string name="vertex_region_hint">可填寫 global、us、eu 或 us-central1 等區域。</string>
+    <string name="vertex_api_hint">請使用 Google Cloud Express API 金鑰。</string>
+    <string name="vertex_token_hint">填寫短期 OAuth 訪問令牌，省略 Bearer 字首。令牌到期後需在這裡更新。</string>
+    <string name="vertex_token">訪問令牌</string>
+    <string name="vertex_models_hint">請選擇當前帳號和區域可用的模型，或手動新增模型 ID。開啟對話模型即可測試，測試可能產生費用。</string>
+    <string name="vertex_invalid">請檢查專案 ID 和區域。</string>
+</resources>

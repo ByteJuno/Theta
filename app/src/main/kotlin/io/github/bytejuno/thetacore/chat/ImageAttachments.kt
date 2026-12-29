@@ -56,7 +56,33 @@ internal fun decodeImage(bytes: ByteArray, maxDimension: Int): Bitmap {
 }
 
 internal fun normalizeImage(bytes: ByteArray): ByteArray {
-    val bitmap = decodeImage(bytes)
+    return encodePrivatePng(decodeImage(bytes))
+}
+
+// The server may deliver a 4K image. Scale it during decode, before allocating the working
+// bitmap. User uploads and reference images still use the stricter decodeImage bounds.
+internal fun generatedImageSize(width: Int, height: Int): Pair<Int, Int> {
+    require(width in 1..6144 && height in 1..6144 && width.toLong() * height <= 18_000_000L)
+    if (ImageLimits.validDimensions(width, height)) return width to height
+    val ratio = minOf(ImageLimits.DIMENSION.toDouble() / maxOf(width, height),
+        kotlin.math.sqrt(ImageLimits.PIXELS.toDouble() / width / height))
+    return (width * ratio).toInt().coerceAtLeast(1) to (height * ratio).toInt().coerceAtLeast(1)
+}
+
+internal fun normalizeGeneratedImage(bytes: ByteArray): ByteArray {
+    require(bytes.size in 1..ImageLimits.BYTES)
+    val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
+        require(!info.isAnimated && info.mimeType in setOf("image/png", "image/jpeg", "image/webp"))
+        val (width, height) = generatedImageSize(info.size.width, info.size.height)
+        require(ImageLimits.validDimensions(width, height))
+        decoder.setTargetSize(width, height)
+        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        decoder.setOnPartialImageListener { false }
+    }
+    return encodePrivatePng(bitmap)
+}
+
+private fun encodePrivatePng(bitmap: Bitmap): ByteArray {
     try {
         val output = object : ByteArrayOutputStream() {
             override fun write(bytes: ByteArray, offset: Int, length: Int) {

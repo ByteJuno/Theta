@@ -1,0 +1,7 @@
+<resources>
+    <string name="navigation_gestures">返回手勢</string>
+    <string name="navigation_swipe">右滑返回</string>
+    <string name="navigation_swipe_hint">在設定和工具頁向右滑動，返回上一層。</string>
+    <string name="navigation_predictive">預測性返回動畫</string>
+    <string name="navigation_predictive_hint">使用系統返回手勢時，頁面跟隨手指移動。需要系統支援。</string>
+</resources>

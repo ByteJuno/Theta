@@ -1,0 +1,20 @@
+<resources>
+    <string name="model_directory_selected">已選 %1$d</string>
+    <string name="model_directory_clear">清空已選</string>
+    <string name="model_directory_remaining">%1$d 個結果 · 還可新增 %2$d 個</string>
+    <string name="model_directory_refine">超過剩餘名額，請縮小搜尋範圍或逐個選擇。</string>
+    <string name="model_directory_added">已新增</string>
+    <string name="model_directory_manage">模型管理 · %1$d</string>
+    <string name="model_directory_hint">搜尋、編輯或批次移除模型</string>
+    <string name="model_directory_remove">移除 %1$d 個模型</string>
+    <string name="model_directory_remove_body">移除操作將在儲存服務商後生效。</string>
+    <string name="model_directory_remove_default">已選模型中包含預設模型。儲存服務商後，對應預設設定可能會切換或清空。</string>
+    <string name="model_directory_full">當前服務商已達 %1$d 個模型上限。移除部分模型後可繼續新增。</string>
+    <string name="model_directory_all_providers">全部服務商</string>
+    <string name="model_directory_provider_count">按服務商篩選 · %1$d</string>
+    <string name="model_directory_filter">選擇服務商</string>
+    <string name="model_directory_provider_search">搜尋服務商</string>
+    <string name="model_directory_provider_empty">沒有匹配的服務商</string>
+    <string name="model_directory_hidden">有 %1$d 個已選模型不在當前搜尋結果中。</string>
+    <string name="model_directory_remove_all">將清空模型列表。儲存服務商前，需重新新增至少一個模型。</string>
+</resources>

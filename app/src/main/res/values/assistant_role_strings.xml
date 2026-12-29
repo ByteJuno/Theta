@@ -1,0 +1,6 @@
+<resources>
+    <string name="assistant_role_manage">Manage the default digital assistant</string>
+    <string name="assistant_role_current">Theta is selected. Configure the power button or gesture in system settings.</string>
+    <string name="assistant_role_choose">Choose Theta in the system dialog. Your phone controls which gestures launch the assistant.</string>
+    <string name="assistant_role_unknown">Check the current assistant in system settings.</string>
+</resources>

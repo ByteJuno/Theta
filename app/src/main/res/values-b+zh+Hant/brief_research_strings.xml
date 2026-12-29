@@ -1,0 +1,6 @@
+<resources>
+    <string name="focus_web">聯網研究公開主題</string>
+    <string name="focus_web_hint">每次檢查會向當前搜尋服務傳送下方的一個關注主題，請只填寫公開主題。最多引用三條結果，空結果和失敗的查詢也計入每日上限。</string>
+    <string name="focus_public_required">請填寫公開主題或關閉聯網研究。</string>
+    <string name="ref_briefs">簡報</string>
+</resources>

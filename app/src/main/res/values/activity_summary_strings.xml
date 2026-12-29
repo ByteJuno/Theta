@@ -1,0 +1,19 @@
+<resources>
+    <string name="activity_title">Activity summaries</string>
+    <string name="activity_help">Only on request and with approval. Each result enters this conversation and may reach the selected model. Usage estimates depend on available system events.</string>
+    <string name="activity_location">Last approximate location · cached only</string>
+    <string name="activity_usage">Time spent in apps</string>
+    <string name="activity_recent">Recently opened apps</string>
+    <string name="activity_heart">Average heart rate</string>
+    <string name="activity_steps">Steps</string>
+    <string name="activity_sleep">Sleep duration</string>
+    <string name="activity_exercise">Exercise duration</string>
+    <string name="activity_weight">Average weight</string>
+    <string name="activity_oxygen">Last recorded oxygen saturation</string>
+    <string name="activity_review">Send %1$s for the last %2$d hours to this chat and its model?</string>
+    <string name="activity_limit">\nAt most %1$d apps.</string>
+    <string name="activity_health">Health Connect · Android 14 or later</string>
+    <string name="activity_health_policy">Theta reads only the selected Health Connect metric for the approved time range. It sends the summary or most recent oxygen measurement to the current conversation and its model. It does not write to Health Connect or collect records in the background. Revoke access in Android settings. Delete conversations separately. Model providers may retain previously submitted results.</string>
+    <string name="activity_privacy">How health data is used</string>
+    <string name="activity_usage_hint">Grant usage access in Android settings and then turn on the desired source here.</string>
+</resources>

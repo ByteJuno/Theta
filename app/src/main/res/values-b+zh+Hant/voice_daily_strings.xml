@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="voice_reading_service_summary">%1$s · %2$s</string>
+    <string name="voice_settings_changed">語音服務配置已變更。請重新開啟設定後再試。</string>
+    <string name="voice_auto_speak">自動朗讀新回覆</string>
+    <string name="voice_auto_speak_hint">自動朗讀當前對話的新回覆（線上語音會傳送正文）。</string>
+    <string name="voice_custom_sample">自訂試聽文字</string>
+    <string name="voice_use_default_sample">使用預設試聽文字</string>
+    <string name="voice_sample_text">試聽文字</string>
+</resources>

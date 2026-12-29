@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="voice_start_input">開始聽寫</string>
+    <string name="voice_stop_input">停止聽寫</string>
+    <string name="voice_permission">請允許使用麥克風後再聽寫。</string>
+    <string name="voice_recognizer_missing">當前沒有可用的系統語音識別服務。</string>
+    <string name="voice_recognition_failed">聽寫中斷，點麥克風重試。</string>
+    <string name="voice_no_speech">未識別到語音，請重試。</string>
+    <string name="voice_listening">正在聽寫…</string>
+    <string name="voice_title">語音與朗讀</string>
+    <string name="voice_enable">啟用回覆朗讀</string>
+    <string name="voice_rate">朗讀速度：%1$d%%</string>
+    <string name="voice_preferences_unavailable">暫時無法讀取或儲存語音設定。</string>
+    <string name="voice_read_failed">無法朗讀這條回覆。請檢查系統語音引擎，或嘗試較短的回覆。</string>
+    <string name="voice_code">已略過程式碼塊。</string>
+    <string name="voice_read">朗讀</string>
+    <string name="voice_stop_read">停止朗讀</string>
+    <string name="voice_draft_full">聽寫結果超過草稿長度限制。</string>
+    <string name="voice_default_assistant_settings">將 Theta 設為預設數字助理</string>
+    <string name="voice_default_assistant_settings_unavailable">此裝置沒有可用的預設數字助理設定。</string>
+</resources>

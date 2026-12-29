@@ -1,0 +1,13 @@
+<resources>
+    <string name="screen_root_recheck">為本次螢幕呼叫複查此前已確認的 Root 權限</string>
+    <string name="screen_app_missing">此包名沒有可用的應用啟動入口，請從應用列表中選擇可啟動的應用。</string>
+    <string name="screen_accessibility_label">Theta 螢幕控制</string>
+    <string name="screen_accessibility_description">允許已獲批准的 Theta 工具讀取螢幕和操作應用。需要在無 Root 時使用控屏工具才開啟；工具權限規則仍然生效。</string>
+    <string name="screen_permission_required">螢幕權限不可用。請先透過 Root 工具明確授權 Root，或在 Android 設定 → 無障礙中啟用 Theta 螢幕控制，然後重試。</string>
+    <string name="screen_read_failed">無法讀取螢幕。請確認螢幕已解鎖且當前應用允許截圖，或在無障礙設定中啟用 Theta 螢幕控制。</string>
+    <string name="screen_tree_read_failed">Root 無法讀取當前介面的元素樹。請在無障礙設定中啟用「Theta 螢幕控制」以讀取介面元素。如果只需要畫面，可以使用截圖。</string>
+    <string name="screen_focus_required">請先選中可編輯的輸入欄，並在無障礙設定中啟用 Theta 螢幕控制，然後重試。</string>
+    <string name="screen_action_unknown">無法確認螢幕操作的結果。操作可能已生效，請查看螢幕後再決定是否重試。</string>
+    <string name="screen_action_sent">已傳送螢幕操作，請查看螢幕確認結果。</string>
+    <string name="screen_action_unavailable">Android 未接受螢幕操作，請檢查 Theta 螢幕控制是否已啟用。</string>
+</resources>

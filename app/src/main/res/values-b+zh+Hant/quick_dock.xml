@@ -1,0 +1,11 @@
+<resources>
+    <string name="quick_dock_hint">想問 Theta 什麼？</string>
+    <string name="quick_dock_attached">想了解附件裡的什麼內容？</string>
+    <string name="quick_dock_follow_up">繼續追問…</string>
+    <string name="quick_dock_summary">總結螢幕</string>
+    <string name="quick_dock_explain">解釋頁面</string>
+    <string name="quick_dock_extract">提取重點</string>
+    <string name="quick_dock_explain_prompt">請解釋所附截圖中這個頁面的用途和主要操作。</string>
+    <string name="quick_dock_extract_prompt">請從所附截圖中提取關鍵資訊，分點列出。</string>
+    <string name="quick_dock_dismiss">收起助手</string>
+</resources>

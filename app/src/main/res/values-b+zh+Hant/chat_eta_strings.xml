@@ -1,0 +1,78 @@
+<resources>
+    <!-- Specific, transparent error titles -->
+    <string name="chat_err_auth">API 金鑰無效或權限不足</string>
+    <string name="chat_err_quota">賬戶餘額或配額不足</string>
+    <string name="chat_err_rate_limit">請求過於頻繁，已觸發限流</string>
+    <string name="chat_err_overloaded">模型服務暫時過載</string>
+    <string name="chat_err_server">模型服務端返回錯誤</string>
+    <string name="chat_err_network">網路連線失敗</string>
+    <string name="chat_err_timeout">請求超時，未收到響應</string>
+    <string name="chat_err_unsupported_param">模型不支援當前請求引數</string>
+    <string name="chat_err_invalid_request">請求被服務端拒絕</string>
+    <string name="chat_err_model_not_found">找不到所選模型或無權訪問</string>
+    <string name="chat_err_content_blocked">內容觸發安全策略被攔截</string>
+    <string name="chat_err_copy">複製報錯</string>
+    <string name="chat_err_copied">已複製報錯</string>
+    <string name="chat_err_switch_model">切換模型</string>
+    <string name="chat_err_open_providers">服務商設定</string>
+    <string name="chat_err_compact_now">壓縮上下文</string>
+    <string name="chat_err_memory_budget">請求超出本地記憶體限制</string>
+    <string name="chat_err_memory_budget_hint">歷史圖片或請求內容超出了裝置記憶體上限，調大模型上下文視窗無效；請點選「壓縮上下文」「重試」或新建對話。</string>
+    <string name="chat_err_window_ceiling_hint">模型上下文視窗已達上限（1,000,000 token），無法繼續調大；請點選「壓縮上下文」或新建對話。</string>
+    <string name="chat_err_new_chat">新建對話</string>
+    <string name="chat_err_changed_send_hint">直接傳送新訊息即可使用當前模型繼續對話。</string>
+
+    <!-- Composer status banners -->
+    <string name="chat_pending_step_banner">有待完成的工具步驟</string>
+    <string name="chat_pending_step_stop">停止步驟</string>
+    <string name="chat_unattended_banner">自動化會話僅可查看</string>
+    <string name="chat_unattended_new_chat">新建對話</string>
+
+    <!-- Live thinking tail window -->
+    <string name="chat_thinking_live">正在思考…</string>
+
+    <!-- Context usage ring, popover & manual compaction -->
+    <string name="chat_context_usage_title">上下文與用量</string>
+    <string name="chat_context_usage_cd">上下文佔用：%1$s</string>
+    <string name="chat_context_input_tokens">輸入 Token</string>
+    <string name="chat_context_output_tokens">輸出 Token</string>
+    <string name="chat_context_cache_read">快取讀取</string>
+    <string name="chat_context_cache_hit_pct">快取命中</string>
+    <string name="chat_context_reasoning_tokens">思考 Token</string>
+    <string name="chat_context_perf_title">上輪效能</string>
+    <string name="chat_context_ttft">首字延遲</string>
+    <string name="chat_context_speed">輸出速度</string>
+    <string name="chat_context_duration">總耗時</string>
+    <string name="chat_context_compact_action">壓縮上下文</string>
+    <string name="chat_context_compacting">正在壓縮上下文…</string>
+    <string name="chat_context_compacted">已壓縮上下文，下一輪生效</string>
+    <string name="chat_context_compact_skipped">當前對話內容較少，暫無需壓縮</string>
+    <string name="chat_context_no_limit">未設定模型上下文上限</string>
+    <string name="chat_context_no_usage">首輪迴復後顯示</string>
+    <string name="chat_context_token_unit">%1$s tok</string>
+    <string name="chat_context_percent_value">%1$d%%</string>
+
+    <!-- Quick reasoning effort chip -->
+    <string name="chat_reasoning_chip_off">關閉思考</string>
+    <string name="chat_reasoning_chip_level">思考 · %1$s</string>
+    <string name="chat_reasoning_chip_cd">思考強度：%1$s</string>
+    <string name="chat_reasoning_option_off">關閉 / 跟隨模型預設</string>
+
+    <!-- Welcome quick-start suggestions -->
+    <string name="chat_welcome_card_1_title">拆解複雜任務</string>
+    <string name="chat_welcome_card_1_prompt">幫我把一件複雜的事情拆解成清晰、可落地的執行步驟。</string>
+    <string name="chat_welcome_card_2_title">寫作與潤色</string>
+    <string name="chat_welcome_card_2_prompt">幫我潤色一段文字，讓表達更自然、簡潔、有條理。</string>
+    <string name="chat_welcome_card_3_title">排查與講解</string>
+    <string name="chat_welcome_card_3_prompt">幫我一步步排查報錯原因，或用通俗的話解釋一個技術概念。</string>
+    <string name="chat_welcome_card_4_title">查看可用能力</string>
+    <string name="chat_welcome_card_4_prompt">你現在有哪些可用工具，可以幫我完成哪些操作？</string>
+
+    <!-- Compact queue strip & top bar indicator -->
+    <string name="chat_queue_steer_cd">中止當前回覆並立即傳送</string>
+    <string name="chat_queue_recall_cd">編輯排隊訊息</string>
+    <string name="chat_queue_attachments_only">%1$d 個附件</string>
+    <string name="chat_queue_attachment_suffix">+%1$d</string>
+    <string name="chat_top_running_other">%1$d 個背景會話正在執行</string>
+    <string name="chat_turn_stats_cd">本輪效能統計：%1$s</string>
+</resources>

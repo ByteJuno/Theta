@@ -63,6 +63,8 @@ internal fun settingsSummaries(host: ThetaApplication): Map<SettingsDestination,
                     SearchBackend.SEARXNG -> R.string.settings_web_searxng_short
                     SearchBackend.BRAVE -> R.string.settings_web_brave_short
                     SearchBackend.TAVILY -> R.string.settings_web_tavily_short
+                    SearchBackend.DEEPSEEK -> R.string.web_deepseek
+                    SearchBackend.CUSTOM -> R.string.web_custom_search
                 }
             }
         } catch (cancelled: CancellationException) { throw cancelled }
@@ -151,7 +153,8 @@ internal fun settingsSummaries(host: ThetaApplication): Map<SettingsDestination,
             strings.get(R.string.settings_language_follow_resolved, strings.get(R.string.system_settings_language_name))
         } else {
             val chosen = locales[0]
-            if (chosen.language == java.util.Locale.CHINESE.language) strings.get(R.string.language_zh)
+            if (hostLanguageTag(chosen) == TRADITIONAL_CHINESE) strings.get(R.string.language_zh_hant)
+            else if (chosen.language == java.util.Locale.CHINESE.language) strings.get(R.string.language_zh)
             else chosen.getDisplayName(chosen)
         }
         put(SettingsDestination.LANGUAGE, languageSummary)

@@ -1,0 +1,12 @@
+<resources>
+    <string name="language_zh_hant">繁體中文</string>
+    <string name="host_release_check">檢查更新</string>
+    <string name="host_release_checking">正在檢查 GitHub…</string>
+    <string name="host_release_hint">手動檢查 GitHub 上的正式版，不會自動安裝。</string>
+    <string name="host_release_empty">暫無正式版。</string>
+    <string name="host_release_limited">GitHub 限制了本次請求，請稍後再試。</string>
+    <string name="host_release_failed">無法檢查版本，請稍後重試。</string>
+    <string name="host_release_found">發現新版本 · %1$s</string>
+    <string name="host_release_current">沒有更新的版本。最新正式版 · %1$s</string>
+    <string name="host_release_open">在 GitHub 查看釋出說明</string>
+</resources>

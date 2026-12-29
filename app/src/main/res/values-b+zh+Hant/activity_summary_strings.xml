@@ -1,0 +1,19 @@
+<resources>
+    <string name="activity_title">活動摘要</string>
+    <string name="activity_help">僅在請求並確認後讀取。結果會進入當前對話，並可能發給所選模型。應用使用時長根據系統現有記錄估算。</string>
+    <string name="activity_location">上次大致位置 · 僅讀快取</string>
+    <string name="activity_usage">應用前景時長</string>
+    <string name="activity_recent">最近開啟的應用</string>
+    <string name="activity_heart">平均心率</string>
+    <string name="activity_steps">步數</string>
+    <string name="activity_sleep">睡眠時長</string>
+    <string name="activity_exercise">運動時長</string>
+    <string name="activity_weight">平均體重</string>
+    <string name="activity_oxygen">最近一次血氧飽和度</string>
+    <string name="activity_review">將過去 %2$d 小時的「%1$s」發給當前對話和模型？</string>
+    <string name="activity_limit">\n最多 %1$d 個應用。</string>
+    <string name="activity_health">健康資料共享 · 需要 Android 14 或更高版本</string>
+    <string name="activity_health_policy">Theta 僅在確認後按所選時段讀取獲准的健康指標，將彙總值或最近一次血氧值交給當前對話和模型。不會寫入健康資料共享，也不會在背景採集。可在系統設定中撤銷權限。已有對話需要單獨刪除，模型服務商可能保留已傳送的結果。</string>
+    <string name="activity_privacy">健康資料使用說明</string>
+    <string name="activity_usage_hint">請先在系統設定中授予使用情況訪問權限，再回這裡開啟對應開關。</string>
+</resources>

@@ -1,0 +1,16 @@
+<resources>
+    <string name="personal_title">個人資料檢索</string>
+    <string name="personal_help">預設關閉，每次查詢都要確認。結果會進入當前對話，並可能發給所選模型。圖片和音訊只查名稱與相簿等資訊。</string>
+    <string name="personal_count">已開啟 %1$d / %2$d 項</string>
+    <string name="personal_contacts">聯絡人和電話號碼</string>
+    <string name="personal_calls">通話記錄</string>
+    <string name="personal_images">共享圖片</string>
+    <string name="personal_audio">共享音訊</string>
+    <string name="personal_notifications">近期通知歷史</string>
+    <string name="personal_calendar">日曆日程</string>
+    <string name="personal_notify_help">需先在通知讀取頁開啟系統權限和應用內歷史記錄。</string>
+    <string name="personal_cal_help">需先開啟日曆讀取。可查過去 7 天、今天及未來 30 天。</string>
+    <string name="personal_denied">權限不可用，請檢查系統權限或裝置限制。</string>
+    <string name="personal_review">在「%1$s」搜尋“%2$s”，最多把 %3$d 條結果交給當前對話和模型。</string>
+    <string name="personal_owner">僅來自 %1$s</string>
+</resources>

@@ -1,0 +1,9 @@
+<resources>
+    <string name="display_size_title">顯示與字號</string>
+    <string name="display_size_summary">介面 %1$d%% · 訊息 %2$d%%</string>
+    <string name="display_size_ui">介面大小</string>
+    <string name="display_size_message">訊息字號</string>
+    <string name="display_size_hint">介面大小縮放全域性，訊息字號在此基礎上單獨調整。</string>
+    <string name="display_size_less">減小%1$s</string>
+    <string name="display_size_more">增大%1$s</string>
+</resources>

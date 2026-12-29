@@ -1,0 +1,20 @@
+<resources>
+    <string name="story_memory">角色記憶</string>
+    <string name="story_memory_get">讀取角色記憶</string>
+    <string name="story_memory_write">修改角色記憶</string>
+    <string name="story_memory_share">跨故事共享</string>
+    <string name="story_memory_hint">開啟後，使用此角色卡的故事會把這份記憶傳送給所選模型。工具修改需要逐次確認，與個人記憶分開儲存。</string>
+    <string name="story_memory_delete_notice">刪除角色卡也會清除其共享記憶。</string>
+    <string name="story_memory_search">查詢記憶</string>
+    <string name="story_memory_count">%1$d / 8000 字 · %2$d / 300 行</string>
+    <string name="story_memory_found">第 %1$d 行 · %2$s</string>
+    <string name="story_memory_none">沒有匹配的內容</string>
+    <string name="story_memory_title">%1$s · 角色記憶</string>
+    <string name="story_memory_clear">清空記憶</string>
+    <string name="story_memory_confirm">清空這份記憶並關閉跨故事共享？已有對話會保留。</string>
+    <string name="story_memory_export">匯出已儲存內容</string>
+    <string name="story_memory_exported">角色記憶已匯出</string>
+    <string name="story_memory_save">儲存修改</string>
+    <string name="story_memory_conflict">記憶已發生變化。請複製修改內容，重新開啟後再試。</string>
+    <string name="story_memory_invalid">請檢查字數、行數和不支援的字元。</string>
+</resources>

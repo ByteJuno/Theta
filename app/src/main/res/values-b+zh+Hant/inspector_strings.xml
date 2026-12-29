@@ -1,0 +1,12 @@
+<resources>
+    <string name="inspector_title">對話詳情</string>
+    <string name="inspector_overview">概覽</string>
+    <string name="inspector_tasks">任務</string>
+    <string name="inspector_no_usage">暫未收到用量資料</string>
+    <string name="inspector_duration">上輪耗時 %1$s</string>
+    <string name="inspector_speed">輸出速度 %1$s</string>
+    <string name="inspector_board_summary">最近 %1$d 個 · 執行或排隊中 %2$d 個</string>
+    <string name="inspector_pair">%1$s · %2$s</string>
+    <string name="inspector_no_tasks">當前對話暫無背景任務記錄。</string>
+    <string name="inspector_terminal">終端</string>
+</resources>

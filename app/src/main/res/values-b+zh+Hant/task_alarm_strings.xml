@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="task_alarm_title">鬧鐘和提醒</string>
+    <string name="task_alarm_selected">已允許精確鬧鐘，此任務已選擇準時喚醒。</string>
+    <string name="task_alarm_option">準時喚醒</string>
+    <string name="task_alarm_description">按計劃時間請求系統喚醒，仍受電量策略影響。</string>
+    <string name="task_alarm_supported">已允許精確鬧鐘，可在任務內按需開啟。</string>
+    <string name="task_alarm_fallback">未允許精確鬧鐘，定時任務可能延遲觸發。</string>
+    <string name="task_health_title">執行條件</string>
+    <string name="task_health_count">已啟用 %1$d 個任務，其中 %2$d 個已選擇準時喚醒。</string>
+    <string name="task_health_empty">在任務編輯頁可為單個任務開啟準時喚醒。</string>
+    <string name="task_health_channel">定時任務通知</string>
+    <string name="task_health_channel_new">首次傳送或點此設定時建立通知渠道</string>
+    <string name="task_trigger_work">背景排程</string>
+    <string name="task_trigger_alarm">鬧鐘喚醒</string>
+    <string name="task_trigger_prompt">延遲不到 1 秒</string>
+    <string name="task_trigger_seconds">延遲 %1$d 秒</string>
+    <string name="task_trigger_minutes">延遲 %1$d 分 %2$d 秒</string>
+    <string name="task_trigger_plan">計劃時間 %1$s</string>
+    <string name="task_trigger_received">實際觸發 %1$s</string>
+    <string name="task_history_search">搜尋執行記錄</string>
+    <string name="task_history_hint">摘要、模型、工具、狀態或時間</string>
+    <string name="task_history_none">沒有匹配的執行記錄</string>
+</resources>

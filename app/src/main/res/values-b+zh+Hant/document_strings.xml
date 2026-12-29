@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="document_choose">選擇檔案</string>
+    <string name="document_remove">移除</string>
+    <string name="document_size">%1$d 位元組 · %2$d 字元</string>
+    <string name="document_importing">正在讀取文件…</string>
+    <string name="document_limit">每條訊息最多附帶 4 份文件。</string>
+    <string name="document_unsupported">請選擇 PDF 或 UTF-8 編碼的文字、程式碼、Markdown、JSON、CSV 檔案。不支援二進位制檔案。</string>
+    <string name="document_too_large">檔案超過 5 MiB 上限，請選擇較小的檔案。</string>
+    <string name="document_too_long">提取的文字超過 200,000 字元，請拆分文件後重試。</string>
+    <string name="document_too_many_pages">PDF 超過 100 頁，請拆分後重試。</string>
+    <string name="document_encrypted">暫不支援加密 PDF，請先匯出未加密副本。</string>
+    <string name="document_empty">未找到可讀文字。不支援空檔案或沒有文字層的掃描 PDF。</string>
+    <string name="document_invalid">無法讀取檔案，可能已損壞、無法訪問或內容過於複雜。請選擇簡化副本後重試。</string>
+</resources>

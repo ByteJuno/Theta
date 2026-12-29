@@ -1,0 +1,30 @@
+<resources>
+    <string name="settings_back">返回</string>
+    <string name="settings_models_agent">模型與代理程式</string>
+    <string name="settings_safety">安全與權限</string>
+    <string name="settings_customization">介面與自訂</string>
+    <string name="settings_system">系統與診斷</string>
+    <string name="settings_appearance">外觀與主題</string>
+    <string name="settings_theme_mode">深淺色模式</string>
+    <string name="settings_theme_system">跟隨系統</string>
+    <string name="settings_theme_light">淺色</string>
+    <string name="settings_theme_dark">深色</string>
+    <string name="settings_theme_palette">配色方案</string>
+    <string name="settings_theme_brand">經典配色</string>
+    <string name="settings_theme_failed">無法讀取或儲存主題，已保留上次儲存的選擇。請重新載入或重試。</string>
+    <string name="settings_future_themes">主題皮膚包</string>
+    <string name="settings_future_themes_detail">可選擇經典配色、系統動態色或已安裝的外掛主題。</string>
+    <string name="settings_future_chat">聊天介面外掛</string>
+    <string name="settings_future_chat_detail">自訂聊天介面外掛將在後續版本支援。</string>
+    <string name="settings_persona_busy">請先完成或停止當前任務，再更改人設。</string>
+    <string name="settings_skills">可用技能</string>
+    <string name="settings_skills_detail">技能來自已啟用外掛，可在「擴充套件與外掛」管理。</string>
+    <string name="settings_skills_empty">已啟用的資料外掛中沒有可用技能。</string>
+    <string name="settings_provider_saved">服務商已儲存。</string>
+    <string name="identity_title">角色與人設</string>
+    <string name="identity_characters">我的角色</string>
+    <string name="identity_personas">助手人設</string>
+    <string name="skills_title">技能管理</string>
+    <string name="skills_summary">查看技能與來源，管理提供技能的外掛</string>
+    <string name="skills_failed">部分技能載入失敗，請重新整理或檢查外掛</string>
+</resources>

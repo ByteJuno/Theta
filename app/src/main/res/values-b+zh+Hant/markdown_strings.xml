@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="markdown_code">程式碼</string>
+    <string name="markdown_copy_code">複製程式碼</string>
+    <string name="markdown_copied">已複製</string>
+    <string name="markdown_copy_failed">無法複製程式碼，請選中文字後複製。</string>
+    <string name="markdown_link_failed">無法開啟此連結，請檢查是否有可用瀏覽器。</string>
+    <string name="markdown_large_message">超長訊息以純文字顯示，全文仍可複製。</string>
+</resources>

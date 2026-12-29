@@ -19,7 +19,7 @@ internal object WebRuntime {
             WebError.INPUT -> R.string.web_input_error
         }) }
         return listOf(
-            WebFetchTool(http, message(R.string.web_fetch_rate_limited_error)),
+            WebFetchTool(http, settings(app), message(R.string.web_fetch_rate_limited_error)),
             WebSearchTool(http, settings(app), message(R.string.web_rate_limited_error)),
         )
     }

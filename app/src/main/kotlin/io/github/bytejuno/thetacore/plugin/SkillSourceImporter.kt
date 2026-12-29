@@ -49,6 +49,7 @@ internal data class ImportedSkillPreview(
     val sourceLabel: String,
     val skills: List<DataSkill>,
     val zipBytes: ByteArray,
+    val reviewMarkdown: String? = null,
 )
 
 internal class SkillImportException(message: String, cause: Throwable? = null) : IllegalArgumentException(message, cause)
@@ -169,6 +170,25 @@ internal class SkillSourceImporter(
         } finally {
             runCatching { temp.delete() }
         }
+    }
+
+    internal fun inspectGitHub(query: GitHubSkillQuery): JsonObject = inspectSkillTree(query) { relative ->
+        val bytes = downloadBounded("${githubApiBase.trimEnd('/')}/$relative", 4 * 1024 * 1024,
+            accept = "application/vnd.github+json", redirects = false)
+        Json.parseToJsonElement(dataUtf8(bytes)).jsonObject
+    }
+
+    // A chat selection refers to exactly one document. Never expand it to siblings or fall back to another ref.
+    suspend fun fetchSelectedSkill(choice: GitHubSkillChoice): ImportedSkillPreview = withContext(Dispatchers.IO) {
+        val remote = "${githubRawBase.trimEnd('/')}/${choice.relativeUrl}"
+        val text = dataUtf8(downloadBounded(remote, 96 * 1024, redirects = false))
+        val folder = choice.label.substringAfterLast('/')
+        val identity = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(choice.label.toByteArray()).take(16).joinToString("") { "%02x".format(it) }
+        val pluginId = SkillDataZipBuilder.normalizePluginId("skill.github", "selected_$identity")
+        val markdown = SkillDataZipBuilder.ensureFrontmatterFromMarkdown(text, folder)
+        packageBundles(pluginId, folder, 1L, choice.label + " @ " + choice.commit,
+            listOf(SkillBundleEntry(folder, markdown)), includeReview = true)
     }
 
     private fun previewFromMarkdown(
@@ -451,6 +471,7 @@ internal class SkillSourceImporter(
         versionCode: Long,
         sourceLabel: String,
         bundles: List<SkillBundleEntry>,
+        includeReview: Boolean = false,
     ): ImportedSkillPreview {
         val zipBytes = SkillDataZipBuilder.buildPackageZip(
             pluginId = pluginId,
@@ -459,10 +480,15 @@ internal class SkillSourceImporter(
             versionCode = versionCode,
             skills = bundles,
         )
+        var reviewed: String? = null
         val parsed = mutableListOf<DataSkill>()
         validatePluginDataZip(zipBytes, THETA_API_LEVEL, PluginDataLimits()) { path, content ->
             if (path.matches(Regex("skills/[^/]+/SKILL\\.md"))) {
                 parsed += parseDataSkill(pluginId, path, content)
+                if (includeReview) {
+                    check(reviewed == null)
+                    reviewed = dataUtf8(content)
+                }
             }
         }
         return ImportedSkillPreview(
@@ -472,10 +498,11 @@ internal class SkillSourceImporter(
             sourceLabel = sourceLabel,
             skills = parsed.sortedBy { it.id },
             zipBytes = zipBytes,
+            reviewMarkdown = if (includeReview) checkNotNull(reviewed) else null,
         )
     }
 
-    private fun downloadBounded(url: String, maxBytes: Int, accept: String? = null): ByteArray {
+    private fun downloadBounded(url: String, maxBytes: Int, accept: String? = null, redirects: Boolean = true): ByteArray {
         var currentUrl = url
         repeat(MAX_REDIRECTS + 1) {
             validateRemoteUrl(currentUrl)
@@ -487,6 +514,7 @@ internal class SkillSourceImporter(
                 .build()
             httpClient.newCall(request).execute().use { response ->
                 if (response.code in setOf(301, 302, 303, 307, 308)) {
+                    if (!redirects) throw SkillImportException("Unexpected redirect for a pinned skill.")
                     val location = response.header("Location")
                         ?: throw SkillImportException("Redirect missing location header.")
                     currentUrl = URI(currentUrl).resolve(location).toString()

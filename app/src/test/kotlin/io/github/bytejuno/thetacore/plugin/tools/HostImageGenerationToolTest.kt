@@ -166,6 +166,26 @@ class HostImageGenerationToolTest {
         assertEquals(0, calls.get())
     }
 
+    @Test fun unsupportedEditsAndSizesDoNotReadReferencesOrClaimAttempts() = runBlocking {
+        val store = openStore()
+        val tool = HostImageGenerationTool(store,
+            generate = { _, _ -> throw AssertionError("must not submit") },
+            readReference = { _, _ -> throw AssertionError("must not read") })
+        val kolors = OpenAiRunSnapshot(OpenAiProviderSettings("kolors", "https://api.siliconflow.cn/v1",
+            "Kwai-Kolors/Kolors"), ApiKeyCredentials("test-key"))
+        tool.configurations.bind("run", snapshot().withImageSnapshot(kolors))
+        val invalid = listOf(
+            buildJsonObject { put("prompt", "draw"); put("resolution", "4K") },
+            buildJsonObject { put("prompt", "edit"); putJsonArray("reference_images") { add("private:ref") } },
+        )
+        invalid.forEach {
+            val result = tool.call(it, env())
+            assertTrue(result.isError)
+            assertEquals(ToolEffect.NONE, result.effect)
+            assertFalse(store.hasAttempt("session", "call"))
+        }
+    }
+
     @Test fun promptOnlyLegacyGeneratorStillWorksWhenGenerateWithOptionsIsNull() = runBlocking {
         val store = openStore()
         val legacyOutput = byteArrayOf(42, 43)

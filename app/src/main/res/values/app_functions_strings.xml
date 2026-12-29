@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_functions_title">App functions</string>
+    <string name="app_functions_execute">Run app function</string>
+    <string name="app_functions_query">Find app functions</string>
+    <string name="app_functions_hint">Allow discovery of visible providers. Android 17 can show parameter details when permitted. Every call requires approval.</string>
+    <string name="app_functions_discover">Allow discovery</string>
+    <string name="app_functions_allow">Allow reviewed calls</string>
+    <string name="app_functions_unavailable">System access unavailable</string>
+    <string name="app_functions_off">Off</string>
+    <string name="app_functions_enabled">Execution requires approval</string>
+    <string name="app_functions_limited">Discovery only</string>
+    <string name="app_functions_review">Check the package, function ID and parameters below. The target app may change data.</string>
+</resources>

@@ -1,0 +1,11 @@
+<resources>
+    <string name="background_title">背景執行與電池</string>
+    <string name="background_exempt">Theta 已獲 Android 電池最佳化豁免。</string>
+    <string name="background_optimized">Android 正在對 Theta 進行電池最佳化。</string>
+    <string name="background_unknown">暫時無法讀取電池最佳化狀態。</string>
+    <string name="background_vendor_hint">若切背景或鎖屏後中斷，請在耗電管理設為「無限制」（ColorOS 開啟「允許完全背景行為」），或在最近任務中鎖定 Theta。</string>
+    <string name="background_open_settings">開啟系統應用設定</string>
+    <string name="background_manual_path">請前往系統設定 → 應用 → Theta → 耗電管理，查看背景執行選項。</string>
+    <string name="background_first_task_hint">可在「設定 → 裝置權限 → 背景執行與電池」調整背景執行與通知。</string>
+    <string name="background_enable_notifications">允許任務通知</string>
+</resources>

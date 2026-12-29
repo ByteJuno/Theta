@@ -258,6 +258,7 @@ class WebToolsTest {
                     assertEquals("2026-01-01", row["publishedAt"]!!.jsonPrimitive.content)
                     val request = local.server.takeRequest(2, TimeUnit.SECONDS)!!
                     when (backend) {
+                        SearchBackend.CUSTOM, SearchBackend.DEEPSEEK -> error("Covered by WebProfileTest")
                         SearchBackend.DUCKDUCKGO -> error("Expected a custom backend")
                         SearchBackend.SEARXNG -> { assertEquals("中文 & query", request.url!!.queryParameter("q")); assertEquals("json", request.url!!.queryParameter("format")); assertNull(request.headers["Authorization"]) }
                         SearchBackend.BRAVE -> { assertEquals("fixture-key", request.headers["X-Subscription-Token"]); assertEquals("2", request.url!!.queryParameter("count")) }

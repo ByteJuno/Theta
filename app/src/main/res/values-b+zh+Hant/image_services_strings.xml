@@ -1,0 +1,8 @@
+<resources>
+    <string name="image_generate_only">僅生成</string>
+    <string name="image_can_edit">可生成和編輯 · 最多 %1$d 張參考圖</string>
+    <string name="image_quality_tiers">畫質檔位 %1$s</string>
+    <string name="image_output_bound">模型不支援的預設值會按自動處理。大圖會縮放後儲存在會話中，最多約 420 萬畫素、8 MiB。</string>
+    <string name="image_tier_separator">" / "</string>
+    <string name="image_service_detail">%1$s · %2$s · %3$s</string>
+</resources>
