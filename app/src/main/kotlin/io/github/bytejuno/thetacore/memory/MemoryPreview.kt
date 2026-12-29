@@ -53,6 +53,8 @@ internal fun MemoryPreview(store: MemoryStore, revision: Long, enabled: Boolean?
                         Text(strings.get(R.string.memory_preview_count, size, MemoryPrompt.MAX_CHARS),
                             Modifier.testTag(MemoryUiKeys.PREVIEW_RESULT), color = colors.primary, style = MaterialTheme.typography.titleSmall)
                         ThetaLinearProgress(Modifier.fillMaxWidth()) { size.toFloat() / MemoryPrompt.MAX_CHARS }
+                        if (snapshot.skippedEntryCount > 0) SettingsHintText(
+                            strings.get(R.string.memory_preview_skipped, snapshot.skippedEntryCount))
                         if (size == 0) SettingsHintText(strings.get(R.string.memory_preview_empty))
                     }
                 }
@@ -63,7 +65,7 @@ internal fun MemoryPreview(store: MemoryStore, revision: Long, enabled: Boolean?
             SettingsSectionTitle(strings.get(R.string.memory_core_profile))
             SettingsItemGroup(snapshot.blocks.size) { index ->
                 val block = snapshot.blocks[index]
-                PreviewFact(blockTitle(block.key), block.content)
+                PreviewFact(blockTitle(block.key), block.content, shortened = block.key in snapshot.shortenedBlockKeys)
             }
         }
         if (snapshot.entries.isNotEmpty()) {
@@ -77,13 +79,15 @@ internal fun MemoryPreview(store: MemoryStore, revision: Long, enabled: Boolean?
 }
 
 @Composable
-private fun PreviewFact(title: String, content: String, pinned: Boolean = false) {
+private fun PreviewFact(title: String, content: String, pinned: Boolean = false, shortened: Boolean = false) {
     val strings = uiStrings()
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             if (pinned) SettingsStatusBadge(strings.get(R.string.memory_pinned_badge), positive = true)
         }
+        if (shortened) Text(strings.get(R.string.memory_preview_shortened),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         SelectionContainer { Text(content, color = MaterialTheme.colorScheme.onSurface) }
     }
 }
