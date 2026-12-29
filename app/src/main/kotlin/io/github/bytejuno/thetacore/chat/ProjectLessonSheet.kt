@@ -22,8 +22,9 @@ internal fun ProjectLessonSheet(session: String, group: SessionGroup, source: St
     val scope = rememberCoroutineScope()
     val original = remember(session, group.id) { group }
     // Never silently truncate long replies or persist unreviewed text in saved instance state.
-    val long = remember(source) { source.length > LESSON_LIMIT * 2 || source.codePointCount(0, source.length) > LESSON_LIMIT }
-    var note by remember(source) { mutableStateOf(if (long) String() else source) }
+    val capacity = remember(original) { original.lessonCapacity() }
+    val long = remember(source, capacity) { source.length > capacity * 2 || source.codePointCount(0, source.length) > capacity }
+    var note by remember(session, original, source) { mutableStateOf(if (long) String() else source) }
     var saving by remember { mutableStateOf(false) }
     var conflict by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
@@ -35,16 +36,24 @@ internal fun ProjectLessonSheet(session: String, group: SessionGroup, source: St
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(strings.get(R.string.lesson_target, original.name), style = MaterialTheme.typography.titleLarge)
                 Text(strings.get(R.string.lesson_scope), style = MaterialTheme.typography.bodyMedium)
-                if (long) {
+                if (capacity == 0) {
+                    Text(strings.get(R.string.lesson_full), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else if (long) {
                     Text(strings.get(R.string.lesson_extract), style = MaterialTheme.typography.labelLarge)
                     SelectionContainer {
                         Text(source, Modifier.fillMaxWidth().heightIn(max = 140.dp).verticalScroll(rememberScrollState()),
                             style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                ThetaTextField(note, { if (it.length <= LESSON_LIMIT * 2) { note = it; failed = false } },
-                    Modifier.fillMaxWidth(), enabled = !saving, minLines = 3, maxLines = 7,
-                    label = { Text(strings.get(R.string.lesson_label, LESSON_LIMIT)) })
+                if (capacity > 0) {
+                    ThetaTextField(note, { if (it.length <= LESSON_LIMIT * 2) { note = it; failed = false } },
+                        Modifier.fillMaxWidth(), enabled = !saving, minLines = 3, maxLines = 7,
+                        label = { Text(strings.get(R.string.lesson_label, capacity)) })
+                    val trimmed = note.replace("\r\n", "\n").trim()
+                    Text(strings.get(R.string.project_count, trimmed.codePointCount(0, trimmed.length), capacity),
+                        Modifier.align(androidx.compose.ui.Alignment.End), style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 if (stale || failed || (!valid && note.isNotBlank())) Text(strings.get(when {
                     stale -> R.string.project_conflict
                     failed -> R.string.project_failed

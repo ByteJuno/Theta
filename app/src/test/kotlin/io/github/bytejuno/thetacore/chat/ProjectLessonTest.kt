@@ -34,6 +34,32 @@ class ProjectLessonTest {
         assertNull(idle.copy(currentGroup = null).lessonTarget())
     }
 
+    @Test fun projectCapacityIncludesTheSeparatorAndCountsCodePoints() {
+        assertEquals(500, group.copy(instructions = "").lessonCapacity())
+        val near = group.copy(instructions = "😀".repeat(3996))
+        assertEquals(2, near.lessonCapacity())
+        assertEquals(near.instructions + "\n\n😀好", near.withLesson(" 😀好 "))
+        assertNull(near.withLesson("😀好啊"))
+        assertEquals(0, group.copy(instructions = "x".repeat(4000)).lessonCapacity())
+    }
+
+    @Test fun shortReplyStillNeedsAnExcerptWhenProjectIsNearlyFull() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val near = group.copy(instructions = "x".repeat(3995))
+            controller.get().setContent { ThetaTheme {
+                ProjectLessonSheet("s", near, "超过三字", { _, _, _ -> error("no automatic save") }) {}
+            } }
+            val save = rule.onNodeWithText("追加到项目指令")
+            save.assertIsNotEnabled()
+            rule.onNodeWithText("超过三字").assertExists()
+            rule.onNodeWithText("0 / 3").assertExists()
+            rule.onNode(hasSetTextAction()).performScrollTo().performTextReplacement(" 😀好呀 ")
+            rule.onNodeWithText("3 / 3").assertExists()
+            save.assertIsEnabled()
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun longReplyRequiresAnExplicitExcerptAndSave() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {
