@@ -2,6 +2,7 @@ package io.github.bytejuno.thetacore.provider
 
 import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.agent.provider.gemini.GeminiProvider
+import io.github.bytejuno.thetacore.agent.provider.gemini.VertexEndpoint
 import io.github.bytejuno.thetacore.agent.provider.openai.*
 import io.github.bytejuno.thetacore.chat.ChatState
 import io.github.bytejuno.thetacore.chat.chatReasoningRecovery
@@ -20,6 +21,33 @@ class GeminiConnectionsTest {
     private fun cipher() = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey().let { key -> AesGcmSecretCipher("gemini") { key } }
     private val connection = ProviderConnection("gemini", "Gemini", "https://example.invalid/v1beta", "gemini")
     private fun model() = EnabledModel("gemini-model", parameters = OpenAiParameters(reasoningLevel = "high"))
+
+    @Test fun vertexEditorNeverFallsBackToExpressWhenProjectIsIncomplete() {
+        val preset = BuiltinProviderPresets.all.single { it.id == "vertex-ai" }
+        assertEquals("gemini", preset.protocol)
+        val express = VertexDraft(requireNotNull(VertexEndpoint.parse(preset.baseUrl)))
+        val project = express.copy(express = false)
+        assertNull(project.endpoint)
+        assertNull(project.copy(project = "test-id", location = "../").endpoint)
+        val valid = project.copy(project = "test-id", location = "us-east1")
+        assertEquals(VertexEndpoint("test-id", "us-east1"), valid.endpoint)
+        assertEquals(valid, VertexDraft(requireNotNull(valid.endpoint)))
+        assertEquals(preset.baseUrl, valid.copy(express = true).endpoint?.baseUrl)
+    }
+
+    @Test fun vertexProjectRestoresFromStorageAndRejectsKeyReuseAcrossLocations() {
+        val store = OpenAiSettingsStore(temp.newFolder(), cipher())
+        val project = VertexEndpoint("test-id", "eu")
+        val saved = connection.copy(baseUrl = project.baseUrl)
+        store.saveProvider(saved, listOf(model()), "sample")
+        assertEquals(project, VertexEndpoint.parse(store.snapshotForNewRun().settings.baseUrl))
+        for (target in listOf(VertexEndpoint(), project.copy(location = "us"), project.copy(project = "new-id"))) {
+            val error = assertThrows(ProviderSettingsException::class.java) {
+                store.snapshotForModelProbe(saved.copy(baseUrl = target.baseUrl), model(), "", saved.providerId)
+            }
+            assertEquals(ProviderSettingsException.Failure.ENDPOINT_CHANGED, error.failure)
+        }
+    }
 
     @Test fun nativeTemplateColdReadRouteAndSnapshotRemainIndependent() = runBlocking {
         val raw = """{"id":"gemini","name":"Gemini","protocol":"gemini","baseUrl":"https://example.invalid/v1beta","models":[{"id":"gemini-model","reasoningLevels":["low","high"],"defaultReasoningLevel":"high"}]}"""
