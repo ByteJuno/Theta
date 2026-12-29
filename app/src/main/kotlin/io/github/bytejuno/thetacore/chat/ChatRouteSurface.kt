@@ -232,6 +232,18 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         readMatch = owner::readMatch,
         readOutline = owner::readOutline,
         readOutlineTurn = owner::readOutlineTurn,
+        referenceSource = if (state.sessionId == null || inRecoveryMode || state.archivedTask != null) null
+            else ReferenceSource(host, state.sessionId, state.currentGroup?.workingDirectory, state.character != null),
+        addReference = { expected, document ->
+            if (!draftLocked() && liveComposer() && !composer.importing && composer.input == expected &&
+                composer.documents.size < io.github.bytejuno.thetacore.agent.ledger.DocumentLimits.PER_MESSAGE) {
+                referenceToken(expected)?.let { token ->
+                    composer.documents = composer.documents + document
+                    composer.edit(expected.take(token.start))
+                    composer.error = null
+                }
+            }
+        },
         searchConversations = owner::searchConversations,
         openConversationMatch = { group, query, hit ->
             navOperation {

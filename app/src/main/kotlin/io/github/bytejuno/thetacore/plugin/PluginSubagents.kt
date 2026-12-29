@@ -27,6 +27,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -51,6 +52,17 @@ internal data class BoundSubagentTemplate(
 
 internal fun validSubagentTemplateId(id: String): Boolean =
     id.isNotBlank() && id.length <= 96 && id.matches(Regex("[A-Za-z0-9._-]+"))
+
+private fun JsonObjectBuilder.contextFlags() {
+    putJsonObject("readonly") {
+        put("type", "boolean")
+        put("description", "Restrict the child to known read-only host tools, even if the template allows more. Applies to this run only.")
+    }
+    putJsonObject("fork") {
+        put("type", "boolean")
+        put("description", "Share recent completed parent turns with a new child. Excludes the current turn and attachments. Do not combine with resume_session_id.")
+    }
+}
 
 /**
  * Built-in general-purpose `host/subagent_run` tool that lets the main agent spawn one or
@@ -133,6 +145,7 @@ internal class HostSubagentRunTool(
                         putJsonArray("required") { add(JsonPrimitive("id")); add(JsonPrimitive("mimeType")); add(JsonPrimitive("sizeBytes")) }
                     }
                 }
+                if (builtin != null) contextFlags()
                 if (builtin != null) putJsonObject("resume_session_id") {
                     put("type", "string")
                     put("description", "Resume a previous child session owned by this conversation. Use only a session ID returned by an earlier task.")
@@ -154,6 +167,7 @@ internal class HostSubagentRunTool(
                             }
                             putJsonObject("reasoning_level") { put("type", "string") }
                             putJsonObject("max_steps") { put("type", "integer"); put("minimum", 1) }
+                            if (builtin != null) contextFlags()
                             if (builtin != null) putJsonObject("depends_on") {
                                 put("type", "array")
                                 put("uniqueItems", true)
@@ -230,19 +244,27 @@ internal class HostSubagentRunTool(
             }
             listOf(parseTaskObject(args, env.sessionId))
         }
+        val contexts = childContextOptions(args, tasksArray, resumeIds)
+        require(contexts.none { it.readonly || it.fork } || (builtin != null && bridge is HostSessionBridge)) {
+            "Child context controls require the built-in host bridge"
+        }
+        // Freeze before admission. A queued task must never see later parent turns.
+        val prefix = if (contexts.any { it.fork }) {
+            (bridge as HostSessionBridge).completedParentTurns(env.sessionId)
+        } else emptyList()
         if (args["background"]?.jsonPrimitive?.booleanOrNull == true) {
             require(!env.unattended && bridge is HostSessionBridge && builtin != null) { "Background delegation requires a live chat" }
             val parentRun = env.runId
             val keys = bridge.delegationKeys(parentRun)
             return builtin.submit(env.sessionId, env.callId, requests, resumeIds, dependencies) { task, resumeId ->
-                bridge.runBuiltinSubagent(parentRun, task, this, resumeId, keys)
+                bridge.runBuiltinSubagent(parentRun, task, this, resumeId, contexts[taskIndex], prefix, keys)
             }
         }
         val outcomes = if (builtin != null) {
             withSubagentCapacity {
                 builtin.runResumable(env.callId, env.sessionId, requests, resumeIds, { env.progress(it) }, dependencies,
                     attended = !env.unattended) { task, resumeId ->
-                    if (bridge is HostSessionBridge) bridge.runBuiltinSubagent(env.runId, task, this, resumeId)
+                    if (bridge is HostSessionBridge) bridge.runBuiltinSubagent(env.runId, task, this, resumeId, contexts[taskIndex], prefix)
                     else bridge.runSubagent(task)
                 }
             }

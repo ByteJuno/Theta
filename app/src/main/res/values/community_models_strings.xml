@@ -1,0 +1,9 @@
+<resources>
+    <string name="community_title">Browse models.dev</string>
+    <string name="community_hint">Choose a provider and review models. Verify its address before entering your key and saving.</string>
+    <string name="community_append">Add model IDs only. Your connection and credentials stay unchanged.</string>
+    <string name="community_filter">Provider, address or model ID</string>
+    <string name="community_count">%1$d providers</string>
+    <string name="community_refresh">Refresh online</string>
+    <string name="community_failure">Update failed. Available offline entries are still shown.</string>
+</resources>
