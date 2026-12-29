@@ -45,6 +45,13 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
         }
     }
     internal val chatTitles by lazy { io.github.bytejuno.thetacore.chat.createChatTitles(this) }
+    internal val chatGpt by lazy {
+        io.github.bytejuno.thetacore.provider.ChatGptSessions(
+            io.github.bytejuno.thetacore.provider.PlanStore(java.io.File(noBackupFilesDir, "plan-accounts.enc"),
+                io.github.bytejuno.thetacore.storage.androidSecretCipher("theta.plan.v1", "theta-plan-accounts-v1")),
+            io.github.bytejuno.thetacore.provider.PlanNetwork(), plugins.modelProviders::setPlans,
+        )
+    }
     internal val providerSettings by lazy { io.github.bytejuno.thetacore.provider.OpenAiSettingsStore.android(this) }
     internal val imageSettings by lazy { io.github.bytejuno.thetacore.provider.OpenAiSettingsStore.images(this) }
     internal val mcp by lazy {
@@ -228,6 +235,13 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
         // One process-wide timer, not an Activity timer. Stable does not leave safe mode.
         Handler(Looper.getMainLooper()).postDelayed({ crashRecovery.markStableIfDue() }, PLUGIN_STABLE_WINDOW_MS)
         plugins.sessionBridgeProvider = { sessionBridge }
+        if (java.io.File(noBackupFilesDir, "plan-accounts.enc").exists()) {
+            hostToolsOwner.launch {
+                try { chatGpt.load() }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { /* Account settings reports load errors on retry. */ }
+            }
+        }
         plugins.capabilityBridgesProvider = { capabilityBridges }
         // Process-owned and eager, but never perform ledger IO/schema initialization on Main.
         // A failed Deferred stays failed for this process; there is no in-memory fallback.

@@ -199,6 +199,18 @@ internal class PluginModelProviderRegistry(
     private val lock = Any()
     private var refreshGeneration = 0L
     private val resolved = linkedMapOf<String, ResolvedPluginProvider>()
+    private var plans = emptyMap<String, PlanProvider>()
+
+    // Account-backed models use the existing read-only picker and never enter SDK registration.
+    fun setPlans(next: List<PlanProvider>) = synchronized(lock) {
+        plans = next.associateBy { it.id }
+        publishLocked()
+    }
+
+    private fun publishLocked() {
+        mutableProviders.value = resolved.values.map { it.configured } + plans.values.map { it.configured }
+        mutableRevision.value++
+    }
     private val mutableProviders = MutableStateFlow<List<ConfiguredProvider>>(emptyList())
     val providers: StateFlow<List<ConfiguredProvider>> = mutableProviders.asStateFlow()
 
@@ -228,11 +240,7 @@ internal class PluginModelProviderRegistry(
 
     private fun pruneLocked(active: List<BoundModelProvider> = source()) {
         val removed = resolved.entries.removeAll { (_, value) -> active.none { it.sameRegistration(value.bound) } }
-        if (removed) {
-            val retained = resolved.keys
-            mutableProviders.value = mutableProviders.value.filter { it.connection.providerId in retained }
-            mutableRevision.value++
-        }
+        if (removed) publishLocked()
     }
 
     private suspend fun refresh(generation: Long, active: List<BoundModelProvider>) {
@@ -255,11 +263,9 @@ internal class PluginModelProviderRegistry(
             val admitted = loaded.filterValues { value ->
                 current.any { it.sameRegistration(value.bound) }
             }
-            val configured = admitted.values.map { it.configured }
             resolved.clear()
             resolved.putAll(admitted)
-            mutableProviders.value = configured
-            mutableRevision.value++
+            publishLocked()
         }
     }
 
@@ -286,7 +292,7 @@ internal class PluginModelProviderRegistry(
 
     fun isPluginProvider(providerId: String): Boolean = synchronized(lock) {
         pruneLocked()
-        providerId in resolved
+        providerId in resolved || providerId in plans
     }
 
     fun updateReasoningLevel(ref: ModelRef, level: String?) {
@@ -297,8 +303,7 @@ internal class PluginModelProviderRegistry(
             if (current.models.none { it.id == ref.modelId }) return
             selectionStore.writeReasoningOverride(ref, normalized)
             resolved[ref.providerId] = current.withReasoningOverride(ref.modelId, normalized)
-            mutableProviders.value = resolved.values.map { it.configured }
-            mutableRevision.value++
+            publishLocked()
         }
     }
 
@@ -306,7 +311,8 @@ internal class PluginModelProviderRegistry(
         if (ref != null) {
             val exists = synchronized(lock) {
                 pruneLocked()
-                resolved[ref.providerId]?.models?.any { it.id == ref.modelId } == true
+                resolved[ref.providerId]?.models?.any { it.id == ref.modelId } == true ||
+                    plans[ref.providerId]?.configured?.models?.any { it.modelId == ref.modelId } == true
             }
             if (!exists) throw ProviderSettingsException(ProviderSettingsException.Failure.NOT_CONFIGURED)
         }
@@ -329,7 +335,7 @@ internal class PluginModelProviderRegistry(
 
     fun snapshotForModel(ref: ModelRef): OpenAiRunSnapshot? = synchronized(lock) {
         pruneLocked()
-        resolved[ref.providerId]?.takeIf { p -> p.models.any { it.id == ref.modelId } }?.snapshot(ref.modelId)
+        plans[ref.providerId]?.snapshot(ref.modelId) ?: resolved[ref.providerId]?.takeIf { p -> p.models.any { it.id == ref.modelId } }?.snapshot(ref.modelId)
     }
 
     fun snapshotForActiveChat(fallback: () -> OpenAiRunSnapshot): OpenAiRunSnapshot {
