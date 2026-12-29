@@ -98,6 +98,8 @@ internal class AndroidVoiceAudioPlayer : VoiceAudioPlayer {
 
 internal fun speechChunks(text: String, engine: VoiceEngineMode = VoiceEngineMode.OPENAI_COMPATIBLE): Sequence<String> = sequence {
     val size = when (engine) {
+        VoiceEngineMode.QWEN_FLASH, VoiceEngineMode.MIMO, VoiceEngineMode.DOUBAO_TTS,
+        VoiceEngineMode.DOUBAO_TTS_V3, VoiceEngineMode.DEEPSEEK -> 400
         VoiceEngineMode.GEMINI -> 650
         VoiceEngineMode.MINIMAX -> 1500
         else -> MAX_TTS_CHARS
@@ -141,8 +143,8 @@ internal class OpenAiSpeechOutput(
             try {
                 require(text.isNotBlank())
                 val auth = withContext(Dispatchers.IO) { credentials() }
-                val google = auth.config.ttsEngine == VoiceEngineMode.GEMINI
-                if (player is AndroidVoiceAudioPlayer) player.speed = if (google) rate.coerceIn(.5f, 2f) else 1f
+                val wav = auth.config.ttsEngine == VoiceEngineMode.GEMINI || auth.config.ttsEngine.pcmReading
+                if (player is AndroidVoiceAudioPlayer) player.speed = if (wav) rate.coerceIn(.5f, 2f) else 1f
                 for (chunk in speechChunks(text, auth.config.ttsEngine)) {
                     val audio = client.speech(auth, chunk, rate)
                     try {
@@ -150,7 +152,7 @@ internal class OpenAiSpeechOutput(
                             synchronized(fileLock) {
                                 if (closed) throw CancellationException()
                                 cacheDirectory.mkdirs()
-                                File.createTempFile("theta-voice-", if (google) ".wav" else ".mp3", cacheDirectory).also {
+                                File.createTempFile("theta-voice-", if (wav) ".wav" else ".mp3", cacheDirectory).also {
                                     temporary = it
                                     it.writeBytes(audio)
                                 }

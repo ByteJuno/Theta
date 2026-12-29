@@ -97,10 +97,7 @@ internal class Dictation(private val create: () -> DictationBackend, private val
 }
 
 internal class SystemDictation(context: Context) : DictationBackend {
-    private val recognizer = run {
-        check(SpeechRecognizer.isRecognitionAvailable(context))
-        SpeechRecognizer.createSpeechRecognizer(context)
-    }
+    private val recognizer = checkNotNull(externalRecognizer(context))
     override fun start(partial: (String) -> Unit, finish: (String?, Int?) -> Unit) {
         fun first(bundle: Bundle?) = bundle?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
         recognizer.setRecognitionListener(object : RecognitionListener {

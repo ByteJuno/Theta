@@ -238,7 +238,9 @@ private fun EngineChoices(service: VoiceService, selected: VoiceEngineMode, enab
             VoiceEngineMode.OPENAI_COMPATIBLE -> R.string.speech_openai
             VoiceEngineMode.MINIMAX -> R.string.speech_minimax
             VoiceEngineMode.GEMINI -> R.string.speech_gemini
-            VoiceEngineMode.DEEPSEEK -> R.string.live_deepseek
+            VoiceEngineMode.DEEPSEEK -> if (service == VoiceService.INPUT) R.string.live_deepseek else R.string.reading_deepseek
+            VoiceEngineMode.DOUBAO_TTS -> R.string.reading_doubao
+            VoiceEngineMode.DOUBAO_TTS_V3 -> R.string.reading_doubao3
             VoiceEngineMode.QWEN_REALTIME -> R.string.live_qwen
             VoiceEngineMode.DOUBAO_REALTIME -> R.string.live_doubao
             VoiceEngineMode.QWEN_FLASH -> R.string.dictation_qwen
@@ -263,6 +265,7 @@ private fun ReadingFields(config: OpenAiVoiceConfig, enabled: Boolean, pick: () 
                 modifier = Modifier.fillMaxWidth(), maxLines = 3, label = { Text(strings.get(R.string.speech_style)) })
         }
     }
+    if (config.ttsEngine == VoiceEngineMode.DEEPSEEK) return
     SettingsCard {
         Column(Modifier.fillMaxWidth().padding(horizontal = inset, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {

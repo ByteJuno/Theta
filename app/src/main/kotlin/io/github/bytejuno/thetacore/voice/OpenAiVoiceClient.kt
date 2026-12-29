@@ -69,9 +69,11 @@ internal class OpenAiVoiceClient(client: OkHttpClient = SharedHttpClient.instanc
         val limit = when (config.ttsEngine) {
             VoiceEngineMode.MINIMAX -> MAX_TTS_AUDIO_BYTES * 2 + 65536
             VoiceEngineMode.GEMINI -> MAX_TTS_AUDIO_BYTES * 4 / 3 + 65536
+            VoiceEngineMode.MIMO, VoiceEngineMode.QWEN_FLASH,
+            VoiceEngineMode.DOUBAO_TTS, VoiceEngineMode.DOUBAO_TTS_V3 -> MAX_TTS_AUDIO_BYTES * 2
             else -> MAX_TTS_AUDIO_BYTES
         }
-        val response = exchange(config.baseUrl + config.speechPath, credentials.token(), body, limit, google)
+        val response = exchange(config.baseUrl + config.speechPath, credentials.token(), body, limit, google, config.takeIf { it.ttsEngine.pcmReading })
         return parse { config.decodeSpeech(response.bytes) }
     }
 
@@ -96,11 +98,13 @@ internal class OpenAiVoiceClient(client: OkHttpClient = SharedHttpClient.instanc
 
     private class Payload(val bytes: ByteArray, val contentType: String?)
 
-    private suspend fun exchange(url: String, token: String, body: RequestBody?, limit: Int, google: Boolean = false): Payload =
+    private suspend fun exchange(url: String, token: String, body: RequestBody?, limit: Int,
+        google: Boolean = false, pcm: OpenAiVoiceConfig? = null): Payload =
         suspendCancellableCoroutine { continuation ->
             val request = Request.Builder().url(url).apply {
                 if (body != null) post(body)
-                if (token.isNotEmpty()) {
+                if (pcm != null) pcmHeaders(pcm, token)
+                else if (token.isNotEmpty()) {
                     if (google) header("x-goog-api-key", token) else header("Authorization", "Bearer $token")
                 }
             }.build()
@@ -120,6 +124,10 @@ internal class OpenAiVoiceClient(client: OkHttpClient = SharedHttpClient.instanc
                             })
                             val source = it.body
                             if (source.contentLength() > limit) throw VoiceFailure(R.string.voice_remote_failed)
+                            if (pcm != null) {
+                                val audio = pcm.readPcm(source, limit)
+                                return@use Payload(audio, "audio/wav")
+                            }
                             val bytes = ByteArrayOutputStream()
                             source.byteStream().use { input ->
                                 val buffer = ByteArray(8192)

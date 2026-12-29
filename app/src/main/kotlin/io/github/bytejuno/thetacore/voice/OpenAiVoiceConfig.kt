@@ -14,11 +14,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 
-internal enum class VoiceEngineMode { SYSTEM, OPENAI_COMPATIBLE, MINIMAX, GEMINI, QWEN_FLASH, MIMO, QWEN_REALTIME, DOUBAO_REALTIME, DEEPSEEK }
+internal enum class VoiceEngineMode { SYSTEM, OPENAI_COMPATIBLE, MINIMAX, GEMINI, QWEN_FLASH, MIMO, QWEN_REALTIME, DOUBAO_REALTIME, DEEPSEEK, DOUBAO_TTS, DOUBAO_TTS_V3 }
 internal enum class VoiceService(val modes: List<VoiceEngineMode>) {
     INPUT(listOf(VoiceEngineMode.SYSTEM, VoiceEngineMode.OPENAI_COMPATIBLE, VoiceEngineMode.QWEN_FLASH, VoiceEngineMode.MIMO,
         VoiceEngineMode.QWEN_REALTIME, VoiceEngineMode.DOUBAO_REALTIME, VoiceEngineMode.DEEPSEEK)),
-    READING(listOf(VoiceEngineMode.SYSTEM, VoiceEngineMode.OPENAI_COMPATIBLE, VoiceEngineMode.MINIMAX, VoiceEngineMode.GEMINI)),
+    READING(listOf(VoiceEngineMode.SYSTEM, VoiceEngineMode.OPENAI_COMPATIBLE, VoiceEngineMode.MINIMAX, VoiceEngineMode.GEMINI,
+        VoiceEngineMode.QWEN_FLASH, VoiceEngineMode.MIMO, VoiceEngineMode.DOUBAO_TTS, VoiceEngineMode.DOUBAO_TTS_V3,
+        VoiceEngineMode.DEEPSEEK)),
 }
 
 internal data class OpenAiVoiceConfig(
@@ -46,6 +48,8 @@ internal data class OpenAiVoiceConfig(
             recognitionContext.length > 1000 || recognitionContext.any { it.isISOControl() && it != '\n' } ||
             (asrEngine == VoiceEngineMode.MIMO && asrLanguage.trim() !in listOf("", "zh", "en")) ||
             style.length > 500 || style.any { it.isISOControl() && it != '\n' } ||
+            (ttsEngine == VoiceEngineMode.DOUBAO_TTS_V3 && !ttsVoice.trim().matches(Regex("[a-zA-Z0-9_-]{1,256}"))) ||
+            (ttsEngine == VoiceEngineMode.DOUBAO_TTS && !ttsModel.trim().matches(Regex("[a-zA-Z0-9._-]{1,160}"))) ||
             (ttsEngine == VoiceEngineMode.GEMINI && !ttsModel.trim().matches(Regex("[A-Za-z0-9._-]{1,160}"))))
             throw VoiceFailure(R.string.voice_invalid_config)
         val raw = baseUrl.trim()

@@ -123,7 +123,7 @@ class RecognitionProviderTest {
 
     @Test fun invalidInputsFailBeforeSendingAndDraftsStayWithTheirOwnProvider() {
         for (invalid in listOf(qwen.copy(recognitionContext = "a".repeat(1001)), mimo.copy(asrLanguage = "fr"),
-            qwen.copy(asrEngine = VoiceEngineMode.MINIMAX), mimo.copy(ttsEngine = VoiceEngineMode.QWEN_FLASH))) {
+            qwen.copy(asrEngine = VoiceEngineMode.MINIMAX), mimo.copy(ttsEngine = VoiceEngineMode.QWEN_REALTIME))) {
             assertThrows(VoiceFailure::class.java) { invalid.normalized() }
         }
         val drafts = VoiceDrafts(input, VoiceServiceState(), emptyMap())
