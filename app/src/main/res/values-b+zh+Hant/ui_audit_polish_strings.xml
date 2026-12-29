@@ -62,7 +62,7 @@
     <string name="web_tavily_subtitle">需要 API 金鑰 · 搜尋詞發往 api.tavily.com</string>
     <string name="web_searxng_subtitle">免金鑰 · 搜尋詞發往你填寫的公網 HTTPS 地址</string>
     <string name="web_default_subtitle">免配置 · 搜尋詞發往 DuckDuckGo</string>
-    <string name="web_restore_default">恢復預設搜尋</string>
+    <string name="web_restore_default">恢復搜尋與讀取預設設定</string>
 
     <!-- P2: 定时任务 -->
     <string name="automation_pick_time">選擇時間</string>
