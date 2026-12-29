@@ -66,23 +66,39 @@ internal class AndroidAgendaStore(private val app: Context) : AgendaStore {
         }
     }
 
-    internal fun visitInstances(start: Long, end: Long, filter: String, visit: (Appointment) -> Boolean) {
+    override fun search(query: AgendaSearch): List<Appointment> {
+        val page = AgendaPage(query)
+        visitInstances(query.start, query.end, query.keyword, query.zone,
+            matchDescription = query.keyword.isNotEmpty(), includeInstant = true) {
+            page.add(it)
+            true
+        }
+        return page.rows()
+    }
+
+    internal fun visitInstances(start: Long, end: Long, filter: String,
+        zone: ZoneId = ZoneId.systemDefault(), matchDescription: Boolean = false,
+        includeInstant: Boolean = false, visit: (Appointment) -> Boolean) {
         check(permitted(false))
         // Instances expands recurring events. All-day values are UTC dates, even west of UTC.
-        val zone = ZoneId.systemDefault()
         val uri = I.CONTENT_URI.buildUpon().appendPath((start - ONE_DAY_MS).toString())
             .appendPath((end + ONE_DAY_MS).toString()).build()
-        checkNotNull(resolver.query(uri, basic + arrayOf(I.EVENT_ID, I.BEGIN, I.END),
+        val projection = basic + arrayOf(I.EVENT_ID, I.BEGIN, I.END) +
+            (if (matchDescription) arrayOf(I.DESCRIPTION) else emptyArray())
+        checkNotNull(resolver.query(uri, projection,
             "(${I.STATUS} IS NULL OR ${I.STATUS} != ?) AND ${I.VISIBLE}=1",
             arrayOf(E.STATUS_CANCELED.toString()), "${I.BEGIN}, ${I.EVENT_ID}")).use { cursor ->
             while (cursor.moveToNext()) {
                 val allDay = cursor.long(I.ALL_DAY) != 0L
                 val from = cursor.long(I.BEGIN)
                 val until = cursor.long(I.END)
-                if (displayInstant(from, allDay, zone) >= end || displayInstant(until, allDay, zone) <= start) continue
+                val localStart = displayInstant(from, allDay, zone)
+                val localEnd = displayInstant(until, allDay, zone)
+                if (localStart >= end || (localEnd <= start && !(includeInstant && localStart == start && localEnd == start))) continue
                 val title = cursor.text(I.TITLE)
                 val place = cursor.text(I.EVENT_LOCATION)
-                if (!title.contains(filter, true) && !place.contains(filter, true)) continue
+                if (!title.contains(filter, true) && !place.contains(filter, true) &&
+                    !(matchDescription && cursor.text(I.DESCRIPTION).contains(filter, true))) continue
                 if (!visit(Appointment(cursor.long(I.EVENT_ID), cursor.long(I.CALENDAR_ID), title.take(256),
                     from, until, cursor.text(I.EVENT_TIMEZONE), allDay, place.take(256), editable = false))) break
             }

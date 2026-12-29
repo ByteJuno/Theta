@@ -38,7 +38,7 @@ class CalendarProviderTest {
             db.execSQL("CREATE TABLE reminders (_id INTEGER PRIMARY KEY, event_id INTEGER, minutes INTEGER, method INTEGER)")
             db.execSQL("""CREATE TABLE instances (event_id INTEGER, calendar_id INTEGER, title TEXT,
                 begin INTEGER, end INTEGER, eventTimezone TEXT, allDay INTEGER, eventLocation TEXT,
-                eventStatus INTEGER, visible INTEGER)""")
+                eventStatus INTEGER, visible INTEGER, description TEXT)""")
             return true
         }
         override fun getType(uri: Uri): String? = null
@@ -101,7 +101,7 @@ class CalendarProviderTest {
         val allDayStart = today.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
         fun add(id: Int, from: Long, to: Long, title: String = "Discussion", visible: Int = 1,
             status: Int? = null, allDay: Int = 0) {
-            db.execSQL("INSERT INTO instances VALUES(?,5,?,?,?,'UTC',?,'Room',?,?)",
+            db.execSQL("INSERT INTO instances VALUES(?,5,?,?,?,'UTC',?,'Room',?,?,NULL)",
                 arrayOf<Any?>(id, title, from, to, allDay, status, visible))
         }
         add(1, start - 60_000, end)
@@ -120,6 +120,38 @@ class CalendarProviderTest {
         assertEquals(start, requireNotNull(store.find(query).first().timeMs))
         assertEquals(listOf("3", "7"), store.find(query.copy(offset = 1)).map { it.record })
         assertEquals(listOf("7", "3"), store.find(query.copy(oldestFirst = false)).map { it.record })
+    }
+
+    @Test fun agendaSearchMatchesNotesAndPagesVisibleOccurrencesInLocalTime() = exercise { store, db ->
+        val zone = ZoneId.of("America/Los_Angeles")
+        val date = LocalDate.of(2025, 3, 9)
+        val start = date.atStartOfDay(zone).toInstant().toEpochMilli()
+        val end = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val utc = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        fun add(id: Int, from: Long, to: Long, note: String = "Bring COUPON 50%_", allDay: Int = 0,
+            visible: Int = 1, status: Int? = null) {
+            db.execSQL("INSERT INTO instances VALUES(?,5,'Meeting',?,?,'UTC',?,'Room',?,?,?)",
+                arrayOf<Any?>(id, from, to, allDay, status, visible, note))
+        }
+        add(1, utc, utc + ONE_DAY_MS, allDay = 1)
+        add(3, start, start, note = "Exact coupon 50%_")
+        add(4, start + 5, start + 10, note = "Different coupon 50abc")
+        add(5, start + 1_000, start + 2_000)
+        add(6, start + 3_000, start + 4_000, visible = 0)
+        add(7, start + 3_000, start + 4_000, status = CalendarContract.Events.STATUS_CANCELED)
+        add(8, end, end + 10)
+        add(5, start + 4_000, start + 5_000)
+        val query = AgendaSearch(start, end, "coupon 50%_", 2, 0, AgendaOrder.OLDEST, zone)
+        val head = store.search(query)
+        assertEquals(listOf(1L, 3L, 5L), head.map { it.id })
+        assertTrue(head.all { it.description.isEmpty() })
+        val tail = store.search(query.copy(offset = 2))
+        assertEquals(listOf(5L, 5L), tail.map { it.id })
+        assertEquals(listOf(start + 1_000, start + 4_000), tail.map { it.start })
+        assertEquals(listOf(5L, 5L, 1L), store.search(query.copy(order = AgendaOrder.NEWEST)).map { it.id })
+        assertTrue(store.instances(start, end, 10, "coupon").isEmpty())
+        RuntimeEnvironment.getApplication().setAgendaAllowed(false, false)
+        assertThrows(IllegalStateException::class.java) { store.search(query) }
     }
 
     @Test fun lateReminderOrRecurrenceChangeRejectsDeletion() = exercise { store, db ->
