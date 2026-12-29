@@ -25,4 +25,9 @@
     <string name="personal_files_help">只按文件名搜索当前层前 2000 项，不进入子文件夹，不读正文。关闭后忘记此目录。</string>
     <string name="personal_downloads">下载记录</string>
     <string name="personal_downloads_help">仅查 Android 向 Theta 开放的已完成下载的文件名和时间。可能不含其他应用的下载。</string>
+    <string name="personal_after">从 %1$s 起（含）</string>
+    <string name="personal_before">早于 %1$s</string>
+    <string name="personal_offset">跳过前 %1$d 条匹配结果</string>
+    <string name="personal_oldest">从最早开始</string>
+    <string name="personal_newest">从最新开始</string>
 </resources>

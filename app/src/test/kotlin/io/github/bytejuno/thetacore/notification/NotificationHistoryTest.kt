@@ -88,6 +88,26 @@ class NotificationHistoryTest {
         assertTrue(found()!!.isEmpty())
     }
 
+    @Test fun pagesFilterByPostedTimeBeforeSortingAndSkipping() {
+        val history = NotificationHistory({ true }, true)
+        history.retainDismissed(true)
+        fun add(time: Int, dismissed: Boolean = false, matches: Boolean = true) {
+            history.record(time.toString()) { item(time).copy(title = if (matches) "Parcel" else "Other") }
+            if (dismissed) history.dismiss(time.toString())
+        }
+        add(500); add(400); add(300, matches = false); add(100); add(200); add(250, dismissed = true)
+        fun page(oldest: Boolean, dismissed: Boolean = false) = history.recent(
+            limit = 2, query = "Parcel", includeDismissed = dismissed, now = 600,
+            fromMs = 100, untilMs = 500, offset = 1, oldestFirst = oldest,
+        )!!.map { it.postedAtEpochMs }
+        assertEquals(listOf(200L, 400L), page(true))
+        assertEquals(listOf(200L, 100L), page(false))
+        assertEquals(listOf(200L, 250L), page(true, dismissed = true))
+        assertEquals(listOf(250L, 200L), page(false, dismissed = true))
+        assertEquals(listOf(250L), history.recent(query = "Parcel", includeDismissed = true, now = 600,
+            fromMs = 250, untilMs = 251, oldestFirst = true)!!.map { it.postedAtEpochMs })
+    }
+
     @Test fun failedEnableNeverGrantsAndFailedDisableStillRevokes() {
         var fail = true
         val history = NotificationHistory({ true }, persistEnabled = { if (fail) throw IOException() })

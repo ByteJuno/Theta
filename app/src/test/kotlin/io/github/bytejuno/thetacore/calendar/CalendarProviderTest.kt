@@ -7,6 +7,13 @@ import android.content.pm.ProviderInfo
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.provider.CalendarContract
+import io.github.bytejuno.thetacore.personal.AndroidPersonalStore
+import io.github.bytejuno.thetacore.personal.PersonalQuery
+import io.github.bytejuno.thetacore.personal.PersonalSource
+import io.github.bytejuno.thetacore.personal.PersonalTimeWindow
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZoneOffset
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,11 +36,18 @@ class CalendarProviderTest {
                 eventStatus INTEGER, accessLevel INTEGER DEFAULT 0, availability INTEGER DEFAULT 0,
                 deleted INTEGER DEFAULT 0)""")
             db.execSQL("CREATE TABLE reminders (_id INTEGER PRIMARY KEY, event_id INTEGER, minutes INTEGER, method INTEGER)")
+            db.execSQL("""CREATE TABLE instances (event_id INTEGER, calendar_id INTEGER, title TEXT,
+                begin INTEGER, end INTEGER, eventTimezone TEXT, allDay INTEGER, eventLocation TEXT,
+                eventStatus INTEGER, visible INTEGER)""")
             return true
         }
         override fun getType(uri: Uri): String? = null
         private fun table(uri: Uri) = uri.pathSegments.first()
         private fun where(uri: Uri, selection: String?): String? {
+            if (table(uri) == "instances") {
+                val (_, _, from, until) = uri.pathSegments
+                return "begin < $until AND end > $from AND ($selection)"
+            }
             if (uri.pathSegments.size == 1) return selection
             val id = "_id=" + ContentUris.parseId(uri)
             return if (selection == null) id else "$id AND ($selection)"
@@ -76,6 +90,36 @@ class CalendarProviderTest {
         store.apply(listOf(Change(updated, null)))
         assertNull(store.event(a))
         assertEquals(other.copy(id = b), store.event(b))
+    }
+
+    @Test fun personalCalendarPagesVisibleMatchingStartsAndInterpretsAllDayInDeviceZone() = exercise { _, db ->
+        val app = RuntimeEnvironment.getApplication()
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        val start = today.atStartOfDay(zone).toInstant().toEpochMilli()
+        val end = start + 60_000
+        val allDayStart = today.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        fun add(id: Int, from: Long, to: Long, title: String = "Discussion", visible: Int = 1,
+            status: Int? = null, allDay: Int = 0) {
+            db.execSQL("INSERT INTO instances VALUES(?,5,?,?,?,'UTC',?,'Room',?,?)",
+                arrayOf<Any?>(id, title, from, to, allDay, status, visible))
+        }
+        add(1, start - 60_000, end)
+        add(2, allDayStart, allDayStart + 86_400_000, allDay = 1)
+        add(3, start + 1_000, end)
+        add(4, start + 1_000, end, status = CalendarContract.Events.STATUS_CANCELED)
+        add(5, start + 1_000, end, visible = 0)
+        add(6, start + 1_000, end, title = "Other")
+        add(7, start + 2_000, end)
+        add(8, end, end + 60_000)
+        val store = AndroidPersonalStore(app)
+        store.toggle(PersonalSource.CALENDAR, true)
+        val query = PersonalQuery(PersonalSource.CALENDAR, "Discussion", 2, null,
+            window = PersonalTimeWindow(start, end), oldestFirst = true)
+        assertEquals(listOf("2", "3"), store.find(query).map { it.record })
+        assertEquals(start, requireNotNull(store.find(query).first().timeMs))
+        assertEquals(listOf("3", "7"), store.find(query.copy(offset = 1)).map { it.record })
+        assertEquals(listOf("7", "3"), store.find(query.copy(oldestFirst = false)).map { it.record })
     }
 
     @Test fun lateReminderOrRecurrenceChangeRejectsDeletion() = exercise { store, db ->

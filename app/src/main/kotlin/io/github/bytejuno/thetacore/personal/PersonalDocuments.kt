@@ -86,19 +86,21 @@ internal class PersonalFolder(private val app: Context) {
             val nameColumn = cursor.getColumnIndexOrThrow(Document.COLUMN_DISPLAY_NAME)
             val typeColumn = cursor.getColumnIndexOrThrow(Document.COLUMN_MIME_TYPE)
             val timeColumn = cursor.getColumnIndexOrThrow(Document.COLUMN_LAST_MODIFIED)
-            buildList {
-                var scanned = 0
-                while (size < query.limit && scanned++ < 2000 && cursor.moveToNext()) {
-                    val name = cursor.getString(nameColumn) ?: continue
-                    val mime = cursor.getString(typeColumn) ?: continue
-                    if (!name.matchesFileName(query.keyword) || mime.isBlank() || mime == Document.MIME_TYPE_DIR) continue
-                    val id = cursor.getString(idColumn) ?: continue
-                    // Document IDs may contain literal filesystem paths. Expose only an opaque reference.
-                    val tag = MessageDigest.getInstance("SHA-256").digest("$tree#$id".toByteArray())
-                        .take(12).joinToString("") { (it.toInt() and 255).toString(16).padStart(2, '0') }
-                    add(PersonalHit(tag, name, null, cursor.getLong(timeColumn).takeIf { it > 0 }))
-                }
+            val page = PersonalPage(query)
+            var scanned = 0
+            while (scanned++ < 2000 && cursor.moveToNext()) {
+                val name = cursor.getString(nameColumn) ?: continue
+                val mime = cursor.getString(typeColumn) ?: continue
+                if (!name.matchesFileName(query.keyword) || mime.isBlank() || mime == Document.MIME_TYPE_DIR) continue
+                val stamp = personalTimestampMs(cursor.getLong(timeColumn), seconds = false)
+                if (!query.window.contains(stamp)) continue
+                val id = cursor.getString(idColumn) ?: continue
+                // Document IDs may contain literal filesystem paths. Expose only an opaque reference.
+                val tag = MessageDigest.getInstance("SHA-256").digest("$tree#$id".toByteArray())
+                    .take(12).joinToString("") { (it.toInt() and 255).toString(16).padStart(2, '0') }
+                page.add(PersonalHit(tag, name, null, stamp))
             }
+            page.results()
         }
         check(tree == current())
         return hits
@@ -112,9 +114,12 @@ private fun String.matchesFileName(keyword: String) =
 internal fun searchDownloads(resolver: ContentResolver, query: PersonalQuery): List<PersonalHit> {
     require(query.source == PersonalSource.DOWNLOADS && query.owner == null)
     val fields = arrayOf(Media._ID, Media.DISPLAY_NAME, Media.DATE_MODIFIED, Media.IS_DOWNLOAD, Media.IS_PENDING, Media.IS_TRASHED)
-    val where = "${Media.DISPLAY_NAME} LIKE ? ESCAPE '!' AND ${Media.IS_DOWNLOAD}=1 AND ${Media.IS_PENDING}=0 AND ${Media.IS_TRASHED}=0"
+    val bounds = query.window.selection(Media.DATE_MODIFIED, seconds = true)
+    val where = "${Media.DISPLAY_NAME} LIKE ? ESCAPE '!' AND ${Media.IS_DOWNLOAD}=1 AND ${Media.IS_PENDING}=0 AND ${Media.IS_TRASHED}=0" +
+        bounds.joinToString("") { " AND " + it.first }
+    val args = (listOf(literalPattern(query.keyword)) + bounds.map { it.second }).toTypedArray()
     return checkNotNull(resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, fields,
-        where, arrayOf(literalPattern(query.keyword)), "${Media.DATE_MODIFIED} DESC")).use { cursor ->
+        where, args, personalTimeOrder(Media.DATE_MODIFIED, query.oldestFirst))).use { cursor ->
         val id = cursor.getColumnIndexOrThrow(Media._ID)
         val title = cursor.getColumnIndexOrThrow(Media.DISPLAY_NAME)
         val time = cursor.getColumnIndexOrThrow(Media.DATE_MODIFIED)
@@ -122,13 +127,15 @@ internal fun searchDownloads(resolver: ContentResolver, query: PersonalQuery): L
         val pending = cursor.getColumnIndexOrThrow(Media.IS_PENDING)
         val trashed = cursor.getColumnIndexOrThrow(Media.IS_TRASHED)
         buildList {
+            var matched = 0
             while (size < query.limit && cursor.moveToNext()) {
                 val name = cursor.getString(title) ?: continue
                 if (!name.matchesFileName(query.keyword) || cursor.getInt(download) != 1 ||
                     cursor.isNull(pending) || cursor.getInt(pending) != 0 ||
                     cursor.isNull(trashed) || cursor.getInt(trashed) != 0) continue
-                val seconds = cursor.getLong(time).takeIf { it in 1..Long.MAX_VALUE / 1000 }
-                add(PersonalHit(cursor.getLong(id).toString(), name, null, seconds?.times(1000)))
+                val stamp = personalTimestampMs(cursor.getLong(time), seconds = true)
+                if (!query.window.contains(stamp) || matched++ < query.offset) continue
+                add(PersonalHit(cursor.getLong(id).toString(), name, null, stamp))
             }
         }
     }

@@ -48,6 +48,48 @@ class PersonalSearchTest {
         assertFalse(invoke("""{"source":"qq_chat_images","query":"abc"}""").isError)
     }
 
+    @Test fun invalidTimeAndPagingFailBeforeReading() {
+        for (extra in listOf(
+            """"start_time":"2026-12-01T00:00:00"""",
+            """"end_time":"2026-02-29T00:00:00Z"""",
+            """"start_time":"2026-12-02T00:00Z","end_time":"2026-12-01T00:00Z"""",
+            """"start_time":"2026-12-01T08:00+08:00","end_time":"2026-12-01T00:00Z"""",
+            """"sort":"random"""", """"offset":101""", """"offset":"2"""", """"offset":-1""",
+        )) assertTrue(extra, invoke("""{"source":"images","query":"Abc",$extra}""").isError)
+        assertTrue(invoke("""{"source":"contacts","query":"A","sort":"oldest"}""").isError)
+        assertTrue(invoke("""{"source":"contacts","query":"A","start_time":"2026-12-01T00:00Z"}""").isError)
+        assertEquals(0, reads)
+    }
+
+    @Test fun parsesTimeOffsetsAndFiltersProviderRowsBeforeDisclosure() {
+        val first = parsePersonalTimestamp("2026-12-01T00:00:00Z")
+        val last = first + 2000
+        load = { query ->
+            assertEquals(PersonalTimeWindow(first, last), query.window)
+            assertEquals(2, query.offset)
+            assertTrue(query.oldestFirst)
+            listOf(null, first - 1, first, last - 1, last).mapIndexed { index, time ->
+                PersonalHit("$index", "Abc", null, time)
+            }
+        }
+        val reply = invoke("""{"source":"files","query":"Abc","offset":2,"sort":"oldest",
+            "start_time":"2026-12-01T08:00:00+08:00","end_time":"2026-12-01T00:00:02.000Z"}""")
+        val doc = requireNotNull(reply.structured).jsonObject
+        assertEquals(2, doc.getValue("offset").jsonPrimitive.int)
+        assertEquals(listOf(first, last - 1), doc.getValue("records").jsonArray.map {
+            it.jsonObject.getValue("time_ms").jsonPrimitive.long
+        })
+    }
+
+    @Test fun mediaBoundsRoundUpAndPageStaysBounded() {
+        val window = PersonalTimeWindow(1001, 3000)
+        assertEquals(listOf("date >= ?" to "2", "date < ?" to "3"), window.selection("date", seconds = true))
+        assertEquals(listOf("date >= ?" to "1001", "date < ?" to "3000"), window.selection("date", seconds = false))
+        val page = PersonalPage(PersonalQuery(PersonalSource.FILES, "A", 2, null, offset = 1))
+        listOf(3L, null, 5L, 2L, 1L, 4L).forEachIndexed { index, time -> page.add(PersonalHit("$index", "A", null, time)) }
+        assertEquals(listOf(4L, 3L), page.results().map { it.timeMs })
+    }
+
     @Test fun revocationDuringQueryDiscardsRows() {
         load = { open = false; listOf(PersonalHit("1", "secret", null, null)) }
         val result = invoke()

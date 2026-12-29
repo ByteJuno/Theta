@@ -4,6 +4,8 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.UiStrings
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
+import java.time.Instant
+import java.time.ZoneId
 
 internal fun PersonalSource.titleId() = when (this) {
     PersonalSource.CONTACTS -> R.string.personal_contacts
@@ -22,6 +24,13 @@ internal fun PersonalSource.titleId() = when (this) {
 
 internal fun personalReview(raw: String, strings: UiStrings): String = runCatching {
     val query = PersonalQuery.parse(Json.parseToJsonElement(raw).jsonObject)
-    strings.get(R.string.personal_review, strings.get(query.source.titleId()), query.keyword, query.limit) +
-        (query.owner?.let { "\n" + strings.get(R.string.personal_owner, it) } ?: "")
+    fun time(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toOffsetDateTime().toString()
+    buildList {
+        add(strings.get(R.string.personal_review, strings.get(query.source.titleId()), query.keyword, query.limit))
+        query.owner?.let { add(strings.get(R.string.personal_owner, it)) }
+        query.window.start?.let { add(strings.get(R.string.personal_after, time(it))) }
+        query.window.end?.let { add(strings.get(R.string.personal_before, time(it))) }
+        if (query.offset != 0) add(strings.get(R.string.personal_offset, query.offset))
+        if (query.source.hasTimestamp) add(strings.get(if (query.oldestFirst) R.string.personal_oldest else R.string.personal_newest))
+    }.joinToString("\n")
 }.getOrDefault(raw)
