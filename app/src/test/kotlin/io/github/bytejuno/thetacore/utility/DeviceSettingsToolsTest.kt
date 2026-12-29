@@ -15,6 +15,9 @@ class DeviceSettingsToolsTest {
     private var ignoreLevel = false
     private var next: Long? = 1_800_000_000_000L
     private var result: suspend () -> Int = { 0 }
+    private var activeHotspot = false
+    private val observations = mutableListOf<Boolean?>()
+    private var sample: suspend (Boolean?) -> Boolean = { activeHotspot }
     private val events = mutableListOf<String>()
     private val backend = object : DeviceSettingsBackend {
         override fun nextAlarm() = next
@@ -29,15 +32,24 @@ class DeviceSettingsToolsTest {
             this@DeviceSettingsToolsTest.value = brightness().copy(auto = value)
         }
         override fun supportsHotspot() = supported
+        override suspend fun hotspotState(expected: Boolean?): Boolean {
+            observations += expected
+            return sample(expected)
+        }
         override suspend fun hotspot(enabled: Boolean): Int {
             events += "wifi $enabled"
-            return result()
+            val code = result()
+            if (code == 0) activeHotspot = enabled
+            return code
         }
         override fun show(action: String) { events += action }
     }
-    private val read = settingsTools(backend).first()
-    private val write = settingsTools(backend, 150).last()
+    private val tools = settingsTools(backend, hotspotTimeoutMs = 150, stateTimeoutMs = 100, confirmationTimeoutMs = 100)
+    private val read = tools.single { it.id == "next_alarm" }
+    private val status = tools.single { it.id == "device_settings_status" }
+    private val write = tools.single { it.id == "device_settings" }
     private fun json(s: String) = Json.parseToJsonElement(s).jsonObject
+    private fun setting(name: String) = buildJsonObject { put("setting", name) }
     private fun action(name: String) = buildJsonObject { put("action", name) }
     private fun brightness(percent: String) = json("""{"action":"brightness","percent":$percent}""")
 
@@ -109,11 +121,71 @@ class DeviceSettingsToolsTest {
         assertEquals(listOf("wifi true", "wifi false"), events)
     }
 
+    @Test fun readDeviceSettingsWithoutSystemWriteAccess() = runBlocking {
+        granted = false
+        assertEquals(ToolRisk.READ, status.spec.risk)
+        val brightness = status.call(setting("brightness"), env)
+        assertEquals(ToolEffect.NONE, brightness.effect)
+        assertEquals(JsonPrimitive(80), brightness.structured!!.jsonObject["percent"])
+        assertEquals(JsonPrimitive(true), brightness.structured!!.jsonObject["automatic"])
+        for (enabled in listOf(false, true)) {
+            activeHotspot = enabled
+            val hotspot = status.call(setting("hotspot"), env)
+            assertEquals(JsonPrimitive(enabled), hotspot.structured!!.jsonObject["enabled"])
+        }
+        assertTrue(status.call(setting("hotspot"), bg).isError)
+        assertTrue(status.call(setting("other"), env).isError)
+        assertTrue(status.call(json("""{"setting":"hotspot","extra":true}"""), env).isError)
+        assertEquals(listOf(null, null), observations)
+        assertTrue(events.isEmpty())
+    }
+
+    @Test fun hotspotUnavailableNeverReportsDisabled() = runBlocking {
+        supported = false
+        val oldDevice = status.call(setting("hotspot"), env)
+        assertTrue(oldDevice.isError)
+        assertNull(oldDevice.structured)
+        assertTrue(observations.isEmpty())
+        supported = true
+        sample = { awaitCancellation() }
+        val missing = status.call(setting("hotspot"), env)
+        assertTrue(missing.isError)
+        assertNull(missing.structured)
+        assertEquals(ToolEffect.NONE, missing.effect)
+    }
+
+    @Test fun skipsUnchangedHotspotAndConfirmsSuccessfulRequest() = runBlocking {
+        val unchanged = write.call(action("hotspot_off"), env)
+        assertEquals(ToolEffect.NONE, unchanged.effect)
+        assertEquals(JsonPrimitive(false), unchanged.structured!!.jsonObject["changed"])
+        assertTrue(events.isEmpty())
+        val enabled = write.call(action("hotspot_on"), env)
+        assertEquals(ToolEffect.APPLIED, enabled.effect)
+        assertEquals(JsonPrimitive(true), enabled.structured!!.jsonObject["enabled"])
+        assertEquals(listOf("wifi true"), events)
+        assertEquals(listOf(null, null, true), observations)
+    }
+
+    @Test fun acceptedHotspotWithoutMatchingStateIsUnconfirmedAndNeverRetried() = runBlocking {
+        for (readBack in listOf<suspend (Boolean?) -> Boolean>(
+            { false },
+            { expected -> if (expected != null) awaitCancellation() else false },
+            { expected -> if (expected != null) throw SecurityException() else false },
+        )) {
+            sample = readBack
+            val unconfirmed = write.call(action("hotspot_on"), env)
+            assertTrue(unconfirmed.isError)
+            assertNull(unconfirmed.structured)
+            assertEquals(ToolEffect.UNKNOWN, unconfirmed.effect)
+        }
+        assertEquals(List(3) { "wifi true" }, events)
+    }
+
     @Test fun timeoutAndCancellationNeverRetryHotspot() = runBlocking {
         result = { awaitCancellation() }
         assertEquals(ToolEffect.UNKNOWN, write.call(action("hotspot_on"), env).effect)
         result = { throw CancellationException() }
-        try { write.call(action("hotspot_off"), env); fail() } catch (_: CancellationException) { }
+        try { write.call(action("hotspot_on"), env); fail() } catch (_: CancellationException) { }
         assertEquals(2, events.size)
     }
 }

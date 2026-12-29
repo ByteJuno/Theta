@@ -168,6 +168,7 @@ internal fun timelineToolIconRes(toolKey: String?): Int = when (toolKey) {
     io.github.bytejuno.thetacore.utility.DEVICE_ALARM_TOOL_KEY,
     io.github.bytejuno.thetacore.utility.DEVICE_SETTINGS_KEY,
     io.github.bytejuno.thetacore.utility.NEXT_ALARM_KEY,
+    io.github.bytejuno.thetacore.utility.DEVICE_SETTINGS_STATUS_KEY,
     io.github.bytejuno.thetacore.utility.DEVICE_VOLUME_TOOL_KEY,
     io.github.bytejuno.thetacore.utility.APP_INFO_TOOL_KEY,
     -> R.drawable.ic_settings_device

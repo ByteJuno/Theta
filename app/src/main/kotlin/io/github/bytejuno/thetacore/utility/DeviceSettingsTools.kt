@@ -7,6 +7,7 @@ import java.time.Instant
 import java.time.ZoneId
 
 internal const val DEVICE_SETTINGS_KEY = "host/device_settings"
+internal const val DEVICE_SETTINGS_STATUS_KEY = "host/device_settings_status"
 internal const val NEXT_ALARM_KEY = "host/next_alarm"
 
 internal data class Brightness(val level: Int, val auto: Boolean) {
@@ -20,13 +21,21 @@ internal interface DeviceSettingsBackend {
     fun setLevel(value: Int)
     fun setAutomatic(value: Boolean)
     fun supportsHotspot(): Boolean
+    suspend fun hotspotState(expected: Boolean? = null): Boolean
     suspend fun hotspot(enabled: Boolean): Int
     fun show(action: String)
 }
 
 private val panels = setOf("show_alarms", "show_timers", "show_display", "show_network", "show_bluetooth", "show_internet")
 
-internal fun settingsTools(backend: DeviceSettingsBackend, hotspotTimeoutMs: Long = 20_000): List<Tool> = listOf(
+private const val HOTSPOT_SOURCE = "Android TetheringManager"
+
+internal fun settingsTools(
+    backend: DeviceSettingsBackend,
+    hotspotTimeoutMs: Long = 20_000,
+    stateTimeoutMs: Long = 2_000,
+    confirmationTimeoutMs: Long = 4_000,
+): List<Tool> = listOf(
     object : Tool {
         override val id = "next_alarm"
         override val spec = ToolSpec(id, "Query the next alarm clock time reported by Android for the current user. This is not a complete alarm list.",
@@ -47,6 +56,44 @@ internal fun settingsTools(backend: DeviceSettingsBackend, hotspotTimeoutMs: Lon
                 ToolResult(doc.toString(), structured = doc, effect = ToolEffect.NONE)
             } catch (cancel: CancellationException) { throw cancel }
             catch (_: Exception) { ToolResult("Alarm status unavailable", isError = true, effect = ToolEffect.NONE) }
+        }
+    },
+    object : Tool {
+        override val id = "device_settings_status"
+        override val spec = ToolSpec(id,
+            "Read Android screen brightness (percent and automatic mode) or whether Wi-Fi internet tethering is active on Android 16+. A tethering reading does not report local-only hotspots, client details or credentials.",
+            Json.parseToJsonElement("""{"type":"object","properties":{"setting":{"type":"string","enum":["brightness","hotspot"]}},"required":["setting"],"additionalProperties":false}""").jsonObject,
+            risk = ToolRisk.READ, idempotent = true, timeoutMs = 5_000L)
+
+        override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult = withContext(Dispatchers.IO) {
+            fun failed(message: String) = ToolResult(message, isError = true, effect = ToolEffect.NONE)
+            if (env.unattended) return@withContext failed("Device settings require an attended session")
+            val setting = (args["setting"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            if (args.keys != setOf("setting")) return@withContext failed("Choose brightness or hotspot")
+            try {
+                val data = when (setting) {
+                    "brightness" -> {
+                        val value = backend.brightness()
+                        buildJsonObject {
+                            put("source", "Android Settings")
+                            put("automatic", value.auto)
+                            put("percent", (value.level * 100 + 127) / 255)
+                        }
+                    }
+                    "hotspot" -> {
+                        if (!backend.supportsHotspot()) return@withContext failed("Hotspot status requires Android 16 or newer. Use show_network.")
+                        val enabled = withTimeoutOrNull(stateTimeoutMs) { backend.hotspotState() }
+                            ?: return@withContext failed("Hotspot status is unavailable. Check Android settings.")
+                        buildJsonObject {
+                            put("source", HOTSPOT_SOURCE)
+                            put("enabled", enabled)
+                        }
+                    }
+                    else -> return@withContext failed("Choose brightness or hotspot")
+                }
+                ToolResult(data.toString(), structured = data, effect = ToolEffect.NONE)
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (_: Exception) { failed("System setting unavailable. Check Android settings.") }
         }
     },
     object : Tool {
@@ -79,19 +126,29 @@ internal fun settingsTools(backend: DeviceSettingsBackend, hotspotTimeoutMs: Lon
                 if (action == "hotspot_on" || action == "hotspot_off") {
                     if (!backend.supportsHotspot()) return@withContext failed("Use show_network to manage tethering on this Android version")
                     if (!backend.canWrite()) return@withContext failed("Allow modifying system settings or use show_network")
+                    val enabled = action == "hotspot_on"
+                    val before = try { withTimeoutOrNull(stateTimeoutMs) { backend.hotspotState() } }
+                    catch (cancel: CancellationException) { throw cancel }
+                    catch (_: Exception) { null }
+                    fun observed(changed: Boolean) = success(buildJsonObject {
+                        put("action", action)
+                        put("enabled", enabled)
+                        put("changed", changed)
+                        put("confirmed_by", HOTSPOT_SOURCE)
+                    })
+                    if (before == enabled) return@withContext observed(changed = false)
                     currentCoroutineContext().ensureActive()
                     val code = withTimeoutOrNull(hotspotTimeoutMs) {
                         submitted = true
-                        backend.hotspot(action == "hotspot_on")
+                        backend.hotspot(enabled)
                     } ?: return@withContext failed("Hotspot request timed out")
                     if (code != 0) {
                         submitted = false
                         return@withContext failed("Android rejected the hotspot request (code $code). Use show_network.")
                     }
-                    return@withContext success(buildJsonObject {
-                        put("action", action)
-                        put("confirmed_by", "TetheringManager")
-                    })
+                    val after = withTimeoutOrNull(confirmationTimeoutMs) { backend.hotspotState(expected = enabled) }
+                    if (after != enabled) return@withContext failed("Hotspot state could not be confirmed")
+                    return@withContext observed(changed = true)
                 }
                 require(action == "brightness" || action == "auto_brightness")
                 val automatic = action == "auto_brightness"
