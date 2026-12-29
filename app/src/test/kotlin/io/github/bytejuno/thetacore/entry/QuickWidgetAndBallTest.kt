@@ -8,7 +8,6 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
-import android.graphics.drawable.RippleDrawable
 import android.view.View
 import android.view.MotionEvent
 import android.view.WindowManager
@@ -409,10 +408,10 @@ class QuickWidgetAndBallTest {
                 assertEquals(app.dp(48), orb.layoutParams.width)
                 assertEquals(app.dp(48), orb.layoutParams.height)
                 assertEquals(app.getString(R.string.quick_ball_title), orb.contentDescription)
-                assertEquals(R.drawable.theta_mascot_blue, shadowOf(orb.drawable).createdFromResId)
-                assertNull(orb.imageTintList)
-                assertEquals(ImageView.ScaleType.FIT_CENTER, orb.scaleType)
-                assertTrue(orb.background is RippleDrawable)
+                assertTrue(orb is QuickBallFace)
+                assertFalse((orb as QuickBallFace).dark)
+                assertNull(orb.background)
+                assertEquals(0f, orb.elevation, 0f)
                 return content
             }
             for (withPreset in listOf(true, false)) {
@@ -502,8 +501,9 @@ class QuickWidgetAndBallTest {
                         assertEquals(palette.surface, (content.background as GradientDrawable).color!!.defaultColor)
                         assertEquals(palette.onSurface, (content.getChildAt(1) as TextView).currentTextColor)
                     } else {
-                        val background = content.getChildAt(0).background as RippleDrawable
-                        assertEquals(palette.surface, (background.getDrawable(0) as GradientDrawable).color!!.defaultColor)
+                        val face = content.getChildAt(0) as QuickBallFace
+                        assertEquals(palette.dark, face.dark)
+                        assertNull(face.background)
                     }
                     ball.refresh()
                     assertSame(content, ball.view)

@@ -30,11 +30,29 @@ or the user's voice preference can request dictation. See
 [QuickAskActivity](../app/src/main/kotlin/io/github/bytejuno/thetacore/entry/QuickAskActivity.kt)
 and [ChatRouteSurface](../app/src/main/kotlin/io/github/bytejuno/thetacore/chat/ChatRouteSurface.kt).
 
-The floating ball supports 36, 48 and 60 dp diameters with a minimum 48 dp touch
-target, 35–100% opacity, and a tap action that opens the menu, asks a question or
-invokes a preset. The default is a 48 dp ball at full opacity with a menu.
-The preview and overlay share the solid-color startup mascot. A missing preset falls
-back to the menu. The overlay hides during recovery or when overlay access is lost.
+## Floating ball
+
+The settings preview and ball share a transparent Theta mascot. Choose 36, 48 or
+60 dp and 35–100% opacity. The touch target stays at least 48 dp while the mascot
+moves. Turn off motion in settings to keep it still. Power saving and disabled
+system animations also pause the mascot.
+
+- Tap to open the menu by default. You can assign a question, screenshot or preset
+  instead. A missing preset falls back to the menu.
+- Double-tap to return to chat. Current requests take priority, followed by active
+  executions and background monitors.
+- Hold and slide toward a wheel action, then release to choose. Slide back to the
+  center to cancel. Release without sliding to keep the wheel open for eight seconds.
+  Tight spaces and large text use a scrollable list. The wheel offers new chat,
+  screenshot, ask, pinned workflow, switch chat, stop task, hide today and settings
+  when available. Stop only applies to the execution shown when the wheel opened.
+- Drag to either edge to dock. Drop on the bottom × to hide until tomorrow or use
+  **Show now** in settings to bring the ball back sooner.
+
+After ten seconds the ball dims to 60% of its usual opacity by default. Set idle
+opacity to 100% to skip dimming. Optional half-tuck starts after 30 seconds and
+reverses on touch. The ball steps aside during screen capture, quick chat, task
+progress overlays and recovery, and disappears when overlay access is lost.
 
 ## Vendor assistant integration
 

@@ -29,12 +29,12 @@ import androidx.compose.ui.res.painterResource
 import io.github.bytejuno.thetacore.R
 
 internal const val THETA_MASCOT_CYCLE_MS = 2200
-private const val THETA_HOP_DURATION_MS = 600f
-private const val THETA_MID_BLINK_START_MS = 1360f
-private const val THETA_MID_BLINK_DURATION_MS = 200f
+internal const val THETA_HOP_DURATION_MS = 600f
+internal const val THETA_MID_BLINK_START_MS = 1360f
+internal const val THETA_MID_BLINK_DURATION_MS = 200f
 
-private val ThetaMascotBlue = Color(0xFF2554C7)
-private val ThetaMascotBulb = Color(0xFFFFC94D)
+internal val ThetaMascotBlue = Color(0xFF2554C7)
+internal val ThetaMascotBulb = Color(0xFFFFC94D)
 
 internal data class ThetaMascotPose(
     val translateY: Float = 0f,
@@ -130,7 +130,7 @@ internal fun thetaMascotPose(cycleTimeMs: Float, amplitude: Float = 1f): ThetaMa
     )
 }
 
-private fun buildThetaMascotBodyPath(): Path = Path().apply {
+internal fun buildThetaMascotBodyPath(): Path = Path().apply {
     moveTo(4f, 57f)
     cubicTo(4f, 38f, 20f, 23f, 40f, 23f)
     cubicTo(60f, 23f, 76f, 38f, 76f, 57f)

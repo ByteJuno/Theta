@@ -3,7 +3,7 @@
     <string name="ball_options">悬浮球外观与操作</string>
     <string name="ball_customize">自定义悬浮球</string>
     <string name="ball_tap">单击操作</string>
-    <string name="ball_long">长按始终展开菜单，拖动可贴边。</string>
+    <string name="ball_long">长按滑动选择，原地松手保留轮盘。</string>
     <string name="ball_menu">展开菜单</string>
     <string name="ball_small">小号</string>
     <string name="ball_regular">标准</string>
@@ -18,4 +18,24 @@
     <string name="ball_prefs_summary">%1$s · %2$s · %3$d%%</string>
     <string name="ball_empty">请先添加快捷工作流</string>
     <string name="ball_save">保存</string>
+    <string name="ball_double">双击回到对话，拖到底部 × 隐藏至明天。</string>
+    <string name="ball_new">新对话</string>
+    <string name="ball_ask">问一句</string>
+    <string name="ball_shot">截图提问</string>
+    <string name="ball_open">打开会话</string>
+    <string name="ball_stop">停止任务</string>
+    <string name="ball_switch">切换会话</string>
+    <string name="ball_prefs">设置</string>
+    <string name="ball_later">今天隐藏</string>
+    <string name="ball_resume">立即显示</string>
+    <string name="ball_asleep">已隐藏至明天</string>
+    <string name="ball_dismiss">松手隐藏至明天</string>
+    <string name="ball_idle">闲置不透明度 %1$d%%</string>
+    <string name="ball_idle_hint">静置 10 秒后，悬浮球降至平时不透明度的这个比例。</string>
+    <string name="ball_tuck">静置 30 秒后半藏到屏幕边缘</string>
+    <string name="ball_untitled">未命名会话</string>
+    <string name="ball_changed">任务已变更，请重新展开轮盘。</string>
+    <string name="ball_more">显示更多</string>
+    <string name="ball_pinned">置顶工作流</string>
+    <string name="ball_animated">小机器人动效</string>
 </resources>
