@@ -23,6 +23,7 @@ internal class SubagentReports(
     val preferences: StateFlow<SubagentPreferences>? = null,
     val settings: (() -> Unit)? = null,
     val sendNote: ((String, String, Int, String) -> Boolean)? = null,
+    val sendLiveNote: ((String, String, Int, String) -> Boolean)? = null,
 )
 
 internal fun InvocationRecord.hasSubagentReceipt(session: String) =
@@ -58,6 +59,11 @@ internal suspend fun subagentHistory(session: String, record: InvocationRecord,
         val task = if (batch.isNullOrEmpty()) args else batch.getOrNull(i) as? JsonObject
         val metrics = result["activity"] as? JsonObject
         Subtask(prompt = task?.text("prompt").orEmpty().take(8192), stage = phase,
+            liveNote = when (metrics?.text("liveNote")) {
+                "SUBMITTED" -> LiveNoteState.SUBMITTED
+                "DISCARDED" -> LiveNoteState.DISCARDED
+                else -> null
+            },
             supplement = when (metrics?.text("supplement")) {
                 "INCLUDED" -> SupplementState.INCLUDED
                 "DISCARDED" -> SupplementState.DISCARDED

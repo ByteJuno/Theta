@@ -14,6 +14,11 @@ internal class DelegationBatch(val session: String, val call: String, val tracke
     private class Inbox(var note: String? = null, var closed: Boolean = false)
     private val inboxes = arrayOfNulls<Inbox>(trackers.size)
 
+    fun offerLive(index: Int, text: String): Boolean {
+        if (!attended || index in stopped || workers[index]?.isActive != true) return false
+        return trackers.getOrNull(index)?.offerLiveNote(text) == true
+    }
+
     fun offer(index: Int, note: String): Boolean {
         synchronized(inboxes) {
             val inbox = inboxes.getOrNull(index) ?: return false
@@ -50,7 +55,10 @@ internal class DelegationBatch(val session: String, val call: String, val tracke
         val tracker = trackers[index]
         val worker = async(start = CoroutineStart.LAZY) {
             synchronized(inboxes) { inboxes[index] = Inbox() }
-            if (attended) tracker.noteAvailable()
+            if (attended) {
+                tracker.noteAvailable()
+                tracker.enableLiveNote()
+            }
             try { execute() } finally {
                 val accepted = synchronized(inboxes) {
                     val hasNote = inboxes[index]?.note != null

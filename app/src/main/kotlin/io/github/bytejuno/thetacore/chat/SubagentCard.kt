@@ -202,7 +202,7 @@ internal fun SubagentTaskRow(number: Int, row: Subtask, stop: (() -> Unit)?,
                 Text(builtinTitleForKey(tool)?.let { strings.get(it) } ?: tool, style = MaterialTheme.typography.bodyMedium,
                     color = colors.primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            SupplementControl(row, sendNote)
+            key(row.stage) { SupplementControl(row, sendNote) }
             if (row.active && stop != null) ThetaTextButton(onClick = stop) {
                 Text(strings.get(R.string.subagents_stop_one), color = colors.error)
             }
@@ -251,22 +251,30 @@ internal fun SubagentTaskRow(number: Int, row: Subtask, stop: (() -> Unit)?,
 private fun SupplementControl(row: Subtask, send: ((String) -> Boolean)?) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
-    val status = when (row.supplement) {
-        null -> return
+    val queuedStatus = when (row.supplement) {
+        null -> null
         SupplementState.INCLUDED -> R.string.child_note_included
         SupplementState.DISCARDED -> R.string.child_note_discarded
         SupplementState.QUEUED -> R.string.child_note_pending
         SupplementState.AVAILABLE -> null
     }
-    if (status != null) {
+    val liveStatus = when (row.liveNote) {
+        LiveNoteState.WAITING -> R.string.live_note_waiting
+        LiveNoteState.SUBMITTED -> R.string.live_note_submitted
+        LiveNoteState.DISCARDED -> R.string.live_note_discarded
+        else -> null
+    }
+    for (status in listOfNotNull(queuedStatus, liveStatus)) {
         Text(strings.get(status), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-    } else if (send != null && row.stage == TaskStage.QUEUED) {
+    }
+    val live = row.stage == TaskStage.RUNNING && row.liveNote == LiveNoteState.AVAILABLE
+    if (send != null && (live || row.stage == TaskStage.QUEUED && row.supplement == SupplementState.AVAILABLE)) {
         var editing by remember { mutableStateOf(false) }
         var note by remember { mutableStateOf("") }
         var attempted by remember { mutableStateOf<Boolean?>(null) }
-        if (!editing) ThetaTextButton({ editing = true }) { Text(strings.get(R.string.child_note_open)) }
+        if (!editing) ThetaTextButton({ editing = true }) { Text(strings.get(if (live) R.string.live_note_open else R.string.child_note_open)) }
         else Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(strings.get(R.string.child_note_hint, SUBAGENT_NOTE_LIMIT),
+            Text(strings.get(if (live) R.string.live_note_hint else R.string.child_note_hint, SUBAGENT_NOTE_LIMIT),
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             ThetaTextField(note, { if (it.length <= SUBAGENT_NOTE_LIMIT) note = it }, Modifier.fillMaxWidth(),
                 enabled = attempted == null, maxLines = 4)
@@ -275,7 +283,11 @@ private fun SupplementControl(row: Subtask, send: ((String) -> Boolean)?) {
                     Text(strings.get(R.string.child_note_send))
                 }
                 ThetaTextButton({ editing = false; note = "" }) { Text(strings.get(R.string.cancel)) }
-            } else Text(strings.get(if (attempted == true) R.string.child_note_pending else R.string.child_note_rejected),
+            } else Text(strings.get(when {
+                attempted != true -> if (live) R.string.live_note_rejected else R.string.child_note_rejected
+                live -> R.string.live_note_waiting
+                else -> R.string.child_note_pending
+            }),
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
     }

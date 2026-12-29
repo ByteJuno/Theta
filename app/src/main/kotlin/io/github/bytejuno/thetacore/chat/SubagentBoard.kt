@@ -108,7 +108,8 @@ internal fun SubagentBoard(session: String, records: Map<String, InvocationRecor
                             SubagentTaskRow(index + 1, row, reports.stop?.let { cancel ->
                                 { stopFailed = !cancel(session, call, index) }
                             }, resume?.takeUnless { busy.any { it.childId == row.childId } }, inspect,
-                                sendNote = reports.sendNote?.takeIf { enabled }?.let { send ->
+                                sendNote = (if (row.stage == TaskStage.RUNNING) reports.sendLiveNote else reports.sendNote)
+                                    ?.takeIf { enabled }?.let { send ->
                                     { note -> send(session, call, index + 1, note) }
                                 })
                             if (row.active && stopFailed) Text(strings.get(R.string.subagents_stop_failed),

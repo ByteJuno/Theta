@@ -1,6 +1,13 @@
 package io.github.bytejuno.thetacore.subagent
 
 import io.github.bytejuno.thetacore.agent.run.ToolCallAncestry
+import io.github.bytejuno.thetacore.agent.run.AgentRunHooks
+import io.github.bytejuno.thetacore.agent.run.MemoryRunJournal
+import io.github.bytejuno.thetacore.agent.run.RunIdentity
+import io.github.bytejuno.thetacore.agent.protocol.chatRequest
+import io.github.bytejuno.thetacore.agent.protocol.ModelExecutionMode
+import io.github.bytejuno.thetacore.agent.protocol.ContentPart
+import io.github.bytejuno.thetacore.agent.protocol.Role
 import io.github.bytejuno.thetacore.plugin.HostSubagentRunTool
 import io.github.bytejuno.thetacore.provider.*
 import io.github.bytejuno.thetacore.sdk.*
@@ -28,6 +35,69 @@ class BuiltinSubagentsTest {
     private val task = subagentTask("draft")
     private val policy = SubagentPreferences(model = secondary, reasoning = "medium", parallel = 2, steps = 8)
     private fun runtime() = BuiltinSubagents(policy, {}) { sampleCatalog }
+
+    @Test fun liveBoardNoteSurvivesPreparationButNotSubmissionAndNeverChangesScope() = runBlocking<Unit> {
+        val runtime = runtime()
+        val identity = RunIdentity("chain", "child", "run", unattended = true)
+        val ready = CompletableDeferred<Unit>()
+        val proceed = CompletableDeferred<Unit>()
+        val job = async {
+            runtime.run("batch", "home", listOf(task)) {
+                bind("child", "run")
+                val hook = hooks(AgentRunHooks.NONE)
+                val log = journal(MemoryRunJournal())
+                val initial = chatRequest("model") { system = "unchanged" }
+                assertSame(initial, hook.beforeModelRequest(identity, 0, initial))
+                ready.complete(Unit)
+                proceed.await()
+                log.submitted(initial.requestId, "target", ModelExecutionMode.GENERATION_ONLY)
+                assertEquals(LiveNoteState.WAITING, snapshot().liveNote)
+                assertSame(initial, hook.beforeModelRequest(identity.copy(runId = "wrong"), 1, initial))
+                val draft = hook.beforeModelRequest(identity, 1, chatRequest("model"))
+                val rebuilt = chatRequest("model") { system = "unchanged" }
+                val outgoing = hook.beforeModelRequest(identity, 1, rebuilt)
+                assertEquals(draft.messages, outgoing.messages)
+                assertEquals(Role.USER, outgoing.messages.single().role)
+                assertTrue((outgoing.messages.single().parts.single() as ContentPart.Text).text.endsWith("check dates"))
+                assertEquals(rebuilt.system, outgoing.system)
+                assertSame(rebuilt.tools, outgoing.tools)
+                assertTrue(rebuilt.messages.isEmpty())
+                log.submitted(outgoing.requestId, "target", ModelExecutionMode.GENERATION_ONLY)
+                assertEquals(LiveNoteState.SUBMITTED, snapshot().liveNote)
+                assertSame(initial, hook.beforeModelRequest(identity, 2, initial))
+                result("done")
+            }
+        }
+        withTimeout(5000) { ready.await() }
+        assertFalse(runtime.offerLiveNote("other", "batch", 1, "no"))
+        assertFalse(runtime.offerLiveNote("home", "batch", 2, "no"))
+        assertFalse(runtime.offerLiveNote("home", "batch", 1, "x".repeat(SUBAGENT_NOTE_LIMIT + 1)))
+        assertFalse(runtime.offerNote("home", "batch", 1, "queue is closed"))
+        val accepted = List(8) { async(Dispatchers.Default) { runtime.offerLiveNote("home", "batch", 1, "check dates") } }.awaitAll()
+        assertEquals(1, accepted.count { it })
+        assertFalse(runtime.manage("home", "status", "batch", 1).structured.toString().contains("check dates"))
+        proceed.complete(Unit)
+        job.await()
+        assertEquals(LiveNoteState.SUBMITTED, runtime.batches("home").getValue("batch").single().liveNote)
+        assertFalse(runtime.offerLiveNote("home", "batch", 1, "late"))
+    }
+
+    @Test fun unattendedAndFinishedWorkersCannotReceiveLiveNotes() = runBlocking<Unit> {
+        val runtime = runtime()
+        for (attended in listOf(false, true)) {
+            val call = "batch-$attended"
+            runtime.runResumable(call, "home", listOf(task), listOf(null), attended = attended) { _, _ ->
+                bind("child", "run")
+                hooks(AgentRunHooks.NONE).beforeModelRequest(RunIdentity("chain", "child", "run", true), 0, chatRequest("m"))
+                val activity = lastActivity
+                assertEquals(attended, runtime.offerLiveNote("home", call, 1, "note"))
+                assertEquals(activity, lastActivity)
+                result("done")
+            }
+            val row = runtime.batches("home").getValue(call).single()
+            assertEquals(if (attended) LiveNoteState.DISCARDED else null, row.liveNote)
+        }
+    }
 
     private fun bridgeFor(execute: suspend (SubagentTaskRequest) -> SubagentRunResult) =
         object : SessionBridge {
