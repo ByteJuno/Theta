@@ -15,7 +15,7 @@ import kotlinx.serialization.json.JsonObject
 
 internal fun ActivityKind.permission(): String? = when {
     this == ActivityKind.LOCATION -> Manifest.permission.ACCESS_COARSE_LOCATION
-    isUsage -> null
+    isUsage || this == ActivityKind.ENVIRONMENT -> null
     else -> "android.permission.health." + checkNotNull(healthPermission)
 }
 
@@ -24,6 +24,7 @@ internal class AndroidActivityStore(private val app: Context) : ActivityStore {
 
     @Suppress("DEPRECATION")
     fun granted(kind: ActivityKind): Boolean {
+        if (kind == ActivityKind.ENVIRONMENT) return true
         if (kind.isUsage) {
             return app.getSystemService(AppOpsManager::class.java)?.unsafeCheckOpNoThrow(
                 AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), app.packageName) == AppOpsManager.MODE_ALLOWED
@@ -41,6 +42,7 @@ internal class AndroidActivityStore(private val app: Context) : ActivityStore {
     override suspend fun read(query: ActivityQuery, start: Long, end: Long): JsonObject {
         check(allowed(query.kind))
         return when {
+            query.kind == ActivityKind.ENVIRONMENT -> readEnvironment(app)
             query.kind.isUsage -> {
                 val manager = checkNotNull(app.getSystemService(UsageStatsManager::class.java))
                 // Look back to account for an app already visible when the requested window began.

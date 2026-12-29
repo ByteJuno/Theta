@@ -55,10 +55,27 @@ internal fun RecognitionFields(config: OpenAiVoiceConfig, enabled: Boolean, chan
         }
         SettingsCardDivider()
         SettingsSwitchRow(title = strings.get(R.string.file_voice_review), subtitle = strings.get(R.string.file_voice_review_hint),
-            checked = config.reviewTranscript, enabled = enabled, onCheckedChange = { change(config.copy(reviewTranscript = it)) })
+            checked = config.reviewTranscript, enabled = enabled, onCheckedChange = { change(config.copy(
+                reviewTranscript = it, assistantSilenceMs = if (it) 0 else config.assistantSilenceMs)) })
         SettingsCardDivider()
         SettingsSwitchRow(title = strings.get(R.string.live_silence), subtitle = strings.get(R.string.live_silence_hint),
             checked = config.stopOnSilence, enabled = enabled, onCheckedChange = { change(config.copy(stopOnSilence = it)) })
+        if (config.asrEngine.realtime) {
+            SettingsCardDivider()
+            Column(Modifier.fillMaxWidth().padding(horizontal = inset, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(strings.get(R.string.live_assistant_send), style = MaterialTheme.typography.titleSmall)
+                SettingsHintText(strings.get(R.string.live_assistant_send_hint))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (ms in assistantPauseOptions) {
+                        val label = if (ms == 0) strings.get(R.string.live_assistant_off) else
+                            strings.get(R.string.live_assistant_duration, java.text.NumberFormat.getNumberInstance().format(ms / 1000.0))
+                        ThetaFilterChip(config.pauseSendMs == ms, { change(config.copy(assistantSilenceMs = ms)) },
+                            label, enabled = enabled && !config.reviewTranscript)
+                    }
+                }
+            }
+        }
         if (config.asrEngine == VoiceEngineMode.QWEN_FLASH) {
             SettingsCardDivider()
             SettingsSwitchRow(title = strings.get(R.string.dictation_numbers), subtitle = strings.get(R.string.dictation_numbers_hint),

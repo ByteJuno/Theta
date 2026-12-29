@@ -141,6 +141,8 @@ internal class LiveDictation(
         }
     }
 
+    override val endedOnPause get() = input.endedOnPause
+    override fun useAssistantPause(ms: Int) = input.useAssistantPause(ms)
     override fun stop() = input.stop()
     override fun close() {
         scope.cancel()

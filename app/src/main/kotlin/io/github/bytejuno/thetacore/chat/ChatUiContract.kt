@@ -76,6 +76,7 @@ internal data class ChatUiActions(
     val exportSession: (String) -> Unit = {},
     val searchSessions: (String) -> Unit = {},
     val appendSpeech: (String) -> Unit = {},
+    val prepareAssistantSpeech: () -> ((String) -> Boolean)? = { null },
     val devicePermissions: () -> Unit = {},
     val personas: () -> Unit = {},
     val characters: (() -> Unit)? = null,

@@ -23,6 +23,7 @@ import java.nio.file.attribute.PosixFilePermission
 import java.nio.file.attribute.PosixFilePermissions
 import java.security.MessageDigest
 import java.util.zip.GZIPInputStream
+import org.tukaani.xz.XZInputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,6 +52,7 @@ internal data class LinuxEnvironmentProfile(
     val defaultArchiveUrl: String,
     val defaultSha256: String? = null,
     val licenseNotice: String,
+    val archiveDirectory: String? = null,
 )
 
 internal val DEFAULT_LINUX_PROFILES: List<LinuxEnvironmentProfile> = listOf(
@@ -67,6 +69,14 @@ internal val DEFAULT_LINUX_PROFILES: List<LinuxEnvironmentProfile> = listOf(
         defaultArchiveUrl = "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.5-base-arm64.tar.gz",
         defaultSha256 = "a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f05914f2",
         licenseNotice = "Ubuntu userland packages (GPL / MIT and other licenses); downloaded on demand as independent runtime files.",
+    ),
+    LinuxEnvironmentProfile(
+        id = "debian-trixie",
+        displayName = "Debian 13 Trixie · ARM64",
+        defaultArchiveUrl = "https://github.com/termux/proot-distro/releases/download/v4.29.0/debian-trixie-aarch64-pd-v4.29.0.tar.xz",
+        defaultSha256 = "3834a11cbc6496935760bdc20cca7e2c25724d0cd8f5e4926da8fd5ca1857918",
+        licenseNotice = "Debian packages (GPL, MIT and other licenses), distributed by Termux proot-distro.",
+        archiveDirectory = "debian-trixie-aarch64",
     ),
 )
 
@@ -330,14 +340,21 @@ internal class LinuxEnvironmentManager(
                 }
                 mutableState.value = mutableState.value.copy(progressMessage = "Extracting $cleanProfile…")
                 stagingRoot.mkdirs()
-                extractTarArchive(stagingFile, stagingRoot)
+                // Mirrors must carry the exact pinned digest to use the same archive layout.
+                val layout = DEFAULT_LINUX_PROFILES.firstOrNull {
+                    it.defaultSha256?.equals(checksum, ignoreCase = true) == true
+                }
+                extractTarArchive(stagingFile, stagingRoot, layout?.archiveDirectory)
+                if (layout?.archiveDirectory != null &&
+                    !Files.isRegularFile(safeArchivePath(stagingRoot.toPath().toRealPath(), "usr/bin/apt-get"), NOFOLLOW_LINKS)
+                ) throw IOException("Incomplete Debian archive")
                 prepareRootfs(stagingRoot)
                 mutateRootfs {
                     deleteInstalledRootfs()
                     if (!stagingRoot.renameTo(rootfsDir)) {
                         Files.move(stagingRoot.toPath(), rootfsDir.toPath())
                     }
-                    writeMetadata(cleanProfile, cleanUrl)
+                    writeMetadata(preset?.id ?: cleanProfile, cleanUrl)
                 }
             }
             val installedState = loadInitialState().copy(
@@ -472,12 +489,13 @@ internal class LinuxEnvironmentManager(
         }
 
         /**
-         * Pure-JVM TAR / TAR.GZ extractor (USTAR + POSIX) with zero third-party dependencies.
+         * Streaming TAR extractor for plain, gzip and XZ input (USTAR + POSIX).
          * Safely rejects path traversal entries (`..`) outside [destDir].
          */
         internal fun extractTarArchive(
             archiveFile: File,
             destDir: File,
+            archiveDirectory: String? = null,
             linkCreator: (Path, Path) -> Unit = { destination, source -> Files.createLink(destination, source) },
         ) {
             Files.createDirectories(destDir.toPath())
@@ -485,10 +503,16 @@ internal class LinuxEnvironmentManager(
             val hardLinks = linkedMapOf<Path, String>()
             val directoryModes = linkedMapOf<Path, Long>()
             BufferedInputStream(FileInputStream(archiveFile)).use { raw ->
-                raw.mark(2)
-                val gzip = raw.read() == 0x1F && raw.read() == 0x8B
+                raw.mark(6)
+                val magic = ByteArray(6)
+                val count = readFully(raw, magic)
                 raw.reset()
-                (if (gzip) GZIPInputStream(raw) else raw).use { stream ->
+                val input = when {
+                    count >= 2 && magic[0] == 0x1f.toByte() && magic[1] == 0x8b.toByte() -> GZIPInputStream(raw)
+                    magic.contentEquals(org.tukaani.xz.XZ.HEADER_MAGIC) -> XZInputStream(raw, 96 * 1024)
+                    else -> raw
+                }
+                input.use { stream ->
                     val header = ByteArray(512)
                     var longName: String? = null
                     var longLink: String? = null
@@ -520,7 +544,8 @@ internal class LinuxEnvironmentManager(
                         val pax = globalPax + localPax
                         val rawName = parseTarString(header, 0, 100)
                         val prefix = parseTarString(header, 345, 155)
-                        val name = pax["path"] ?: longName ?: if (prefix.isEmpty()) rawName else "$prefix/$rawName"
+                        val fullName = pax["path"] ?: longName ?: if (prefix.isEmpty()) rawName else "$prefix/$rawName"
+                        val name = archiveRelativePath(fullName, archiveDirectory)
                         val link = pax["linkpath"] ?: longLink ?: parseTarString(header, 157, 100)
                         val size = pax["size"]?.let { it.toLongOrNull() ?: throw IOException("Invalid PAX size") } ?: headerSize
                         if (size < 0) throw IOException("Negative TAR size")
@@ -557,15 +582,29 @@ internal class LinuxEnvironmentManager(
                                     skipBytes(stream, size)
                                 }
                                 '1' -> {
-                                    safeArchivePath(root, link)
+                                    val relativeLink = archiveRelativePath(link, archiveDirectory)
+                                    safeArchivePath(root, relativeLink)
                                     Files.deleteIfExists(target)
-                                    hardLinks[target] = link
+                                    hardLinks[target] = relativeLink
                                     skipBytes(stream, size)
                                 }
                                 else -> skipBytes(stream, size) // Device nodes are supplied by bind mounts.
                             }
                         }
                         skipTarPadding(stream, size)
+                    }
+                    // Validate the XZ footer even if the TAR end marker precedes the last block.
+                    if (stream is XZInputStream) {
+                        val padding = ByteArray(8192)
+                        var total = 0
+                        while (true) {
+                            val n = stream.read(padding)
+                            if (n < 0) break
+                            total += n
+                            if (total > 1024 * 1024 || (0 until n).any { padding[it] != 0.toByte() }) {
+                                throw IOException("Invalid trailing TAR data")
+                            }
+                        }
                     }
                 }
             }
@@ -621,6 +660,15 @@ internal class LinuxEnvironmentManager(
             } else if (source.toFile().canExecute()) {
                 destination.toFile().setExecutable(true, false)
             }
+        }
+
+        private fun archiveRelativePath(name: String, directory: String?): String {
+            if (directory == null) return name
+            if (name == directory || name == "$directory/") return "."
+            if (!name.startsWith("$directory/")) throw IOException("Unexpected top-level TAR entry")
+            val relative = name.removePrefix("$directory/")
+            if (".." in relative.split('/')) throw IOException("Invalid nested TAR entry")
+            return relative
         }
 
         private fun safeArchivePath(root: Path, name: String): Path {

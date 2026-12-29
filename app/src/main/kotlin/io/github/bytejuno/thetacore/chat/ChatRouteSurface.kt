@@ -149,31 +149,13 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         operating = true
         scope.launch { try { block() } finally { operating = false } }
     }
-    val actions = ChatUiActions(
-        newSession = { navOperation { owner.newSession().join() } },
-        selectSession = { id -> navOperation { owner.select(id).join() } },
-        taskArchive = owner::taskArchivePage,
-        promoteArchivedSession = { id -> navOperation { owner.promoteArchivedSession(id).join() } },
-        followUpArchivedSession = { id -> navOperation { owner.followUpArchivedSession(id).join() } },
-        deleteArchivedSession = { id -> navOperation { owner.deleteArchivedSession(id).join() } },
-        deleteSession = { id -> navOperation { owner.deleteSession(id).join() } },
-        deleteSessions = { ids -> navOperation { owner.deleteSessions(ids).join() } },
-        pinSessions = { ids, pinned -> navOperation { owner.sessions.pinSessions(ids, pinned).join() } },
-        moreSessions = { owner.sessions.more() }, older = { owner.older() }, latest = { owner.latest() },
-        deleteReplies = { if (state.sessionId == owner.state.value.sessionId) owner.deleteReplies(it) },
-        olderReplies = { owner.olderReplies() }, continueSavedStep = { tailAnchorToken++; launchTask { owner.continueSavedStep() } },
-        edit = { text ->
-            if (!composer.transferring && liveComposer()) composer.edit(text)
-        }, removeImage = { id -> if (!draftLocked() && liveComposer()) {
-            composer.images = composer.images.filterNot { it.localId == id }; composer.error = null
-        } },
-        gallery = { if (!draftLocked() && liveComposer()) gallery() }, camera = { if (!draftLocked() && liveComposer()) camera() },
-        send = { if (!locked() && state.sessionId != null && liveComposer()) {
+    fun sendComposer(allowSlash: Boolean) {
+        if (!locked() && state.sessionId != null && liveComposer()) {
             val text = composer.input
-            val screenModel = screenOverride(text)
+            val screenModel = if (allowSlash) screenOverride(text) else null
             val useScreenModel = screenModel != null
             val sendRoute = if (screenModel != null) screenModel.catalog(modelState.catalog).quickRoute() else route
-            val slash = if (!useScreenModel && composer.images.isEmpty() && composer.documents.isEmpty()) {
+            val slash = if (allowSlash && !useScreenModel && composer.images.isEmpty() && composer.documents.isEmpty()) {
                 parseSlashInvocation(text, activeSlashCommands)
             } else null
             if (useScreenModel && sendRoute == null) {
@@ -210,7 +192,54 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
                 }
                 requestNotifications()
             }
-        } }, stop = { owner.stop(expectedExecutionId = state.executionId) }, plugins = onPlugins,
+        }
+    }
+    val currentQuick by rememberUpdatedState(quick)
+    fun prepareAssistantSpeech(): ((String) -> Boolean)? {
+        val id = quick?.assistantId ?: return null
+        val target = route ?: return null
+        val version = composer.textVersion
+        val accepted = state.acceptedMessages
+        fun ready(): Boolean {
+            val controls = currentQuick ?: return false
+            val model = models.state.value
+            val live = liveState()
+            return controls.assistantId == id && !controls.capturing && !controls.receiving && controls.retry == null &&
+                settings.navigation.current == null && !locked() && liveComposer() &&
+                !model.loading && model.catalog.quickRoute() == target &&
+                model.catalog.chatModelAccess() == ChatModelAccess.READY &&
+                canDeliverAssistantSpeech(id, accepted, version, live, composer)
+        }
+        if (!ready()) return null
+        return { text ->
+            if (text.isBlank() || text.length > 32_000 || !ready()) false else {
+                // Use the regular draft receipt so a rejected submission keeps the transcript for editing.
+                composer.edit(text)
+                sendComposer(allowSlash = false)
+                true
+            }
+        }
+    }
+    val actions = ChatUiActions(
+        newSession = { navOperation { owner.newSession().join() } },
+        selectSession = { id -> navOperation { owner.select(id).join() } },
+        taskArchive = owner::taskArchivePage,
+        promoteArchivedSession = { id -> navOperation { owner.promoteArchivedSession(id).join() } },
+        followUpArchivedSession = { id -> navOperation { owner.followUpArchivedSession(id).join() } },
+        deleteArchivedSession = { id -> navOperation { owner.deleteArchivedSession(id).join() } },
+        deleteSession = { id -> navOperation { owner.deleteSession(id).join() } },
+        deleteSessions = { ids -> navOperation { owner.deleteSessions(ids).join() } },
+        pinSessions = { ids, pinned -> navOperation { owner.sessions.pinSessions(ids, pinned).join() } },
+        moreSessions = { owner.sessions.more() }, older = { owner.older() }, latest = { owner.latest() },
+        deleteReplies = { if (state.sessionId == owner.state.value.sessionId) owner.deleteReplies(it) },
+        olderReplies = { owner.olderReplies() }, continueSavedStep = { tailAnchorToken++; launchTask { owner.continueSavedStep() } },
+        edit = { text ->
+            if (!composer.transferring && liveComposer()) composer.edit(text)
+        }, removeImage = { id -> if (!draftLocked() && liveComposer()) {
+            composer.images = composer.images.filterNot { it.localId == id }; composer.error = null
+        } },
+        gallery = { if (!draftLocked() && liveComposer()) gallery() }, camera = { if (!draftLocked() && liveComposer()) camera() },
+        send = { sendComposer(allowSlash = true) }, stop = { owner.stop(expectedExecutionId = state.executionId) }, plugins = onPlugins,
         settings = { settings.open(SettingsDestination.HOME) }, providers = { settings.open(SettingsDestination.PROVIDERS) },
         devicePermissions = { settings.open(SettingsDestination.DEVICE_PERMISSIONS) },
         personas = { settings.open(SettingsDestination.PERSONAS) },
@@ -350,6 +379,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         assignSessionGroup = { ids, group -> navOperation { owner.sessions.assignSessionGroup(ids, group).join() } },
         pinSession = { id, pinned -> navOperation { owner.sessions.pin(id, pinned).join() } },
         exportSession = exportSession, searchSessions = { owner.sessions.search(it) },
+        prepareAssistantSpeech = ::prepareAssistantSpeech,
         appendSpeech = { words ->
             val id = state.sessionId
             if (id != null && !draftLocked() && liveComposer()) {
@@ -524,3 +554,15 @@ internal fun backFromSettings(
     if (previous == SettingsDestination.PROVIDERS) onProvidersClosed()
     if (settings.navigation.current == null) onChatReturned()
 }
+
+internal fun canDeliverAssistantSpeech(
+    assistantId: String,
+    accepted: Long,
+    textVersion: String,
+    live: ChatState,
+    draft: ChatComposerDraft,
+): Boolean = live.sessionId == assistantId && live.acceptedMessages == accepted &&
+    !live.active && !live.pending && !live.loading && live.queued == null && live.recovery == null &&
+    live.toolInputs.isEmpty() && live.checkpoint == null && !draft.importing &&
+    draft.textVersion == textVersion && draft.input.isEmpty() &&
+    draft.images.isEmpty() && draft.documents.isEmpty()

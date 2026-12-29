@@ -155,6 +155,7 @@ dependencies {
     implementation(project(":sdk"))
     implementation(project(":agent-core"))
     implementation(libs.androidx.sqlite.framework)
+    implementation("org.tukaani:xz:1.10") // XZ for Java, 0BSD. Stream Debian archives with bounded decoder memory.
     // Local JVM tests need the desktop JNI loader, not the Android AAR selected by AGP.
     testImplementation(libs.androidx.sqlite.bundled.jvm)
     compileOnly("io.github.libxposed:api:102.0.0")

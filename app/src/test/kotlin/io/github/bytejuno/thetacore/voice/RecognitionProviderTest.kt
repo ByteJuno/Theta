@@ -137,6 +137,21 @@ class RecognitionProviderTest {
         assertNull(drafts.current.replacement())
     }
 
+    @Test fun assistantPauseIsOptInScopedToLiveRecognitionAndDisabledByReview() {
+        val live = defaultInputConfig(VoiceEngineMode.QWEN_REALTIME)
+        assertEquals(0, live.pauseSendMs)
+        assertEquals(0, live.copy(assistantSilenceMs = 42).normalized().assistantSilenceMs)
+        assertEquals(0, live.copy(assistantSilenceMs = 2000, reviewTranscript = true).normalized().assistantSilenceMs)
+        assertEquals(0, qwen.copy(assistantSilenceMs = 1500).normalized().assistantSilenceMs)
+        val dir = temp.newFolder()
+        val store = OpenAiVoiceConfigStore(dir, cipher).apply { refresh() }
+        store.save(input, live.copy(assistantSilenceMs = 3000), "test")
+        store.save(input, qwen, "other")
+        val profiles = OpenAiVoiceConfigStore(dir, cipher).apply { refresh() }.state.value
+        assertEquals(0, profiles.input.config.pauseSendMs)
+        assertEquals(3000, profiles.inputProfiles[VoiceEngineMode.QWEN_REALTIME]?.config?.pauseSendMs)
+    }
+
     @Test fun deepSeekPostsOnlyAudioAndKeepsSilencePreferencePerEngine() = runBlocking {
         val config = defaultInputConfig(VoiceEngineMode.DEEPSEEK).copy(stopOnSilence = true)
         val dir = temp.newFolder()

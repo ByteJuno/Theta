@@ -40,7 +40,7 @@
     <string name="host_cap_linux_ubuntu_license">GPL / MIT and other package licenses · independent on-demand download</string>
     <string name="host_cap_linux_custom_url_toggle">Custom archive URL</string>
     <string name="host_cap_linux_tools">Detected tools: %1$s</string>
-    <string name="host_cap_linux_url_label">Rootfs archive URL (.tar.gz / .tar)</string>
+    <string name="host_cap_linux_url_label">Rootfs archive URL (.tar.xz / .tar.gz / .tar)</string>
     <string name="host_cap_linux_install">Install Linux</string>
     <string name="host_cap_linux_reinstall">Reinstall</string>
     <string name="host_cap_linux_remove">Remove environment</string>

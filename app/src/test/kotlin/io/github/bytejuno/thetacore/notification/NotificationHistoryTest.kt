@@ -56,6 +56,38 @@ class NotificationHistoryTest {
         assertTrue(history.state.value.enabled)
     }
 
+    @Test fun dismissedSearchIsOptInAndNeverLeaksIntoOrdinaryReads() {
+        var granted = true
+        val history = NotificationHistory({ granted }, true)
+        history.record("before") { item(1) }
+        history.dismiss("before")
+        assertNull(history.recent(includeDismissed = true))
+        history.record("old") { item(2) }
+        history.retainDismissed(true)
+        history.dismiss("old")
+        history.record("new") { item(3) }
+        history.dismiss("new")
+        assertTrue(history.recent()!!.isEmpty())
+        fun found(now: Long = 100) = history.recent(includeDismissed = true, now = now)
+        assertEquals(listOf(item(3)), found())
+        assertTrue(found(8L * 86_400_000)!!.isEmpty())
+        history.record("new") { null }
+        assertTrue(found()!!.isEmpty())
+        history.record("swiped") { item(4) }
+        history.dismiss("swiped")
+        history.record("active") { item(5) }
+        history.retainDismissed(false)
+        assertEquals(listOf(item(5)), history.recent())
+        history.retainDismissed(true)
+        assertTrue(found()!!.isEmpty())
+        repeat(105) { i -> history.record("$i") { item(i) }; history.dismiss("$i") }
+        assertEquals(100, history.state.value.count)
+        granted = false
+        assertNull(found())
+        granted = true
+        assertTrue(found()!!.isEmpty())
+    }
+
     @Test fun failedEnableNeverGrantsAndFailedDisableStillRevokes() {
         var fail = true
         val history = NotificationHistory({ true }, persistEnabled = { if (fail) throw IOException() })

@@ -425,7 +425,7 @@ internal fun ChatComposerContent(
                 }
             }
             val dictation = key(state.sessionId) {
-                io.github.bytejuno.thetacore.voice.rememberDictation(speech.recognized)
+                io.github.bytejuno.thetacore.voice.rememberDictation(speech.recognized, actions.prepareAssistantSpeech)
             }
             LaunchedEffect(dictation, edit) {
                 if (!edit) dictation.close()

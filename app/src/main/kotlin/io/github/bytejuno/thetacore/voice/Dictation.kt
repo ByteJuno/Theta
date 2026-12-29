@@ -10,6 +10,8 @@ import androidx.compose.runtime.*
 import io.github.bytejuno.thetacore.R
 
 internal interface DictationBackend {
+    val endedOnPause: Boolean get() = false
+    fun useAssistantPause(ms: Int) = Unit
     fun start(partial: (String) -> Unit, finish: (String?, Int?) -> Unit)
     fun reportLevel(report: (Float) -> Unit) = Unit
     fun stop()
@@ -22,7 +24,13 @@ internal fun appendDictation(draft: String, result: String): String {
     return if (draft.isEmpty() || draft.last().isWhitespace()) draft + words else "$draft $words"
 }
 
-internal class Dictation(private val create: () -> DictationBackend, private val append: (String) -> Unit) {
+internal class AssistantPause(val ms: Int, val deliver: (String) -> Boolean)
+
+internal class Dictation(
+    private val create: () -> DictationBackend,
+    private val preparePause: () -> AssistantPause? = { null },
+    private val append: (String) -> Unit,
+) {
     private var backend: DictationBackend? = null
     var listening by mutableStateOf(false)
         private set
@@ -40,13 +48,16 @@ internal class Dictation(private val create: () -> DictationBackend, private val
         private set
     private var pending: String? = null
 
-    fun start(granted: Boolean, hold: Boolean = false) {
+    fun start(granted: Boolean, hold: Boolean = false, tapped: Boolean = false) {
         close()
         error = null
         if (!granted) { error = R.string.voice_permission; return }
         try {
             val current = create()
             backend = current
+            // Hold gestures, external wakeup requests and the settings trial cannot arm delivery.
+            val pause = if (tapped && !hold) preparePause() else null
+            pause?.let { current.useAssistantPause(it.ms) }
             listening = true
             holding = hold
             current.reportLevel { if (backend === current) speechLevel = it }
@@ -59,9 +70,12 @@ internal class Dictation(private val create: () -> DictationBackend, private val
                         current.close()
                         return@finished
                     }
+                    val automatic = !processing && current.endedOnPause
                     close()
                     error = failure
-                    if (failure == null && !result.isNullOrBlank()) append(result)
+                    if (failure == null && !result.isNullOrBlank()) {
+                        if (!automatic || pause?.deliver?.invoke(result) != true) append(result)
+                    }
                 }
             }
         } catch (failure: VoiceFailure) { fail(failure.resource) }
