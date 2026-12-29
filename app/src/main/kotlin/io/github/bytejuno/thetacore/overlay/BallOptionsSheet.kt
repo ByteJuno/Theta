@@ -187,6 +187,12 @@ internal fun BallOptionsSheet(initial: BallOptions, items: List<QuickWorkflowPre
                 ThetaSlider(draft.idleOpacity.toFloat(), { draft = draft.copy(idleOpacity = it.roundToInt()) },
                     Modifier.fillMaxWidth().semantics { contentDescription = idle }, valueRange = 30f..100f, steps = 13)
                 SettingsHintText(strings.get(R.string.ball_idle_hint))
+                val animated = strings.get(R.string.ball_animated)
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(animated, Modifier.weight(1f))
+                    ThetaSwitch(draft.animated, { draft = draft.copy(animated = it) },
+                        modifier = Modifier.semantics { contentDescription = animated })
+                }
                 val tuck = strings.get(R.string.ball_tuck)
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(tuck, Modifier.weight(1f))

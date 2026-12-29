@@ -37,4 +37,5 @@
     <string name="ball_changed">任务已变更，请重新展开轮盘。</string>
     <string name="ball_more">显示更多</string>
     <string name="ball_pinned">置顶工作流</string>
+    <string name="ball_animated">小机器人动效</string>
 </resources>

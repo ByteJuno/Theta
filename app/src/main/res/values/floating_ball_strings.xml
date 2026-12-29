@@ -37,4 +37,5 @@
     <string name="ball_changed">This task has changed. Open the wheel again.</string>
     <string name="ball_more">Show more</string>
     <string name="ball_pinned">Pinned</string>
+    <string name="ball_animated">Animate the mascot</string>
 </resources>

@@ -11,6 +11,8 @@ import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.LinearLayout
 import io.github.bytejuno.thetacore.entry.QuickEntryContract
+import io.github.bytejuno.thetacore.ui.theme.THETA_MASCOT_CYCLE_MS
+import io.github.bytejuno.thetacore.ui.theme.thetaMascotPose
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -130,7 +132,7 @@ class QuickBallWheelTest {
     }
 
     @Test fun directCaptureDoubleTapAndIdleRestoreAreExclusive() = withBall {
-        applyOptions(BallOptions(tap = BallOptions.CAPTURE, idleOpacity = 40))
+        applyOptions(BallOptions(tap = BallOptions.CAPTURE, idleOpacity = 40, tuck = true))
         advance(3550)
         val params = view!!.layoutParams as WindowManager.LayoutParams
         assertEquals(.40f, view!!.alpha, .02f)
@@ -204,6 +206,53 @@ class QuickBallWheelTest {
 
     @Test fun defaultWheel() = render(false, "default", 6)
     @Test fun minimalWheel() = render(true, "minimal", 5)
+    @Test fun animatedFaceHasNoBackdropAndKeepsItsTouchBounds() {
+        val palette = resolveOverlayThemePalette(app)
+        val prefs = QuickBallPreferences(app)
+        assertTrue(prefs.options().animated)
+        assertFalse(prefs.options().tuck)
+        prefs.saveOptions(BallOptions(animated = false))
+        assertFalse(prefs.options().animated)
+        val face = QuickBallFace(app)
+        face.bind(BallOptions(), palette)
+        val side = app.dp(48)
+        face.layout(0, 0, side, side)
+        val bitmap = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        fun sample(t: Float): IntArray {
+            bitmap.eraseColor(Color.TRANSPARENT)
+            face.drawPose(canvas, thetaMascotPose(t))
+            // Inside the former disk but clear of the moving antenna.
+            assertEquals(0, Color.alpha(bitmap.getPixel(side / 4, side / 7)))
+            assertEquals(0, Color.alpha(bitmap.getPixel(3 * side / 4, side / 7)))
+            assertEquals(0, Color.alpha(bitmap.getPixel(0, side / 2)))
+            assertEquals(0, Color.alpha(bitmap.getPixel(side / 2, side - 2)))
+            assertTrue(Color.alpha(bitmap.getPixel(side / 2, side * 2 / 3)) > 230)
+            return IntArray(side * side).also { bitmap.getPixels(it, 0, side, 0, 0, side, side) }
+        }
+        val rest = sample(0f)
+        assertFalse(rest.contentEquals(sample(228f)))
+        assertFalse(rest.contentEquals(sample(1430f)))
+        assertArrayEquals(rest, sample(THETA_MASCOT_CYCLE_MS.toFloat()))
+        face.bind(prefs.options(), palette)
+        bitmap.eraseColor(Color.TRANSPARENT)
+        face.draw(canvas)
+        assertArrayEquals(rest, IntArray(side * side).also { bitmap.getPixels(it, 0, side, 0, 0, side, side) })
+        assertEquals(side, face.width)
+        assertEquals(side, face.height)
+        val output = System.getenv("THETA_UI_EVIDENCE")
+        if (output != null) {
+            val dir = File(output, "frames").apply { mkdirs() }
+            for (i in 0 until THETA_MASCOT_CYCLE_MS / 20) {
+                sample(i * 20f)
+                File(dir, "face-" + i.toString().padStart(3, '0') + ".png").outputStream().use {
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+                }
+            }
+        }
+        bitmap.recycle()
+    }
+
     @Test fun rightHandedWheel() = render(false, "light")
     @Test @Config(qualifiers = "zh-w400dp-h800dp-night-xhdpi")
     fun leftHandedWheel() = render(true, "dark")

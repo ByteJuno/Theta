@@ -60,7 +60,8 @@ internal data class BallOptions(
     val opacity: Int = 100,
     val tap: String = MENU,
     val idleOpacity: Int = 70,
-    val tuck: Boolean = true,
+    val tuck: Boolean = false,
+    val animated: Boolean = true,
 ) {
     companion object {
         const val MENU = "menu"
@@ -148,11 +149,11 @@ internal class QuickBallPreferences(context: Context) {
     }
     fun options() = BallOptions(preferences.getInt("diameter", 48), preferences.getInt("opacity", 100),
         preferences.getString("tap", null) ?: BallOptions.MENU, preferences.getInt("idleOpacity", 70),
-        preferences.getBoolean("tuck", true))
+        preferences.getBoolean("tuck", false), preferences.getBoolean("animated", true))
     fun saveOptions(options: BallOptions) {
         preferences.edit().putInt("diameter", options.diameter).putInt("opacity", options.opacity)
             .putString("tap", options.tap).putInt("idleOpacity", options.idleOpacity)
-            .putBoolean("tuck", options.tuck).apply()
+            .putBoolean("tuck", options.tuck).putBoolean("animated", options.animated).apply()
     }
 }
 
