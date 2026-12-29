@@ -175,6 +175,7 @@ internal fun DevicePermissionsContent(status: DevicePermissionsStatus, checkStat
             if (show(DeviceSection.OPTIONAL)) {
                 DeviceAccessOverview(status.access, openAccess)
                 CalendarAccessCard()
+                PersonalAccessCard()
             }
             if (show(DeviceSection.BACKGROUND)) backgroundContent()
             if (activeSection == DeviceSection.DELIVERY || show(DeviceSection.OPTIONAL)) {

@@ -77,7 +77,7 @@ internal val hubSections = listOf(
 
 internal enum class DeviceSection(val label: Int, val terms: String) {
     ALL(R.string.access_all, ""),
-    OPTIONAL(R.string.access_common, "日历 日程 calendar 麦克风 发送通知 悬浮窗 数字助理 microphone digital assistant notifications overlay"),
+    OPTIONAL(R.string.access_common, "个人资料 联系人 通话 相册 音频 contacts calls personal media 日历 日程 calendar 麦克风 发送通知 悬浮窗 数字助理 microphone digital assistant notifications overlay"),
     BACKGROUND(R.string.background_title, "后台 后台运行 电池 电池优化 省电 保活 battery background diagnostics keepalive"),
     DELIVERY(R.string.delivery_title, "通知渠道 通知类别 通知分类 任务通知 聊天结果 进度通知 定时通知 实时更新 notification channels task alerts promoted"),
     ALARMS(R.string.task_alarm_title, "精确闹钟 准时唤醒 闹钟和提醒 定时唤醒 exact alarms reminders task wakeup"),
