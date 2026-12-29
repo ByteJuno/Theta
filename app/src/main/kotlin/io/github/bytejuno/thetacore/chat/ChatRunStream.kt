@@ -13,23 +13,23 @@ internal data class ChatStreamFrame(val text: String = "", val reasoning: String
 internal class ChatRunStream {
     private val lock = Any()
     private var lastFrame: ChatStreamFrame? = null
-    private val preview = StringBuilder()
-    private val liveReasoning = StringBuilder()
+    private val preview = PreviewTail(MAX_PREVIEW_CHARS)
+    private val liveReasoning = PreviewTail(MAX_REASONING_CHARS)
     private val thoughtTail = StringBuilder()
     private val retiredRequests = hashSetOf<String>()
     private var requestId: String? = null
     private var closed = false
 
     val liveThought: String
-        get() = synchronized(lock) { thoughtTail.toString() }
+        get() = synchronized(lock) { thoughtTail.visibleTail() }
 
     // Both fields belong to the same request. Reuse immutable strings between deltas.
     fun frame(): ChatStreamFrame = synchronized(lock) {
-        lastFrame ?: ChatStreamFrame(preview.toString(), liveReasoning.toString()).also { lastFrame = it }
+        lastFrame ?: ChatStreamFrame(preview.snapshot(), liveReasoning.snapshot()).also { lastFrame = it }
     }
 
-    fun previewText(): String = synchronized(lock) { preview.toString() }
-    fun liveReasoningText(): String = synchronized(lock) { liveReasoning.toString() }
+    fun previewText(): String = synchronized(lock) { preview.snapshot() }
+    fun liveReasoningText(): String = synchronized(lock) { liveReasoning.snapshot() }
 
     /** Returns an updated live tail, including an empty reset, or null for no change. */
     fun observe(id: String, event: ModelEvent): String? = synchronized(lock) {
@@ -43,28 +43,13 @@ internal class ChatRunStream {
         when (event) {
             is ModelEvent.TextDelta -> {
                 lastFrame = null
-                liveReasoning.setLength(0)
-                // Keep only the tail without temporarily duplicating an unbounded delta.
-                if (event.text.length >= MAX_PREVIEW_CHARS) {
-                    preview.setLength(0)
-                    preview.append(event.text, event.text.length - MAX_PREVIEW_CHARS, event.text.length)
-                } else {
-                    val overflow = preview.length + event.text.length - MAX_PREVIEW_CHARS
-                    if (overflow > 0) preview.delete(0, overflow)
-                    preview.append(event.text)
-                }
+                liveReasoning.clear()
+                preview.append(event.text)
                 appendThoughtTail(thoughtTail, event.text)
             }
             is ModelEvent.ReasoningDelta -> {
                 lastFrame = null
-                if (event.text.length >= MAX_REASONING_CHARS) {
-                    liveReasoning.setLength(0)
-                    liveReasoning.append(event.text, event.text.length - MAX_REASONING_CHARS, event.text.length)
-                } else {
-                    val overflow = liveReasoning.length + event.text.length - MAX_REASONING_CHARS
-                    if (overflow > 0) liveReasoning.delete(0, overflow)
-                    liveReasoning.append(event.text)
-                }
+                liveReasoning.append(event.text)
                 appendThoughtTail(thoughtTail, event.text)
             }
             is ModelEvent.Finished, is ModelEvent.Failed -> {
@@ -85,9 +70,43 @@ internal class ChatRunStream {
 
     private fun clearBuffers() {
         lastFrame = null
-        preview.setLength(0)
-        liveReasoning.setLength(0)
+        preview.clear()
+        liveReasoning.clear()
         thoughtTail.setLength(0)
+    }
+}
+
+/** Owned by the stream lock. Leave a small amount of slack so a one-character delta
+ * after the cap does not shift the entire preview on every callback. */
+private class PreviewTail(private val limit: Int) {
+    private val buffer = StringBuilder()
+    private var cached: String? = ""
+
+    fun append(delta: String) {
+        if (delta.isEmpty()) return
+        cached = null
+        if (delta.length >= limit) {
+            buffer.setLength(0)
+            buffer.append(delta, delta.length - limit, delta.length)
+        } else {
+            val overflow = buffer.length + delta.length - limit
+            if (overflow >= 4096) buffer.delete(0, overflow)
+            buffer.append(delta)
+        }
+    }
+
+    fun snapshot(): String {
+        cached?.let { return it }
+        var start = (buffer.length - limit).coerceAtLeast(0)
+        if (start < buffer.length && buffer[start].isLowSurrogate()) start++
+        // A provider may split one emoji across two callbacks. Wait for its second half.
+        val end = if (buffer.length > start && buffer.last().isHighSurrogate()) buffer.length - 1 else buffer.length
+        return buffer.substring(start, end).also { cached = it }
+    }
+
+    fun clear() {
+        buffer.setLength(0)
+        cached = ""
     }
 }
 
@@ -95,8 +114,11 @@ private const val MAX_PREVIEW_CHARS = 64_000
 private const val MAX_REASONING_CHARS = 32_000
 private const val MAX_THOUGHT_TAIL_CHARS = 96
 
+private fun StringBuilder.visibleTail(): String =
+    if (isNotEmpty() && last().isHighSurrogate()) substring(0, length - 1) else toString()
+
 private fun appendThoughtTail(buffer: StringBuilder, delta: String): String {
-    if (delta.isEmpty()) return buffer.toString()
+    if (delta.isEmpty()) return buffer.visibleTail()
     var lastWasSpace = buffer.isNotEmpty() && buffer[buffer.length - 1] == ' '
     for (ch in delta) {
         if (ch.isWhitespace()) {
@@ -112,6 +134,6 @@ private fun appendThoughtTail(buffer: StringBuilder, delta: String): String {
             buffer.delete(0, buffer.length - MAX_THOUGHT_TAIL_CHARS)
         }
     }
-    while (buffer.isNotEmpty() && buffer[0] == ' ') buffer.deleteCharAt(0)
-    return buffer.toString()
+    while (buffer.isNotEmpty() && (buffer[0] == ' ' || buffer[0].isLowSurrogate())) buffer.deleteCharAt(0)
+    return buffer.visibleTail()
 }
