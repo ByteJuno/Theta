@@ -22,7 +22,6 @@ import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.Executor
 
 private const val MAX_TREE_DEPTH = 32
-private const val SCROLL_SETTLE_MS = 300L
 
 /** Enabled only by the user's Android Accessibility settings; never starts an enable prompt. */
 class ThetaAccessibilityService : AccessibilityService() {
@@ -446,7 +445,6 @@ class ThetaAccessibilityService : AccessibilityService() {
         amount: String,
         targetBounds: ScreenBounds?,
     ): ScreenReply {
-        val beforeTree = collectCompactTree(SCREEN_AFTER_ACTION_NODES)
         val containerBounds: ScreenBounds? = withContext(Dispatchers.Main.immediate) {
             val root = rootInActiveWindow ?: return@withContext null
             try {
@@ -484,26 +482,18 @@ class ThetaAccessibilityService : AccessibilityService() {
                 (dm.heightPixels * 0.84f).toInt(),
             )
             val swipe = computeScrollSwipe(area, direction, amount)
-            val gestureReply = dispatchSwipeGesture(swipe.x1, swipe.y1, swipe.x2, swipe.y2, if (amount == "small") 320L else 480L)
+            val gestureReply = dispatchSwipeGesture(swipe.x1, swipe.y1, swipe.x2, swipe.y2, if (amount == "small") 160L else 240L)
             if (gestureReply.result.isError) return gestureReply
         }
 
-        delay(SCROLL_SETTLE_MS)
-        val afterTree = collectCompactTree(SCREEN_AFTER_ACTION_NODES)
-        val moved = if (beforeTree != null && afterTree != null && afterTree.kept.isNotEmpty()) {
-            screenNodeSignature(beforeTree.kept) != screenNodeSignature(afterTree.kept)
-        } else null
-        val atBoundary = moved == false
-
+        // ScreenController.maybeAttachAfterAction handles adaptive settle and moved/atBoundary diffing once.
         return ScreenReply(
             ToolResult(
-                text = if (atBoundary) "Scrolled $direction ($amount), but content did not move (likely at boundary)." else getString(R.string.screen_action_sent),
+                text = getString(R.string.screen_action_sent),
                 structured = kotlinx.serialization.json.buildJsonObject {
                     put("direction", kotlinx.serialization.json.JsonPrimitive(direction))
                     put("amount", kotlinx.serialization.json.JsonPrimitive(amount))
                     put("method", kotlinx.serialization.json.JsonPrimitive(if (performedNative) "accessibility_action" else "gesture_swipe"))
-                    moved?.let { put("moved", kotlinx.serialization.json.JsonPrimitive(it)) }
-                    put("atBoundary", kotlinx.serialization.json.JsonPrimitive(atBoundary))
                 },
                 effect = ToolEffect.APPLIED,
             ),

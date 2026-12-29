@@ -3,6 +3,8 @@ package io.github.bytejuno.thetacore.screen
 import io.github.bytejuno.thetacore.sdk.*
 import kotlinx.serialization.json.*
 
+internal const val MAX_SCREEN_ACTION_STEPS = 5
+
 internal class ScreenTool(override val id: String, private val controller: ScreenController) : Tool {
     override val spec = ToolSpec(
         id, descriptions.getValue(id), schema(id),
@@ -12,30 +14,30 @@ internal class ScreenTool(override val id: String, private val controller: Scree
 
     override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult {
         // The catalog validates JSON Schema; keep direct invocation equally strict.
-        val properties = spec.inputSchema.getValue("properties").jsonObject
-        require(args.keys.all { it in properties })
-        spec.inputSchema.getValue("required").jsonArray.forEach { require(it.jsonPrimitive.content in args) }
-        args.forEach { (key, value) ->
-            val field = properties.getValue(key).jsonObject
-            val primitive = value as? JsonPrimitive ?: error("Invalid screen argument")
-            when (field.getValue("type").jsonPrimitive.content) {
-                "integer" -> {
+        validateArgsForSchema(spec.inputSchema, args)
+        if (id == "screen_actions") {
+            val steps = args.getValue("steps").jsonArray
+            require(steps.size in 1..MAX_SCREEN_ACTION_STEPS) {
+                "steps must contain 1..$MAX_SCREEN_ACTION_STEPS items"
+            }
+            for (el in steps) {
+                val stepObj = el as? JsonObject ?: error("Each screen_actions step must be an object")
+                val subName = (stepObj["action"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                    ?: error("Missing step action")
+                require(subName in BATCH_SUB_ACTIONS) { "Unsupported batch step action: $subName" }
+                stepObj["delayAfterMs"]?.let { delayEl ->
+                    val primitive = delayEl as? JsonPrimitive ?: error("Invalid delayAfterMs")
                     require(!primitive.isString)
-                    val n = primitive.intOrNull ?: error("Invalid coordinate or duration")
-                    require(n in field.getValue("minimum").jsonPrimitive.int..field.getValue("maximum").jsonPrimitive.int)
+                    val delayVal = primitive.intOrNull ?: error("Invalid delayAfterMs")
+                    require(delayVal in 0..3_000) { "delayAfterMs must be in 0..3000" }
                 }
-                "boolean" -> {
-                    require(!primitive.isString && primitive.booleanOrNull != null)
+                val subArgs = buildJsonObject {
+                    stepObj.forEach { (k, v) ->
+                        if (k != "action" && k != "delayAfterMs") put(k, v)
+                    }
                 }
-                "string" -> {
-                    require(primitive.isString)
-                    val text = primitive.content
-                    val maxLen = field["maxLength"]?.jsonPrimitive?.int ?: 16_384
-                    val minLen = field["minLength"]?.jsonPrimitive?.int ?: 0
-                    require(text.length in minLen..maxLen && '\u0000' !in text && validUnicode(text))
-                    field["enum"]?.jsonArray?.let { require(value in it) }
-                    if (key == "packageName") require(packagePattern.matches(text))
-                }
+                require("display" !in subArgs) { "Set display at the top level of screen_actions, not inside steps" }
+                validateArgsForSchema(schema(subName), subArgs)
             }
         }
         return controller.execute(ScreenAction(id, args), env)
@@ -50,6 +52,18 @@ internal class ScreenTool(override val id: String, private val controller: Scree
             "screen_wait",
             "app_list",
             "app_search",
+        )
+        internal val BATCH_SUB_ACTIONS = listOf(
+            "screen_tap",
+            "screen_tap_element",
+            "screen_long_press",
+            "screen_long_press_element",
+            "screen_swipe",
+            "screen_scroll",
+            "screen_input_text",
+            "screen_key",
+            "screen_wait",
+            "app_launch",
         )
         val descriptions = linkedMapOf(
             "screen_observe" to "Observe the current screen in one step. Defaults to reading the indexed UI tree (includeTree=true, includeScreenshot=false) and returns an observationId for screen_tap_element/screen_scroll/screen_input_text. Set includeScreenshot=true (with annotate=true for Set-of-Mark numbered boxes) when UI nodes are empty, icon-only, visual, or ambiguous.",
@@ -68,9 +82,42 @@ internal class ScreenTool(override val id: String, private val controller: Scree
             "screen_key" to "Send back, home, recents or enter to the device. Returns after-action UI diff when available.",
             "app_launch" to "Launch an enabled application by exact package name. Reports launchStatus and after-action UI state.",
             "screen_input_text" to "Enter Unicode text into the focused editor or a specific node (index + observationId). mode='replace' (default) replaces content; mode='append' inserts at selection. Set submit=true to press IME enter/search after typing.",
+            "screen_actions" to "Execute 1 to 5 deterministic screen actions back-to-back in one turn to eliminate extra round-trips (e.g. tap search box -> input text with submit=true, multi-page scroll, repeated back, or app_launch -> screen_wait). Stops immediately on error and returns one fresh after-action UI snapshot.",
         )
         val permissionToolKeys = (descriptions.keys - setOf("app_list", "app_search")).map { "host/$it" }.toSet()
         private val packagePattern = Regex("[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)+")
+
+        private fun validateArgsForSchema(schemaObj: JsonObject, args: JsonObject) {
+            val properties = schemaObj.getValue("properties").jsonObject
+            require(args.keys.all { it in properties })
+            schemaObj.getValue("required").jsonArray.forEach { require(it.jsonPrimitive.content in args) }
+            args.forEach { (key, value) ->
+                val field = properties.getValue(key).jsonObject
+                when (field.getValue("type").jsonPrimitive.content) {
+                    "array" -> require(value is JsonArray) { "Invalid array argument: $key" }
+                    "integer" -> {
+                        val primitive = value as? JsonPrimitive ?: error("Invalid screen argument")
+                        require(!primitive.isString)
+                        val n = primitive.intOrNull ?: error("Invalid coordinate or duration")
+                        require(n in field.getValue("minimum").jsonPrimitive.int..field.getValue("maximum").jsonPrimitive.int)
+                    }
+                    "boolean" -> {
+                        val primitive = value as? JsonPrimitive ?: error("Invalid screen argument")
+                        require(!primitive.isString && primitive.booleanOrNull != null)
+                    }
+                    "string" -> {
+                        val primitive = value as? JsonPrimitive ?: error("Invalid screen argument")
+                        require(primitive.isString)
+                        val text = primitive.content
+                        val maxLen = field["maxLength"]?.jsonPrimitive?.int ?: 16_384
+                        val minLen = field["minLength"]?.jsonPrimitive?.int ?: 0
+                        require(text.length in minLen..maxLen && '\u0000' !in text && validUnicode(text))
+                        field["enum"]?.jsonArray?.let { require(value in it) }
+                        if (key == "packageName") require(packagePattern.matches(text))
+                    }
+                }
+            }
+        }
 
         private fun validUnicode(s: String): Boolean {
             var i = 0
@@ -203,6 +250,53 @@ internal class ScreenTool(override val id: String, private val controller: Scree
                         putBoolField("submit")
                         putDisplayTarget()
                     }
+                    "screen_actions" -> {
+                        putJsonObject("steps") {
+                            put("type", "array")
+                            put("minItems", 1)
+                            put("maxItems", MAX_SCREEN_ACTION_STEPS)
+                            putJsonObject("items") {
+                                put("type", "object")
+                                put("additionalProperties", false)
+                                putJsonObject("properties") {
+                                    putJsonObject("action") {
+                                        put("type", "string")
+                                        putJsonArray("enum") { BATCH_SUB_ACTIONS.forEach { add(it) } }
+                                    }
+                                    putIntField("delayAfterMs", 0, 3_000)
+                                    listOf("x", "y", "x1", "y1", "x2", "y2").forEach { putIntField(it, 0, 32767) }
+                                    putCoordinateSpace()
+                                    putIntField("index", 0, SCREEN_NODE_LIMIT)
+                                    putJsonObject("observationId") { put("type", "string"); put("minLength", 1); put("maxLength", 64) }
+                                    putIntField("durationMs", 1, 10_000)
+                                    putIntField("timeoutMs", 500, 15_000)
+                                    putJsonObject("direction") {
+                                        put("type", "string")
+                                        putJsonArray("enum") { listOf("down", "up", "left", "right").forEach { add(it) } }
+                                    }
+                                    putJsonObject("amount") {
+                                        put("type", "string")
+                                        putJsonArray("enum") { add("page"); add("small") }
+                                    }
+                                    putJsonObject("text") { put("type", "string"); put("maxLength", 16_384) }
+                                    putJsonObject("mode") {
+                                        put("type", "string")
+                                        putJsonArray("enum") { add("replace"); add("append") }
+                                    }
+                                    putBoolField("submit")
+                                    putJsonObject("key") {
+                                        put("type", "string"); put("maxLength", 16)
+                                        putJsonArray("enum") { listOf("back", "home", "recents", "enter").forEach { add(it) } }
+                                    }
+                                    putJsonObject("packageName") { put("type", "string"); put("minLength", 3); put("maxLength", 255) }
+                                    putJsonObject("waitForText") { put("type", "string"); put("minLength", 1); put("maxLength", 200) }
+                                    putJsonObject("waitForPackage") { put("type", "string"); put("minLength", 2); put("maxLength", 200) }
+                                }
+                                putJsonArray("required") { add("action") }
+                            }
+                        }
+                        putDisplayTarget()
+                    }
                 }
             }
             val requiredFields = when (name) {
@@ -214,6 +308,7 @@ internal class ScreenTool(override val id: String, private val controller: Scree
                 "app_launch" -> listOf("packageName")
                 "app_search" -> listOf("query")
                 "screen_input_text" -> listOf("text")
+                "screen_actions" -> listOf("steps")
                 else -> emptyList()
             }
             putJsonArray("required") { requiredFields.forEach { add(it) } }

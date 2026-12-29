@@ -81,9 +81,30 @@ class ScreenControllerTest {
         cleanup.complete(Unit); assertEquals(root.reply.result, result.await()); assertEquals(1, root.actions.size)
     }
 
-    @Test fun captureAndAllWriteActionsStillPreferRoot() = runBlocking {
+    @Test fun captureAndZoomPreferReadyAccessibilityAndFallBackToRoot() = runBlocking {
+        for (action in listOf(
+            ScreenAction("screen_capture", buildJsonObject {}),
+            ScreenAction("screen_zoom", buildJsonObject { put("x1", 0); put("y1", 0); put("x2", 500); put("y2", 500) }),
+        )) {
+            val root = Backend(reply = ScreenReply(ToolResult("root", effect = ToolEffect.NONE)))
+            val access = Backend(reply = ScreenReply(ToolResult("access", effect = ToolEffect.NONE)))
+            val control = ScreenController(root, access, { "missing" })
+            assertEquals("access", control.execute(action).text)
+            assertEquals(1, access.actions.size); assertTrue(root.actions.isEmpty())
+
+            // Error or unavailable on Accessibility falls back to Root.
+            access.reply = ScreenReply(ToolResult("rate limited", isError = true, effect = ToolEffect.NONE))
+            assertEquals("root", control.execute(action).text)
+            assertEquals(2, access.actions.size); assertEquals(1, root.actions.size)
+
+            access.ready = false
+            assertEquals("root", control.execute(action).text)
+            assertEquals(2, access.actions.size); assertEquals(2, root.actions.size)
+        }
+    }
+
+    @Test fun writeActionsStillPreferRoot() = runBlocking {
         val rootPreferred = listOf(
-            "screen_capture",
             "screen_tap",
             "screen_long_press",
             "screen_swipe",
@@ -146,7 +167,7 @@ class ScreenControllerTest {
 
     @Test fun everyToolUsesScreenLeaseAndReadWriteRisksRemainExplicit() {
         val b = Backend(); val c = ScreenController(b, b, { "missing" })
-        assertEquals(16, ScreenTool.descriptions.size)
+        assertEquals(17, ScreenTool.descriptions.size)
         ScreenTool.descriptions.keys.forEach {
             val tool = ScreenTool(it, c)
             assertEquals("screen", tool.spec.exclusiveResource)
@@ -189,9 +210,10 @@ class ScreenControllerTest {
     }
 
     @Test fun imageDimensionsRespectBoundsWithoutUpscalingOrOverflow() {
-        assertEquals(1066 to 1600, screenImageSize(2400, 3600))
-        assertEquals(1600 to 800, screenImageSize(4000, 2000))
-        assertEquals(1 to 1600, screenImageSize(1, 16000))
+        assertEquals(800 to 1200, screenImageSize(2400, 3600))
+        assertEquals(1200 to 600, screenImageSize(4000, 2000))
+        assertEquals(1 to 1200, screenImageSize(1, 16000))
+        assertEquals(960 to 1440, screenImageSize(2400, 3600, SCREEN_ZOOM_EDGE))
         assertEquals(320 to 240, screenImageSize(320, 240))
         for (size in listOf(0 to 100, 100 to -1, Int.MAX_VALUE to Int.MAX_VALUE, 16000 to 16000)) {
             assertThrows(IllegalArgumentException::class.java) { screenImageSize(size.first, size.second) }

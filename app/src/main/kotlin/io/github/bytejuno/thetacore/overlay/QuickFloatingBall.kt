@@ -208,6 +208,7 @@ internal class QuickFloatingBall(
     private var themeScope: CoroutineScope? = null
     internal var wheel: QuickBallWheel? = null
         private set
+    val hasVisibleOverlay: Boolean get() = view != null || wheel != null
     private var dropTarget: ImageView? = null
     private var pressed = false
     private var lastTap: Runnable? = null

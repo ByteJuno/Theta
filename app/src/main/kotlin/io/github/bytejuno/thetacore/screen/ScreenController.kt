@@ -53,15 +53,30 @@ internal interface ScreenCaptureVisibilityHook {
 
 internal interface ScreenAfterActionPolicy {
     fun settleDelayMs(actionName: String): Long
+    fun initialDelayMs(actionName: String): Long = minOf(settleDelayMs(actionName), 90L)
+    fun pollIntervalMs(actionName: String): Long = 60L
     val enabled: Boolean get() = true
 }
 
 internal object DefaultScreenAfterActionPolicy : ScreenAfterActionPolicy {
     override fun settleDelayMs(actionName: String): Long = when (actionName) {
-        "screen_swipe", "screen_scroll" -> 480L
-        "app_launch" -> 600L
-        "screen_input_text" -> 350L
-        else -> 300L
+        "screen_swipe", "screen_scroll" -> 320L
+        "app_launch" -> 450L
+        "screen_input_text" -> 240L
+        else -> 260L
+    }
+
+    override fun initialDelayMs(actionName: String): Long = when (actionName) {
+        "screen_swipe", "screen_scroll" -> 90L
+        "app_launch" -> 100L
+        "screen_input_text" -> 60L
+        else -> 70L
+    }
+
+    override fun pollIntervalMs(actionName: String): Long = when (actionName) {
+        "app_launch" -> 75L
+        "screen_swipe", "screen_scroll" -> 65L
+        else -> 55L
     }
 }
 
@@ -200,8 +215,10 @@ internal class ScreenController(
         return when (action.name) {
             "screen_ui_tree" -> readTree(action, env)
             "screen_observe" -> observeScreen(action, env)
+            "screen_capture" -> captureScreen(action, env)
             "screen_zoom" -> executeZoom(action, env)
             "screen_wait" -> executeWait(action, env)
+            "screen_actions" -> withMainScreenWriteGuard(env, true) { executeBatch(action, env) }
             "screen_tap_element", "screen_long_press_element" -> withMainScreenWriteGuard(env, action.writes) { executeElementTouch(action, env) }
             "screen_scroll" -> withMainScreenWriteGuard(env, action.writes) { executeScroll(action, env) }
             "screen_input_text" -> withMainScreenWriteGuard(env, action.writes) { executeInputText(action, env) }
@@ -210,7 +227,138 @@ internal class ScreenController(
         }
     }
 
-    private suspend fun executeCoordinateGesture(action: ScreenAction, env: ToolEnv?): ToolResult {
+    private suspend fun executeSingleInBatch(action: ScreenAction, env: ToolEnv?): ToolResult = when (action.name) {
+        "screen_wait" -> executeWait(action, env)
+        "screen_tap_element", "screen_long_press_element" -> executeElementTouch(action, env, skipAfterAction = true)
+        "screen_scroll" -> executeScroll(action, env, skipAfterAction = true)
+        "screen_input_text" -> executeInputText(action, env, skipAfterAction = true)
+        "screen_tap", "screen_long_press", "screen_swipe" -> executeCoordinateGesture(action, env, skipAfterAction = true)
+        else -> executeStandard(action, env, skipAfterAction = true)
+    }
+
+    private suspend fun executeBatch(action: ScreenAction, env: ToolEnv?): ToolResult {
+        val steps = action.args["steps"] as? JsonArray
+            ?: return ToolResult("Missing steps array for screen_actions.", isError = true, effect = ToolEffect.NONE)
+        if (steps.isEmpty()) {
+            return ToolResult("screen_actions requires at least 1 step.", isError = true, effect = ToolEffect.NONE)
+        }
+        val beforeBatch = latestSnapshot.get()
+        var anyApplied = false
+        var completed = 0
+        var lastActionName = "screen_tap"
+        var lastStepResult: ToolResult? = null
+        val stepReports = mutableListOf<JsonObject>()
+        val settleEnabled = afterActionPolicy?.enabled == true
+        val zeroGap = afterActionPolicy != null && afterActionPolicy.settleDelayMs("screen_tap") <= 0L
+
+        for ((idx, element) in steps.withIndex()) {
+            currentCoroutineContext().ensureActive()
+            val stepObj = element.jsonObject
+            val subName = stepObj.getValue("action").jsonPrimitive.content
+            val customDelayMs = stepObj["delayAfterMs"]?.jsonPrimitive?.intOrNull
+            val subArgs = buildJsonObject {
+                stepObj.forEach { (k, v) ->
+                    if (k != "action" && k != "delayAfterMs") put(k, v)
+                }
+            }
+            val subAction = ScreenAction(subName, subArgs)
+            val stepRes = executeSingleInBatch(subAction, env)
+            if (stepRes.effect == ToolEffect.APPLIED) anyApplied = true
+            lastActionName = subName
+            lastStepResult = stepRes
+
+            if (stepRes.isError) {
+                stepReports += buildJsonObject {
+                    put("step", idx)
+                    put("action", subName)
+                    put("ok", false)
+                    put("error", stepRes.text)
+                }
+                val finalEffect = when {
+                    stepRes.effect == ToolEffect.UNKNOWN -> ToolEffect.UNKNOWN
+                    anyApplied || stepRes.effect == ToolEffect.APPLIED -> ToolEffect.APPLIED
+                    else -> ToolEffect.NONE
+                }
+                val (dw, dh) = currentDisplayDimensions()
+                val afterFailure = if (settleEnabled) collectLightweightObservation(dw, dh) else null
+                val structured = buildJsonObject {
+                    put("completedSteps", completed)
+                    put("totalSteps", steps.size)
+                    put("failedStep", idx)
+                    put("steps", JsonArray(stepReports))
+                    if (afterFailure != null) {
+                        val afterNodes = compactScreenTreeWithNodes(
+                            afterFailure.nodes.map { it.node },
+                            afterFailure.truncated,
+                            SCREEN_AFTER_ACTION_NODES,
+                            afterFailure.observationId,
+                        ).json["nodes"] ?: JsonArray(emptyList())
+                        putJsonObject("after") {
+                            put("observationId", afterFailure.observationId)
+                            put("package", afterFailure.packageName)
+                            put("truncated", afterFailure.truncated)
+                            put("nodes", afterNodes)
+                        }
+                    }
+                }
+                return ToolResult(
+                    text = stepRes.text.ifBlank { "Batch stopped at step $idx ($subName)." },
+                    structured = structured,
+                    isError = true,
+                    effect = finalEffect,
+                )
+            }
+
+            completed++
+            // Invalidate prior observation after a mutating step so subsequent steps cannot blindly use stale indices.
+            if (subAction.writes) latestSnapshot.set(null)
+            stepReports += buildJsonObject {
+                put("step", idx)
+                put("action", subName)
+                put("ok", true)
+            }
+            if (idx < steps.lastIndex) {
+                val gap = customDelayMs?.toLong()
+                    ?: if (zeroGap) 0L else defaultBatchStepDelayMs(subName)
+                if (gap > 0L) delay(gap)
+            }
+        }
+
+        val summary = buildJsonObject {
+            put("completedSteps", completed)
+            put("totalSteps", steps.size)
+            put("steps", JsonArray(stepReports))
+            if (lastActionName == "screen_wait") {
+                val waitObj = lastStepResult?.structured as? JsonObject
+                waitObj?.get("matched")?.let { put("matched", it) }
+                waitObj?.get("observationId")?.let { put("observationId", it) }
+                waitObj?.get("package")?.let { put("package", it) }
+                waitObj?.get("nodes")?.let { put("nodes", it) }
+            }
+        }
+        val base = ToolResult(
+            text = lastStepResult?.text.orEmpty(),
+            structured = summary,
+            isError = false,
+            effect = if (anyApplied) ToolEffect.APPLIED else ToolEffect.NONE,
+        )
+        if (lastActionName == "screen_wait") return base
+        return maybeAttachAfterAction(ScreenAction(lastActionName, buildJsonObject {}), base, beforeBatch)
+    }
+
+    private fun defaultBatchStepDelayMs(actionName: String): Long = when (actionName) {
+        "screen_wait" -> 0L
+        "app_launch" -> 300L
+        "screen_swipe", "screen_scroll" -> 180L
+        "screen_tap", "screen_tap_element", "screen_long_press", "screen_long_press_element" -> 120L
+        else -> 80L
+    }
+
+    private suspend fun executeCoordinateGesture(
+        action: ScreenAction,
+        env: ToolEnv?,
+        skipAfterAction: Boolean = false,
+    ): ToolResult {
         val (dw, dh) = currentDisplayDimensions()
         val space = action.optionalText("coordinateSpace") ?: "screen"
         val resolvedArgs = try {
@@ -234,7 +382,7 @@ internal class ScreenController(
         } catch (e: IllegalArgumentException) {
             return ToolResult(e.message ?: "Invalid screen coordinate", isError = true, effect = ToolEffect.NONE)
         }
-        return executeStandard(action.copy(args = resolvedArgs, displayWidth = dw, displayHeight = dh), env)
+        return executeStandard(action.copy(args = resolvedArgs, displayWidth = dw, displayHeight = dh), env, skipAfterAction)
     }
 
     private suspend fun executeZoom(action: ScreenAction, env: ToolEnv?): ToolResult {
@@ -252,7 +400,66 @@ internal class ScreenController(
         } catch (e: IllegalArgumentException) {
             return ToolResult(e.message ?: "Invalid zoom coordinates", isError = true, effect = ToolEffect.NONE)
         }
-        return executeStandard(action.copy(args = resolvedArgs, displayWidth = dw, displayHeight = dh), env)
+        return captureScreen(action.copy(args = resolvedArgs, displayWidth = dw, displayHeight = dh), env)
+    }
+
+    private suspend fun captureScreen(action: ScreenAction, env: ToolEnv?): ToolResult {
+        val attemptRecovery = !accessibility.ready && !root.ready
+        if (attemptRecovery) ensureAccessibilityReady()
+
+        // Prefer Accessibility in-memory takeScreenshot (~80ms, zero su fork or PNG encode)
+        // whenever connected; fall back seamlessly to Root screencap if unavailable or rate-limited.
+        if (accessibility.ready) {
+            var accessResult: ToolResult? = null
+            val succeeded = try {
+                visibility?.beforeCapture()
+                val reply = try {
+                    accessibility.execute(action)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Throwable) {
+                    if (root === accessibility) throw error
+                    null
+                }
+                if (reply != null && !reply.unavailableBeforeStart && !reply.result.isError) {
+                    return reply.result
+                }
+                accessResult = reply?.result
+                false
+            } finally {
+                withContext(NonCancellable) { visibility?.afterCapture() }
+            }
+            if (!succeeded && root === accessibility) {
+                return accessResult ?: ToolResult(unavailableMessage(), isError = true, effect = ToolEffect.NONE)
+            }
+            // Resolve cold Root availability outside beforeCapture() so any approval prompt stays visible.
+            currentCoroutineContext().ensureActive()
+            if (rootAvailable(env)) {
+                return try {
+                    visibility?.beforeCapture()
+                    val reply = root.execute(action)
+                    if (!reply.unavailableBeforeStart || accessResult == null) reply.result else accessResult
+                } finally {
+                    withContext(NonCancellable) { visibility?.afterCapture() }
+                }
+            }
+            return accessResult ?: ToolResult(unavailableMessage(), isError = true, effect = ToolEffect.NONE)
+        }
+
+        // Accessibility unavailable -> check cold Root before hiding overlays so approvals remain visible.
+        val useRoot = rootAvailable(env)
+        return try {
+            visibility?.beforeCapture()
+            if (useRoot) {
+                val reply = root.execute(action)
+                if (!reply.unavailableBeforeStart) reply.result
+                else executeAccessibilityFallback(action, attemptRecovery)
+            } else {
+                executeAccessibilityFallback(action, attemptRecovery)
+            }
+        } finally {
+            withContext(NonCancellable) { visibility?.afterCapture() }
+        }
     }
 
     private fun resolveObservationNode(args: JsonObject): Pair<IndexedScreenNode?, ToolResult?> {
@@ -286,7 +493,11 @@ internal class ScreenController(
         return node to null
     }
 
-    private suspend fun executeElementTouch(action: ScreenAction, env: ToolEnv?): ToolResult {
+    private suspend fun executeElementTouch(
+        action: ScreenAction,
+        env: ToolEnv?,
+        skipAfterAction: Boolean = false,
+    ): ToolResult {
         val (indexed, error) = resolveObservationNode(action.args)
         if (error != null) return error
         val n = indexed!!.node
@@ -302,10 +513,14 @@ internal class ScreenController(
             action.optionalNumber("durationMs")?.let { put("durationMs", it) }
         }
         val enriched = action.copy(args = resolvedArgs, targetBounds = targetBounds, displayWidth = dw, displayHeight = dh)
-        return executeStandard(enriched, env)
+        return executeStandard(enriched, env, skipAfterAction)
     }
 
-    private suspend fun executeScroll(action: ScreenAction, env: ToolEnv?): ToolResult {
+    private suspend fun executeScroll(
+        action: ScreenAction,
+        env: ToolEnv?,
+        skipAfterAction: Boolean = false,
+    ): ToolResult {
         val (dw, dh) = currentDisplayDimensions()
         var targetBounds: ScreenBounds? = null
         if (action.args.containsKey("index")) {
@@ -314,10 +529,14 @@ internal class ScreenController(
             targetBounds = indexed!!.node.scrollBounds ?: indexed.node.bounds
         }
         val enriched = action.copy(targetBounds = targetBounds, displayWidth = dw, displayHeight = dh)
-        return executeStandard(enriched, env)
+        return executeStandard(enriched, env, skipAfterAction)
     }
 
-    private suspend fun executeInputText(action: ScreenAction, env: ToolEnv?): ToolResult {
+    private suspend fun executeInputText(
+        action: ScreenAction,
+        env: ToolEnv?,
+        skipAfterAction: Boolean = false,
+    ): ToolResult {
         val (dw, dh) = currentDisplayDimensions()
         var targetBounds: ScreenBounds? = null
         var targetCenter: Pair<Int, Int>? = null
@@ -333,14 +552,17 @@ internal class ScreenController(
         val mode = action.optionalText("mode") ?: "replace"
         val submit = action.boolean("submit", false)
         // Prefer Accessibility ACTION_SET_TEXT when targeting a node or appending so the user's
-        // clipboard stays untouched; fall back cleanly to Root if Accessibility cannot edit it.
+        // clipboard stays untouched and slow Root JVM cold starts are avoided; fall back to Root otherwise.
         val preferAccessibility = targetBounds != null || mode == "append"
         if (preferAccessibility) {
             if (!accessibility.ready) ensureAccessibilityReady()
             var accessReply: ScreenReply? = null
             if (accessibility.ready) {
                 accessReply = withSelfInjection(guard) { accessibility.execute(enriched) }
-                if (!accessReply.unavailableBeforeStart) return maybeAttachAfterAction(action, accessReply.result, before)
+                if (!accessReply.unavailableBeforeStart) {
+                    return if (skipAfterAction) accessReply.result
+                    else maybeAttachAfterAction(action, accessReply.result, before)
+                }
             }
             if (rootAvailable(env)) {
                 // Empty append without submit is a true no-op: do not shift focus or touch clipboard.
@@ -364,21 +586,23 @@ internal class ScreenController(
                             tapReply.result
                         }
                     }
-                    delay(200)
+                    delay(120)
                     val pasteReply = withSelfInjection(guard) { root.execute(enriched) }
                     val finalResult = if (pasteReply.result.isError && pasteReply.result.effect == ToolEffect.NONE) {
                         pasteReply.result.copy(effect = ToolEffect.APPLIED)
                     } else {
                         pasteReply.result
                     }
-                    return maybeAttachAfterAction(action, finalResult, before)
+                    return if (skipAfterAction) finalResult
+                    else maybeAttachAfterAction(action, finalResult, before)
                 }
                 val pasteReply = withSelfInjection(guard) { root.execute(enriched) }
-                return maybeAttachAfterAction(action, pasteReply.result, before)
+                return if (skipAfterAction) pasteReply.result
+                else maybeAttachAfterAction(action, pasteReply.result, before)
             }
             return accessReply?.result ?: ToolResult(unavailableMessage(), isError = true, effect = ToolEffect.NONE)
         }
-        return executeStandard(enriched, env)
+        return executeStandard(enriched, env, skipAfterAction)
     }
 
     private suspend fun observeScreen(action: ScreenAction, env: ToolEnv?): ToolResult {
@@ -426,7 +650,7 @@ internal class ScreenController(
         if (includeScreenshot) {
             val marks = if (annotate && snapshot != null) snapshot.nodes else emptyList()
             val captureAction = ScreenAction("screen_capture", buildJsonObject {}, annotateNodes = marks, displayWidth = dw, displayHeight = dh)
-            captureResult = executeStandard(captureAction, env, skipAfterAction = true)
+            captureResult = captureScreen(captureAction, env)
             if (captureResult.isError && !includeTree) return captureResult
         }
 
@@ -495,7 +719,7 @@ internal class ScreenController(
             if (elapsed >= timeoutMs) {
                 return buildWaitResult(false, elapsed, latest, waitText, waitPkg)
             }
-            delay(minOf(250L, timeoutMs - elapsed))
+            delay(minOf(150L, timeoutMs - elapsed))
         }
     }
 
@@ -578,6 +802,47 @@ internal class ScreenController(
         return ToolResult(unavailableMessage(), isError = true, effect = ToolEffect.NONE)
     }
 
+    private suspend fun awaitSettledObservation(
+        actionName: String,
+        policy: ScreenAfterActionPolicy,
+        before: ScreenObservationSnapshot?,
+        dw: Int,
+        dh: Int,
+    ): ScreenObservationSnapshot? {
+        val maxSettleMs = policy.settleDelayMs(actionName).coerceAtLeast(0L)
+        if (maxSettleMs == 0L) return collectLightweightObservation(dw, dh)
+        val initialMs = policy.initialDelayMs(actionName).coerceIn(0L, maxSettleMs)
+        if (!accessibility.ready) {
+            // No Accessibility tree available to poll; keep a brief settle instead of sleeping the full max window.
+            val briefMs = minOf(maxSettleMs, maxOf(initialMs, 120L))
+            if (briefMs > 0L) delay(briefMs)
+            return null
+        }
+        if (initialMs > 0L) delay(initialMs)
+        var elapsed = initialMs
+        if (before == null || before.nodes.isEmpty()) {
+            return collectLightweightObservation(dw, dh)
+        }
+        val pollMs = policy.pollIntervalMs(actionName).coerceAtLeast(25L)
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val after = collectLightweightObservation(dw, dh)
+            if (after != null && after.signature != before.signature) {
+                val pkgChanged = before.packageName.isNotBlank() && after.packageName != before.packageName
+                val breath = minOf(if (pkgChanged) 70L else 40L, (maxSettleMs - elapsed).coerceAtLeast(0L))
+                if (breath > 0L) {
+                    delay(breath)
+                    return collectLightweightObservation(dw, dh) ?: after
+                }
+                return after
+            }
+            if (elapsed >= maxSettleMs) return after
+            val step = minOf(pollMs, maxSettleMs - elapsed)
+            delay(step)
+            elapsed += step
+        }
+    }
+
     private suspend fun maybeAttachAfterAction(
         action: ScreenAction,
         result: ToolResult,
@@ -588,11 +853,8 @@ internal class ScreenController(
             if (action.writes) latestSnapshot.set(null)
             return result
         }
-        val settleMs = policy.settleDelayMs(action.name)
-        if (settleMs > 0) delay(settleMs)
-
         val (dw, dh) = currentDisplayDimensions()
-        val after = collectLightweightObservation(dw, dh)
+        val after = awaitSettledObservation(action.name, policy, before, dw, dh)
         if (after == null) {
             latestSnapshot.set(null)
             return result
