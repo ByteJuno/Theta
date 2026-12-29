@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.CharacterCard
+import io.github.bytejuno.thetacore.agent.ledger.CharacterMemory
 import io.github.bytejuno.thetacore.agent.ledger.LocalCharacter
 import io.github.bytejuno.thetacore.settings.AddAction
 import io.github.bytejuno.thetacore.settings.SettingsCard
@@ -54,9 +55,12 @@ internal class CharacterLibraryActions(
     val save: suspend (LocalCharacter?, CharacterCard, Boolean, ByteArray?) -> LocalCharacter?,
     val delete: suspend (LocalCharacter) -> Boolean,
     val start: suspend (LocalCharacter, String, String, String) -> Unit,
+    val loadMemory: suspend (String) -> CharacterMemory? = { null },
+    val saveMemory: suspend (CharacterMemory, Boolean, String) -> CharacterMemory? = { _, _, _ -> null },
 ) {
     constructor(owner: ChatSessionOwner) : this(owner::characterLibrary, owner::characterPortrait,
-        owner::saveCharacter, owner::deleteCharacter, owner::startCharacter)
+        owner::saveCharacter, owner::deleteCharacter, owner::startCharacter,
+        owner::characterMemory, owner::saveCharacterMemory)
 }
 
 internal fun List<LocalCharacter>.matchingCharacters(query: String, favorites: Boolean): List<LocalCharacter> {
@@ -236,6 +240,7 @@ internal fun CharacterLibraryTabContent(
 ) {
     val strings = uiStrings()
     val focus = LocalFocusManager.current
+    var memoryId by rememberSaveable { mutableStateOf<String?>(null) }
     val profiles = state.profiles
     val matches = remember(profiles, state.query, state.favorites) {
         profiles.orEmpty().matchingCharacters(state.query, state.favorites)
@@ -324,6 +329,9 @@ internal fun CharacterLibraryTabContent(
             }
         }
     }
+    profiles?.firstOrNull { it.id == memoryId }?.let { item ->
+        CharacterMemorySheet(item, actions) { memoryId = null }
+    }
     profiles?.firstOrNull { it.id == state.selected }?.let { item ->
         CharacterStartSheet(
             item,
@@ -342,6 +350,11 @@ internal fun CharacterLibraryTabContent(
                     Icon(painterResource(R.drawable.ic_session_more), strings.get(R.string.character_export))
                 }
                 ThetaDropdownMenu(expanded = state.menu, onDismissRequest = { state.setMenu(false) }) {
+                    ThetaMenuItem(text = { Text(strings.get(R.string.story_memory)) }, onClick = {
+                        state.setMenu(false)
+                        state.setSelected(null)
+                        memoryId = item.id
+                    })
                     ThetaMenuItem(text = { Text(strings.get(R.string.character_json)) }, onClick = {
                         state.setMenu(false); state.launchExportJson(item)
                     })
@@ -370,7 +383,12 @@ internal fun CharacterLibraryTabContent(
                     state.bumpRevision()
                 }
             },
-        ) { Text(strings.get(R.string.character_delete_detail, item.card.name)) }
+        ) {
+            Column {
+                Text(strings.get(R.string.character_delete_detail, item.card.name))
+                Text(strings.get(R.string.story_memory_delete_notice))
+            }
+        }
     }
 }
 

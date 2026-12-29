@@ -101,7 +101,7 @@ internal class ChatApprovalSettingsStore(noBackupDirectory: File) {
         mode = { current().mode },
         grantRevoked = { it.request.id in current().revokedReceipts },
         riskOverride = { current().riskOverrides[it] },
-        askTools = { current().askTools },
+        askTools = { current().askTools + STORY_WRITE },
     )
 
     private fun updateLocked(next: ChatApprovalSettings): ChatApprovalSettings {

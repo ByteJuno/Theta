@@ -37,6 +37,7 @@ class CharacterLibraryTest {
         CharacterCard("知远", tags = listOf("星空")), CharacterCard("亦安", tags = listOf("音乐")))
         .mapIndexed { index, card -> LocalCharacter(index.toString(), 1L, card, index == 0, 1L) }.toMutableList()
     private var conflict = false
+    private var shared = CharacterMemory("0", 1L, true, "第一段\n码头再见")
     private var started: CharacterChat? = null
     private var returned = false
     private val actions = CharacterLibraryActions({ cards.sortedByDescending { it.favorite } }, { null },
@@ -47,6 +48,9 @@ class CharacterLibraryTest {
             }
         }, { cards.remove(it) }, { item, name, profile, greeting ->
             started = CharacterChat(item.id, item.card, name, profile, greeting)
+        }, { id -> shared.takeIf { it.characterId == id } }, { expected, enabled, text ->
+            if (conflict || shared != expected) null else expected.copy(revision = shared.revision + 1,
+                enabled = enabled, content = text).also { shared = it }
         })
 
     private fun show(style: UiStyle = UiStyle.HYPER, scale: Float = 1f, content: @Composable () -> Unit = {
@@ -80,6 +84,35 @@ class CharacterLibraryTest {
         rule.onAllNodes(hasSetTextAction())[index].performTextReplacement(value)
         settle()
     }
+    @Test fun memoryEditorFindsLinesPreservesConflictedDraftAndConfirmsClear() = show(UiStyle.MATERIAL3) {
+        fun open() {
+            tap(first.name)
+            icon("导出角色卡")
+            tap("角色记忆")
+            text("跨故事共享").assertIsDisplayed()
+        }
+        open()
+        val fields = rule.onAllNodes(hasSetTextAction() and hasAnyAncestor(isDialog()))
+        fields[1].performTextReplacement("码头")
+        settle()
+        text("第 2 行 · 码头再见").assertExists()
+        fields[0].performTextReplacement("星空")
+        conflict = true
+        tap("保存修改")
+        fields[0].assertTextContains("星空")
+        assertFalse(shared.content.contains("星空"))
+        conflict = false
+        tap("保存修改")
+        assertEquals("星空", shared.content)
+        open()
+        tap("清空记忆")
+        assertEquals("星空", shared.content)
+        rule.onAllNodesWithText("清空记忆").onLast().performClick()
+        settle()
+        assertEquals("", shared.content)
+        assertFalse(shared.enabled)
+    }
+
     @Test fun searchFavoriteAndChooseAlternateGreetingWithOwnIdentity() = show {
         text(first.name).assertIsDisplayed()
         capture("library")

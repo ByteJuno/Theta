@@ -280,7 +280,7 @@ internal fun ToolCard(
             }
             if (record != null && showApproval(record)) {
                 val approval = requireNotNull(record.pending)
-                val canGrantMultiCall = canGrantMultiCallApproval(approval, allowRootLongTerm)
+                val canGrantMultiCall = record.input.definition?.toolKey != STORY_WRITE && canGrantMultiCallApproval(approval, allowRootLongTerm)
                 Text(strings.get(R.string.chat_approval_warning), style = MaterialTheme.typography.titleSmall)
                 val riskLabel = strings.get(when (approval.risk) {
                     Risk.READ -> R.string.chat_risk_read

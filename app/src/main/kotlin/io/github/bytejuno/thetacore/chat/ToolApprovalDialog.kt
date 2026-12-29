@@ -222,7 +222,8 @@ internal fun ToolRulesContent(data: ToolApprovalSnapshot, saved: ChatApprovalSet
         itemsIndexed(filteredTools, key = { _, tool -> tool.toolKey }) { index, tool ->
             SettingsListItem(index, filteredTools.size) {
                 val denied = tool.toolKey in saved.deniedTools
-                val askBeforeRun = tool.toolKey in saved.askTools
+                val fixedAsk = tool.toolKey == STORY_WRITE
+                val askBeforeRun = fixedAsk || tool.toolKey in saved.askTools
                 val riskOverride = saved.riskOverrides[tool.toolKey]
                 val effectiveRisk = maxOf(tool.declaredRisk, riskOverride ?: Risk.READ)
                 val readableName = builtinTitleForKey(tool.toolKey)?.let { strings.get(it) } ?: tool.name
@@ -255,7 +256,7 @@ internal fun ToolRulesContent(data: ToolApprovalSnapshot, saved: ChatApprovalSet
                         enabled = !busy && !saved.rulesUnavailable, onCheckedChange = { deny(tool.toolKey, it) })
                     SettingsCardDivider(insetStart = 0.dp)
                     SettingsSwitchRow(strings.get(R.string.open_autonomy_tool_ask), checked = askBeforeRun,
-                        enabled = !busy && !saved.rulesUnavailable, onCheckedChange = { ask(tool.toolKey, it) })
+                        enabled = !fixedAsk && !busy && !saved.rulesUnavailable, onCheckedChange = { ask(tool.toolKey, it) })
                     SettingsCardDivider(insetStart = 0.dp)
                     Text(strings.get(R.string.tool_rules_minimum_risk), Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                         style = MaterialTheme.typography.labelLarge)
