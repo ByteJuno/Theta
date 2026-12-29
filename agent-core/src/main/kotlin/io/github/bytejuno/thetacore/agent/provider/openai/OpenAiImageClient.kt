@@ -1,5 +1,7 @@
 package io.github.bytejuno.thetacore.agent.provider.openai
 
+import io.github.bytejuno.thetacore.agent.provider.gemini.VertexEndpoint
+import io.github.bytejuno.thetacore.agent.transport.modelAuthentication
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.single
@@ -212,7 +214,7 @@ class OpenAiImageClient internal constructor(private val generation: OkHttpClien
                 .header("Accept", "application/json")
                 .apply {
                     val token = snapshot.target().credentials.accessToken()
-                    if (token.isNotEmpty()) header("x-goog-api-key", token)
+                    if (token.isNotEmpty()) modelAuthentication(token, VertexEndpoint.authentication(base.toString()))
                 }
                 .post(oneShot(payload)).build()
             val response = fetch(generation, request, ImageLimits.RESPONSE_BYTES)
