@@ -66,6 +66,7 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
     val store = host.providerSettings
     val scope = rememberCoroutineScope()
     var catalog by remember { mutableStateOf(ProviderCatalog()) }
+    var community by remember { mutableStateOf(false) }
     var directoryQuery by remember { mutableStateOf(String()) }
     var templates by remember { mutableStateOf<List<ProviderTemplate>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -268,6 +269,9 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                         }
                     }
                     ProviderPage.ADD -> {
+                        ThetaTonalButton(enabled = editable, onClick = { community = true }) {
+                            Text(strings.get(R.string.community_title))
+                        }
                         ThetaSecondaryButton(enabled = editable, onClick = { edit(null) }) { Text(strings.get(R.string.providers_custom)) }
                         BuiltinProviderCategory.entries.forEach { category ->
                             val presets = BuiltinProviderPresets.all.filter { it.category == category }
@@ -461,6 +465,8 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                                             Text(strings.get(R.string.provider_test_failure, strings.get(it)),
                                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                                         }
+                                        ThetaSecondaryButton(modifier = Modifier.fillMaxWidth(), enabled = editable,
+                                            onClick = { community = true }) { Text(strings.get(R.string.community_title)) }
                                         if (fetched.isNotEmpty()) ThetaSecondaryButton(modifier = Modifier.fillMaxWidth(), enabled = editable, onClick = { remoteSheet = true }) {
                                             Text(strings.get(R.string.model_remote_title))
                                         }
@@ -501,6 +507,18 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                 picker = null
             }
         })
+    }
+    if (community) {
+        CommunityModelPicker(if (page == ProviderPage.ADD) null else models, close = { community = false }) { provider, next ->
+            if (page == ProviderPage.ADD) {
+                edit(null)
+                protocol = provider.protocol
+                val draft = ProviderSettingsForm(profileName = provider.name, endpoint = provider.endpoint)
+                form = provider.preset?.let { draft.withCompat(it.compat) } ?: draft
+            }
+            models = next
+            community = false
+        }
     }
     if (remoteSheet) {
         val discoveredById = remember(fetched) { fetched.associateBy { it.id } }

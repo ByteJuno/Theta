@@ -1,0 +1,9 @@
+<resources>
+    <string name="community_title">浏览 models.dev 模型目录</string>
+    <string name="community_hint">选择服务商并核对模型。请先确认服务地址，再填写密钥并保存。</string>
+    <string name="community_append">仅追加所选模型，保留当前连接和凭据。</string>
+    <string name="community_filter">服务商、地址或模型 ID</string>
+    <string name="community_count">%1$d 个服务商</string>
+    <string name="community_refresh">联网更新</string>
+    <string name="community_failure">加载失败，已保留可用的离线目录。</string>
+</resources>

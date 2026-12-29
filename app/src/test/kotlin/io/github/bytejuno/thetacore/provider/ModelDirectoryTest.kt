@@ -92,6 +92,27 @@ class ModelDirectoryTest {
         }
     }
 
+    @Test fun offlineCommunityDirectoryCreatesAReviewedSelection() {
+        var imported = emptyList<EnabledModel>()
+        screen(content = {
+            CommunityModelPicker(null, {}) { _, models -> imported = models }
+        }) {
+            input("api.openai.com")
+            rule.waitUntil(15_000) { rule.onAllNodesWithText("OpenAI").fetchSemanticsNodes().isNotEmpty() }
+            text("OpenAI").assertIsDisplayed().performClick()
+            input("gpt5")
+            capture("community-results.png")
+            val result = rule.onAllNodes(isToggleable() and hasText("gpt-5", substring = true)).onFirst()
+            result.assertIsDisplayed().performClick()
+            text("已选 1").performClick()
+            rule.onNode(isToggleable() and hasText("gpt-5", substring = true)).assertIsDisplayed()
+            capture("community-review.png")
+            text("添加 1 个模型").performClick()
+            assertTrue(imported.single().modelId.startsWith("gpt-5"))
+            assertNotNull(imported.single().contextWindow)
+        }
+    }
+
     @Test fun crossQuerySelectionReviewAndCapacityWith2048Models() {
         val ids = listOf("existing", "deepseek-v4.1-flash", "aurora-pro", "aurora-lite") + List(2044) { "model-$it" }
         var models = emptyList<String>()

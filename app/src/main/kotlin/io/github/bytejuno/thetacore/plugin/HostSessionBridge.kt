@@ -4,6 +4,7 @@ import io.github.bytejuno.thetacore.agent.ledger.ApprovalPolicy
 import io.github.bytejuno.thetacore.agent.ledger.Decision
 import io.github.bytejuno.thetacore.agent.protocol.ContentPart as ProtoContentPart
 import io.github.bytejuno.thetacore.agent.protocol.MediaContentReader
+import io.github.bytejuno.thetacore.agent.protocol.Message
 import io.github.bytejuno.thetacore.agent.protocol.MediaKind as ProtoMediaKind
 import io.github.bytejuno.thetacore.agent.protocol.Role as ProtoRole
 import io.github.bytejuno.thetacore.agent.protocol.mediaPart as protoMediaPart
@@ -43,6 +44,7 @@ import io.github.bytejuno.thetacore.usage.recordingUsage
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
@@ -114,17 +116,29 @@ internal class HostSessionBridge(
         return parent.values.mapTo(linkedSetOf()) { it.toolKey } - BUILTIN_SUBAGENT_KEY
     }
 
+    internal suspend fun completedParentTurns(parentId: String): List<Message> = withContext(Dispatchers.IO) {
+        val metadata = requireNotNull(serviceProvider().sessionStore).sessionMetadata
+        val context = currentCoroutineContext()
+        val transcript = requireNotNull(metadata.readTranscript(parentId, maxRawMessages = 80,
+            checkCancelled = { context.ensureActive() })) { "Parent history unavailable" }
+        completedChildPrefix(transcript.messages)
+    }
+
     internal suspend fun runBuiltinSubagent(parentRun: String, request: SubagentTaskRequest,
-        progress: TaskProgress, resumeSessionId: String? = null, frozenKeys: Set<String>? = null): SubagentRunResult {
+        progress: TaskProgress, resumeSessionId: String?, options: ChildContextOptions,
+        prefix: List<Message>, frozenKeys: Set<String>? = null): SubagentRunResult {
         val template = request.resolveTemplate()
         val spec = request.toSpec(template)
         val allowed = (frozenKeys ?: delegationKeys(parentRun)).filterTo(linkedSetOf()) { key ->
-            key != BUILTIN_SUBAGENT_KEY && spec.allowedToolKeys?.contains(key) != false &&
+            key != BUILTIN_SUBAGENT_KEY && (!options.readonly || isReadOnlyChildKey(key)) &&
+                spec.allowedToolKeys?.contains(key) != false &&
                 template?.allowedTools?.contains(key) != false
         }
         require(resumeSessionId == null || resumeSessionId.matches(Regex("[A-Za-z0-9._-]{1,96}")))
         require(resumeSessionId == null || spec.parentSessionId?.isNotBlank() == true)
-        val child = SubagentOrchestrator { prepareSubagentRun(it, progress, resumeSessionId) }
+        val child = SubagentOrchestrator {
+            prepareSubagentRun(it, progress, resumeSessionId, options.readonly, if (options.fork) prefix else emptyList())
+        }
         return child.runOne(spec.copy(allowedToolKeys = allowed)).toSdkResult()
     }
 
@@ -147,7 +161,7 @@ internal class HostSessionBridge(
     }
 
     private suspend fun prepareSubagentRun(spec: SubagentRequestSpec, progress: TaskProgress? = null,
-        resumeSessionId: String? = null): SubagentRunContext {
+        resumeSessionId: String? = null, readonly: Boolean = false, prefix: List<Message> = emptyList()): SubagentRunContext {
         // withContext can discard a successfully prepared return value on prompt cancellation.
         // Keep cleanup owned outside that boundary until the caller has received the context.
         var closePrepared: (() -> Unit)? = null
@@ -189,8 +203,13 @@ internal class HostSessionBridge(
                     // Appending the next user turn goes through the same structural validator as every run.
                     // It rejects a history that ended with an unresolved tool call.
                 }
-                history.append(history.revision(), listOf(protoMessage(ProtoRole.USER, *userParts.toTypedArray())))
                 val definitions = service.catalog.freezeSubset(runId, spec.allowedToolKeys).values.toList()
+                if (readonly) check(definitions.all {
+                    it.source == io.github.bytejuno.thetacore.agent.ledger.Source.FIRST_PARTY &&
+                        it.builtinToolKey == it.toolKey && isReadOnlyChildKey(it.toolKey)
+                }) { "Unexpected tool in read-only delegation" }
+                check(resumeSessionId == null || prefix.isEmpty())
+                history.append(history.revision(), prefix + protoMessage(ProtoRole.USER, *userParts.toTypedArray()))
                 val system = listOfNotNull(snapshot.settings.systemPrompt, spec.systemPrompt)
                     .map { it.trim() }
                     .filter { it.isNotEmpty() }

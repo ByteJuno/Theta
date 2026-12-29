@@ -473,6 +473,7 @@ internal class UsagePricingCatalog(
                 .build()
             val request = Request.Builder()
                 .url(MODELS_DEV_URL)
+                .header("User-Agent", "Theta/Android")
                 .header("Accept", "application/json")
                 .get()
                 .build()

@@ -1,0 +1,108 @@
+package io.github.bytejuno.thetacore.chat
+
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.ThetaApplication
+import io.github.bytejuno.thetacore.agent.ledger.ComposerDocument
+import io.github.bytejuno.thetacore.agent.protocol.ContentPart
+import io.github.bytejuno.thetacore.agent.protocol.Message
+import io.github.bytejuno.thetacore.agent.protocol.Role
+import io.github.bytejuno.thetacore.workspace.WorkspaceBrowser
+import io.github.bytejuno.thetacore.workspace.WorkspaceManager
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.*
+
+internal data class ReferenceToken(val start: Int, val query: String)
+
+internal fun referenceToken(input: String): ReferenceToken? {
+    val at = input.lastIndexOf('@')
+    if (at < 0 || input.length - at > 129) return null
+    val before = input.getOrNull(at - 1)
+    if (before != null && (before.isDigit() || before in 'a'..'z' || before in 'A'..'Z' ||
+            before in "@._+-/")) return null
+    val query = input.substring(at + 1)
+    if (query.any { it.isWhitespace() || it.isISOControl() }) return null
+    return ReferenceToken(at, query)
+}
+
+internal enum class ReferenceKind(val title: Int) {
+    FILE(R.string.ref_files), CHAT(R.string.ref_chats), MEMORY(R.string.ref_memory), MCP(R.string.ref_mcp)
+}
+
+internal data class ReferenceChoice(val label: String, val folder: String? = null,
+    val load: suspend () -> String = { "" })
+
+internal fun referenceTranscript(messages: List<Message>): String =
+    messages.asReversed().asSequence().filter { it.role != Role.TOOL && it.taskEventId == null }
+        .mapNotNull { m ->
+            val text = m.parts.filterIsInstance<ContentPart.Text>()
+                .joinToString("\n") { documentExportText(it.text) }.trim()
+            if (text.isEmpty()) null else m.role.name + "\n" + text.take(4000).trimEnd { it.isHighSurrogate() }
+        }.take(10).toList().asReversed().joinToString("\n\n")
+
+// Do not smuggle removed text (e.g. the first line of a memory) into the attachment metadata.
+internal fun referenceCaption(kind: ReferenceKind, title: String, fileLabel: () -> String): String =
+    if (kind == ReferenceKind.FILE) fileLabel() else title
+
+internal fun referenceDocument(label: String, text: String): ComposerDocument {
+    require(text.isNotBlank() && text.length <= 64_000)
+    val safe = label.filterNot { it.isISOControl() || it in "/\\" }.trim().take(145).trimEnd { it.isHighSurrogate() }
+    return ComposerDocument(UUID.randomUUID().toString(), "@$safe.txt", "text/plain", text.toByteArray().size.toLong(), text)
+}
+
+internal interface ReferenceLookup {
+    val kinds: List<ReferenceKind>
+    suspend fun search(kind: ReferenceKind, query: String, folder: String): List<ReferenceChoice>
+}
+
+internal class ReferenceSource(private val host: ThetaApplication, private val current: String,
+    private val project: String?, private val story: Boolean) : ReferenceLookup {
+    override val kinds = ReferenceKind.entries.filter { !story || it == ReferenceKind.FILE || it == ReferenceKind.MCP }
+
+    override suspend fun search(kind: ReferenceKind, query: String, folder: String): List<ReferenceChoice> {
+        require(kind in kinds)
+        return when (kind) {
+            ReferenceKind.FILE -> {
+                val root = project?.takeIf { it.isNotBlank() }?.let(::File)
+                val browser = WorkspaceBrowser(root ?: WorkspaceManager.get(host).rootDir, root != null)
+                browser.entries(folder).filter { it.folder || it.name.contains(query, true) }
+                    .sortedBy { !it.name.contains(query, true) }.map { entry ->
+                        if (entry.folder) ReferenceChoice(entry.name + "/", entry.path)
+                        else ReferenceChoice(entry.path) {
+                            val preview = browser.preview(entry.path, 48_000)
+                            val content = requireNotNull(preview.text)
+                            if (preview.truncated) content + "\n[…]" else content
+                        }
+                    }
+            }
+            ReferenceKind.CHAT -> {
+                val metadata = requireNotNull(host.hostTools().sessionStore).sessionMetadata
+                metadata.page(query = query, limit = 50).sessions
+                    .filter { it.sessionId != current }.map { chat ->
+                        val title = chat.customTitle ?: chat.text?.take(80) ?: chat.sessionId
+                        ReferenceChoice(title) {
+                            val ctx = currentCoroutineContext()
+                            val slice = requireNotNull(metadata.readTranscript(chat.sessionId, 40,
+                                checkCancelled = { ctx.ensureActive() }))
+                            referenceTranscript(slice.messages)
+                        }
+                    }
+            }
+            ReferenceKind.MEMORY -> {
+                val store = requireNotNull(host.hostTools().sessionStore).memories
+                if (!store.enabled()) return emptyList()
+                store.search(query, limit = 50, requireEnabled = true).map { memory ->
+                    ReferenceChoice(memory.category + " · " + memory.content.take(60)) {
+                        check(store.enabled() && store.get(memory.id) == memory)
+                        memory.content
+                    }
+                }
+            }
+            ReferenceKind.MCP -> host.mcp.connections.value
+                .filter { it.enabled && it.name.contains(query, true) }.map { server ->
+                    // No endpoints, headers, tokens, or implicit tool invocation.
+                    ReferenceChoice(server.name) { "MCP server: " + server.name + "\nID: " + server.id }
+                }
+        }
+    }
+}

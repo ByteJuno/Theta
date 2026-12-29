@@ -34,6 +34,47 @@ class SubagentRuntimeRegressionTest {
             override fun chat(request: ChatRequest, auth: Credentials) = flow { body(request) }
         }
 
+    @Test fun forkSeedsCompletedTurnsAndReadonlyFiltersEvenMislabelledTools(): Unit = runBlocking {
+        val requests = mutableListOf<ChatRequest>()
+        val config = snapshot(provider { request ->
+            requests += request
+            emit(Events.started("fork", "m"))
+            emit(Events.text(0, "OK"))
+            emit(Events.end(0))
+            emit(Events.finished(FinishReason.STOP))
+        })
+        withService { service, _ ->
+            val store = requireNotNull(service.sessionStore)
+            store.createHistory("parent").use { history ->
+                history.append(history.revision(), listOf(
+                    message(Role.USER, textPart("earlier")),
+                    message(Role.ASSISTANT, textPart("answer")),
+                    message(Role.USER, textPart("current"))))
+            }
+            val bridge = bridge(service, config)
+            val runtime = BuiltinSubagents(SubagentPreferences(), {}) { sampleCatalog }
+            val tool = HostSubagentRunTool(runtime) { bridge }
+            service.catalog.registerHost(BUILTIN_SUBAGENT_KEY, "1", tool)
+            service.catalog.registerHost("host/memory_save", "1", object : Tool {
+                override val id = "memory_save"
+                override val spec = ToolSpec(id, id, buildJsonObject { put("type", "object") }, risk = ToolRisk.READ)
+                override suspend fun call(args: JsonObject, env: ToolEnv) = error("Read-only child wrote memory")
+            })
+            service.chatDefinitions("run", false)
+            val result = tool.call(buildJsonObject {
+                put("prompt", "inspect")
+                put("fork", true)
+                put("readonly", true)
+                putJsonArray("allowed_tools") { add("host/memory_save"); add("host/clock") }
+            }, ToolEnv("run", "parent", "call", false, { _, _ -> }))
+            assertFalse(result.text, result.isError)
+            assertEquals(listOf("earlier", "answer", "inspect"), requests.single().messages.map {
+                (it.parts.single() as ContentPart.Text).text
+            })
+            assertTrue(requests.single().tools.single().name.contains("clock"))
+        }
+    }
+
     @Test fun builtInChildSessionResumesItsHistoryAndCannotBeTakenAcrossParents() = runBlocking {
         val requests = mutableListOf<ChatRequest>()
         val config = snapshot(provider { request ->

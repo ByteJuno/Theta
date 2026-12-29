@@ -1,0 +1,14 @@
+<resources>
+    <string name="ref_files">Files</string>
+    <string name="ref_chats">Chats</string>
+    <string name="ref_memory">Memory</string>
+    <string name="ref_mcp">MCP</string>
+    <string name="ref_failed">Unable to read text. Check access or try another item.</string>
+    <string name="ref_loading">Loading…</string>
+    <string name="ref_empty">No matches. Try another keyword or source.</string>
+    <string name="ref_preview">Review and edit this excerpt before attaching it. Only the displayed text will be shared.</string>
+    <string name="ref_cancel">Cancel</string>
+    <string name="ref_attach">Attach excerpt</string>
+    <string name="ref_folder">↑ %1$s</string>
+    <string name="ref_caption">%1$s · %2$s</string>
+</resources>
