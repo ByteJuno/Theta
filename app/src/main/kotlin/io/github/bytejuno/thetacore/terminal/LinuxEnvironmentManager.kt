@@ -58,12 +58,14 @@ internal val DEFAULT_LINUX_PROFILES: List<LinuxEnvironmentProfile> = listOf(
         id = "alpine-minirootfs",
         displayName = "Alpine Linux Mini Rootfs",
         defaultArchiveUrl = "https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/aarch64/alpine-minirootfs-3.21.3-aarch64.tar.gz",
+        defaultSha256 = "ead8a4b37867bd19e7417dd078748e2312c0aea364403d96758d63ea8ff261ea",
         licenseNotice = "Alpine Linux (MIT / GPLv2+ packages); downloaded on demand as independent runtime files.",
     ),
     LinuxEnvironmentProfile(
         id = "debian-toolchain",
         displayName = "Ubuntu Base Userland Toolchain",
         defaultArchiveUrl = "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.5-base-arm64.tar.gz",
+        defaultSha256 = "a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f05914f2",
         licenseNotice = "Ubuntu userland packages (GPL / MIT and other licenses); downloaded on demand as independent runtime files.",
     ),
 )
@@ -302,6 +304,12 @@ internal class LinuxEnvironmentManager(
         val cleanProfile = profileId.trim().ifEmpty { "custom" }
         val cleanUrl = archiveUrl.trim()
         require(cleanUrl.isNotEmpty()) { "Archive URL must not be blank" }
+        val preset = DEFAULT_LINUX_PROFILES.firstOrNull { it.defaultArchiveUrl == cleanUrl }
+        val supplied = expectedSha256?.trim()?.takeIf { it.isNotEmpty() }
+        require(supplied == null || isValidProotSha256(supplied)) { "Invalid archive SHA-256" }
+        val pinned = preset?.defaultSha256
+        require(pinned == null || supplied == null || pinned.equals(supplied, true)) { "Unexpected preset SHA-256" }
+        val checksum = pinned ?: supplied
 
         mutableState.value = mutableState.value.copy(
             installing = true,
@@ -314,7 +322,7 @@ internal class LinuxEnvironmentManager(
             withContext(Dispatchers.IO) {
                 baseDir.mkdirs()
                 downloader.download(cleanUrl, stagingFile)
-                expectedSha256?.trim()?.takeIf { it.isNotEmpty() }?.let { expected ->
+                checksum?.let { expected ->
                     val actual = sha256Hex(stagingFile)
                     if (!actual.equals(expected, ignoreCase = true)) {
                         throw IOException("Archive SHA-256 mismatch: expected $expected, got $actual")
@@ -356,6 +364,32 @@ internal class LinuxEnvironmentManager(
         }
     }
 
+    suspend fun releaseMounts() = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            check(state.value.installed && !state.value.recoverySuspended)
+            mutateRootfs {
+                check(Files.isDirectory(rootfsDir.toPath(), NOFOLLOW_LINKS))
+                if (Files.exists(linuxMountMarker(rootfsDir).toPath(), NOFOLLOW_LINKS)) {
+                    unmountRootfs(rootfsDir)
+                }
+                check(!Files.exists(linuxMountMarker(rootfsDir).toPath(), NOFOLLOW_LINKS))
+                assertNoRootfsMounts(rootfsDir)
+            }
+        }
+    }
+
+    suspend fun browse(path: List<String>, page: Int = 0): LinuxFilePage = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            check(state.value.installed && !state.value.recoverySuspended)
+            // Hold the same exclusion as replacement so no container can bind a mount during a read.
+            mutateRootfs {
+                if (Files.exists(linuxMountMarker(rootfsDir).toPath(), NOFOLLOW_LINKS)) throw LinuxMountsActive()
+                assertNoRootfsMounts(rootfsDir)
+                readLinuxPage(rootfsDir.toPath(), path, page)
+            }
+        }
+    }
+
     suspend fun remove(): LinuxEnvironmentState = mutex.withLock {
         withContext(Dispatchers.IO) {
             mutateRootfs {
@@ -390,7 +424,7 @@ internal class LinuxEnvironmentManager(
         val found = linkedSetOf<String>()
         val probeNames = listOf(
             "sh", "ash", "bash", "busybox", "python3", "python", "node", "npm",
-            "git", "curl", "wget", "tar", "gzip", "awk", "sed", "grep", "jq", "proot",
+            "uv", "ssh", "ssh-keygen", "apk", "apt-get", "git", "curl", "wget", "tar", "gzip", "awk", "sed", "grep", "jq", "proot",
         )
         val binDirs = listOf("usr/local/bin", "usr/bin", "bin", "usr/sbin", "sbin")
             .map { File(root, it) }
