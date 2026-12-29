@@ -301,7 +301,9 @@ internal fun ToolCard(
                             style = MaterialTheme.typography.labelMedium, color = colors.onErrorContainer)
                     }
                 }
-                if (toolKey == io.github.bytejuno.thetacore.personal.PERSONAL_SEARCH_KEY) {
+                if (toolKey == io.github.bytejuno.thetacore.personal.ACTIVITY_SUMMARY_KEY) {
+                    SelectionContainer { Text(io.github.bytejuno.thetacore.personal.activityReview(effectiveArgsJson, strings)) }
+                } else if (toolKey == io.github.bytejuno.thetacore.personal.PERSONAL_SEARCH_KEY) {
                     SelectionContainer { Text(io.github.bytejuno.thetacore.personal.personalReview(effectiveArgsJson, strings)) }
                 } else if (toolKey == io.github.bytejuno.thetacore.calendar.CALENDAR_APPLY) {
                     val review = remember(effectiveArgsJson, strings) { calendarReview(effectiveArgsJson, strings) }

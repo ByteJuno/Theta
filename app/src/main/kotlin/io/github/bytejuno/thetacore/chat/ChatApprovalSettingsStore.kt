@@ -33,7 +33,7 @@ internal data class ChatApprovalSettings(
 )
 
 internal val alwaysConfirmTools = setOf(STORY_WRITE, io.github.bytejuno.thetacore.calendar.CALENDAR_APPLY,
-    io.github.bytejuno.thetacore.personal.PERSONAL_SEARCH_KEY)
+    io.github.bytejuno.thetacore.personal.PERSONAL_SEARCH_KEY, io.github.bytejuno.thetacore.personal.ACTIVITY_SUMMARY_KEY)
 
 internal fun canGrantMultiCallApproval(
     approval: ApprovalRequest, allowRootLongTerm: Boolean, toolKey: String? = null,

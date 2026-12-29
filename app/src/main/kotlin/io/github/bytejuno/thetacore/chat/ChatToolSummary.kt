@@ -152,6 +152,7 @@ internal fun timelineToolIconRes(toolKey: String?): Int = when (toolKey) {
     "host/screen_long_press_element", "host/screen_swipe", "host/screen_scroll",
     "host/screen_input_text", "host/screen_key", "host/app_list", "host/app_search",
     "host/app_launch", "host/present_to_user", "host/clipboard_read", "host/clipboard_write", "host/notifications_recent",
+    io.github.bytejuno.thetacore.personal.ACTIVITY_SUMMARY_KEY,
     io.github.bytejuno.thetacore.personal.PERSONAL_SEARCH_KEY,
     "host/calendar_query", io.github.bytejuno.thetacore.calendar.CALENDAR_APPLY,
     "host/screen_info", io.github.bytejuno.thetacore.utility.DEVICE_STATUS_TOOL_KEY,

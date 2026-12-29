@@ -66,7 +66,7 @@ class ChatApprovalModesAppTest {
         val unknownReq = ApprovalRequest("req-3", "call-3", "dig", "1", 1L, Risk.WRITE, listOf("prior-unknown"), false)
 
         for (key in listOf(STORY_WRITE, io.github.bytejuno.thetacore.calendar.CALENDAR_APPLY,
-            io.github.bytejuno.thetacore.personal.PERSONAL_SEARCH_KEY)) {
+            io.github.bytejuno.thetacore.personal.PERSONAL_SEARCH_KEY, io.github.bytejuno.thetacore.personal.ACTIVITY_SUMMARY_KEY)) {
             assertTrue(key in alwaysConfirmTools)
             assertFalse(canGrantMultiCallApproval(deviceReq, allowRootLongTerm = true, toolKey = key))
         }
