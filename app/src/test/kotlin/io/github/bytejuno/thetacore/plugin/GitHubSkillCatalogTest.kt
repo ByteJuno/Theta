@@ -16,14 +16,15 @@ class GitHubSkillCatalogTest {
         putJsonObject("commit") { putJsonObject("tree") { put("sha", tree) } }
     }
 
-    private fun listing(vararg paths: String) = buildJsonObject {
+    private fun listing(vararg paths: String, truncated: Boolean = true) = buildJsonObject {
         put("sha", tree)
-        put("truncated", true)
+        put("truncated", truncated)
         putJsonArray("tree") {
             paths.forEach { path ->
                 addJsonObject { put("type", "blob"); put("mode", "100644"); put("path", path) }
             }
             addJsonObject { put("type", "blob"); put("mode", "120000"); put("path", "link/SKILL.md") }
+            addJsonObject { put("type", "blob"); put("mode", "120000"); put("path", "demo/link.md") }
         }
     }
 
@@ -95,27 +96,59 @@ class GitHubSkillCatalogTest {
         allowInsecureLoopbackForTest = true,
     )
 
-    @Test fun selectedPreviewPinsOneFileAndDisplaysExactPackagedMarkdown() = runBlocking {
+    @Test fun selectedPreviewPinsItsDocumentsAndShowsExactPackagedText() = runBlocking {
         MockWebServer().use { server ->
             server.start()
-            server.enqueue(MockResponse.Builder().body(revision.toString()).build())
-            server.enqueue(MockResponse.Builder().body(listing("demo/SKILL.md").toString()).build())
+            val treeListing = listing(
+                "demo/SKILL.md", "demo/README.md", "demo/references/how-to.txt",
+                "demo/scripts/run.sh", "demo/assets/logo.png", "demo/references/deeper/skip.md",
+                "demo/nested/SKILL.md", "demo/nested/README.md", "demo-other/README.md",
+                "demo/../escape.md", truncated = false,
+            )
+            fun enqueueTree() {
+                server.enqueue(MockResponse.Builder().body(revision.toString()).build())
+                server.enqueue(MockResponse.Builder().body(treeListing.toString()).build())
+            }
+            enqueueTree()
+            enqueueTree()
             server.enqueue(MockResponse.Builder().body("# Review\n\nReview cafe\u0301 changes.").build())
+            server.enqueue(MockResponse.Builder().body("Read me.\r\nNext line.").build())
+            server.enqueue(MockResponse.Builder().body("Supporting text.").build())
             val source = importer(server)
             val result = source.inspectGitHub(GitHubSkillQuery("owner/repo", "HEAD", "", 0))
-            val choice = githubSkillChoices(result.toString()).single()
+            val choice = githubSkillChoices(result.toString()).first { it.path == "demo" }
             val preview = source.fetchSelectedSkill(choice)
             assertEquals(1, preview.skills.size)
-            var actual: String? = null
+            val packaged = linkedMapOf<String, String>()
             validatePluginDataZip(preview.zipBytes, THETA_API_LEVEL, PluginDataLimits()) { path, content ->
-                if (path.endsWith("/SKILL.md")) actual = content.decodeToString()
+                if (path.startsWith("skills/demo/")) packaged[path.removePrefix("skills/demo/")] = content.decodeToString()
             }
-            assertNotNull(actual)
-            assertEquals(preview.reviewMarkdown, actual)
-            assertEquals(3, server.requestCount)
-            assertEquals("/api/repos/owner/repo/commits/HEAD", server.takeRequest().url.encodedPath)
-            assertEquals("/api/repos/owner/repo/git/trees/$tree", server.takeRequest().url.encodedPath)
-            assertEquals("/raw/owner/repo/$sha/demo/SKILL.md", server.takeRequest().url.encodedPath)
+            assertEquals(preview.reviewMarkdown, packaged.remove("SKILL.md"))
+            assertEquals(mapOf("README.md" to "Read me.\nNext line.", "references/how-to.txt" to "Supporting text."), packaged)
+            assertEquals(packaged, preview.reviewDocuments)
+            assertEquals(7, server.requestCount)
+            val paths = (1..7).map { server.takeRequest().url.encodedPath }
+            assertEquals(listOf(
+                "/api/repos/owner/repo/commits/HEAD", "/api/repos/owner/repo/git/trees/$tree",
+                "/api/repos/owner/repo/commits/$sha", "/api/repos/owner/repo/git/trees/$tree",
+                "/raw/owner/repo/$sha/demo/SKILL.md", "/raw/owner/repo/$sha/demo/README.md",
+                "/raw/owner/repo/$sha/demo/references/how-to.txt",
+            ), paths)
+        }
+    }
+
+    @Test fun pinnedSelectionRejectsTruncatedTreesMissingMainAndAmbiguousOrExcessDocuments() {
+        val choice = GitHubSkillChoice("owner/repo", sha, "demo")
+        val invalidTrees = listOf(
+            listing("demo/SKILL.md"),
+            listing("demo/README.md", truncated = false),
+            listing("demo/SKILL.md", "demo/Doc.md", "demo/doc.md", truncated = false),
+            listing("demo/SKILL.md", *(1..9).map { "demo/doc$it.txt" }.toTypedArray(), truncated = false),
+        )
+        for (invalidTree in invalidTrees) {
+            assertThrows(SkillImportException::class.java) {
+                selectedSkillDocuments(choice) { path -> if (path.contains("commits/")) revision else invalidTree }
+            }
         }
     }
 
@@ -141,12 +174,20 @@ class GitHubSkillCatalogTest {
             server.start()
             val source = importer(server)
             val choice = GitHubSkillChoice("owner/repo", sha, "demo")
-            server.enqueue(MockResponse.Builder().code(302).addHeader("Location", "/different").build())
-            server.enqueue(MockResponse.Builder().code(404).build())
-            repeat(2) {
+            repeat(3) { attempt ->
+                server.enqueue(MockResponse.Builder().body(revision.toString()).build())
+                server.enqueue(MockResponse.Builder().body(listing(
+                    "demo/SKILL.md", "demo/references/doc.md", truncated = false,
+                ).toString()).build())
+                if (attempt == 2) server.enqueue(MockResponse.Builder().body("# Review").build())
+                server.enqueue(when (attempt) {
+                    0 -> MockResponse.Builder().code(302).addHeader("Location", "/different").build()
+                    1 -> MockResponse.Builder().code(404).build()
+                    else -> MockResponse.Builder().body("a".repeat(96 * 1024 + 1)).build()
+                })
                 assertThrows(SkillImportException::class.java) { runBlocking { source.fetchSelectedSkill(choice) } }
             }
-            assertEquals(2, server.requestCount)
+            assertEquals(10, server.requestCount)
         }
     }
 }

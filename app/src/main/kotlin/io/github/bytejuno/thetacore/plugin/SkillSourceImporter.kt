@@ -50,6 +50,7 @@ internal data class ImportedSkillPreview(
     val skills: List<DataSkill>,
     val zipBytes: ByteArray,
     val reviewMarkdown: String? = null,
+    val reviewDocuments: Map<String, String> = emptyMap(),
 )
 
 internal class SkillImportException(message: String, cause: Throwable? = null) : IllegalArgumentException(message, cause)
@@ -172,23 +173,29 @@ internal class SkillSourceImporter(
         }
     }
 
-    internal fun inspectGitHub(query: GitHubSkillQuery): JsonObject = inspectSkillTree(query) { relative ->
+    internal fun inspectGitHub(query: GitHubSkillQuery): JsonObject = inspectSkillTree(query, ::fetchSkillTreeJson)
+
+    private fun fetchSkillTreeJson(relative: String): JsonObject {
         val bytes = downloadBounded("${githubApiBase.trimEnd('/')}/$relative", 4 * 1024 * 1024,
             accept = "application/vnd.github+json", redirects = false)
-        Json.parseToJsonElement(dataUtf8(bytes)).jsonObject
+        return Json.parseToJsonElement(dataUtf8(bytes)).jsonObject
     }
 
-    // A chat selection refers to exactly one document. Never expand it to siblings or fall back to another ref.
+    // Chat selections stay within the user-selected directory and immutable commit.
     suspend fun fetchSelectedSkill(choice: GitHubSkillChoice): ImportedSkillPreview = withContext(Dispatchers.IO) {
         val remote = "${githubRawBase.trimEnd('/')}/${choice.relativeUrl}"
+        val documents = selectedSkillDocuments(choice, ::fetchSkillTreeJson)
         val text = dataUtf8(downloadBounded(remote, 96 * 1024, redirects = false))
+        val extras = documents.associateWith { path ->
+            dataUtf8(downloadBounded(remote.substringBeforeLast('/') + "/$path", 96 * 1024, redirects = false))
+        }
         val folder = choice.label.substringAfterLast('/')
         val identity = java.security.MessageDigest.getInstance("SHA-256")
             .digest(choice.label.toByteArray()).take(16).joinToString("") { "%02x".format(it) }
         val pluginId = SkillDataZipBuilder.normalizePluginId("skill.github", "selected_$identity")
         val markdown = SkillDataZipBuilder.ensureFrontmatterFromMarkdown(text, folder)
         packageBundles(pluginId, folder, 1L, choice.label + " @ " + choice.commit,
-            listOf(SkillBundleEntry(folder, markdown)), includeReview = true)
+            listOf(SkillBundleEntry(folder, markdown, extras)), includeReview = true)
     }
 
     private fun previewFromMarkdown(
@@ -481,6 +488,7 @@ internal class SkillSourceImporter(
             skills = bundles,
         )
         var reviewed: String? = null
+        val reviewDocuments = linkedMapOf<String, String>()
         val parsed = mutableListOf<DataSkill>()
         validatePluginDataZip(zipBytes, THETA_API_LEVEL, PluginDataLimits()) { path, content ->
             if (path.matches(Regex("skills/[^/]+/SKILL\\.md"))) {
@@ -489,6 +497,8 @@ internal class SkillSourceImporter(
                     check(reviewed == null)
                     reviewed = dataUtf8(content)
                 }
+            } else if (includeReview && path.startsWith("skills/")) {
+                reviewDocuments[path.removePrefix("skills/").substringAfter('/')] = dataUtf8(content)
             }
         }
         return ImportedSkillPreview(
@@ -499,6 +509,7 @@ internal class SkillSourceImporter(
             skills = parsed.sortedBy { it.id },
             zipBytes = zipBytes,
             reviewMarkdown = if (includeReview) checkNotNull(reviewed) else null,
+            reviewDocuments = reviewDocuments,
         )
     }
 
