@@ -1,0 +1,12 @@
+<resources>
+    <string name="calendar_title">System calendar</string>
+    <string name="calendar_query_title">Read or preview calendar events</string>
+    <string name="calendar_apply_title">Apply calendar changes</string>
+    <string name="calendar_read">Read events</string>
+    <string name="calendar_write">Allow changes</string>
+    <string name="calendar_off">Off</string>
+    <string name="calendar_read_only">Read only</string>
+    <string name="calendar_enabled">Read and write</string>
+    <string name="calendar_hint">Calendar entries returned to chat may be sent to the selected model. Each change requires a preview and your confirmation, even in automatic mode. Turning off access here blocks Theta even if Android permission stays granted.</string>
+    <string name="calendar_permission">Manage Android permissions</string>
+</resources>

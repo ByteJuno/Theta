@@ -1,0 +1,156 @@
+package io.github.bytejuno.thetacore.calendar
+
+import io.github.bytejuno.thetacore.sdk.*
+import java.time.*
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.*
+import org.junit.Assert.*
+import org.junit.Test
+
+class CalendarServiceTest {
+    private class Store : AgendaStore {
+        var read = true
+        var write = true
+        var fail = false
+        private var nextId = 100L
+        val rows = mutableMapOf<Long, Appointment>()
+        override fun permitted(write: Boolean) = read && (!write || this.write)
+        override fun calendars() = listOf(Agenda(1, "Local", true), Agenda(2, "Shared", false))
+        override fun event(id: Long) = rows[id]
+        override fun instances(start: Long, end: Long, limit: Int, filter: String) =
+            rows.values.filter { it.start < end && it.end > start && it.title.contains(filter) }.take(limit)
+        override fun apply(changes: List<Change>) = changes.map { change ->
+            check(!fail)
+            val before = change.before
+            val after = change.after
+            if (before != null) rows.remove(before.id)
+            after?.let {
+                val id = before?.id ?: nextId++
+                rows[id] = it.copy(id = id)
+                id
+            }
+        }
+    }
+    private val store = Store()
+    private val clock = object : Clock() {
+        var now = Instant.parse("2025-03-09T12:00:00Z")
+        override fun instant() = now
+        override fun getZone() = ZoneId.of("America/New_York")
+        override fun withZone(zone: ZoneId) = Clock.fixed(now, zone)
+    }
+    private val service = AgendaService(store, clock)
+    private fun json(input: String) = Json.parseToJsonElement(input).jsonObject
+    private fun preview(events: String) = service.query("A", json("""{"action":"preview","events":[$events]}"""))
+    private val create = """{"operation":"create","calendar_id":1,"title":"Walk","start_ms":1000,"end_ms":3000,"reminders":[10,5]}"""
+    private val delete = """{"operation":"delete","id":100}"""
+    private fun accept(p: JsonObject, conflicts: Boolean = false) = buildJsonObject {
+        listOf("ticket", "changes", "undo").forEach { put(it, p.getValue(it)) }
+        put("accept_conflicts", conflicts)
+    }
+    private fun rejected(block: () -> Unit) {
+        try { block(); fail("Expected rejection") }
+        catch (_: IllegalArgumentException) { } catch (_: IllegalStateException) { }
+    }
+
+    @Test fun dailyRangeUsesLocalMidnightAndHandlesDstAndUtcDates() {
+        val today = agendaWindow(json("{}"), clock)
+        val tomorrow = agendaWindow(json("""{"day":"tomorrow"}"""), clock)
+        assertEquals(23 * 3600_000L, today.last - today.first + 1)
+        assertEquals(today.last + 1, tomorrow.first)
+        assertEquals(today.first, displayInstant(Instant.parse("2025-03-09T00:00:00Z").toEpochMilli(), true, clock.zone))
+        rejected { agendaWindow(json("""{"day":"today","start_ms":1,"end_ms":10}"""), clock) }
+        rejected { agendaWindow(json("""{"start_ms":1,"end_ms":9999999999}"""), clock) }
+    }
+
+    @Test fun mixedBatchAndUndoPreserveEditableFields() {
+        service.commit("A", accept(preview(create)))
+        val original = store.rows.getValue(100)
+        assertEquals(listOf(5, 10), original.reminders)
+        val other = create.replace("1000", "4000").replace("3000", "5000")
+        val p = preview("""{"operation":"update","id":100,"title":"Hike"},$other""")
+        assertEquals("Walk", store.rows.getValue(100).title)
+        val result = service.commit("A", accept(p))
+        assertEquals(ToolEffect.APPLIED, result.effect)
+        assertEquals("Hike", store.rows.getValue(100).title)
+        assertEquals(2, store.rows.size)
+        val undo = result.structured!!.jsonObject.getValue("undo_preview").jsonObject
+        assertEquals(ToolEffect.APPLIED, service.commit("A", accept(undo)).effect)
+        assertEquals(listOf(original), store.rows.values.toList())
+        val removed = service.commit("A", accept(preview(delete)))
+        assertTrue(store.rows.isEmpty())
+        service.commit("A", accept(removed.structured!!.jsonObject.getValue("undo_preview").jsonObject))
+        assertEquals(original.copy(id = 102), store.rows.values.single())
+    }
+
+    @Test fun changesAreBoundToSessionAndBodyAndExpireAndCannotBeReplayed() {
+        val p = accept(preview(create))
+        rejected { service.commit("B", p) }
+        rejected { service.commit("A", JsonObject(p + ("changes" to JsonArray(emptyList())))) }
+        rejected { service.commit("A", JsonObject(p + ("undo" to JsonPrimitive(true)))) }
+        assertTrue(store.rows.isEmpty())
+        service.commit("A", p)
+        rejected { service.commit("A", p) }
+        val stale = accept(preview(delete))
+        clock.now = clock.now.plusSeconds(600)
+        rejected { service.commit("A", stale) }
+        assertEquals(1, store.rows.size)
+    }
+
+    @Test fun newConflictsAndChangedTargetsRequireNewPreview() {
+        val first = preview(create)
+        val stale = preview(create)
+        service.commit("A", accept(first))
+        rejected { service.commit("A", accept(stale, true)) }
+        val collision = preview(create)
+        rejected { service.commit("A", accept(collision)) }
+        service.commit("A", accept(collision, true))
+        val removal = preview(delete)
+        store.rows[100] = store.rows.getValue(100).copy(description = "Edited elsewhere")
+        rejected { service.commit("A", accept(removal)) }
+        assertEquals(2, store.rows.size)
+    }
+
+    @Test fun rejectMalformedEventsUnsupportedCalendarsAndDuplicateTargets() {
+        rejected { preview(create.replace("1000", "3000")) }
+        rejected { preview(create.replace(":1,", ":2,")) }
+        rejected { preview(create.replace("[10,5]", "[-1]")) }
+        rejected { preview(create.replace("1000", "\"1000\"")) }
+        rejected { preview(create.replace("\"title\"", "\"all_day\":true,\"title\"")) }
+        rejected { preview(List(11) { create }.joinToString()) }
+        service.commit("A", accept(preview(create)))
+        rejected { preview("$delete,$delete") }
+        store.rows[100] = store.rows.getValue(100).copy(editable = false)
+        rejected { preview(delete) }
+    }
+
+    @Test fun deniedWriteAndUncertainProviderResultAreDistinct() = runBlocking {
+        val (reader, writer) = calendarTools(service)
+        val env = ToolEnv("run", "A", "call", false, { _, _ -> })
+        assertEquals(ToolRisk.READ, reader.spec.risk)
+        assertEquals(ToolRisk.DEVICE_CONTROL, writer.spec.risk)
+        val request = accept(preview(create))
+        val background = ToolEnv("run", "A", "call", true, { _, _ -> })
+        assertTrue(writer.call(request, background).isError)
+        assertTrue(store.rows.isEmpty())
+        store.write = false
+        assertEquals(ToolEffect.NONE, writer.call(request, env).effect)
+        store.read = false
+        assertTrue(reader.call(json("{}"), env).isError)
+        store.write = true
+        assertEquals(ToolEffect.NONE, writer.call(request, env).effect)
+        store.read = true
+        store.fail = true
+        assertEquals(ToolEffect.UNKNOWN, writer.call(request, env).effect)
+        assertEquals(ToolEffect.NONE, writer.call(request, env).effect)
+    }
+
+    @Test fun listsReadsAndSearchesWithExplicitLimits() {
+        assertEquals(2, service.query("A", json("""{"action":"calendars"}""")).getValue("calendars").jsonArray.size)
+        service.commit("A", accept(preview("$create,$create"), true))
+        val hit = service.query("A", json("""{"start_ms":50,"end_ms":5000,"query":"Wal","limit":1}"""))
+        assertTrue(hit.getValue("more").jsonPrimitive.boolean)
+        assertEquals(1, hit.getValue("events").jsonArray.size)
+        assertFalse("description" in hit.toString())
+        assertEquals("Walk", service.query("A", json("""{"action":"read","id":100}""")).getValue("title").jsonPrimitive.content)
+    }
+}

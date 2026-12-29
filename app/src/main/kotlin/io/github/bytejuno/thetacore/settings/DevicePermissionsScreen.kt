@@ -172,7 +172,10 @@ internal fun DevicePermissionsContent(status: DevicePermissionsStatus, checkStat
             ) { directory = true }
         }) {
             fun show(group: DeviceSection) = activeSection == DeviceSection.ALL || activeSection == group
-            if (show(DeviceSection.OPTIONAL)) DeviceAccessOverview(status.access, openAccess)
+            if (show(DeviceSection.OPTIONAL)) {
+                DeviceAccessOverview(status.access, openAccess)
+                CalendarAccessCard()
+            }
             if (show(DeviceSection.BACKGROUND)) backgroundContent()
             if (activeSection == DeviceSection.DELIVERY || show(DeviceSection.OPTIONAL)) {
                 val delivery = rememberDeliveryStatus(status.access[DeviceAccess.NOTIFICATIONS])
