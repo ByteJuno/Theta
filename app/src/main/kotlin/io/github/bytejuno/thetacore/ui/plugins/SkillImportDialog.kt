@@ -17,6 +17,7 @@ import io.github.bytejuno.thetacore.plugin.PluginManager
 import io.github.bytejuno.thetacore.plugin.SkillSourceImporter
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
+import io.github.bytejuno.thetacore.settings.SettingsCodeBlock
 import io.github.bytejuno.thetacore.settings.SettingsHintText
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
@@ -164,7 +165,10 @@ internal fun SkillImportDialog(
                         )
                     }
                     item.reviewMarkdown?.let { text ->
-                        io.github.bytejuno.thetacore.settings.SettingsCodeBlock(text)
+                        SkillDocumentPreview(strings.get(R.string.skill_discovery_main_document), text, initiallyExpanded = true)
+                    }
+                    item.reviewDocuments.forEach { (path, text) ->
+                        SkillDocumentPreview(path, text)
                     }
                     item.skills.forEach { skill ->
                         SettingsCardDivider()
@@ -182,4 +186,17 @@ internal fun SkillImportDialog(
             }
         }
     }
+}
+
+@Composable
+private fun SkillDocumentPreview(path: String, text: String, initiallyExpanded: Boolean = false) {
+    var expanded by remember(path, text) { mutableStateOf(initiallyExpanded) }
+    SettingsCardDivider()
+    ThetaSecondaryButton(
+        onClick = { expanded = !expanded },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(uiStrings().get(if (expanded) R.string.skill_discovery_hide_document else R.string.skill_discovery_show_document, path))
+    }
+    if (expanded) SettingsCodeBlock(text)
 }

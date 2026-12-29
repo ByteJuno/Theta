@@ -2,6 +2,9 @@
     <string name="skill_discovery_catalog">Browse curated skills</string>
     <string name="skill_discovery_inspect">Inspect GitHub skills</string>
     <string name="skill_discovery_select">Choose a skill to preview · %1$s</string>
-    <string name="skill_discovery_notice">Only SKILL.md from this commit will be imported. Review all instructions before installing. Scripts and supporting files are excluded.</string>
+    <string name="skill_discovery_notice">Review the documents from this commit before installing. Only SKILL.md and supported Markdown or text files are included. Scripts and other assets are excluded.</string>
     <string name="skill_discovery_conflict">This skill package already exists. Manage it in Plugins.</string>
+    <string name="skill_discovery_show_document">Show %1$s</string>
+    <string name="skill_discovery_hide_document">Hide %1$s</string>
+    <string name="skill_discovery_main_document">SKILL.md</string>
 </resources>
