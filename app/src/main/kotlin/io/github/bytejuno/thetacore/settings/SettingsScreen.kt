@@ -106,7 +106,9 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
                 onOpenPluginPage = onOpenPluginPage,
             )
         }
-        SettingsDestination.PROVIDERS -> ProviderScreen(host, back)
+        SettingsDestination.PROVIDERS -> ProviderScreen(host, back) {
+            MagpieGatewayLink(host, onPluginsAll, onOpenPluginPage)
+        }
         SettingsDestination.USAGE -> io.github.bytejuno.thetacore.usage.UsageSettingsScreen(host, back)
         SettingsDestination.CHAT_TITLES -> ChatTitleSettingsScreen(host, back) { navigate(SettingsDestination.PROVIDERS) }
         SettingsDestination.SUBAGENTS -> io.github.bytejuno.thetacore.subagent.SubagentSettingsScreen(host, back) {
