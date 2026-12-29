@@ -85,11 +85,17 @@ internal fun BuiltinSubagents.manage(session: String, action: String, id: String
                 val row = rows[index]
                 add(buildJsonObject {
                     put("task_number", index + 1); put("status", row.stage.name); put("steps", row.steps)
-                    put("tools", row.tools); put("reason", row.reason)
+                    put("tools", row.tools)
+                    if (row.reasonTruncated) put("reasonTruncated", true)
+                    put("reason", row.reason)
                     row.supplement?.let { put("supplement", it.name) }
                     row.liveNote?.let { put("liveNote", it.name) }
                     if (row.childId.isNotBlank()) put("sessionId", row.childId)
-                    if (action == "result") put("outputPreview", row.output)
+                    if (action == "result") {
+                        // Put the flag first: the enclosing tool response has its own byte budget.
+                        put("outputTruncated", row.outputTruncated)
+                        put("outputPreview", row.output)
+                    }
                 })
             }
         }

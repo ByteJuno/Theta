@@ -36,6 +36,34 @@ class BuiltinSubagentsTest {
     private val policy = SubagentPreferences(model = secondary, reasoning = "medium", parallel = 2, steps = 8)
     private fun runtime() = BuiltinSubagents(policy, {}) { sampleCatalog }
 
+    @Test fun managementFlagsIncompletePreviewsWithoutSplittingEmojiOrLeakingSiblingOutput() = runBlocking<Unit> {
+        val runtime = runtime()
+        val prefix = "a".repeat(4095)
+        val reason = "b".repeat(511)
+        val original = subagentRunResult("child", "run", SubagentStatus.FAILED, prefix + "😀tail", reason + "😀cause")
+        val receipts = runtime.run("batch", "home", listOf(task, subagentTask("other"))) { request ->
+            if (request.prompt == "draft") original else result("sibling")
+        }
+        assertEquals(original.outputText, receipts.first().outputText)
+        assertEquals(original.reason, receipts.first().reason)
+        fun row(action: String, number: Int) = requireNotNull(runtime.manage("home", action, "batch", number).structured)
+            .jsonObject.getValue("tasks").jsonArray.single().jsonObject
+        val first = row("result", 1)
+        assertEquals(prefix, first.getValue("outputPreview").jsonPrimitive.content)
+        assertTrue(first.getValue("outputTruncated").jsonPrimitive.boolean)
+        assertTrue(first.keys.indexOf("outputTruncated") < first.keys.indexOf("outputPreview"))
+        assertFalse(first.toString().contains("sibling"))
+        val status = row("status", 1)
+        assertEquals(reason, status.getValue("reason").jsonPrimitive.content)
+        assertTrue(status.getValue("reasonTruncated").jsonPrimitive.boolean)
+        assertFalse("outputPreview" in status || "outputTruncated" in status)
+        val second = row("result", 2)
+        assertEquals("sibling", second.getValue("outputPreview").jsonPrimitive.content)
+        assertFalse(second.getValue("outputTruncated").jsonPrimitive.boolean)
+        assertFalse("reasonTruncated" in second)
+        assertTrue(runtime.manage("other", "result", "batch", 1).isError)
+    }
+
     @Test fun liveBoardNoteSurvivesPreparationButNotSubmissionAndNeverChangesScope() = runBlocking<Unit> {
         val runtime = runtime()
         val identity = RunIdentity("chain", "child", "run", unattended = true)

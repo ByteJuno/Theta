@@ -34,6 +34,7 @@ internal data class Subtask(
     val readonly: Boolean? = null,
     val inheritedTurns: Int? = null,
     val outputTruncated: Boolean = false,
+    val reasonTruncated: Boolean = false,
 ) {
     val active get() = stage == TaskStage.RUNNING || stage == TaskStage.QUEUED
     val problem get() = !active && stage != TaskStage.COMPLETED
@@ -189,6 +190,7 @@ internal class TaskProgress(private var state: Subtask, val taskIndex: Int = 0, 
         // Bound only the monitor copy. The parent's durable receipt still owns the original.
         val output = result.outputText
         val preview = output.take(4096).dropLastWhile { it.isHighSurrogate() }
+        val reason = result.reason.take(512).dropLastWhile { it.isHighSurrogate() }
         val completed = update { it.copy(stage = when (result.status) {
             SubagentStatus.COMPLETED -> TaskStage.COMPLETED
             SubagentStatus.CANCELLED -> TaskStage.CANCELLED
@@ -203,7 +205,8 @@ internal class TaskProgress(private var state: Subtask, val taskIndex: Int = 0, 
             SupplementState.QUEUED -> SupplementState.DISCARDED
             else -> it.supplement
         }, childId = result.sessionId.ifBlank { it.childId }, steps = result.steps, currentTool = null,
-            output = preview, outputTruncated = preview.length < output.length, reason = result.reason.take(512)) }
+            output = preview, outputTruncated = preview.length < output.length,
+            reason = reason, reasonTruncated = reason.length < result.reason.length) }
         return TrackedResult(result, completed)
     }
 }
