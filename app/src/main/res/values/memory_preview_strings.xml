@@ -23,4 +23,6 @@
     <string name="memory_preview_disabled">Memory is off. New chats receive no saved memories.</string>
     <string name="memory_preview_count">Memory usage · %1$d / %2$d</string>
     <string name="memory_preview_empty">No memories would be included.</string>
+    <string name="memory_preview_skipped">Candidate memories omitted for lack of space: %1$d. Saved memories are unchanged.</string>
+    <string name="memory_preview_shortened">Only the beginning fits. The saved text is unchanged.</string>
 </resources>

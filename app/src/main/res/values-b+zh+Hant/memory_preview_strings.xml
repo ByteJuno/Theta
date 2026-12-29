@@ -23,4 +23,6 @@
     <string name="memory_preview_disabled">長期記憶已關閉，新聊天不會帶入記憶。</string>
     <string name="memory_preview_count">已用字元 · %1$d / %2$d</string>
     <string name="memory_preview_empty">當前沒有會帶入的記憶。</string>
+    <string name="memory_preview_skipped">受字數限制，另有 %1$d 條候選記憶未帶入。已儲存的記憶不變。</string>
+    <string name="memory_preview_shortened">受字數限制，只帶入開頭部分。原文未修改。</string>
 </resources>

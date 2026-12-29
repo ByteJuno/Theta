@@ -20,7 +20,8 @@ object MemoryPrompt {
         return if (lines.isEmpty()) "" else header + lines + footer
     }
     data class TieredSnapshot(val section: String, val entryIds: List<String>,
-        val blocks: List<MemoryBlock> = emptyList(), val entries: List<MemoryEntry> = emptyList())
+        val blocks: List<MemoryBlock> = emptyList(), val entries: List<MemoryEntry> = emptyList(),
+        val shortenedBlockKeys: Set<String> = emptySet(), val skippedEntryCount: Int = 0)
 
     fun tieredSection(blocks: List<MemoryBlock>, entries: List<MemoryEntry>, budget: Int = MAX_CHARS): String =
         tieredSnapshot(blocks, entries, budget).section
@@ -34,6 +35,7 @@ object MemoryPrompt {
         val lines = StringBuilder()
         val included = mutableListOf<MemoryEntry>()
         val usedBlocks = mutableListOf<MemoryBlock>()
+        val shortened = mutableSetOf<String>()
         val nonempty = blocks.filter { it.content.isNotBlank() }
         var coreRemaining = minOf(CORE_CHARS, available)
         nonempty.forEachIndexed { index, block ->
@@ -52,19 +54,23 @@ object MemoryPrompt {
                     if (line(text.offsetByCodePoints(0, middle)).length <= share) low = middle else high = middle - 1
                 }
                 if (low == 0) return@forEachIndexed
+                shortened += block.key
                 prefix = text.offsetByCodePoints(0, low)
                 encoded = line(prefix)
             }
             usedBlocks += if (prefix == text.length) block else block.copy(content = text.substring(0, prefix))
             lines.append(encoded); coreRemaining -= encoded.length
         }
-        for (entry in entries.distinctBy { it.id }.sortedByDescending { it.pinned }) {
+        val candidates = entries.distinctBy { it.id }.sortedByDescending { it.pinned }
+        for (entry in candidates) {
             val line = buildJsonObject {
                 put("category", entry.category); put("content", entry.content); put("importance", entry.importance)
             }.toString() + "\n"
             if (lines.length + line.length <= available) { lines.append(line); included += entry }
         }
-        return TieredSnapshot(if (lines.isEmpty()) "" else header + lines + footer, included.map { it.id }, usedBlocks, included)
+        // Only count unique candidates dropped by the formatter, not unrelated search misses.
+        return TieredSnapshot(if (lines.isEmpty()) "" else header + lines + footer, included.map { it.id },
+            usedBlocks, included, shortened, candidates.size - included.size)
     }
 
     fun append(system: String?, section: String): String? =
