@@ -164,6 +164,10 @@ class SystemSettingsPolishTest {
             rule.onNodeWithText("1.25×").assertIsDisplayed()
             rule.onNodeWithText(activity.getString(R.string.system_settings_voice_preview)).performScrollTo().assertIsDisplayed()
             capture("voice-zh-dark-large")
+            rule.onNodeWithText(activity.getString(R.string.oss_title))
+                .performScrollTo().assertIsDisplayed().performClick()
+            rule.onNodeWithText(activity.getString(R.string.oss_notice)).assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.oss_bucket)).performScrollTo().assertIsDisplayed()
         }
     }
 
