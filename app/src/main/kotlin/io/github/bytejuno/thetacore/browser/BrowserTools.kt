@@ -61,7 +61,7 @@ private class BrowserOpenTool(private val bridge: BrowserBridge) : Tool {
         val page = withBrowserStage(bridge, env, BrowserCueKind.NAVIGATE) {
             bridge.open(url, waitUntil = waitUntil, timeoutMs = timeoutMs)
         }
-        val structured = pageToJson(page)
+        val structured = browserResult(bridge, page)
         ToolResult("Opened ${page.url} (${page.title.ifBlank { "untitled" }})", structured = structured, effect = ToolEffect.APPLIED)
     }
 }
@@ -70,7 +70,7 @@ private class BrowserActTool(private val bridge: BrowserBridge) : Tool {
     override val id = "browser_act"
     override val spec = ToolSpec(
         name = "browser_act",
-        description = "Interact with the built-in shared browser: click, fill, scroll, back, forward, reload, wait, or request foreground manual takeover ('takeover') for QR/login.",
+        description = "Interact with the built-in shared browser: click, fill, scroll, back, forward, reload, wait, takeover, or use select_option (one of value, label or index), set_checked (checked), wait_for_selector (selector, timeoutMs) and handle_dialog (dialogId, accept). Confirm and prompt acceptance requires the user. Use a CSS selector or a snapshot elementIndex for controls.",
         inputSchema = buildJsonObject {
             put("type", "object")
             put("additionalProperties", false)
@@ -78,7 +78,7 @@ private class BrowserActTool(private val bridge: BrowserBridge) : Tool {
                 putJsonObject("action") {
                     put("type", "string")
                     putJsonArray("enum") {
-                        listOf("click", "fill", "type", "scroll", "back", "forward", "reload", "wait", "takeover").forEach { add(JsonPrimitive(it)) }
+                        listOf("click", "fill", "type", "scroll", "back", "forward", "reload", "wait", "takeover", "select_option", "set_checked", "wait_for_selector", "handle_dialog").forEach { add(JsonPrimitive(it)) }
                     }
                 }
                 putJsonObject("selector") { put("type", "string") }
@@ -92,6 +92,13 @@ private class BrowserActTool(private val bridge: BrowserBridge) : Tool {
                 }
                 putJsonObject("amount") { put("type", "integer"); put("minimum", 1) }
                 putJsonObject("reason") { put("type", "string") }
+                putJsonObject("checked") { put("type", "boolean") }
+                putJsonObject("value") { put("type", "string") }
+                putJsonObject("label") { put("type", "string") }
+                putJsonObject("index") { put("type", "integer"); put("minimum", 0) }
+                putJsonObject("timeoutMs") { put("type", "integer"); put("minimum", 100); put("maximum", 20_000) }
+                putJsonObject("dialogId") { put("type", "integer"); put("minimum", 1) }
+                putJsonObject("accept") { put("type", "boolean") }
             }
             putJsonArray("required") { add(JsonPrimitive("action")) }
         },
@@ -104,7 +111,7 @@ private class BrowserActTool(private val bridge: BrowserBridge) : Tool {
     override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult = runBrowserTool(ToolEffect.APPLIED) {
         val action = args["action"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
             ?: return@runBrowserTool ToolResult("Missing required 'action' argument", isError = true, effect = ToolEffect.NONE)
-        val req = browserAction(action) {
+        val base = browserAction(action) {
             selector = args["selector"]?.jsonPrimitive?.contentOrNull
             elementIndex = args["elementIndex"]?.jsonPrimitive?.intOrNull
             text = args["text"]?.jsonPrimitive?.contentOrNull
@@ -114,19 +121,33 @@ private class BrowserActTool(private val bridge: BrowserBridge) : Tool {
             amount = args["amount"]?.jsonPrimitive?.intOrNull
             reason = args["reason"]?.jsonPrimitive?.contentOrNull
         }
+        if (base.action == "handle_dialog" && env.unattended) {
+            return@runBrowserTool ToolResult("Web dialogs require an attended session", isError = true, effect = ToolEffect.NONE)
+        }
+        val req = try { structuredAction(base, args) } catch (invalid: IllegalArgumentException) {
+            return@runBrowserTool ToolResult(invalid.message.orEmpty(), isError = true, effect = ToolEffect.NONE)
+        }
         val cueKind = when (req.action) {
+            "wait_for_selector" -> BrowserCueKind.SNAPSHOT
+            "select_option", "set_checked" -> BrowserCueKind.FILL
             "scroll" -> BrowserCueKind.SCROLL
             "fill", "type" -> BrowserCueKind.FILL
             else -> BrowserCueKind.CLICK
         }
-        val page = withBrowserStage(bridge, env, cueKind) { bridge.act(req) }
-        val structured = pageToJson(page)
+        val effect = if (req.action == "wait_for_selector") ToolEffect.NONE else ToolEffect.APPLIED
+        val page = try {
+            withBrowserStage(bridge, env, cueKind) { bridge.act(req) }
+        } catch (cancel: CancellationException) { throw cancel }
+        catch (failure: Exception) {
+            return@runBrowserTool ToolResult(failure.message.orEmpty(), isError = true, effect = effect)
+        }
+        val structured = browserResult(bridge, page)
         val msg = if (req.action == "takeover") {
             "Foreground manual browser takeover requested for ${page.url.ifBlank { "current page" }}"
         } else {
             "Browser action '${req.action}' completed on ${page.url}"
         }
-        ToolResult(msg, structured = structured, effect = ToolEffect.APPLIED)
+        ToolResult(msg, structured = structured, effect = effect)
     }
 }
 
@@ -211,7 +232,7 @@ private class BrowserSnapshotTool(private val bridge: BrowserBridge) : Tool {
             }
         }
         val structured = buildJsonObject {
-            put("page", pageToJson(snap.page))
+            put("page", browserResult(bridge, snap.page))
             put("text", snap.text)
             put("hasScreenshot", snap.screenshotPng != null)
             snap.screenshotPng?.let { put("screenshotBytes", it.size) }
@@ -233,7 +254,15 @@ private class BrowserSnapshotTool(private val bridge: BrowserBridge) : Tool {
     }
 }
 
-private fun pageToJson(page: io.github.bytejuno.thetacore.sdk.BrowserPageInfo): JsonObject = buildJsonObject {
+private fun browserResult(bridge: BrowserBridge, page: io.github.bytejuno.thetacore.sdk.BrowserPageInfo): JsonObject = buildJsonObject {
+    (bridge as? SharedBrowserController)?.state?.value?.dialog?.let { dialog ->
+        putJsonObject("dialog") {
+            put("dialogId", dialog.id)
+            put("kind", dialog.kind.name.lowercase())
+            put("site", dialog.site)
+            put("message", dialog.message)
+        }
+    }
     put("url", page.url)
     put("title", page.title)
     put("loading", page.loading)

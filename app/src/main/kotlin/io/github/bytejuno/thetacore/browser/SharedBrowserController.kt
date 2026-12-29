@@ -20,6 +20,7 @@ internal data class BrowserControllerState(
     val url: String = "",
     val title: String = "",
     val loading: Boolean = false,
+    val dialog: BrowserDialog? = null,
     val progress: Int = 0,
     val canGoBack: Boolean = false,
     val canGoForward: Boolean = false,
@@ -64,6 +65,7 @@ internal class SharedBrowserController(
 
     init {
         backend.observePage { publishPage(it) }
+        backend.observeDialog { dialog -> mutableState.update { it.copy(dialog = dialog) } }
         backend.observeProgress { pct ->
             mutableState.update { it.copy(progress = pct.coerceIn(0, 100)) }
         }
@@ -130,6 +132,10 @@ internal class SharedBrowserController(
         }
         backend.setViewportPreset(next)
         mutableState.update { it.copy(viewportPreset = next) }
+    }
+
+    fun respondToDialog(id: Long, accept: Boolean, input: String) {
+        if (!state.value.recoverySuspended) backend.respondToDialog(id, accept, input)
     }
 
     fun setFileChooserHandler(handler: BrowserFileChooserHandler?) {
