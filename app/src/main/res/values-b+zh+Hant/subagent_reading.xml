@@ -1,3 +1,5 @@
 <resources>
     <string name="subagent_result_preview">結果預覽 · 內容已截短</string>
+    <string name="subagent_saved_results">已儲存的完整結果</string>
+    <string name="subagent_saved_unavailable">找不到相符的完整結果，仍顯示預覽。</string>
 </resources>
