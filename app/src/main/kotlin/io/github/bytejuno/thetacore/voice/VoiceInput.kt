@@ -69,14 +69,28 @@ internal fun ReleaseVoiceOnExit(owner: Any, release: () -> Unit, onPause: Boolea
 }
 
 @Composable
-internal fun rememberDictation(append: (String) -> Unit): Dictation {
+internal fun rememberDictation(
+    append: (String) -> Unit,
+    prepareAssistant: () -> ((String) -> Boolean)?,
+): Dictation {
     val context = LocalContext.current
     val currentAppend by rememberUpdatedState(append)
+    val prepare by rememberUpdatedState(prepareAssistant)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val view = androidx.compose.ui.platform.LocalView.current
+    val store = remember(context) { OpenAiVoiceConfigStore.forContext(context.applicationContext) }
     val config = remoteVoiceState()
-    val control = remember(context, config.loaded, config.error, config.input) {
-        Dictation({ voiceDictation(context, config) }) { currentAppend(it) }
+    val ms = config.input.config.pauseSendMs
+    val control = remember(context, lifecycle, view, config.loaded, config.error, config.input) {
+        fun ready() = ms > 0 && lifecycle.currentState == Lifecycle.State.RESUMED && view.hasWindowFocus() &&
+            store.state.value.let { it.loaded && it.error == null && it.input == config.input }
+        Dictation({ voiceDictation(context, config) }, preparePause = {
+            if (!ready()) null else prepare()?.let { send ->
+                AssistantPause(ms) { text -> ready() && send(text) }
+            }
+        }) { currentAppend(it) }
     }
-    ReleaseVoiceOnExit(control, control::close)
+    ReleaseVoiceOnExit(control, control::close, onPause = ms > 0)
     return control
 }
 
@@ -103,7 +117,7 @@ internal fun MicrophoneButton(control: Dictation, enabled: Boolean) {
         when {
             control.processing -> control.close()
             control.listening -> control.stop()
-            granted() -> control.start(true)
+            granted() -> control.start(true, tapped = true)
             else -> permission.launch(Manifest.permission.RECORD_AUDIO)
         }
     }

@@ -14,6 +14,9 @@ class VoiceTest {
     private class Recognition : DictationBackend {
         lateinit var partial: (String) -> Unit
         lateinit var finish: (String?, Int?) -> Unit
+        override var endedOnPause = false
+        var silence = 0
+        override fun useAssistantPause(ms: Int) { silence = ms }
         var stops = 0
         var closes = 0
         lateinit var level: (Float) -> Unit
@@ -24,6 +27,58 @@ class VoiceTest {
         }
         override fun stop() { stops++ }
         override fun close() { closes++ }
+    }
+
+    @Test fun onlyAConfirmedNaturalPauseDeliversOnce() {
+        val sources = mutableListOf<Recognition>()
+        val draft = mutableListOf<String>()
+        val sent = mutableListOf<String>()
+        var allowed = true
+        val control = Dictation({ Recognition().also(sources::add) }, {
+            AssistantPause(2000) { text -> allowed && sent.add(text) }
+        }) { draft.add(it) }
+        control.start(true, tapped = true)
+        val backend = sources.last()
+        assertEquals(2000, backend.silence)
+        backend.partial("partial")
+        assertTrue(sent.isEmpty())
+        backend.endedOnPause = true
+        backend.finish("final", null)
+        backend.finish("repeat", null)
+        assertEquals(listOf("final"), sent)
+        assertTrue(draft.isEmpty())
+
+        control.start(true, tapped = true)
+        sources.last().finish("deadline", null)
+        control.start(true, tapped = true)
+        control.stop()
+        sources.last().apply { endedOnPause = true; finish("manual", null) }
+        control.start(true, tapped = true)
+        allowed = false
+        sources.last().apply { endedOnPause = true; finish("changed", null) }
+        assertEquals(listOf("deadline", "manual", "changed"), draft)
+        assertEquals(listOf("final"), sent)
+    }
+
+    @Test fun externalWakeHoldCancellationAndErrorsCannotAutoSend() {
+        val sources = mutableListOf<Recognition>()
+        val draft = mutableListOf<String>()
+        val control = Dictation({ Recognition().also(sources::add) }, {
+            AssistantPause(1000) { fail("unexpected delivery"); true }
+        }) { draft.add(it) }
+        control.start(true)
+        sources.last().apply { assertEquals(0, silence); endedOnPause = true; finish("wake", null) }
+        control.start(true, hold = true, tapped = true)
+        sources.last().apply { assertEquals(0, silence); endedOnPause = true; finish("hold", null) }
+        control.release()
+        control.start(true, tapped = true)
+        control.close()
+        sources.last().apply { endedOnPause = true; finish("late", null) }
+        control.start(true, tapped = true)
+        sources.last().apply { endedOnPause = true; finish("partial", R.string.voice_recognition_failed) }
+        control.start(true, tapped = true)
+        sources.last().apply { endedOnPause = true; finish("  ", null) }
+        assertEquals(listOf("wake", "hold"), draft)
     }
 
     @Test fun lateVolumeEventsCannotChangeTheNextListeningSession() {

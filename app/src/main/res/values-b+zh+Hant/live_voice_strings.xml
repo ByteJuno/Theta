@@ -7,4 +7,8 @@
     <string name="live_deepseek_hint">自動判斷語言，停錄後上傳整段 WAV 音訊。</string>
     <string name="live_silence">靜音後結束錄音</string>
     <string name="live_silence_hint">說話後連續安靜約 1.5 秒時結束錄音。結果僅放入草稿，長按時仍可上滑取消。</string>
+    <string name="live_assistant_send">快捷助理停頓傳送</string>
+    <string name="live_assistant_send_hint">在快捷助理的空白輸入框輕點麥克風，停頓後將最終文字傳給所選對話模型。此時以這裡的時間為準。開啟校對預覽會關閉自動傳送。長按、喚醒後自動錄音和一般聊天只填入草稿。</string>
+    <string name="live_assistant_off">關閉</string>
+    <string name="live_assistant_duration">%1$s 秒</string>
 </resources>
