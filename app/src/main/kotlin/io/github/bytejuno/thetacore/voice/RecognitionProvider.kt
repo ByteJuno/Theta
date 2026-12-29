@@ -8,6 +8,12 @@ import org.json.JSONObject
 internal val recognitionLanguages = listOf("" to R.string.dictation_auto, "zh" to R.string.dictation_zh, "en" to R.string.dictation_en)
 
 internal fun defaultInputConfig(engine: VoiceEngineMode) = when (engine) {
+    VoiceEngineMode.DEEPSEEK -> OpenAiVoiceConfig(asrEngine = engine,
+        baseUrl = "https://api.deepseek.com/v1", asrModel = "DeepSeek ASR")
+    VoiceEngineMode.QWEN_REALTIME -> OpenAiVoiceConfig(asrEngine = engine,
+        baseUrl = "https://dashscope.aliyuncs.com", asrModel = "qwen3-asr-flash-realtime")
+    VoiceEngineMode.DOUBAO_REALTIME -> OpenAiVoiceConfig(asrEngine = engine,
+        baseUrl = "https://openspeech.bytedance.com", asrModel = "volc.seedasr.sauc.duration")
     VoiceEngineMode.QWEN_FLASH -> OpenAiVoiceConfig(asrEngine = engine,
         baseUrl = "https://dashscope.aliyuncs.com/compatible-mode/v1", asrModel = "qwen3-asr-flash")
     VoiceEngineMode.MIMO -> OpenAiVoiceConfig(asrEngine = engine,

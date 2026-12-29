@@ -37,17 +37,24 @@ internal class OpenAiVoiceClient(client: OkHttpClient = SharedHttpClient.instanc
             val response = exchange(config.baseUrl + "/chat/completions", token, body, 1024 * 1024)
             return parse { recognitionText(JSONObject(response.bytes.toString(Charsets.UTF_8))) }
         }
+        val deepSeek = config.asrEngine == VoiceEngineMode.DEEPSEEK
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("file", "audio.wav", wav.toRequestBody("audio/wav".toMediaType()))
-            .addFormDataPart("model", config.asrModel).addFormDataPart("response_format", "json")
-            .apply { if (config.recognitionContext.isNotEmpty()) addFormDataPart("prompt", config.recognitionContext) }
-            .apply { if (config.asrLanguage.isNotEmpty()) addFormDataPart("language", config.asrLanguage) }.build()
-        val response = exchange(config.baseUrl + "/audio/transcriptions", credentials.token(), body, 1024 * 1024)
+            .apply {
+                if (!deepSeek) {
+                    addFormDataPart("model", config.asrModel)
+                    addFormDataPart("response_format", "json")
+                    if (config.recognitionContext.isNotEmpty()) addFormDataPart("prompt", config.recognitionContext)
+                    if (config.asrLanguage.isNotEmpty()) addFormDataPart("language", config.asrLanguage)
+                }
+            }.build()
+        val path = if (deepSeek) "/tools/asr" else "/audio/transcriptions"
+        val response = exchange(config.baseUrl + path, credentials.token(), body, 1024 * 1024)
         val text = response.bytes.toString(Charsets.UTF_8)
         return try {
-            if (response.contentType?.substringBefore(';')?.trim()?.equals("text/plain", true) == true) text.trim()
+            if (!deepSeek && response.contentType?.substringBefore(';')?.trim()?.equals("text/plain", true) == true) text.trim()
             else {
-                val value = JSONObject(text).get("text")
+                val value = JSONObject(text).also { require(it.isNull("error")) }.get("text")
                 if (value !is String) throw IOException()
                 value.trim()
             }

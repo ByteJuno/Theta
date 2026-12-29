@@ -188,8 +188,9 @@ internal class OpenAiSpeechOutput(
 internal fun voiceDictation(context: Context, state: VoiceConfigState): DictationBackend {
     if (!state.loaded || state.error != null) throw VoiceFailure(R.string.voice_config_failed)
     return if (state.input.config.asrEngine == VoiceEngineMode.SYSTEM) SystemDictation(context)
-    else OpenAiDictationBackend({ OpenAiVoiceConfigStore.forContext(context)
-        .credentials(VoiceService.INPUT, state.input.revision) })
+    else remoteDictation(state.input.config) {
+        OpenAiVoiceConfigStore.forContext(context).credentials(VoiceService.INPUT, state.input.revision)
+    }
 }
 
 internal fun voiceSpeechOutput(context: Context, state: VoiceConfigState): SpeechOutput {

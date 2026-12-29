@@ -1,0 +1,20 @@
+<resources>
+    <string name="file_voice_choose">转写音频</string>
+    <string name="file_voice_review">插入前预览</string>
+    <string name="file_voice_review_hint">听写后先预览，可编辑或选择模型校对，再放入草稿。</string>
+    <string name="file_voice_limit">请选择不超过 15 分钟、64 MB 的音频。</string>
+    <string name="file_voice_format">无法读取录音，请选择 Android 支持的单声道或立体声音频。</string>
+    <string name="file_voice_setup">请先在语音设置中保存 OpenAI 兼容、千问 Flash、MiMo 或 DeepSeek 识别配置。</string>
+    <string name="file_voice_hint">音频在本机解码。确认后按每段最长一分钟上传至下方服务，可能产生费用。取消可停止后续上传。</string>
+    <string name="file_voice_parts">将上传 %1$d 段音频</string>
+    <string name="file_voice_upload">上传并转写</string>
+    <string name="file_voice_decoding">正在本机读取音频…</string>
+    <string name="file_voice_progress">正在转写第 %1$d 段，共 %2$d 段…</string>
+    <string name="file_voice_preview">核对转写结果</string>
+    <string name="file_voice_proofread">模型校对</string>
+    <string name="file_voice_proofread_hint">点击校对仅将上方文字交给默认对话模型，限 4,000 字，可能产生费用。</string>
+    <string name="file_voice_checking">正在校对…</string>
+    <string name="file_voice_correction_failed">无法确认校对结果，已保留当前文字。</string>
+    <string name="file_voice_insert">放入草稿</string>
+    <string name="file_voice_restore">还原原文</string>
+</resources>

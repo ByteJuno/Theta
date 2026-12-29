@@ -131,7 +131,7 @@ private fun VoiceServiceForm(service: VoiceService, initial: VoiceServiceState,
             if (testing) {
                 DictationTrial(config) {
                     if (engine == VoiceEngineMode.SYSTEM) SystemDictation(context)
-                    else OpenAiDictationBackend({ store.preview(config, replacement, initial.revision, VoiceService.INPUT) })
+                    else remoteDictation(config) { store.preview(config, replacement, initial.revision, VoiceService.INPUT) }
                 }
                 return@Column
             }
@@ -238,6 +238,9 @@ private fun EngineChoices(service: VoiceService, selected: VoiceEngineMode, enab
             VoiceEngineMode.OPENAI_COMPATIBLE -> R.string.speech_openai
             VoiceEngineMode.MINIMAX -> R.string.speech_minimax
             VoiceEngineMode.GEMINI -> R.string.speech_gemini
+            VoiceEngineMode.DEEPSEEK -> R.string.live_deepseek
+            VoiceEngineMode.QWEN_REALTIME -> R.string.live_qwen
+            VoiceEngineMode.DOUBAO_REALTIME -> R.string.live_doubao
             VoiceEngineMode.QWEN_FLASH -> R.string.dictation_qwen
             VoiceEngineMode.MIMO -> R.string.dictation_mimo
         }

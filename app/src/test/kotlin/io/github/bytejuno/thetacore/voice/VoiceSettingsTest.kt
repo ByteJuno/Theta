@@ -22,6 +22,32 @@ import org.robolectric.annotation.Config
 class VoiceSettingsTest {
     @get:Rule val compose = createEmptyComposeRule()
 
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.LEGACY)
+    @Test fun transcriptReviewOnlyInsertsOnConfirmationAndCanRestoreOriginal() {
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        val context = activity.get()
+        var appended: String? = null
+        var dismissed = false
+        try {
+            val view = androidx.compose.ui.platform.ComposeView(context)
+            context.setContentView(view)
+            view.setContent {
+                io.github.bytejuno.thetacore.ui.theme.ThetaTheme {
+                    SpeechReviewDialog(null, "original", emptyList(), "draft", { appended = it }, { dismissed = true })
+                }
+            }
+            compose.mainClock.advanceTimeBy(850)
+            compose.waitForIdle()
+            compose.onNode(hasSetTextAction()).performTextReplacement("adjusted")
+            compose.mainClock.advanceTimeBy(150)
+            compose.onNodeWithText(context.getString(R.string.file_voice_restore)).performClick()
+            compose.mainClock.advanceTimeBy(150)
+            compose.runOnIdle { assertNull(appended); assertFalse(dismissed) }
+            compose.onNodeWithText(context.getString(R.string.file_voice_insert)).performClick()
+            compose.runOnIdle { assertEquals("original", appended); assertTrue(dismissed) }
+        } finally { activity.pause().stop().destroy() }
+    }
+
     @Test fun replacingVoiceOwnerImmediatelyReleasesTheOldBackend() {
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         var owner by mutableStateOf(Any())

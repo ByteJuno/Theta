@@ -51,7 +51,8 @@ internal fun defaultReadingConfig(engine: VoiceEngineMode): OpenAiVoiceConfig = 
 }
 
 internal fun readingModels(engine: VoiceEngineMode): List<String> = when (engine) {
-    VoiceEngineMode.SYSTEM, VoiceEngineMode.QWEN_FLASH, VoiceEngineMode.MIMO -> emptyList()
+    VoiceEngineMode.SYSTEM, VoiceEngineMode.QWEN_FLASH, VoiceEngineMode.MIMO,
+    VoiceEngineMode.DEEPSEEK, VoiceEngineMode.DOUBAO_REALTIME, VoiceEngineMode.QWEN_REALTIME -> emptyList()
     VoiceEngineMode.OPENAI_COMPATIBLE -> listOf("tts-1", "tts-1-hd", "gpt-4o-mini-tts")
     VoiceEngineMode.MINIMAX -> listOf("speech-2.8-hd", "speech-2.8-turbo")
     VoiceEngineMode.GEMINI -> listOf("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-2.5-flash-preview-tts")
@@ -68,7 +69,8 @@ internal val OpenAiVoiceConfig.supportsStyle: Boolean
     }
 
 internal fun builtInVoices(config: OpenAiVoiceConfig): List<ReadingVoice> = when (config.ttsEngine) {
-    VoiceEngineMode.SYSTEM, VoiceEngineMode.QWEN_FLASH, VoiceEngineMode.MIMO -> emptyList()
+    VoiceEngineMode.SYSTEM, VoiceEngineMode.QWEN_FLASH, VoiceEngineMode.MIMO,
+    VoiceEngineMode.DEEPSEEK, VoiceEngineMode.DOUBAO_REALTIME, VoiceEngineMode.QWEN_REALTIME -> emptyList()
     VoiceEngineMode.GEMINI -> ("Zephyr Puck Charon Kore Fenrir Leda Orus Aoede Callirrhoe Autonoe Enceladus " +
         "Iapetus Umbriel Algieba Despina Erinome Algenib Rasalgethi Laomedeia Achernar Alnilam Schedar " +
         "Gacrux Pulcherrima Achird Zubenelgenubi Vindemiatrix Sadachbia Sadaltager Sulafat").split(' ')
