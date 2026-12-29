@@ -1,0 +1,8 @@
+<resources>
+    <string name="live_note_open">补充给下一步</string>
+    <string name="live_note_hint">仅随此任务下一次模型请求发送，限一次，最多 %1$d 字。不打断当前操作，不增加权限。没有下一步则丢弃。</string>
+    <string name="live_note_waiting">补充等待下一次模型请求。</string>
+    <string name="live_note_submitted">补充已进入请求提交阶段，未确认模型收到或执行。</string>
+    <string name="live_note_discarded">任务结束前没有提交补充，已丢弃。</string>
+    <string name="live_note_rejected">未发送：任务不可用或已补充。</string>
+</resources>

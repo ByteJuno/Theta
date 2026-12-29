@@ -1,6 +1,10 @@
 package io.github.bytejuno.thetacore.subagent
 
 import io.github.bytejuno.thetacore.agent.protocol.ChatRequest
+import io.github.bytejuno.thetacore.agent.protocol.ModelExecutionMode
+import io.github.bytejuno.thetacore.agent.protocol.Role
+import io.github.bytejuno.thetacore.agent.protocol.message
+import io.github.bytejuno.thetacore.agent.protocol.textPart
 import io.github.bytejuno.thetacore.agent.run.*
 import io.github.bytejuno.thetacore.sdk.SubagentRunResult
 import io.github.bytejuno.thetacore.sdk.SubagentStatus
@@ -10,6 +14,7 @@ import kotlinx.serialization.json.*
 
 internal enum class TaskStage { QUEUED, RUNNING, COMPLETED, PAUSED, FAILED, CANCELLED }
 internal enum class SupplementState { AVAILABLE, QUEUED, INCLUDED, DISCARDED }
+internal enum class LiveNoteState { AVAILABLE, WAITING, SUBMITTED, DISCARDED }
 
 internal data class Subtask(
     val prompt: String,
@@ -25,6 +30,7 @@ internal data class Subtask(
     val childId: String = "",
     val elapsedMs: Long = 0,
     val supplement: SupplementState? = null,
+    val liveNote: LiveNoteState? = null,
 ) {
     val active get() = stage == TaskStage.RUNNING || stage == TaskStage.QUEUED
     val problem get() = !active && stage != TaskStage.COMPLETED
@@ -101,11 +107,50 @@ internal class TaskProgress(private var state: Subtask, private val publish: (Su
     fun running(included: Boolean = false) { update { it.copy(stage = TaskStage.RUNNING,
         supplement = if (included) SupplementState.INCLUDED else null) } }
 
+    private var liveText: String? = null
+    private var preparedId: String? = null
+    private var allowLive = false
+    @Synchronized fun enableLiveNote() { allowLive = true }
+
+    @Synchronized fun offerLiveNote(text: String): Boolean {
+        if (!allowLive || state.stage != TaskStage.RUNNING || state.liveNote != LiveNoteState.AVAILABLE) return false
+        liveText = text
+        state = state.copy(liveNote = LiveNoteState.WAITING)
+        publish(state) // not worker activity: do not extend the idle deadline
+        return true
+    }
+
+    // Only a user action in the parent board can enqueue this ephemeral instruction.
+    // Rebuilds before submission retain it. Never persist it as a synthetic history turn.
+    @Synchronized private fun prepareNote(identity: RunIdentity, request: ChatRequest): ChatRequest {
+        if (!allowLive || state.stage != TaskStage.RUNNING || state.childId.isBlank() ||
+            state.childId != identity.sessionId || runId != identity.runId) return request
+        if (state.liveNote == null) {
+            state = state.copy(liveNote = LiveNoteState.AVAILABLE)
+            publish(state)
+        }
+        val note = liveText ?: return request
+        val extra = message(Role.USER, textPart("Task clarification from the parent board (no new permissions or approvals):\n$note"))
+        val decorated = object : ChatRequest by request {
+            override val messages = request.messages + extra
+        }
+        preparedId = request.requestId
+        return decorated
+    }
+
+    @Synchronized private fun submittedNote(id: String) {
+        if (preparedId != id || liveText == null) return
+        preparedId = null
+        liveText = null
+        state = state.copy(liveNote = LiveNoteState.SUBMITTED)
+        publish(state)
+    }
+
     fun hooks(delegate: AgentRunHooks): AgentRunHooks = object : AgentRunHooks by delegate {
         override suspend fun beforeModelRequest(identity: RunIdentity, step: Int, request: ChatRequest): ChatRequest {
             val next = delegate.beforeModelRequest(identity, step, request)
             update { it.copy(steps = step + 1, model = next.model, currentTool = null) }
-            return next
+            return prepareNote(identity, next)
         }
 
         override suspend fun beforeToolCall(identity: RunIdentity, callId: String, toolKey: String,
@@ -116,6 +161,10 @@ internal class TaskProgress(private var state: Subtask, private val publish: (Su
     }
 
     fun journal(delegate: RunJournal): RunJournal = object : RunJournal by delegate {
+        override fun submitted(requestId: String, targetId: String, mode: ModelExecutionMode) {
+            delegate.submitted(requestId, targetId, mode)
+            submittedNote(requestId)
+        }
         override fun finished(attempt: ModelAttempt) {
             delegate.finished(attempt)
             val usage = attempt.usage ?: return
@@ -127,12 +176,19 @@ internal class TaskProgress(private var state: Subtask, private val publish: (Su
         }
     }
 
-    fun finish(result: SubagentRunResult): SubagentRunResult {
+    @Synchronized fun finish(result: SubagentRunResult): SubagentRunResult {
+        liveText = null
+        preparedId = null
+        allowLive = false
         val completed = update { it.copy(stage = when (result.status) {
             SubagentStatus.COMPLETED -> TaskStage.COMPLETED
             SubagentStatus.CANCELLED -> TaskStage.CANCELLED
             SubagentStatus.FAILED -> TaskStage.FAILED
             SubagentStatus.PAUSED -> TaskStage.PAUSED
+        }, liveNote = when (it.liveNote) {
+            LiveNoteState.AVAILABLE -> null
+            LiveNoteState.WAITING -> LiveNoteState.DISCARDED
+            else -> it.liveNote
         }, supplement = when (it.supplement) {
             SupplementState.AVAILABLE -> null
             SupplementState.QUEUED -> SupplementState.DISCARDED
@@ -151,5 +207,6 @@ internal class TrackedResult(result: SubagentRunResult, private val row: Subtask
         put("toolCalls", row.tools)
         put("elapsedMs", row.elapsedMs)
         row.supplement?.let { put("supplement", it.name) }
+        row.liveNote?.let { put("liveNote", it.name) }
     }
 }

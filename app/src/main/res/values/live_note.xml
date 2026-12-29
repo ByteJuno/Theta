@@ -1,0 +1,8 @@
+<resources>
+    <string name="live_note_open">Add a note for the next step</string>
+    <string name="live_note_hint">One note, up to %1$d characters, for the next model request only. No interruption or new permissions. Discarded if there is no next step.</string>
+    <string name="live_note_waiting">Waiting for the next model request.</string>
+    <string name="live_note_submitted">Note entered request submission. Receipt and execution are not confirmed.</string>
+    <string name="live_note_discarded">The task ended without submitting the note. It was discarded.</string>
+    <string name="live_note_rejected">Not sent. Task unavailable or already supplemented.</string>
+</resources>

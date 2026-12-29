@@ -216,14 +216,18 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         userImage = owner::userImage, generatedImage = owner::image,
         readWebResult = owner::readWebResult,
         subagentReports = remember(host, owner, settings) {
+            fun canSend(session: String) = owner.state.value.let { current ->
+                current.sessionId == session && !current.loading && !current.pendingUnattended &&
+                    current.archivedTask == null && !current.showingOlder
+            }
             SubagentReports(host.builtinSubagents::reports, owner::readSubagentResult,
                 host.builtinSubagents::stop, host.builtinSubagents::board, host.builtinSubagents.preferences,
                 settings = { settings.open(SettingsDestination.SUBAGENTS) },
                 sendNote = { session, call, number, text ->
-                    val current = owner.state.value
-                    current.sessionId == session && !current.loading && !current.pendingUnattended &&
-                        current.archivedTask == null && !current.showingOlder &&
-                        host.builtinSubagents.offerNote(session, call, number, text)
+                    canSend(session) && host.builtinSubagents.offerNote(session, call, number, text)
+                },
+                sendLiveNote = { session, call, number, text ->
+                    canSend(session) && host.builtinSubagents.offerLiveNote(session, call, number, text)
                 })
         },
         readUsage = owner::readUsage,

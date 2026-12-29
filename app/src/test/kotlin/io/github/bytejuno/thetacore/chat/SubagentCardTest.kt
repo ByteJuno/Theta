@@ -215,6 +215,33 @@ class SubagentCardTest {
         } finally { controller.pause().stop().destroy() }
     }
 
+    @Test fun runningTaskUsesSeparateLiveActionAndNeverClaimsDelivery() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val running = tasks.first().copy(liveNote = LiveNoteState.AVAILABLE)
+            val current = MutableStateFlow(mapOf("batch" to listOf(running)))
+            val notes = mutableListOf<String>()
+            val reports = SubagentReports({ _, _ -> error("not a card") }, { _, _ -> null }, board = { current },
+                sendNote = { _, _, _, _ -> error("not queued") },
+                sendLiveNote = { session, call, number, note -> notes.add("$session/$call/$number/$note") })
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                ThetaTheme { SubagentBoard("s", emptyMap(), reports, null) {} }
+            } })
+            settle()
+            text("补充给下一步").performScrollTo().performClick()
+            rule.onNode(hasSetTextAction()).performTextReplacement("只核对日期")
+            assertTrue(notes.isEmpty())
+            text("发送给此任务").performScrollTo().performClick()
+            assertEquals(listOf("s/batch/1/只核对日期"), notes)
+            text("补充等待下一次模型请求。").assertExists()
+            current.value = mapOf("batch" to listOf(running.copy(stage = TaskStage.COMPLETED, liveNote = LiveNoteState.DISCARDED)))
+            settle()
+            text("补充给下一步").assertDoesNotExist()
+            text("任务结束前没有提交补充，已丢弃。").assertExists()
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun boardSendsOnlyOnExplicitTapAndShowsTheQueuedReceipt() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {

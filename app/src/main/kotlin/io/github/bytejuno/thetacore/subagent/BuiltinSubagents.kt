@@ -50,6 +50,12 @@ internal class BuiltinSubagents(
         val batch = synchronized(activeBatches) { activeBatches[session to call] } ?: return false
         return batch.stop(index)
     }
+    fun offerLiveNote(session: String, call: String, number: Int, note: String): Boolean {
+        if (number !in 1..64 || note.length !in 1..SUBAGENT_NOTE_LIMIT || note.isBlank() ||
+            note.toByteArray().decodeToString() != note) return false
+        val batch = synchronized(activeBatches) { activeBatches[session to call] } ?: return false
+        return settings.value.enabled && batch.offerLive(number - 1, note)
+    }
     fun offerNote(session: String, call: String, number: Int, note: String): Boolean {
         require(number in 1..64) { "task_number must be in 1..64" }
         require(note.length in 1..SUBAGENT_NOTE_LIMIT && note.isNotBlank()) {
