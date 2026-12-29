@@ -695,8 +695,12 @@ class TerminalAndLinuxEnvTest {
             assertEquals(2, intercepted)
             assertEquals("/rootfs", server.takeRequest().url.encodedPath)
         }
-        assertTrue(DEFAULT_LINUX_PROFILES.all { !it.defaultArchiveUrl.contains("archive/refs/heads") && it.defaultArchiveUrl.endsWith(".tar.gz") })
+        assertTrue(DEFAULT_LINUX_PROFILES.all { !it.defaultArchiveUrl.contains("archive/refs/heads") &&
+            it.defaultArchiveUrl.endsWith(if (it.id == "debian-trixie") ".tar.xz" else ".tar.gz") })
         assertEquals("debian-toolchain", DEFAULT_LINUX_PROFILES[1].id)
+        val trixie = DEFAULT_LINUX_PROFILES.single { it.id == "debian-trixie" }
+        assertEquals("debian-trixie-aarch64", trixie.archiveDirectory)
+        assertTrue(trixie.defaultArchiveUrl.endsWith("/v4.29.0/debian-trixie-aarch64-pd-v4.29.0.tar.xz"))
         assertEquals(
             "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.5-base-arm64.tar.gz",
             DEFAULT_LINUX_PROFILES.single { it.id == "debian-toolchain" }.defaultArchiveUrl,
@@ -1286,6 +1290,61 @@ class TerminalAndLinuxEnvTest {
             if (actual == length) return record
             length = actual
         }
+    }
+
+    private fun xzArchive(name: String, entries: List<TarEntry>): File {
+        val tar = tempFolder.newFile("$name.tar")
+        createTar(tar, entries, false)
+        val xz = tempFolder.newFile("$name.bin")
+        org.tukaani.xz.XZOutputStream(xz.outputStream(), org.tukaani.xz.LZMA2Options(1)).use {
+            it.write(tar.readBytes())
+        }
+        return xz
+    }
+
+    @Test fun xzDebianExtractsInsideOnlyTheExpectedDirectory() {
+        val dir = "debian-trixie-aarch64"
+        val archive = xzArchive("trixie", listOf(
+            TarEntry("$dir/", type = '5'),
+            TarEntry("$dir/usr/bin/apt-get", content = "apt"),
+            TarEntry("$dir/etc/issue", content = "Debian"),
+        ))
+        val root = tempFolder.newFolder("trixie-root")
+        LinuxEnvironmentManager.extractTarArchive(archive, root, dir)
+        assertEquals("apt", root.resolve("usr/bin/apt-get").readText())
+        assertEquals("Debian", root.resolve("etc/issue").readText())
+        assertFalse(root.resolve(dir).exists())
+        val original = tempFolder.newFolder("custom-root")
+        LinuxEnvironmentManager.extractTarArchive(archive, original)
+        assertTrue(original.resolve("$dir/etc/issue").isFile)
+    }
+
+    @Test fun xzRejectsUnexpectedDirectoryTraversalAndInvalidTrailer() {
+        val dir = "debian-trixie-aarch64"
+        val invalid = listOf(TarEntry("other/etc/issue"), TarEntry("$dir/../etc/issue"),
+            TarEntry("$dir//absolute"), TarEntry("$dir/bin/tool", type = '1', link = "other/tool"))
+        invalid.forEachIndexed { i, entry ->
+            val archive = xzArchive("invalid-$i", listOf(entry))
+            assertThrows(IOException::class.java) {
+                LinuxEnvironmentManager.extractTarArchive(archive, tempFolder.newFolder("rejected-$i"), dir)
+            }
+        }
+        val archive = xzArchive("bad-footer", listOf(TarEntry("$dir/etc/issue", content = "Debian")))
+        archive.writeBytes(archive.readBytes().dropLast(5).toByteArray())
+        assertThrows(IOException::class.java) {
+            LinuxEnvironmentManager.extractTarArchive(archive, tempFolder.newFolder("invalid-trailer"), dir)
+        }
+    }
+
+    @Test fun xzFailureLeavesInstalledEnvironmentIntact() {
+        val file = xzArchive("bad-xz", listOf(TarEntry("etc/issue", content = "replacement")))
+        file.writeBytes(file.readBytes().dropLast(2).toByteArray())
+        val base = tempFolder.newFolder("previous")
+        val previous = base.resolve("rootfs/etc").apply { mkdirs() }.resolve("issue").apply { writeText("old") }
+        val manager = LinuxEnvironmentManager(base, ArchiveDownloader { _, dest -> file.copyTo(dest, overwrite = true) })
+        assertThrows(IOException::class.java) { runBlocking { manager.installFromUrl("custom", "https://example.org/bad") } }
+        assertEquals("old", previous.readText())
+        assertFalse(manager.state.value.installing)
     }
 
     private data class TarEntry(val name: String, val type: Char = '0', val link: String = "", val content: String = "")
