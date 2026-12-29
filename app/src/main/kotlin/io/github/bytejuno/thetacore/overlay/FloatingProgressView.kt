@@ -26,6 +26,7 @@ import android.widget.TextView
 import androidx.core.widget.doAfterTextChanged
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.chat.localizedToolTitle
+import io.github.bytejuno.thetacore.chat.isDelegationPresence
 import io.github.bytejuno.thetacore.sdk.TaskPhase
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -401,7 +402,8 @@ internal class FloatingProgressView(
         }
         if (switched || !virtual) microThumb.setImageDrawable(null)
         val text = value.control?.let { context.getString(it.label) } ?: when (value.phase) {
-            TaskPhase.TOOL -> if (value.monitoring) context.getString(R.string.chat_wakeup_codex_watching)
+            TaskPhase.TOOL -> if (value.monitoring) context.getString(if (isDelegationPresence(value.taskId))
+                R.string.chat_background_delegation else R.string.chat_wakeup_codex_watching)
                 else localizedToolTitle(context, value.toolName, value.builtinToolKey)
                 .ifBlank { context.getString(R.string.floating_progress_model) }
             TaskPhase.APPROVAL -> context.getString(R.string.floating_progress_approval)

@@ -1,3 +1,5 @@
 <resources>
     <string name="chat_capsule_monitor">Watch</string>
+    <string name="chat_capsule_delegation">Agents</string>
+    <string name="chat_background_delegation">Subagents running in background</string>
 </resources>

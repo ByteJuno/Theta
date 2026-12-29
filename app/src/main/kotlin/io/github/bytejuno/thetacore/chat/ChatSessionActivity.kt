@@ -7,7 +7,12 @@ internal val SessionWakeupSummary.isMonitoring: Boolean
 internal fun processPresenceId(terminal: String) = "wakeup-bg:$terminal"
 internal fun watchPresenceId(watch: String) = "wakeup-watch:$watch"
 
-internal fun ChatState.withSessionWatches(all: Map<String, List<SessionWakeupSummary>>): ChatState {
+private const val DELEGATION_PREFIX = "delegation:"
+internal fun delegationPresenceId() = DELEGATION_PREFIX + java.util.UUID.randomUUID()
+internal fun isDelegationPresence(token: String) = token.startsWith(DELEGATION_PREFIX)
+
+internal fun ChatState.withSessionWatches(all: Map<String, List<SessionWakeupSummary>>,
+    delegations: Map<String, String> = emptyMap()): ChatState {
     val selected = sessionId?.let(all::get).orEmpty()
     val monitors = buildMap<String, String> {
         all.forEach { (session, tasks) ->
@@ -16,8 +21,9 @@ internal fun ChatState.withSessionWatches(all: Map<String, List<SessionWakeupSum
                 if (task.kind != SessionWakeupKind.PROCESS_HEARTBEAT || token !in this) put(token, session)
             }
         }
+        putAll(delegations)
     }
-    val monitoring = all.filterValues { tasks -> tasks.any { it.isMonitoring } }.keys
+    val monitoring = all.filterValues { tasks -> tasks.any { it.isMonitoring } }.keys + delegations.values
     if (pendingWakeups == selected && monitoringSessionIds == monitoring && monitorSessions == monitors) return this
     return copy(pendingWakeups = selected, monitoringSessionIds = monitoring, monitorSessions = monitors)
 }

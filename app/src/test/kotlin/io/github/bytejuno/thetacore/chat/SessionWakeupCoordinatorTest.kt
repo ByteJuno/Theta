@@ -7,6 +7,8 @@ import io.github.bytejuno.thetacore.terminal.TerminalSessionExitEvent
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -61,6 +63,66 @@ class SessionWakeupCoordinatorTest {
         onProgress = { _, _ -> },
         onApproval = { _, _ -> true },
     )
+
+    @Test fun liveBatchesAreDistinctFromDeadlineTimersAndClearOnStopOrCompletion() = runBlocking<Unit> {
+        val dir = Files.createTempDirectory("background-batches").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val presence = RecordingPresence()
+        val delivered = CopyOnWriteArrayList<String>()
+        try {
+            val coordinator = SessionWakeupCoordinator(SessionWakeupStore(dir), FakeScheduler(), scope,
+                presence = presence) { session, _ -> delivered += session; WakeDeliveryResult.DISPATCHED }
+            val background = io.github.bytejuno.thetacore.subagent.DelegationBackground(scope) { coordinator }
+            val release = CompletableDeferred<Unit>()
+            for (session in listOf("one", "two")) {
+                background.submit(session, "batch", 2, io.github.bytejuno.thetacore.agent.run.ToolCallAncestry()) {
+                    if (session == "one") awaitCancellation() else release.await()
+                }
+            }
+            await { presence.updates.size == 2 }
+            fun state() = ChatState(sessionId = "other").withSessionWatches(coordinator.watchesBySession.value,
+                coordinator.liveDelegations.value)
+            assertEquals(setOf("one", "two"), state().runningSessionIds)
+            assertFalse(state().isExecuting("one"))
+            assertTrue(ChatState().withSessionWatches(coordinator.watchesBySession.value).runningSessionIds.isEmpty())
+            val second = presence.owners.single { it.second == "two" }.first
+            assertTrue(isDelegationPresence(second))
+            assertEquals("two", state().monitorSessions[second])
+            background.stopSession("one")
+            await { presence.finishes.size == 1 && coordinator.watchesBySession.value["one"].isNullOrEmpty() }
+            assertEquals(setOf("two"), state().runningSessionIds)
+            release.complete(Unit)
+            await { delivered.isNotEmpty() && coordinator.watchesBySession.value.isEmpty() }
+            assertEquals(listOf("two"), delivered.toList())
+            assertTrue(state().monitorSessions.isEmpty())
+            assertEquals(presence.owners.map { it.first }.toSet(), presence.finishes.map { it.first }.toSet())
+        } finally { scope.cancel(); dir.deleteRecursively() }
+    }
+
+    @Test fun displayFailureDoesNotRetryOrSuppressTheBatch() = runBlocking<Unit> {
+        val dir = Files.createTempDirectory("batch-presence-denied").toFile()
+        var calls = 0
+        var finishes = 0
+        val denied = object : ChatTaskPresence {
+            override suspend fun update(executionId: String, progress: ChatTaskProgress) = error("service denied")
+            override suspend fun finish(executionId: String, waiting: ChatTaskProgress?) { finishes++ }
+        }
+        try {
+            val coordinator = SessionWakeupCoordinator(SessionWakeupStore(dir), FakeScheduler(), this,
+                presence = denied) { _, _ -> error("unexpected wake") }
+            val failure = runCatching {
+                coordinator.runWithDelegationPresence("parent") {
+                    calls++
+                    assertEquals("parent", coordinator.liveDelegations.value.values.single())
+                    error("worker failure")
+                }
+            }.exceptionOrNull()
+            assertEquals("worker failure", failure?.message)
+            assertEquals(1, calls)
+            assertEquals(1, finishes)
+            assertTrue(coordinator.liveDelegations.value.isEmpty())
+        } finally { dir.deleteRecursively() }
+    }
 
     @Test fun cancelledDispatchRetainsIdentityAndUnlocksQueueForRetry() = runBlocking<Unit> {
         val dir = Files.createTempDirectory("wake-cancel").toFile()

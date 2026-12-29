@@ -8,11 +8,13 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -56,6 +58,26 @@ internal class SessionWakeupCoordinator(
     @Volatile private var pendingEventSessions: Set<String> = emptySet()
     private val mutableWatchesBySession = MutableStateFlow<Map<String, List<SessionWakeupSummary>>>(emptyMap())
     val watchesBySession: StateFlow<Map<String, List<SessionWakeupSummary>>> = mutableWatchesBySession.asStateFlow()
+    // A durable deadline is not proof that the in-process batch is still alive after restart.
+    private val mutableDelegations = MutableStateFlow<Map<String, String>>(emptyMap())
+    val liveDelegations = mutableDelegations.asStateFlow()
+
+    suspend fun runWithDelegationPresence(session: String, run: suspend () -> Unit) {
+        val token = delegationPresenceId()
+        mutableDelegations.update { it + (token to session) }
+        try {
+            try {
+                presence.update(token, ChatTaskProgress.BackgroundWait(""), ChatTaskRunMeta(session))
+            } catch (_: Exception) {
+                // A service admission timeout is not a batch cancellation. Check the actual job below.
+            }
+            currentCoroutineContext().ensureActive()
+            run()
+        } finally {
+            mutableDelegations.update { it - token }
+            withContext(NonCancellable) { runCatching { presence.finish(token, null) } }
+        }
+    }
     private val mutableLimitReached = MutableStateFlow<Set<String>>(emptySet())
     val autoWakeLimitReached: StateFlow<Set<String>> = mutableLimitReached.asStateFlow()
 
