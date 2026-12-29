@@ -54,6 +54,9 @@ internal fun RecognitionFields(config: OpenAiVoiceConfig, enabled: Boolean, chan
             }
         }
         SettingsCardDivider()
+        SettingsSwitchRow(title = strings.get(R.string.file_voice_review), subtitle = strings.get(R.string.file_voice_review_hint),
+            checked = config.reviewTranscript, enabled = enabled, onCheckedChange = { change(config.copy(reviewTranscript = it)) })
+        SettingsCardDivider()
         SettingsSwitchRow(title = strings.get(R.string.live_silence), subtitle = strings.get(R.string.live_silence_hint),
             checked = config.stopOnSilence, enabled = enabled, onCheckedChange = { change(config.copy(stopOnSilence = it)) })
         if (config.asrEngine == VoiceEngineMode.QWEN_FLASH) {

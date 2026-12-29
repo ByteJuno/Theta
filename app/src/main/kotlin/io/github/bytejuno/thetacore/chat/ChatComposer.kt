@@ -60,6 +60,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Camera1
 import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.File
+import top.yukonga.miuix.kmp.icon.symbol.Microphone
 import top.yukonga.miuix.kmp.icon.symbol.Photos
 import top.yukonga.miuix.kmp.icon.symbol.Send
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -132,6 +133,9 @@ internal fun ChatComposerContent(
     val showPendingBar = state.pending && !state.active && state.records.values.none { it.pending != null }
     val showUnattendedBar = !showPendingBar && !state.active && state.recovery?.identity?.unattended == true
 
+    val speech = key(state.sessionId, state.acceptedMessages, edit) {
+        io.github.bytejuno.thetacore.voice.rememberSpeechReview(edit && state.sessionId != null, draft.text, actions.appendSpeech)
+    }
     val attachmentControl: @Composable () -> Unit = {
         val attachAnchor = rememberGlassPopupAnchor()
         LaunchedEffect(attach) {
@@ -167,6 +171,12 @@ internal fun ChatComposerContent(
                         onClick = { attachments = false; actions.camera() },
                     )
                     ThetaMenuItem(
+                        text = { Text(strings.get(R.string.file_voice_choose)) },
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_voice_mic), null, Modifier.size(20.dp)) },
+                        enabled = speech.enabled,
+                        onClick = { attachments = false; speech.pick() },
+                    )
+                    ThetaMenuItem(
                         text = { Text(strings.get(R.string.document_choose)) },
                         leadingIcon = { Icon(painterResource(R.drawable.ic_chat_file), null, Modifier.size(20.dp)) },
                         enabled = draft.documents.size < io.github.bytejuno.thetacore.agent.ledger.DocumentLimits.PER_MESSAGE,
@@ -190,6 +200,7 @@ internal fun ChatComposerContent(
                 // Keep the popup mounted so it can morph back into the button.
                 val photoVec = rememberThetaSymbolVector(MiuixIcons.Symbol.Photos)
                 val cameraVec = rememberThetaSymbolVector(MiuixIcons.Symbol.Camera1)
+                val audioVec = rememberThetaSymbolVector(MiuixIcons.Symbol.Microphone)
                 val fileVec = rememberThetaSymbolVector(MiuixIcons.Symbol.File)
                 val popupVisuals = thetaOpaquePopupVisuals(colors, colors.surface.luminance() < 0.5f)
                 val aboveSizing = remember { GlassPopupSizing(safeMargin = 8.dp) }
@@ -230,6 +241,12 @@ internal fun ChatComposerContent(
                             icon = cameraVec,
                             enabled = draft.images.size < MAX_USER_IMAGES_PER_MESSAGE,
                             onClick = { attachments = false; actions.camera() },
+                        )
+                        GlassPopupItem(
+                            text = strings.get(R.string.file_voice_choose),
+                            icon = audioVec,
+                            enabled = speech.enabled,
+                            onClick = { attachments = false; speech.pick() },
                         )
                         GlassPopupItem(
                             text = strings.get(R.string.document_choose),
@@ -420,7 +437,7 @@ internal fun ChatComposerContent(
                 }
             }
             val dictation = key(state.sessionId) {
-                io.github.bytejuno.thetacore.voice.rememberDictation(actions.appendSpeech)
+                io.github.bytejuno.thetacore.voice.rememberDictation(speech.recognized)
             }
             LaunchedEffect(dictation, edit) {
                 if (!edit) dictation.close()

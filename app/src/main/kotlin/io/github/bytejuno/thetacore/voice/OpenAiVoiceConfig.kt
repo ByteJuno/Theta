@@ -34,6 +34,7 @@ internal data class OpenAiVoiceConfig(
     val recognitionContext: String = "",
     val normalizeNumbers: Boolean = false,
     val stopOnSilence: Boolean = false,
+    val reviewTranscript: Boolean = false,
 ) {
     fun engine(service: VoiceService): VoiceEngineMode = if (service == VoiceService.INPUT) asrEngine else ttsEngine
 
@@ -144,6 +145,14 @@ internal class OpenAiVoiceConfigStore(private val directory: File, private val c
         return VoiceCredentials(profile.config, profile.key)
     }
 
+    @Synchronized fun fileCredentials(profile: VoiceServiceState): VoiceCredentials {
+        checkRevision(VoiceService.INPUT, profile.revision)
+        if (profile !in state.value.fileInputs()) throw VoiceFailure(R.string.voice_settings_changed)
+        val stored = read().lookup(VoiceService.INPUT, profile.config.asrEngine)
+        if (stored.config != profile.config) throw VoiceFailure(R.string.voice_settings_changed)
+        return VoiceCredentials(stored.config, stored.key)
+    }
+
     /** null retains only this service's key; an empty value explicitly clears it. */
     @Synchronized fun save(service: VoiceService, value: OpenAiVoiceConfig, replacementKey: String? = null,
         expectedRevision: Long? = null) {
@@ -251,7 +260,7 @@ internal class OpenAiVoiceConfigStore(private val directory: File, private val c
             .put("noAuth", noAuth).put("apiKey", profile.key).apply {
                 if (service == VoiceService.INPUT) put("asrModel", asrModel).put("asrLanguage", asrLanguage)
                     .put("recognitionContext", recognitionContext).put("normalizeNumbers", normalizeNumbers)
-                    .put("stopOnSilence", stopOnSilence)
+                    .put("stopOnSilence", stopOnSilence).put("reviewTranscript", reviewTranscript)
                 else put("ttsModel", ttsModel).put("ttsVoice", ttsVoice).put("style", style)
             }
     }
@@ -263,6 +272,7 @@ internal class OpenAiVoiceConfigStore(private val directory: File, private val c
         val config = (if (service == VoiceService.INPUT) connection.copy(asrModel = json.getString("asrModel"),
             asrLanguage = json.getString("asrLanguage"), recognitionContext = json.optString("recognitionContext", ""),
             stopOnSilence = json.optBoolean("stopOnSilence", false),
+            reviewTranscript = json.optBoolean("reviewTranscript", false),
             normalizeNumbers = json.optBoolean("normalizeNumbers", false)) else connection.copy(ttsModel = json.getString("ttsModel"),
             ttsVoice = json.getString("ttsVoice"), style = json.optString("style", ""))).normalized()
         return Profile(config, if (config.noAuth) "" else json.getString("apiKey"))
@@ -272,7 +282,7 @@ internal class OpenAiVoiceConfigStore(private val directory: File, private val c
         val defaults = OpenAiVoiceConfig()
         return if (service == VoiceService.INPUT) copy(ttsEngine = defaults.ttsEngine,
             ttsModel = defaults.ttsModel, ttsVoice = defaults.ttsVoice, style = "") else copy(asrEngine = defaults.asrEngine,
-            asrModel = defaults.asrModel, asrLanguage = defaults.asrLanguage, recognitionContext = "", normalizeNumbers = false, stopOnSilence = false)
+            asrModel = defaults.asrModel, asrLanguage = defaults.asrLanguage, recognitionContext = "", normalizeNumbers = false, stopOnSilence = false, reviewTranscript = false)
     }
 
     companion object {
