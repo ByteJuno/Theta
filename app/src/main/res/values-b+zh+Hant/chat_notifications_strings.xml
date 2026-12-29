@@ -1,0 +1,13 @@
+<resources>
+    <string name="chat_capsule_model">思考中</string>
+    <string name="chat_capsule_tool">操作中</string>
+    <string name="chat_task_title_model">思考中</string>
+    <string name="chat_task_action_open">查看</string>
+    <string name="chat_result_channel">聊天結果</string>
+    <string name="chat_result_quiet_channel">靜默聊天結果</string>
+    <string name="chat_result_success">回覆已就緒</string>
+    <string name="chat_result_failure">聊天任務失敗</string>
+    <string name="chat_result_stopped">聊天任務已停止</string>
+    <string name="chat_result_paused">聊天任務已暫停</string>
+    <string name="chat_result_open">開啟會話查看詳情。</string>
+</resources>

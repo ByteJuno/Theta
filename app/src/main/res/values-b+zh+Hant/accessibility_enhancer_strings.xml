@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_enhancer_granted">增強權限已授權</string>
+    <string name="accessibility_enhancer_not_granted">增強權限未授權</string>
+    <string name="accessibility_enhancer_restart">一鍵開啟 / 重啟無障礙</string>
+    <string name="accessibility_enhancer_grant_help">可選：透過 Root 或 ADB 一次授權；自動恢復僅使用系統設定。</string>
+    <string name="accessibility_enhancer_grant_root">透過 Root 授予增強權限（一次性）</string>
+    <string name="accessibility_enhancer_copy">複製 ADB 授權命令</string>
+    <string name="accessibility_enhancer_copied">ADB 命令已複製</string>
+    <string name="accessibility_enhancer_keep_alive">無障礙自動保持</string>
+    <string name="accessibility_enhancer_keep_alive_help">預設關閉。開啟後按需自動恢復 Theta 無障礙，不影響其他應用。</string>
+    <string name="accessibility_enhancer_ready">無障礙服務已連線</string>
+    <string name="accessibility_enhancer_timeout">系統未確認新的服務連線，請嘗試在系統無障礙設定中重新開啟。</string>
+    <string name="accessibility_enhancer_write_failed">無法更新無障礙配置，請使用系統設定開啟。</string>
+    <string name="accessibility_enhancer_grant_failed">未能獲得增強權限，請嘗試 ADB 命令或使用系統設定。</string>
+    <string name="accessibility_enhancer_saved_on">自動恢復已開啟</string>
+    <string name="accessibility_enhancer_saved_off">自動恢復已停止</string>
+    <string name="accessibility_enhancer_retry_off">重新儲存關閉設定</string>
+    <string name="accessibility_enhancer_save_failed">無法儲存選項。若剛關閉，當前程序已停止恢復；請在重啟應用前重試儲存。</string>
+    <string name="accessibility_enhancer_cooling">自動恢復冷卻中，請稍後重試</string>
+</resources>

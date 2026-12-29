@@ -12,6 +12,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
+import io.github.bytejuno.thetacore.agent.provider.openai.ImageService
+import io.github.bytejuno.thetacore.agent.provider.openai.imageCapabilities
 import io.github.bytejuno.thetacore.provider.*
 import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
@@ -120,6 +122,11 @@ internal fun ImageGenerationSettingsContent(
             ?.flatMap { provider ->
                 provider.models.filter { it.image }.map { model -> Triple(provider.connection, model, ModelRef(provider.connection.providerId, model.modelId)) }
             }.orEmpty()
+        val active = imageEntries.firstOrNull { it.third == activeRef }?.let { (connection, model) ->
+            imageCapabilities(connection.baseUrl, connection.protocol, model.modelId)
+        }
+        val aspects = active?.aspects ?: IMAGE_ASPECT_RATIOS
+        val resolutions = active?.resolutions ?: IMAGE_RESOLUTIONS
         SettingsSectionTitle(strings.get(R.string.image_settings_model_section))
         SettingsItemGroup(imageEntries.size + 1) { index ->
             if (index == 0) {
@@ -132,9 +139,15 @@ internal fun ImageGenerationSettingsContent(
                 )
             } else {
                 val (connection, model, ref) = imageEntries[index - 1]
+                val capabilities = imageCapabilities(connection.baseUrl, connection.protocol, model.modelId)
+                val action = if (capabilities.maxReferences == 0) strings.get(R.string.image_generate_only)
+                    else strings.get(R.string.image_can_edit, capabilities.maxReferences)
+                val tiers = capabilities.resolutions.joinToString(strings.get(R.string.image_tier_separator))
+                val sizes = if (capabilities.service == ImageService.OPENAI) strings.get(R.string.image_quality_tiers, tiers)
+                    else tiers
                 SettingsRadioRow(
                     label = model.label,
-                    subtitle = connection.displayName,
+                    subtitle = strings.get(R.string.image_service_detail, connection.displayName, action, sizes),
                     selected = activeRef == ref,
                     enabled = enabled,
                     onClick = { onSelectModel(ref) },
@@ -156,8 +169,8 @@ internal fun ImageGenerationSettingsContent(
         val auto = strings.get(R.string.image_settings_auto)
         SettingsCard {
             SettingsChoiceTiles<String?>(
-                choices = listOf(null to auto) + IMAGE_ASPECT_RATIOS.map { it to it },
-                selected = prefs.aspectRatio,
+                choices = listOf(null to auto) + aspects.map { it to it },
+                selected = prefs.aspectRatio?.takeIf { it in aspects },
                 enabled = enabled,
                 preview = { value, ink -> RatioPreview(value, ink) },
             ) { onUpdatePrefs(prefs.copy(aspectRatio = it)) }
@@ -165,13 +178,14 @@ internal fun ImageGenerationSettingsContent(
         SettingsSectionTitle(strings.get(R.string.image_settings_resolution))
         SettingsCard {
             SettingsChoiceTiles<String?>(
-                choices = listOf(null to auto) + IMAGE_RESOLUTIONS.map { it to it },
-                selected = prefs.resolution,
+                choices = listOf(null to auto) + resolutions.map { it to it },
+                selected = prefs.resolution?.takeIf { it in resolutions },
                 enabled = enabled,
                 minimum = 66.dp,
             ) { onUpdatePrefs(prefs.copy(resolution = it)) }
         }
         SettingsHintText(strings.get(R.string.image_settings_hint))
+        SettingsHintText(strings.get(R.string.image_output_bound))
     }
 }
 

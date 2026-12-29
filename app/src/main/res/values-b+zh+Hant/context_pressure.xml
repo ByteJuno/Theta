@@ -1,0 +1,4 @@
+<resources>
+    <string name="context_local_pressure">本地估算超過已設定的視窗，估算包含工具定義和預留輸出。請先壓縮對話，或調低輸出上限後重試。</string>
+    <string name="context_provider_pressure">服務商判定請求過長。請核對實際模型視窗並壓縮對話；僅調大本地設定不會提高服務商上限。</string>
+</resources>

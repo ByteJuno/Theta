@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="quick_label">問 Theta</string>
+    <string name="quick_share_label">分享到 Theta</string>
+    <string name="quick_expand">展開完整對話</string>
+    <string name="quick_capture">附帶當前螢幕</string>
+    <string name="quick_capturing">正在截圖…</string>
+    <string name="quick_capture_failed">無法截圖。請開啟 Theta 無障礙服務或 Root 權限後重試。</string>
+    <string name="quick_share_ready">已加入草稿。請檢查內容，再點選傳送。</string>
+    <string name="quick_share_session_unavailable">此分享屬於另一會話。請結束當前任務，再重試開啟該會話。</string>
+    <string name="quick_share_retry">重試分享</string>
+    <string name="quick_share_pending_navigation">分享未加入，原草稿已保留。可返回分享視窗重試或放棄此次分享。</string>
+    <string name="quick_share_return">返回分享視窗</string>
+    <string name="quick_share_dismiss">放棄此次分享</string>
+    <string name="quick_share_invalid">無法加入此分享。請使用不超過 32,000 字元的文字，或最多 4 張圖片和 4 份支援的文件，並授予讀取權限。</string>
+    <string name="quick_model_title">助手模型</string>
+    <string name="quick_model_choose">選模型</string>
+    <string name="quick_model_configured">沿用模型設定</string>
+    <string name="quick_model_hint">為透明助手頁單獨選擇模型，不影響主頁面的模型。</string>
+    <string name="quick_model_queued">助手 · %1$s</string>
+    <string name="quick_assistant_entry">助手入口</string>
+    <string name="quick_open">試用當前設定</string>
+    <string name="quick_open_hint">從系統助手、懸浮球、磁貼或桌面小元件喚醒時生效。</string>
+    <string name="quick_open_permission">透明助手頁無需懸浮窗權限。點選螢幕建議時會截圖，確認後再傳送。</string>
+    <string name="quick_system_title">系統快捷方式</string>
+    <string name="quick_tile_add">新增快捷設定磁貼</string>
+    <string name="quick_tile_hint">從控制中心喚醒助手。</string>
+    <string name="quick_tile_manual">點選重試，也可以下拉控制中心，在編輯裡新增 Theta。</string>
+    <string name="quick_tile_waiting">等待系統確認</string>
+    <string name="quick_tile_added">已新增到快捷設定</string>
+    <string name="quick_tile_existing">已在快捷設定中</string>
+    <string name="quick_tile_cancelled">未新增，點選可重試</string>
+    <string name="quick_widget_add">新增桌面小元件</string>
+    <string name="quick_widget_manual">長按桌面空白處，在小元件中查詢 Theta。</string>
+    <string name="quick_widget_count">桌面已新增 %1$d 個</string>
+    <string name="quick_widget_requested">請在桌面查看，未新增時可點此重試。</string>
+    <string name="quick_selected_hint">在其他應用選中文字後點「問 Theta」即可加入草稿。</string>
+</resources>

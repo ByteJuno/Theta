@@ -1,0 +1,31 @@
+<resources>
+    <string name="utility_clipboard_empty">沒有可讀取的剪貼簿文字。請將 Theta 切到前景，或複製文字後重試。</string>
+    <string name="utility_clipboard_unavailable">Android 拒絕了剪貼簿訪問。請將 Theta 切到前景後重試。</string>
+    <string name="utility_clipboard_invalid">請輸入不含空字元的有效 UTF-8 文字。正文最多 64 KiB，標籤最多 256 位元組。</string>
+    <string name="utility_clipboard_written">已複製到剪貼簿。</string>
+    <string name="utility_url_invalid">請輸入包含主機名且不含登入資訊的完整 HTTP 或 HTTPS 連結。</string>
+    <string name="utility_url_missing">沒有可開啟此網頁連結的應用。</string>
+    <string name="utility_url_denied">Android 阻止了此次開啟網頁連結的操作。</string>
+    <string name="utility_url_opened">已將連結交給外部應用。</string>
+    <string name="utility_device_status_failed">當前無法讀取裝置狀態。</string>
+    <string name="utility_flashlight_on">手電筒已開啟。</string>
+    <string name="utility_flashlight_off">手電筒已關閉。</string>
+    <string name="utility_flashlight_ready">裝置支援手電筒。</string>
+    <string name="utility_flashlight_unavailable">此裝置沒有可用的閃光燈手電筒。</string>
+    <string name="utility_flashlight_busy">相機正在使用中，暫時無法控制手電筒。</string>
+    <string name="utility_flashlight_denied">Android 阻止了手電筒控制操作。</string>
+    <string name="utility_flashlight_invalid">手電筒操作僅支援 on、off 或 status。</string>
+    <string name="utility_alarm_created">已將鬧鐘請求傳送至系統時鐘應用。</string>
+    <string name="utility_timer_created">已將計時器請求傳送至系統時鐘應用。</string>
+    <string name="utility_alarm_invalid">請提供有效的鬧鐘或計時器引數。</string>
+    <string name="utility_alarm_missing">未找到可處理鬧鐘或計時器的時鐘應用。</string>
+    <string name="utility_alarm_denied">Android 阻止了開啟系統時鐘應用。</string>
+    <string name="utility_volume_updated">裝置音量已更新。</string>
+    <string name="utility_volume_invalid">請提供有效的音量操作、音訊通道、百分比（0–100）、方向或響鈴模式。</string>
+    <string name="utility_volume_unavailable">當前無法訪問裝置音訊控制。</string>
+    <string name="utility_volume_dnd_required">切換靜音或勿擾相關音訊狀態需要在系統設定中為 Theta 開啟「勿擾權限」。</string>
+    <string name="utility_volume_denied">Android 阻止了此次音量或響鈴模式修改。</string>
+    <string name="utility_app_info_invalid">請提供有效的 package_name 或搜尋關鍵詞 query。</string>
+    <string name="utility_app_info_not_found">未找到匹配的已安裝應用。</string>
+    <string name="utility_app_info_failed">當前無法讀取已安裝應用資訊。</string>
+</resources>

@@ -1,0 +1,7 @@
+<resources>
+    <string name="skill_discovery_catalog">Browse curated skills</string>
+    <string name="skill_discovery_inspect">Inspect GitHub skills</string>
+    <string name="skill_discovery_select">Choose a skill to preview · %1$s</string>
+    <string name="skill_discovery_notice">Only SKILL.md from this commit will be imported. Review all instructions before installing. Scripts and supporting files are excluded.</string>
+    <string name="skill_discovery_conflict">This skill package already exists. Manage it in Plugins.</string>
+</resources>

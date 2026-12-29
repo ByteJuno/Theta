@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="usage_title">用量統計</string>
+    <string name="usage_summary_today">今日 %1$s token</string>
+    <string name="usage_summary_today_cost">今日 %1$s token · %2$s</string>
+    <string name="usage_summary_empty">暫無用量記錄</string>
+
+    <string name="usage_range_today">今日</string>
+    <string name="usage_range_7d">7 天</string>
+    <string name="usage_range_30d">30 天</string>
+    <string name="usage_range_all">全部</string>
+
+    <string name="usage_overview_section">總覽</string>
+    <string name="usage_total_tokens">總 Token</string>
+    <string name="usage_estimated_cost">估算費用</string>
+    <string name="usage_cost_unpriced_hint">%1$d 個模型未設定單價</string>
+    <string name="usage_requests">呼叫次數</string>
+    <string name="usage_input_tokens">輸入</string>
+    <string name="usage_output_tokens">輸出</string>
+    <string name="usage_cache_read">快取讀取</string>
+    <string name="usage_cache_hit">快取命中率</string>
+    <string name="usage_cache_write">快取寫入</string>
+    <string name="usage_reasoning_tokens">推理</string>
+    <string name="usage_empty_state">該時間範圍內暫無用量記錄。</string>
+
+    <string name="usage_trend_section">每日趨勢</string>
+    <string name="usage_trend_requests">%1$s 次呼叫</string>
+    <string name="usage_trend_no_usage">當日無用量</string>
+    <string name="usage_trend_peak">峰值 %1$s</string>
+    <string name="usage_trend_input_short">輸入 %1$s</string>
+    <string name="usage_trend_output_short">輸出 %1$s</string>
+    <string name="usage_trend_cache_short">快取 %1$s</string>
+    <string name="usage_trend_reasoning_short">推理 %1$s</string>
+    <string name="usage_trend_bar_cd">%1$s，%2$s token</string>
+    <string name="usage_by_model_section">按模型</string>
+    <string name="usage_by_source_section">按來源</string>
+    <string name="usage_source_chat">對話</string>
+    <string name="usage_source_wakeup">自動喚醒</string>
+    <string name="usage_source_automation">定時任務</string>
+    <string name="usage_source_subagent">子代理</string>
+    <string name="usage_source_background">背景任務</string>
+
+    <string name="usage_price_custom">自訂</string>
+    <string name="usage_price_synced">已同步</string>
+    <string name="usage_price_builtin">參考價</string>
+    <string name="usage_price_unset">未設單價</string>
+    <string name="usage_model_tap_hint">點選任意模型可設定或覆蓋單價。</string>
+    <string name="usage_model_meta">%1$s · %2$d 次呼叫</string>
+    <string name="usage_model_rate_line">%1$s · %2$s</string>
+
+    <string name="usage_pricing_section">價目表與資料</string>
+    <string name="usage_sync_title">公開價目表（models.dev）</string>
+    <string name="usage_sync_never">尚未同步，當前使用內建參考價。</string>
+    <string name="usage_sync_auto_pending">聯網後自動同步，當前使用內建參考價。</string>
+    <string name="usage_sync_auto_updating">正在背景更新公開價目表…</string>
+    <string name="usage_sync_status">已自動同步 %1$d 個模型 · %2$s</string>
+    <string name="usage_clear_action">清空用量記錄</string>
+    <string name="usage_clear_title">清空全部用量記錄？</string>
+    <string name="usage_clear_message">將刪除所有每日用量與會話累計記錄；自訂及已同步的模型單價會保留。</string>
+    <string name="usage_clear_confirm">清空</string>
+
+    <string name="usage_price_edit_title">設定單價</string>
+    <string name="usage_price_currency">幣種</string>
+    <string name="usage_price_input">輸入單價（每百萬 token）</string>
+    <string name="usage_price_output">輸出單價（每百萬 token）</string>
+    <string name="usage_price_cache_read">快取讀取（可選，每百萬）</string>
+    <string name="usage_price_cache_write">快取寫入（可選，每百萬）</string>
+    <string name="usage_price_per_million_hint">免費或包月填 0；快取單價留空按輸入單價計算。</string>
+    <string name="usage_price_active_hint">當前來源：%1$s（%2$s）</string>
+    <string name="usage_price_reset">恢復預設</string>
+    <string name="usage_price_invalid">請輸入非負的輸入與輸出單價。</string>
+
+    <string name="usage_price_ref_row_title">套用公開價目表</string>
+    <string name="usage_price_ref_row_summary">搜尋 models.dev 參考模型，支援倍率與匯率換算</string>
+    <string name="usage_price_ref_row_applied">已套用 %1$s（%2$s）</string>
+    <string name="usage_price_ref_picker_title">選擇參考模型</string>
+    <string name="usage_price_ref_search_hint">搜尋模型名（如 deepseek、claude）</string>
+    <string name="usage_price_ref_empty">未找到匹配的公開模型單價。</string>
+    <string name="usage_price_ref_multiplier_title">價格倍率</string>
+    <string name="usage_price_ref_multiplier_label">自訂倍率（如 0.5、1、2）</string>
+    <string name="usage_price_ref_fx_label">美元兌人民幣匯率（如 7.2，1:1 中轉可填 1）</string>
+    <string name="usage_price_ref_preview_title">換算後單價（每百萬 token）</string>
+    <string name="usage_price_ref_preview_cache">快取讀取 %1$s · 寫入 %2$s</string>
+    <string name="usage_price_ref_preview_cache_read">快取讀取 %1$s</string>
+    <string name="usage_price_ref_apply">套用此單價</string>
+    <string name="usage_price_ref_back">返回</string>
+
+    <string name="model_pricing_row_title">單價設定</string>
+    <string name="model_pricing_row_unset">未設定</string>
+    <string name="model_pricing_row_value">%1$s（%2$s）</string>
+    <string name="chat_context_estimated_cost">估算費用</string>
+    <string name="chat_context_session_total_note">整段會話累計（共 %1$d 次呼叫）</string>
+</resources>

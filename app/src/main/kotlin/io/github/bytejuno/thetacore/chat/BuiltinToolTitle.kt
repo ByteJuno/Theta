@@ -59,12 +59,18 @@ internal fun builtinTitleForKey(key: String): Int? = when (key) {
     "host/notifications_recent" -> R.string.chat_builtin_notifications_recent
     "host/clipboard_write" -> R.string.chat_builtin_clipboard_write
     "host/device_open_url" -> R.string.chat_builtin_device_open_url
+    io.github.bytejuno.thetacore.utility.NEXT_ALARM_KEY -> R.string.device_settings_next_alarm
+    io.github.bytejuno.thetacore.utility.DEVICE_SETTINGS_KEY -> R.string.device_settings_control
     io.github.bytejuno.thetacore.utility.DEVICE_STATUS_TOOL_KEY -> R.string.chat_builtin_device_status
     io.github.bytejuno.thetacore.utility.DEVICE_FLASHLIGHT_TOOL_KEY -> R.string.chat_builtin_device_flashlight
     io.github.bytejuno.thetacore.utility.DEVICE_ALARM_TOOL_KEY -> R.string.chat_builtin_device_alarm
     io.github.bytejuno.thetacore.utility.DEVICE_VOLUME_TOOL_KEY -> R.string.chat_builtin_device_volume
     io.github.bytejuno.thetacore.utility.APP_INFO_TOOL_KEY -> R.string.chat_builtin_app_info
     "host/generate_image" -> R.string.chat_builtin_generate_image
+    "host/app_functions" -> R.string.app_functions_query
+    io.github.bytejuno.thetacore.appfunctions.APP_FUNCTION_EXECUTE -> R.string.app_functions_execute
+    io.github.bytejuno.thetacore.personal.PERSONAL_SEARCH_KEY -> R.string.personal_title
+    io.github.bytejuno.thetacore.personal.ACTIVITY_SUMMARY_KEY -> R.string.activity_title
     "host/calendar_query" -> R.string.calendar_query_title
     io.github.bytejuno.thetacore.calendar.CALENDAR_APPLY -> R.string.calendar_apply_title
     "host/clock" -> R.string.chat_builtin_clock
@@ -72,6 +78,8 @@ internal fun builtinTitleForKey(key: String): Int? = when (key) {
     "host/blob_read" -> R.string.chat_builtin_blob_read
     io.github.bytejuno.thetacore.agent.execution.CATALOG_SEARCH_TOOL_KEY -> R.string.chat_builtin_tool_search
     io.github.bytejuno.thetacore.agent.execution.CATALOG_CALL_TOOL_KEY -> R.string.chat_builtin_tool_call
+    io.github.bytejuno.thetacore.plugin.SKILL_CATALOG -> R.string.skill_discovery_catalog
+    io.github.bytejuno.thetacore.plugin.SKILL_INSPECT -> R.string.skill_discovery_inspect
     "host/skill_read" -> R.string.chat_builtin_skill_read
     "host/subagent_run" -> R.string.sdk_v2_subagent_tool_title
     "host/fs_read" -> R.string.chat_builtin_fs_read

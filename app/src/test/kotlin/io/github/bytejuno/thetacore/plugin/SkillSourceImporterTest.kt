@@ -171,7 +171,7 @@ class SkillSourceImporterTest {
                 val record = importer.installPreview(nativePreview, cache) { tempFile ->
                     assertTrue(tempFile.isFile)
                     installedFromFile = true
-                    val s = catalog.stage(tempFile.inputStream())
+                    val s = tempFile.inputStream().use { catalog.stage(it) }
                     val sel = catalog.install(s, s.sha256, true)
                     ManagedDataRecord(PluginDataRecord(sel.manifest.id, sel.state, sel), null)
                 }

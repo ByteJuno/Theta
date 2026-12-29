@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ball_options">懸浮球外觀與操作</string>
+    <string name="ball_customize">自訂懸浮球</string>
+    <string name="ball_tap">單擊操作</string>
+    <string name="ball_long">長按滑動選擇，原地鬆手保留輪盤。</string>
+    <string name="ball_menu">展開選單</string>
+    <string name="ball_small">小號</string>
+    <string name="ball_regular">標準</string>
+    <string name="ball_large">大號</string>
+    <string name="ball_diameter">大小</string>
+    <string name="ball_opacity">不透明度 %1$d%%</string>
+    <string name="ball_reset">恢復預設位置</string>
+    <string name="ball_reset_hint">儲存後移到螢幕右側中間</string>
+    <string name="ball_workflow">啟動工作流</string>
+    <string name="ball_workflow_select">選擇工作流</string>
+    <string name="ball_workflow_missing">工作流已變更，請重新選擇操作。</string>
+    <string name="ball_prefs_summary">%1$s · %2$s · %3$d%%</string>
+    <string name="ball_empty">請先新增快捷工作流</string>
+    <string name="ball_save">儲存</string>
+    <string name="ball_double">雙擊回到對話，拖到底部 × 隱藏至明天。</string>
+    <string name="ball_new">新對話</string>
+    <string name="ball_ask">問一句</string>
+    <string name="ball_shot">截圖提問</string>
+    <string name="ball_open">開啟會話</string>
+    <string name="ball_stop">停止任務</string>
+    <string name="ball_switch">切換會話</string>
+    <string name="ball_prefs">設定</string>
+    <string name="ball_later">今天隱藏</string>
+    <string name="ball_resume">立即顯示</string>
+    <string name="ball_asleep">已隱藏至明天</string>
+    <string name="ball_dismiss">鬆手隱藏至明天</string>
+    <string name="ball_idle">閒置不透明度 %1$d%%</string>
+    <string name="ball_idle_hint">靜置 10 秒後，懸浮球降至平時不透明度的這個比例。</string>
+    <string name="ball_tuck">靜置 30 秒後半藏到螢幕邊緣</string>
+    <string name="ball_untitled">未命名會話</string>
+    <string name="ball_changed">任務已變更，請重新展開輪盤。</string>
+    <string name="ball_more">顯示更多</string>
+    <string name="ball_pinned">置頂工作流</string>
+    <string name="ball_animated">小機器人動效</string>
+</resources>

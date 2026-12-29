@@ -1,0 +1,10 @@
+<resources>
+    <string name="live_qwen">千問實時</string>
+    <string name="live_doubao">豆包實時</string>
+    <string name="live_resource">語音識別資源 ID</string>
+    <string name="live_voice_hint">錄音時會持續把語音傳給所選服務。請填寫 HTTPS 服務根地址。鬆開完成識別，上滑放棄文字。已傳出的音訊無法撤回。</string>
+    <string name="live_deepseek">DeepSeek 語音識別</string>
+    <string name="live_deepseek_hint">自動判斷語言，停錄後上傳整段 WAV 音訊。</string>
+    <string name="live_silence">靜音後結束錄音</string>
+    <string name="live_silence_hint">說話後連續安靜約 1.5 秒時結束錄音。結果僅放入草稿，長按時仍可上滑取消。</string>
+</resources>

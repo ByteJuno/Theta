@@ -1,0 +1,7 @@
+<resources>
+    <string name="plan_recall_title">讀取上次執行計劃</string>
+    <string name="plan_last_running">上次進行中</string>
+    <string name="plan_recovery_count">AI 上次報告：已完成 %1$d · 剩餘 %2$d · 跳過 %3$d</string>
+    <string name="plan_recovery_focus">待核對：%1$s</string>
+    <string name="plan_recovery_hint">計劃來自模型，不代表操作已成功。請先核對結果，尤其是可能已經生效的操作。</string>
+</resources>

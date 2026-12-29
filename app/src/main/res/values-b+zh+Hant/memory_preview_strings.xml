@@ -1,0 +1,26 @@
+<resources>
+    <string name="memory_extraction_paused">重新啟用長期記憶後，恢復之前的自動提煉設定。</string>
+    <string name="memory_doc_edit">編輯</string>
+    <string name="memory_doc_preview">預覽</string>
+    <string name="memory_doc_empty">暫無內容</string>
+    <string name="memory_doc_long">內容超過上限，請精簡後儲存。</string>
+    <string name="memory_doc_dirty">有未儲存的修改</string>
+    <string name="memory_doc_clear">儲存後將清空這一欄。</string>
+    <string name="memory_doc_discard">放棄修改</string>
+    <string name="memory_doc_leave">放棄後將保留已儲存的內容，本次修改會丟失。</string>
+    <string name="memory_doc_continue">繼續編輯</string>
+    <string name="memory_changed">編輯期間內容有更新，以下是最新儲存的版本</string>
+    <string name="memory_use_latest">使用最新版本</string>
+    <string name="memory_keep_draft">用草稿替換</string>
+    <string name="memory_all_categories">全部分類</string>
+    <string name="memory_category_search">搜尋分類</string>
+    <string name="memory_category_missing">沒有匹配的分類</string>
+    <string name="memory_category_count">分類 · %1$d</string>
+    <string name="memory_preview_title">聊天記憶預覽</string>
+    <string name="memory_preview_budget">核心畫像上限 %1$d 字元 · 總上限 %2$d 字元</string>
+    <string name="memory_preview_help">輸入一個問題，查看新聊天會帶入哪些記憶。預覽只在本地計算，不傳送訊息，也不計入使用次數。字元數包含格式開銷。</string>
+    <string name="memory_preview_question">輸入問題試試</string>
+    <string name="memory_preview_disabled">長期記憶已關閉，新聊天不會帶入記憶。</string>
+    <string name="memory_preview_count">已用字元 · %1$d / %2$d</string>
+    <string name="memory_preview_empty">當前沒有會帶入的記憶。</string>
+</resources>

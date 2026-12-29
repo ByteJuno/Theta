@@ -68,6 +68,8 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
     var workspaceError by remember { mutableStateOf<String?>(null) }
     var selectedProfile by remember { mutableStateOf(DEFAULT_LINUX_PROFILES.first()) }
     var archiveUrlInput by remember(selectedProfile.id) { mutableStateOf(selectedProfile.defaultArchiveUrl) }
+    var archiveSha by remember(selectedProfile.id) { mutableStateOf("") }
+    val invalidArchiveSha = archiveSha.isNotBlank() && !isValidProotSha256(archiveSha.trim())
     var rootReady by remember { mutableStateOf<Boolean?>(null) }
     var rootProbing by remember { mutableStateOf(false) }
     var prootPathInput by remember(linuxState.configuredProotPath) { mutableStateOf(linuxState.configuredProotPath.orEmpty()) }
@@ -306,21 +308,40 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
                     Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (customArchiveOpen) ThetaTextField(
                             value = archiveUrlInput,
-                            onValueChange = { archiveUrlInput = it },
+                            onValueChange = { archiveUrlInput = it; archiveSha = "" },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             enabled = linuxControlsEnabled,
                             label = { Text(strings.get(R.string.host_cap_linux_url_label)) },
                         )
+                        val pinned = DEFAULT_LINUX_PROFILES.firstOrNull {
+                            it.defaultArchiveUrl == (if (customArchiveOpen) archiveUrlInput.trim() else selectedProfile.defaultArchiveUrl)
+                        }
+                        if (pinned != null) {
+                            Text(strings.get(R.string.linux_pinned_sha, pinned.defaultSha256.orEmpty()),
+                                style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            ThetaTextField(
+                                value = archiveSha, onValueChange = { archiveSha = it },
+                                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                                enabled = linuxControlsEnabled, isError = invalidArchiveSha,
+                                label = { Text(strings.get(R.string.linux_custom_sha)) },
+                            )
+                            if (archiveSha.isBlank()) Text(strings.get(R.string.linux_no_sha),
+                                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             ThetaPrimaryButton(
                                 enabled = linuxControlsEnabled && !linuxState.recoverySuspended &&
-                                    (!customArchiveOpen || archiveUrlInput.isNotBlank()),
+                                    (!customArchiveOpen || (archiveUrlInput.isNotBlank() && !invalidArchiveSha)),
                                 onClick = {
                                     selfTestResult = null
                                     runLinuxAction {
-                                        terminalRuntime.linuxEnvironment.installFromUrl(selectedProfile.id,
-                                            if (customArchiveOpen) archiveUrlInput else selectedProfile.defaultArchiveUrl)
+                                        terminalRuntime.linuxEnvironment.installFromUrl(
+                                            pinned?.id ?: selectedProfile.id,
+                                            if (customArchiveOpen) archiveUrlInput else selectedProfile.defaultArchiveUrl,
+                                            pinned?.defaultSha256 ?: archiveSha.trim().ifEmpty { null },
+                                        )
                                     }
                                 },
                             ) {
@@ -364,6 +385,33 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
                                     ).filter { it.isNotBlank() }.joinToString(System.lineSeparator())
                                 }
                             }) { Text(strings.get(R.string.host_cap_linux_self_test)) }
+                            LinuxPackageActions(linuxState, linuxControlsEnabled && !linuxState.recoverySuspended,
+                                onRefresh = {
+                                    runLinuxAction {
+                                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                            terminalRuntime.linuxEnvironment.refresh()
+                                        }
+                                    }
+                                },
+                                onInstall = { command ->
+                                    selfTestResult = null
+                                    runLinuxAction {
+                                        val env = terminalRuntime.linuxEnvironment
+                                        env.acquireContainer().use {
+                                            check(env.state.value == linuxState && !linuxState.recoverySuspended)
+                                            val result = terminalRuntime.executor.exec(terminalExecRequest(command) {
+                                                mode = TerminalMode.LINUX
+                                                timeoutMs = 600_000
+                                            })
+                                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { env.refresh() }
+                                            val label = if (result.isSuccess) R.string.linux_packages_done else R.string.linux_packages_failed
+                                            selfTestResult = listOf(strings.get(label), result.error.orEmpty(),
+                                                result.stderr.takeLast(1500), result.stdout.takeLast(1500))
+                                                .filter { it.isNotBlank() }.joinToString(System.lineSeparator())
+                                        }
+                                    }
+                                },
+                            )
                             selfTestResult?.let {
                                 SettingsCodeBlock(it)
                             }
@@ -393,6 +441,9 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
                 }
             }
             HostPanel.FILES -> {
+                if (linuxState.installed && linuxControlsEnabled && !linuxState.recoverySuspended) {
+                    LinuxFileBrowser(terminalRuntime.linuxEnvironment, linuxState)
+                }
                 SettingsSectionTitle(strings.get(R.string.host_cap_workspace_title))
                 SettingsCard {
                     Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {

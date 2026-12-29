@@ -33,6 +33,7 @@ internal fun SkillImportDialog(
     onDismiss: () -> Unit,
     onInstalled: (String) -> Unit,
     importer: SkillSourceImporter = remember { SkillSourceImporter() },
+    selection: io.github.bytejuno.thetacore.plugin.GitHubSkillChoice? = null,
 ) {
     val strings = uiStrings()
     val tokens = LocalThetaThemeTokens.current
@@ -40,7 +41,7 @@ internal fun SkillImportDialog(
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
 
-    var input by remember { mutableStateOf(String()) }
+    var input by remember(selection) { mutableStateOf(selection?.label.orEmpty()) }
     var preview by remember { mutableStateOf<ImportedSkillPreview?>(null) }
     var busy by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
@@ -52,7 +53,14 @@ internal fun SkillImportDialog(
         preview = null
         scope.launch {
             try {
-                preview = importer.fetchPreview(input) { id ->
+                preview = if (selection != null) {
+                    val pinned = importer.fetchSelectedSkill(selection)
+                    if (manager.dataInventory.any { it.id == pinned.pluginId }) {
+                        errorText = strings.get(R.string.skill_discovery_conflict)
+                        return@launch
+                    }
+                    pinned
+                } else importer.fetchPreview(input) { id ->
                     manager.dataInventory.firstOrNull { it.id == id }?.state?.version
                 }
             } catch (cancelled: CancellationException) {
@@ -75,7 +83,14 @@ internal fun SkillImportDialog(
         errorText = null
         scope.launch {
             try {
-                importer.installPreview(current, context.cacheDir, manager::installDataDirect)
+                if (selection != null && manager.dataInventory.any { it.id == current.pluginId }) {
+                    preview = null
+                    errorText = strings.get(R.string.skill_discovery_conflict)
+                    return@launch
+                }
+                importer.installPreview(current, context.cacheDir) { file ->
+                    if (selection == null) manager.installDataDirect(file) else manager.installNewSkill(file)
+                }
                 onInstalled(current.packageName)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -105,8 +120,12 @@ internal fun SkillImportDialog(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            SettingsHintText(strings.get(R.string.skill_import_hint))
-            ThetaTextField(
+            if (selection != null) {
+                SettingsHintText(strings.get(R.string.skill_discovery_notice))
+                Text(selection.label, style = MaterialTheme.typography.titleSmall)
+                Text(selection.commit, style = MaterialTheme.typography.bodySmall)
+            } else SettingsHintText(strings.get(R.string.skill_import_hint))
+            if (selection == null) ThetaTextField(
                 input,
                 { input = it; preview = null; errorText = null },
                 Modifier.fillMaxWidth().testTag(MemoryUiKeys.SKILL_IMPORT_INPUT),
@@ -114,7 +133,7 @@ internal fun SkillImportDialog(
                 minLines = 3,
                 placeholder = { Text(strings.get(R.string.skill_import_placeholder)) },
             )
-            if (preview != null) {
+            if (preview != null && selection == null) {
                 ThetaSecondaryButton(
                     onClick = ::fetchPreview,
                     enabled = !busy && input.isNotBlank(),
@@ -143,6 +162,9 @@ internal fun SkillImportDialog(
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant,
                         )
+                    }
+                    item.reviewMarkdown?.let { text ->
+                        io.github.bytejuno.thetacore.settings.SettingsCodeBlock(text)
                     }
                     item.skills.forEach { skill ->
                         SettingsCardDivider()

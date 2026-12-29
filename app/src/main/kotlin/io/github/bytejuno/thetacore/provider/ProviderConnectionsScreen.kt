@@ -62,7 +62,7 @@ private enum class EditorTab(val title: Int) {
 /** Non-saveable editor: typed secrets are discarded when the page is disposed. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Unit) {
+internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Unit, gateway: @Composable () -> Unit = {}) {
     val strings = uiStrings()
     val store = host.providerSettings
     val scope = rememberCoroutineScope()
@@ -287,6 +287,7 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                             Text(strings.get(R.string.community_title))
                         }
                         ThetaSecondaryButton(enabled = editable, onClick = { edit(null) }) { Text(strings.get(R.string.providers_custom)) }
+                        if (editable) gateway()
                         BuiltinProviderCategory.entries.forEach { category ->
                             val presets = BuiltinProviderPresets.all.filter { it.category == category }
                             SettingsSectionTitle(strings.get(category.label))

@@ -2,17 +2,14 @@ package io.github.bytejuno.thetacore.settings
 
 import android.Manifest
 import android.app.NotificationManager
-import android.app.role.RoleManager
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
-import android.service.voice.VoiceInteractionService
 import io.github.bytejuno.thetacore.R
-import io.github.bytejuno.thetacore.entry.ThetaVoiceInteractionService
+import io.github.bytejuno.thetacore.voice.assistantSelected
 import io.github.bytejuno.thetacore.voice.openDefaultAssistantSettings
 
 internal enum class DeviceAccess(val title: Int, val description: Int) {
@@ -28,11 +25,7 @@ internal fun deviceAccessSnapshot(context: Context): Map<DeviceAccess, Boolean?>
     runCatching {
         when (item) {
             DeviceAccess.OVERLAY -> Settings.canDrawOverlays(context)
-            DeviceAccess.ASSISTANT -> {
-                val roles = context.getSystemService(RoleManager::class.java)
-                if (roles?.isRoleAvailable(RoleManager.ROLE_ASSISTANT) == true) roles.isRoleHeld(RoleManager.ROLE_ASSISTANT)
-                else VoiceInteractionService.isActiveService(context, ComponentName(context, ThetaVoiceInteractionService::class.java))
-            }
+            DeviceAccess.ASSISTANT -> assistantSelected(context)
             DeviceAccess.MICROPHONE -> context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
             DeviceAccess.NOTIFICATIONS -> context.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled()?.let {
                 it && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -59,4 +52,10 @@ internal fun openDeviceAccess(context: Context, item: DeviceAccess, launch: (Int
     return listOfNotNull(target, details).any { intent ->
         runCatching { launch(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
     }
+}
+
+internal fun openWriteAccess(context: android.content.Context) {
+    val settings = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.fromParts("package", context.packageName, null))
+    try { context.startActivity(settings.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    catch (_: RuntimeException) { openAppDetailsSettings(context) }
 }

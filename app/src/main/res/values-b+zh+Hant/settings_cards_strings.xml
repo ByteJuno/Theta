@@ -1,0 +1,11 @@
+<resources>
+    <string name="settings_provider_total">服務商：%1$d 個</string>
+    <string name="settings_provider_active">%1$s · %2$d 個服務商</string>
+    <string name="settings_memory_on">已開啟 · %1$d 條記憶</string>
+    <string name="settings_memory_off">已關閉 · %1$d 條記憶</string>
+    <string name="settings_mcp_ready">已連線 %1$d 個</string>
+    <string name="settings_on">已開啟</string>
+    <string name="settings_off">未啟用</string>
+    <string name="settings_status_unknown">狀態未知</string>
+    <string name="settings_allowed">已授權</string>
+</resources>

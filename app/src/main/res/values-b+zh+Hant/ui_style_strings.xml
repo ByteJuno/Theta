@@ -1,0 +1,9 @@
+<resources>
+    <string name="ui_style_title">介面風格</string>
+    <string name="ui_style_material">Material 3</string>
+    <string name="ui_style_hyper">Miuix（預設）</string>
+    <string name="ui_style_hyper_detail">大標題、無描邊圓角卡片和膠囊開關。</string>
+    <string name="appearance_effects_title">視覺效果</string>
+    <string name="appearance_blur_title">毛玻璃模糊</string>
+    <string name="appearance_blur_hint">在頂欄與懸浮欄啟用毛玻璃效果。</string>
+</resources>

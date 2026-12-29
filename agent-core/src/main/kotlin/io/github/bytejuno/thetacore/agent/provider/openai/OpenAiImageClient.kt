@@ -90,11 +90,14 @@ class OpenAiImageClient internal constructor(private val generation: OkHttpClien
         if (snapshot.protocol == "gemini") return generateGemini(snapshot, prompt, options)
         try {
             val base = snapshot.settings.baseUrl.toHttpUrl()
-            val endpoint = base.newBuilder().apply {
-                if (base.encodedPath.endsWith('/')) removePathSegment(base.pathSize - 1)
-                addPathSegments(if (options.referenceImages.isEmpty()) "images/generations" else "images/edits")
-            }.build()
-            val payload: RequestBody = if (options.referenceImages.isEmpty()) {
+            val capabilities = imageCapabilities(snapshot.settings.baseUrl, snapshot.protocol, snapshot.settings.model)
+            require(capabilities.accepts(options))
+            val service = capabilities.service
+            val endpoint = service.imageEndpoint(base, options.referenceImages.isNotEmpty())
+            val payload: RequestBody = if (service != ImageService.OPENAI) {
+                capabilities.vendorImageBody(snapshot.settings.model, prompt, options)
+                    .toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+            } else if (options.referenceImages.isEmpty()) {
                 buildJsonObject {
                     put("model", snapshot.settings.model); put("prompt", prompt); put("n", 1)
                     openAiOptions(options, snapshot.settings.model).forEach { (key, value) -> put(key, value) }
@@ -120,9 +123,7 @@ class OpenAiImageClient internal constructor(private val generation: OkHttpClien
                 }
                 .post(oneShot(payload)).build()
             val response = fetch(generation, request, ImageLimits.RESPONSE_BYTES)
-            val items = Json.parseToJsonElement(response.toString(Charsets.UTF_8)).jsonObject.getValue("data").jsonArray
-            require(items.size == 1)
-            val item = items.single().jsonObject
+            val item = service.imageItem(Json.parseToJsonElement(response.toString(Charsets.UTF_8)).jsonObject)
             val encoded = item["b64_json"]?.jsonPrimitive?.contentOrNull
             if (encoded != null) {
                 if (encoded.length > (ImageLimits.BYTES + 2L) / 3 * 4) tooLarge()

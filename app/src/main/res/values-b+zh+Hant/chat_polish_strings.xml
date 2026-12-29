@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_new_wait_for_run">任務結束後可新建或切換會話、切換分組。</string>
+    <string name="drawer_waiting">待處理</string>
+    <string name="drawer_running">執行中</string>
+    <string name="chat_new_wait_for_ready">載入或儲存完成後，可新建會話</string>
+    <string name="drawer_active_section">執行會話 · %1$d</string>
+    <string name="drawer_monitoring">監控中</string>
+</resources>

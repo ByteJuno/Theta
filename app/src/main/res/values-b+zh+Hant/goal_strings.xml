@@ -1,0 +1,33 @@
+<resources>
+    <string name="goal_title">對話目標</string>
+    <string name="goal_round">第 %1$d 輪 · 最多 4 輪</string>
+    <string name="goal_edit">編輯與驗收</string>
+    <string name="goal_stop">停止執行目標</string>
+    <string name="goal_run_unavailable">請在普通對話中使用，並先處理排隊訊息和待喚醒任務。</string>
+    <string name="goal_run">執行已儲存目標</string>
+    <string name="goal_run_confirm">開始，最多 4 輪</string>
+    <string name="goal_run_hint">立即執行，最多再續接 3 輪。每輪可能多次呼叫付費模型，並按現有權限使用工具。可在聊天中停止。切到其他會話或重啟後不會主動啟動下一輪。完成前需你核實依據。</string>
+    <string name="goal_review">待你驗收</string>
+    <string name="goal_review_note">模型提出的完成依據 · 請獨立核實後再標記完成</string>
+    <string name="goal_badge_done">已驗收</string>
+    <string name="goal_badge_paused">目標已暫停</string>
+    <string name="goal_badge_blocked">待處理</string>
+    <string name="goal_badge_running">對話執行中</string>
+    <string name="goal_badge_waiting">等待事件</string>
+    <string name="goal_new">為當前對話設定長期目標</string>
+    <string name="goal_active">進行中 · 下次對話會帶上目標</string>
+    <string name="goal_paused">已暫停 · 新請求不再附加目標</string>
+    <string name="goal_done">已完成 · 已儲存驗收依據</string>
+    <string name="goal_hint">啟用後，目標隨本對話發給模型。每項最多 1024 字。調整目標不會自動發起任務，也不會停止獨立監聽。</string>
+    <string name="goal_locked">請先結束當前任務或處理待恢復的操作，再編輯目標。</string>
+    <string name="goal_objective">最終目標</string>
+    <string name="goal_criteria">驗收條件</string>
+    <string name="goal_progress">當前進度與阻塞原因</string>
+    <string name="goal_evidence">驗收依據 · 標記完成前必填</string>
+    <string name="goal_save">儲存並啟用</string>
+    <string name="goal_resume">重新啟用</string>
+    <string name="goal_pause">暫停目標</string>
+    <string name="goal_finish">標記完成</string>
+    <string name="goal_clear">清除目標</string>
+    <string name="goal_clear_hint">清除本對話的目標、進度和驗收依據？不會刪除聊天記錄，也不會取消獨立監聽。</string>
+</resources>

@@ -6,8 +6,8 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.provider.ProviderSettingsException
 
 @Composable
-internal fun ProviderScreen(host: ThetaApplication, onClose: () -> Unit) =
-    io.github.bytejuno.thetacore.provider.ProviderConnectionsScreen(host, onClose)
+internal fun ProviderScreen(host: ThetaApplication, onClose: () -> Unit, gateway: @Composable () -> Unit = {}) =
+    io.github.bytejuno.thetacore.provider.ProviderConnectionsScreen(host, onClose, gateway)
 
 internal fun providerFailureText(failure: ProviderSettingsException.Failure): Int = when (failure) {
     ProviderSettingsException.Failure.NOT_CONFIGURED -> R.string.chat_configure_first

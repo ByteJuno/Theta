@@ -1,0 +1,41 @@
+<resources>
+    <string name="chat_nav_outline">軌跡</string>
+    <string name="chat_nav_empty_trail">傳送第一條訊息後，就能在這裡查看對話軌跡。</string>
+    <string name="chat_nav_outline_progress">%1$d / %2$d</string>
+    <string name="chat_nav_search_hint">搜尋本會話訊息…</string>
+    <string name="chat_nav_no_matches">沒有找到匹配的訊息</string>
+    <string name="chat_nav_jump_bottom">回到底部</string>
+    <string name="chat_nav_qa_only">僅看問答</string>
+    <string name="chat_nav_qa_only_banner">僅看問答 · 顯示完整過程</string>
+    <string name="chat_nav_loading_older">正在載入更早訊息…</string>
+    <string name="chat_nav_load_older_search">展開更早的對話</string>
+    <string name="chat_nav_searching">正在搜尋整段會話…</string>
+    <string name="chat_nav_search_error">搜尋未完成，點選重試</string>
+    <string name="chat_nav_match_error">無法開啟這條訊息，點選重新整理結果</string>
+    <plurals name="chat_nav_search_more">
+        <item quantity="other">僅顯示最近 %1$d 條匹配訊息</item>
+    </plurals>
+    <plurals name="chat_nav_search_count">
+        <item quantity="other">匹配 %1$d 條訊息</item>
+    </plurals>
+    <string name="chat_nav_search_user">我 · 第 %1$d 條</string>
+    <string name="chat_nav_search_assistant">助手 · 第 %1$d 條</string>
+    <string name="chat_nav_search_opening">正在定位訊息…</string>
+    <string name="chat_nav_latest">回到最新</string>
+    <string name="chat_nav_turn_tools">%1$d 步工具</string>
+    <string name="chat_nav_turn_images">圖片</string>
+    <string name="chat_nav_expand_message">展開全文</string>
+    <string name="chat_nav_collapse_message">收起</string>
+    <string name="chat_nav_turn_number">#%1$d</string>
+    <string name="chat_drawer_match_sessions">會話</string>
+    <string name="chat_drawer_match_messages">訊息正文</string>
+    <string name="chat_drawer_match_hint">搜尋訊息正文</string>
+    <string name="chat_drawer_match_prompt">輸入關鍵詞，查詢當前範圍內的提問和回覆。</string>
+    <string name="chat_drawer_match_progress">正在搜尋會話…</string>
+    <string name="chat_drawer_match_limited">已顯示前 100 個會話，試試更具體的關鍵詞。</string>
+    <string name="chat_drawer_match_partial">部分會話讀取失敗，點選重試</string>
+    <string name="chat_drawer_match_changed">訊息或分組已變化，請重新開啟側欄重新整理結果。</string>
+    <plurals name="chat_drawer_match_count">
+        <item quantity="other">%1$d 個會話 · 每個顯示最近一條</item>
+    </plurals>
+</resources>

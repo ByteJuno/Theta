@@ -20,6 +20,7 @@ internal class HostImageGenerationTool(
     private val readReference: suspend (ToolEnv, String) -> ByteArray? = { env, ref ->
         if (ref.startsWith("private:")) attachments.read(env.sessionId, ref.removePrefix("private:")) else null
     },
+    private val normalizeGenerated: (ByteArray) -> ByteArray = normalize,
 ) : Tool {
     internal val configurations = io.github.bytejuno.thetacore.provider.RunModelSnapshots()
     override val id = "generate_image"
@@ -37,20 +38,29 @@ internal class HostImageGenerationTool(
             val resolution = args["resolution"]?.jsonPrimitive?.contentOrNull
             val referencePaths = args["reference_images"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
             require(referencePaths.size <= ImageLimits.PER_MESSAGE)
+            if (attachments.hasAttempt(env.sessionId, env.callId))
+                return ToolResult(IMAGE_ATTEMPTED, isError = true, effect = ToolEffect.UNKNOWN)
+            val snapshot = configurations.image(env.runId)
+            val caps = imageCapabilities(snapshot.settings.baseUrl, snapshot.protocol, snapshot.settings.model)
+            if (referencePaths.size > caps.maxReferences || (aspect != null && aspect !in caps.aspects) ||
+                (resolution != null && resolution !in caps.resolutions)) {
+                return ToolResult(IMAGE_CONFIGURE, isError = true, effect = ToolEffect.NONE)
+            }
             val references = referencePaths.map { ref ->
                 val raw = requireNotNull(readReference(env, ref)) { "Missing reference image" }
                 normalize(raw)
             }
             val defaults = defaultOptions()
-            val options = ImageGenerationOptions(aspect ?: defaults.aspectRatio, resolution ?: defaults.resolution, references)
-            if (attachments.hasAttempt(env.sessionId, env.callId))
-                return ToolResult(IMAGE_ATTEMPTED, isError = true, effect = ToolEffect.UNKNOWN)
-            val snapshot = configurations.image(env.runId)
+            val options = ImageGenerationOptions(
+                aspect ?: defaults.aspectRatio?.takeIf { it in caps.aspects },
+                resolution ?: defaults.resolution?.takeIf { it in caps.resolutions },
+                references,
+            )
             if (!attachments.claim(env.sessionId, env.callId))
                 return ToolResult(IMAGE_ATTEMPTED, isError = true, effect = ToolEffect.UNKNOWN)
             currentCoroutineContext().ensureActive()
             submitted = true
-            val bytes = normalize(generateWithOptions?.invoke(snapshot, prompt, options) ?: generate(snapshot, prompt))
+            val bytes = normalizeGenerated(generateWithOptions?.invoke(snapshot, prompt, options) ?: generate(snapshot, prompt))
             currentCoroutineContext().ensureActive()
             attachments.save(env.sessionId, env.callId, bytes, snapshot.settings.model)
             return ToolResult(IMAGE_COMPLETE, effect = ToolEffect.APPLIED)

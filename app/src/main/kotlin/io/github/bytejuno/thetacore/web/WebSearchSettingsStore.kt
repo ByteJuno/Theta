@@ -20,12 +20,25 @@ import okio.ByteString.Companion.encodeUtf8
 import okio.FileSystem
 import okio.Path.Companion.toOkioPath
 
-internal enum class SearchBackend { DUCKDUCKGO, SEARXNG, BRAVE, TAVILY }
-internal class WebSearchSettings(val backend: SearchBackend, val endpoint: String, val key: String) {
+internal enum class SearchBackend { DUCKDUCKGO, SEARXNG, BRAVE, TAVILY, DEEPSEEK, CUSTOM }
+internal class WebSearchSettings(
+    val backend: SearchBackend,
+    val endpoint: String,
+    val key: String,
+    val search: WebProfile? = null,
+    val fetch: WebProfile? = null,
+) {
     init {
         webUrl(endpoint)
         require(key.length <= 4096 && key.none { it.isISOControl() })
+        fetch?.validate(fetch = true)
+        if (backend != SearchBackend.CUSTOM && backend != SearchBackend.DEEPSEEK) require(search == null)
         when (backend) {
+            SearchBackend.DEEPSEEK, SearchBackend.CUSTOM -> {
+                requireNotNull(search)
+                require(search.service.name == backend.name && endpoint == search.endpoint && key == search.key)
+                search.validate(fetch = false)
+            }
             SearchBackend.DUCKDUCKGO -> require(endpoint == DUCKDUCKGO_ENDPOINT && key.isEmpty())
             SearchBackend.SEARXNG -> require(key.isEmpty())
             SearchBackend.BRAVE -> require(endpoint == BRAVE_ENDPOINT && key.isNotBlank())
@@ -76,9 +89,14 @@ internal class WebSearchSettingsStore(directory: File, private val cipher: Secre
             val raw = cipher.decrypt(encrypted.toByteArray())
             try {
                 val obj = Json.parseToJsonElement(raw.toString(Charsets.UTF_8)).jsonObject
-                check(obj.getValue("version").jsonPrimitive.int == 1)
-                return WebSettingsRead(WebSearchSettings(SearchBackend.valueOf(obj.getValue("backend").jsonPrimitive.content),
-                    obj.getValue("endpoint").jsonPrimitive.content, obj.getValue("key").jsonPrimitive.content))
+                val version = obj.getValue("version").jsonPrimitive.int
+                check(version in 1..2)
+                val backend = SearchBackend.valueOf(obj.getValue("backend").jsonPrimitive.content)
+                fun profile(name: String) = if (version == 1) null else obj[name]?.let { WebProfile.decode(it.jsonObject) }
+                val search = profile("search")
+                return WebSettingsRead(WebSearchSettings(backend,
+                    search?.endpoint ?: obj.getValue("endpoint").jsonPrimitive.content,
+                    search?.key ?: obj.getValue("key").jsonPrimitive.content, search, profile("fetch")))
             } finally { raw.fill(0) }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { return WebSettingsRead(unreadable = true) }
@@ -92,7 +110,13 @@ internal class WebSearchSettingsStore(directory: File, private val cipher: Secre
                 // An empty record survives a cold start and never touches the key on reads or clear.
                 if (value == null) return@updateData WebSettingsRecord()
                 val raw = buildJsonObject {
-                    put("version", 1); put("backend", value.backend.name); put("endpoint", value.endpoint); put("key", value.key)
+                    put("version", if (value.search == null && value.fetch == null) 1 else 2)
+                    put("backend", value.backend.name)
+                    if (value.search == null) {
+                        put("endpoint", value.endpoint)
+                        put("key", value.key)
+                    } else put("search", value.search.encode())
+                    value.fetch?.let { put("fetch", it.encode()) }
                 }.toString().toByteArray(Charsets.UTF_8)
                 val encrypted = try {
                     if (loaded.value == null) cipher.encryptForReplacement(raw) else cipher.encrypt(raw)

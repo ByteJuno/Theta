@@ -38,4 +38,29 @@ class DefaultAssistantSettingsTest {
         })
         assertEquals(3, attempts)
     }
+
+    @Test fun roleLaunchUsesActivityResultWithoutNewTaskOrSettings() {
+        val role = Intent("test.REQUEST_ASSISTANT")
+        var requested: Intent? = null
+        var fallback = false
+        assertTrue(requestAssistantOrSettings(RuntimeEnvironment.getApplication(), role,
+            request = { requested = it }, settings = { fallback = true }))
+        assertSame(role, requested)
+        assertEquals(0, role.flags)
+        assertFalse(fallback)
+    }
+
+    @Test fun unavailableOrRejectedRoleLaunchKeepsSettingsFallback() {
+        for (role in listOf(null, Intent("test.REQUEST_ASSISTANT"))) {
+            val launches = mutableListOf<String?>()
+            assertTrue(requestAssistantOrSettings(RuntimeEnvironment.getApplication(), role,
+                request = { throw SecurityException() }, settings = { launches += it.action }))
+            assertEquals(listOf(Settings.ACTION_VOICE_INPUT_SETTINGS), launches)
+        }
+    }
+
+    @Test fun brokenRoleAndSettingsReportFailure() {
+        assertFalse(requestAssistantOrSettings(RuntimeEnvironment.getApplication(), Intent(),
+            request = { throw ActivityNotFoundException() }, settings = { throw SecurityException() }))
+    }
 }

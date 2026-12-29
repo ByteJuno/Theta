@@ -1,0 +1,35 @@
+<resources>
+    <string name="gallery_title">生圖畫廊</string>
+    <string name="gallery_hint">查詢並複用各個會話生成的圖片</string>
+    <string name="gallery_summary">%1$d 張圖片 · 共 %2$s</string>
+    <string name="gallery_empty">還沒有生成圖片</string>
+    <string name="gallery_empty_hint">在聊天中描述想要的畫面，生成的圖片會儲存在對應會話。</string>
+    <string name="gallery_configure">配置模型</string>
+    <string name="gallery_unavailable">暫時無法讀取畫廊</string>
+    <string name="gallery_load_failed">檢查本地會話資料庫後重試。</string>
+    <string name="gallery_refresh">重新整理畫廊</string>
+    <string name="gallery_search">搜尋提示詞、模型或會話</string>
+    <string name="gallery_no_matches">未找到匹配的圖片</string>
+    <string name="gallery_try_search">換個提示詞、模型或會話名稱試試。</string>
+    <string name="gallery_position">%1$d / %2$d</string>
+    <string name="gallery_preview">圖片預覽</string>
+    <string name="gallery_no_prompt">未找到原始提示詞</string>
+    <string name="gallery_meta">%1$s · %2$s</string>
+    <string name="gallery_reuse_prompt">複用提示詞</string>
+    <string name="gallery_source">查看來源</string>
+    <string name="gallery_share">分享</string>
+    <string name="gallery_share_failed">無法分享這張圖片。</string>
+    <string name="gallery_save">儲存到相簿</string>
+    <string name="gallery_saved">已儲存到 Pictures/Theta</string>
+    <string name="gallery_save_failed">儲存失敗，請檢查裝置儲存。</string>
+    <string name="gallery_delete">刪除圖片</string>
+    <string name="gallery_confirm_delete">永久刪除</string>
+    <string name="gallery_clear">清空畫廊</string>
+    <string name="gallery_clear_results">刪除匹配圖片</string>
+    <string name="gallery_delete_title">刪除這張圖片？</string>
+    <string name="gallery_clear_title">清空生圖畫廊？</string>
+    <string name="gallery_results_title">僅刪除搜尋結果中的圖片？</string>
+    <string name="gallery_delete_message">%1$s\n這些圖片將從對應會話中永久移除。對話歷史和生成記錄會保留。</string>
+    <string name="gallery_deleted">已刪除圖片</string>
+    <string name="gallery_delete_failed">無法確認刪除結果，請重新整理查看。</string>
+</resources>

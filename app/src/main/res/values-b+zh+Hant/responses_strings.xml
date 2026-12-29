@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="responses_protocol">介面協議</string>
+    <string name="responses_chat">OpenAI Chat Completions</string>
+    <string name="responses_native">OpenAI Responses</string>
+    <string name="responses_native_hint">支援原生推理與工具呼叫。Chat 相容選項在此協議下不生效。不支援停止詞。</string>
+</resources>

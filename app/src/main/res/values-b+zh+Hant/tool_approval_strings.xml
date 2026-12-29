@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tool_rules_title">管理已授權與工具規則</string>
+    <string name="tool_rules_explanation">撤銷保留記錄；拒絕規則攔截後續呼叫，風險調整下一輪生效。</string>
+    <string name="tool_rules_failed">無法讀取或儲存工具規則，請在儲存恢復後重試。已儲存的規則無法讀取時，會阻止工具執行，直至規則恢復。</string>
+    <string name="tool_rules_saved">已儲存</string>
+    <string name="tool_rules_refresh">重新整理</string>
+    <string name="tool_rules_grants">當前生效的永久授權</string>
+    <string name="tool_rules_no_grants">暫無生效的永久授權</string>
+    <string name="tool_rules_grant_detail">已授權風險：%1$s · 定義指紋：%2$s</string>
+    <string name="tool_rules_revoke">撤銷</string>
+    <string name="tool_rules_revoke_all">撤銷全部永久授權</string>
+    <string name="tool_rules_revoke_confirm">撤銷全部永久授權（包括暫不可用工具的授權）？歷史記錄會保留，之後仍可重新明確授權。</string>
+    <string name="tool_rules_tools">已註冊及歷史使用過的工具</string>
+    <string name="tool_rules_no_tools">暫無可用工具</string>
+    <string name="tool_rules_declared">宣告風險：%1$s</string>
+    <string name="tool_rules_deny">拒絕呼叫</string>
+    <string name="tool_rules_minimum_risk">後續執行的最低風險</string>
+    <string name="tool_rules_default">預設（宣告風險）</string>
+    <string name="tool_rules_risk_read">讀取</string>
+    <string name="tool_rules_risk_write">寫入</string>
+    <string name="tool_rules_risk_device">裝置控制</string>
+    <string name="tool_rules_risk_root">Root</string>
+</resources>

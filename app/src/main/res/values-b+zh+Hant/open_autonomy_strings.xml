@@ -1,0 +1,4 @@
+<resources>
+    <string name="open_autonomy_tool_ask">執行前詢問</string>
+    <string name="open_autonomy_tool_ask_summary">執行前詢問</string>
+</resources>

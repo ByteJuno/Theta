@@ -1,0 +1,15 @@
+<resources>
+    <string name="titles_page">會話標題</string>
+    <string name="titles_enabled">自動生成標題</string>
+    <string name="titles_hint">新對話首輪迴復後自動生成標題。</string>
+    <string name="titles_model">標題模型</string>
+    <string name="titles_automatic">自動（儘量少推理）</string>
+    <string name="titles_content">標題內容</string>
+    <string name="titles_reply">包含首條回覆</string>
+    <string name="titles_reply_hint">同時參考首條回覆摘錄。</string>
+    <string name="titles_length">標題長度上限</string>
+    <string name="titles_count">%1$d 字</string>
+    <string name="titles_summary">%1$s · 最多 %2$d 字</string>
+    <string name="titles_note">預設僅傳送首條提問；跳過附件、角色對話和定時任務。</string>
+    <string name="titles_manual">手動命名的會話將保留原名。</string>
+</resources>

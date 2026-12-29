@@ -1,0 +1,9 @@
+<resources>
+    <string name="child_note_open">補充任務要求</string>
+    <string name="child_note_hint">只發給這個排隊任務，限一次，最多 %1$d 字。任務啟動時才會帶上補充，不改變工具權限。</string>
+    <string name="child_note_send">傳送給此任務</string>
+    <string name="child_note_pending">補充已排隊，等待任務啟動。</string>
+    <string name="child_note_included">啟動請求已包含補充，不代表任務已完成。</string>
+    <string name="child_note_discarded">任務未帶上補充，補充已丟棄。</string>
+    <string name="child_note_rejected">未傳送：任務已啟動、不可用或已有補充。</string>
+</resources>

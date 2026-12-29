@@ -1,0 +1,14 @@
+<resources>
+    <string name="ref_files">檔案</string>
+    <string name="ref_chats">會話</string>
+    <string name="ref_memory">記憶</string>
+    <string name="ref_mcp">MCP</string>
+    <string name="ref_failed">無法讀取文字，請檢查權限或選擇其他條目。</string>
+    <string name="ref_loading">載入中…</string>
+    <string name="ref_empty">暫無匹配項，請更換關鍵詞或來源。</string>
+    <string name="ref_preview">請核對或編輯摘錄。僅附加下方顯示的文字。</string>
+    <string name="ref_cancel">取消</string>
+    <string name="ref_attach">引用摘錄</string>
+    <string name="ref_folder">↑ %1$s</string>
+    <string name="ref_caption">%1$s · %2$s</string>
+</resources>

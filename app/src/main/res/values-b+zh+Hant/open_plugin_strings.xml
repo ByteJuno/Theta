@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plugin_install_version_code">版本：%1$s（版本號 %2$d）</string>
+    <string name="plugin_install_source_label">來源：%1$s</string>
+    <string name="plugin_install_source_local">本地檔案 / 側載</string>
+    <string name="open_signer_status_unsigned_title">簽名狀態：未簽名</string>
+    <string name="open_signer_unsigned_notice">此 APK 未簽名。本地開發與側載外掛無需簽名即可直接安裝與更新。外掛與宿主同程序執行並擁有完整能力。</string>
+    <string name="open_signer_update_notice">後續更新支援更換籤名或使用未簽名包，無需清除外掛資料。外掛與宿主同程序執行並擁有完整能力。</string>
+</resources>

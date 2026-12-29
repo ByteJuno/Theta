@@ -1,0 +1,20 @@
+<resources>
+    <string name="checkpoint_title">恢復暫停的任務</string>
+    <string name="checkpoint_readmit">使用更大視窗重試</string>
+    <string name="checkpoint_continue_summary">從已儲存摘要續接</string>
+    <string name="checkpoint_settings_changed">技能、人設或模型設定已變化，無法複用已儲存的摘要。請核對原始對話，再在下方傳送訊息，以當前設定和原始記錄繼續任務。工具安全校驗和任務累計限制仍然有效，必要時需重新生成摘要。</string>
+    <string name="checkpoint_summary_warning">摘要可能丟失細節，請核對原始對話和工具結果後再繼續。現有審批和任務累計限制仍然有效。</string>
+    <string name="checkpoint_readmit_warning">請只使用已核實的模型上下文視窗。此路徑不生成摘要，也不更換模型；原始訊息、審批和累計限制均保留。請求仍可能被拒絕或暫停。</string>
+    <string name="checkpoint_not_attended">無人值守任務或無法核實原始身份時，不提供確認入口，也不會自動重試請求。</string>
+    <string name="checkpoint_window_unknown">當前模型視窗：未配置</string>
+    <string name="checkpoint_current_window">當前模型視窗：%1$d 個 token</string>
+    <string name="checkpoint_selected_window">所選模型視窗：%1$d 個 token</string>
+    <string name="checkpoint_window_help">請輸入 1,024–1,000,000 個 token。更大視窗重試要求大於當前視窗；此設定不會擴大服務商的實際容量。</string>
+    <string name="checkpoint_window_unchanged">當前視窗和摘要配置未變化，請先調大上下文視窗或更改摘要設定後再試。</string>
+    <string name="checkpoint_details">檢查點技術詳情</string>
+    <string name="checkpoint_identifier">檢查點：%1$s</string>
+    <string name="checkpoint_run">暫停執行：%1$s</string>
+    <string name="checkpoint_diagnostic">診斷資訊：%1$s</string>
+    <string name="checkpoint_confirm">確認並繼續</string>
+    <string name="checkpoint_cancel">保持暫停</string>
+</resources>

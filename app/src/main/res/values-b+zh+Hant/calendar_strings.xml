@@ -1,0 +1,12 @@
+<resources>
+    <string name="calendar_title">系統日曆</string>
+    <string name="calendar_query_title">查詢或預覽日程</string>
+    <string name="calendar_apply_title">更改系統日程</string>
+    <string name="calendar_read">讀取日程</string>
+    <string name="calendar_write">允許修改日程</string>
+    <string name="calendar_off">已關閉</string>
+    <string name="calendar_read_only">只讀</string>
+    <string name="calendar_enabled">讀寫</string>
+    <string name="calendar_hint">對話中查到的日程可能傳送給所選模型。即使在全自動模式下，每批修改仍需預覽和確認。關閉下方開關後，即使系統仍授權，Theta 也無法使用對應能力。</string>
+    <string name="calendar_permission">管理系統權限</string>
+</resources>

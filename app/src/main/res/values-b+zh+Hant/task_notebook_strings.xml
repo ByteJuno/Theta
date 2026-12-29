@@ -1,0 +1,32 @@
+<resources>
+    <string name="task_notebook_title">任務記事本</string>
+    <string name="task_notebook_empty">寫備註，或讓任務記住上次進度</string>
+    <string name="task_notebook_enabled">下次執行將帶上上次成功結果</string>
+    <string name="task_notebook_note">給這個任務的備註</string>
+    <string name="task_notebook_hint">僅在這個任務正式執行或試執行時，將備註發給模型。</string>
+    <string name="task_notebook_example">例如，已讀到第 18 期，接下來只看新增內容。</string>
+    <string name="task_notebook_carry">記住上次進度</string>
+    <string name="task_notebook_explain">正式執行成功後儲存模型記錄的進度，未記錄時儲存回覆前 %1$d 字。試執行只讀取進度。</string>
+    <string name="task_notebook_record">記錄任務進度</string>
+    <string name="task_notebook_report">報告重要變化</string>
+    <string name="task_notebook_important">僅重要變化時</string>
+    <string name="task_notebook_important_hint">首次、狀態變化和異常都會通知。模型報告無重要變化時不重複提醒。若未報告，則比較結果摘要。可在記事本開啟進度，供下次對比。</string>
+    <string name="task_notebook_previous">上次進度</string>
+    <string name="task_notebook_waiting">下次正式執行成功後會在這裡顯示結果。</string>
+    <string name="task_notebook_clear">清除進度</string>
+    <string name="task_notebook_removed">儲存後將清除上次進度，歷史記錄仍保留。</string>
+    <string name="task_notebook_undo">撤銷清除</string>
+    <string name="task_notebook_count">%1$d / %2$d</string>
+    <string name="task_notebook_save">儲存記事本</string>
+    <string name="task_notebook_busy">任務正在執行或排隊，結束後即可儲存。</string>
+    <string name="task_notebook_conflict">任務已變化。請核對最新進度後再儲存。</string>
+    <string name="task_notebook_refresh">保留備註並重新整理進度</string>
+    <string name="task_notebook_latest">其他頁面已儲存的備註</string>
+    <string name="task_notebook_blank">備註已清空</string>
+    <string name="task_notebook_restore">改用已儲存的備註</string>
+    <string name="task_notebook_damaged">此任務的記事本部分內容無法讀取，任務已暫停。請檢查備註和上次進度後重新啟用。</string>
+    <string name="task_notebook_done">已儲存記事本</string>
+    <string name="task_notebook_changed">模型報告有重要變化</string>
+    <string name="task_notebook_unchanged">模型報告無重要變化</string>
+    <string name="chat_builtin_scheduled_tasks">管理定時任務</string>
+</resources>

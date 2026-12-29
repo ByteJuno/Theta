@@ -1,0 +1,7 @@
+<resources>
+    <string name="skill_discovery_catalog">查看精选技能</string>
+    <string name="skill_discovery_inspect">检查 GitHub 技能</string>
+    <string name="skill_discovery_select">选择技能查看预览 · %1$s</string>
+    <string name="skill_discovery_notice">仅导入此提交的 SKILL.md，不含脚本和配套文件。安装前请核对下方全部指令。</string>
+    <string name="skill_discovery_conflict">该技能包已存在，请前往插件页管理。</string>
+</resources>
