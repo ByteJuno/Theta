@@ -97,6 +97,13 @@ internal class WebHttp(
     private val dns: WebDns = AndroidWebDns,
     private val requestTimeoutMillis: Long = 20_000,
 ) {
+    /** Check a target before handing its URL to a remote reader. Never send local URLs. */
+    suspend fun validateRemoteTarget(page: HttpUrl) {
+        if (!publicServiceHost(page)) throw WebFailure(WebError.ADDRESS)
+        val addresses = withTimeoutOrNull(4_000) { dns.resolve(page.host) } ?: throw WebFailure(WebError.NETWORK)
+        if (addresses.isEmpty() || addresses.any { !publicWebAddress(it) }) throw WebFailure(WebError.ADDRESS)
+    }
+
     suspend fun get(url: String): WebResponse = request(Request.Builder().url(webUrl(url)).get().build(), redirects = true)
 
     suspend fun request(initial: Request, redirects: Boolean = false): WebResponse = withTimeoutOrNull(requestTimeoutMillis) {

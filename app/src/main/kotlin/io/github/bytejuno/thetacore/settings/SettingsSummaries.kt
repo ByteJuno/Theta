@@ -63,6 +63,8 @@ internal fun settingsSummaries(host: ThetaApplication): Map<SettingsDestination,
                     SearchBackend.SEARXNG -> R.string.settings_web_searxng_short
                     SearchBackend.BRAVE -> R.string.settings_web_brave_short
                     SearchBackend.TAVILY -> R.string.settings_web_tavily_short
+                    SearchBackend.DEEPSEEK -> R.string.web_deepseek
+                    SearchBackend.CUSTOM -> R.string.web_custom_search
                 }
             }
         } catch (cancelled: CancellationException) { throw cancelled }

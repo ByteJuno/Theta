@@ -50,14 +50,29 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
     // Never persist an API key in saved instance state or display an existing key in cleartext.
     var key by remember { mutableStateOf("") }
     var keyVisible by remember { mutableStateOf(false) }
+    var search by remember { mutableStateOf<WebProfile?>(null) }
+    var fetch by remember { mutableStateOf<WebProfile?>(null) }
+    var removeSearchKey by remember { mutableStateOf(false) }
+    var removeFetchKey by remember { mutableStateOf(false) }
     var original by remember { mutableStateOf<WebSearchSettings?>(null) }
     var notice by remember { mutableStateOf<Int?>(null) }
     var confirmReplace by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
+    fun populate(value: WebSearchSettings?) {
+        original = value
+        backend = value?.backend ?: SearchBackend.DUCKDUCKGO
+        endpoint = value?.takeIf { it.backend == SearchBackend.SEARXNG }?.endpoint.orEmpty()
+        key = ""
+        keyVisible = false
+        search = value?.search?.copy(key = "")
+        fetch = value?.fetch?.copy(key = "")
+        removeSearchKey = false
+        removeFetchKey = false
+    }
     LaunchedEffect(store) {
         val loaded = withContext(Dispatchers.IO) { store.read() }
-        original = loaded.value; unreadable = loaded.unreadable
-        loaded.value?.let { backend = it.backend; endpoint = if (it.backend == SearchBackend.SEARXNG) it.endpoint else "" }
+        populate(loaded.value)
+        unreadable = loaded.unreadable
         loading = false
     }
     fun save(clear: Boolean = false, replacement: Boolean = false) {
@@ -65,18 +80,22 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
         scope.launch {
             try {
                 val secret = key.ifBlank { original?.takeIf { it.backend == backend }?.key.orEmpty() }
+                val reader = fetch?.resolved(original?.fetch, removeFetchKey)
                 val next = if (clear) null else when (backend) {
-                    SearchBackend.DUCKDUCKGO -> null
-                    SearchBackend.SEARXNG -> WebSearchSettings(backend, endpoint.trim(), "")
-                    SearchBackend.BRAVE -> WebSearchSettings(backend, WebSearchSettings.BRAVE_ENDPOINT, secret)
-                    SearchBackend.TAVILY -> WebSearchSettings(backend, WebSearchSettings.TAVILY_ENDPOINT, secret)
+                    SearchBackend.DUCKDUCKGO -> reader?.let {
+                        WebSearchSettings(backend, WebSearchSettings.DUCKDUCKGO_ENDPOINT, "", fetch = it)
+                    }
+                    SearchBackend.SEARXNG -> WebSearchSettings(backend, endpoint.trim(), "", fetch = reader)
+                    SearchBackend.BRAVE -> WebSearchSettings(backend, WebSearchSettings.BRAVE_ENDPOINT, secret, fetch = reader)
+                    SearchBackend.TAVILY -> WebSearchSettings(backend, WebSearchSettings.TAVILY_ENDPOINT, secret, fetch = reader)
+                    SearchBackend.DEEPSEEK, SearchBackend.CUSTOM -> {
+                        val service = requireNotNull(search).resolved(original?.search, removeSearchKey)
+                        WebSearchSettings(backend, service.endpoint, service.key, service, reader)
+                    }
                 }
                 withContext(Dispatchers.IO) { store.save(next, replacement) }
-                original = next; unreadable = false; key = ""
-                if (next == null) {
-                    endpoint = ""
-                    backend = SearchBackend.DUCKDUCKGO
-                }
+                populate(next)
+                unreadable = false
                 notice = if (clear) R.string.web_cleared else R.string.web_saved
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { notice = R.string.web_save_error }
@@ -101,6 +120,8 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
             SearchBackend.SEARXNG -> R.string.settings_web_searxng_short
             SearchBackend.BRAVE -> R.string.settings_web_brave_short
             SearchBackend.TAVILY -> R.string.settings_web_tavily_short
+            SearchBackend.DEEPSEEK -> R.string.web_deepseek
+            SearchBackend.CUSTOM -> R.string.web_custom_search
         })
         if (!loading && !unreadable) {
             SettingsHintText(strings.get(R.string.web_active_label, activeBackendName))
@@ -124,16 +145,31 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
                     SearchBackend.SEARXNG -> R.string.web_searxng
                     SearchBackend.BRAVE -> R.string.web_brave
                     SearchBackend.TAVILY -> R.string.web_tavily
+                    SearchBackend.DEEPSEEK -> R.string.web_deepseek
+                    SearchBackend.CUSTOM -> R.string.web_custom_search
                 }),
                 subtitle = strings.get(when (option) {
                     SearchBackend.DUCKDUCKGO -> R.string.web_default_subtitle
                     SearchBackend.SEARXNG -> R.string.web_searxng_subtitle
                     SearchBackend.BRAVE -> R.string.web_brave_subtitle
                     SearchBackend.TAVILY -> R.string.web_tavily_subtitle
+                    SearchBackend.DEEPSEEK -> R.string.web_deep_search_hint
+                    SearchBackend.CUSTOM -> R.string.web_custom_hint
                 }),
                 selected = backend == option,
                 enabled = !loading && !busy,
-                onClick = { backend = option; key = "" },
+                onClick = {
+                    if (backend != option) {
+                        backend = option
+                        key = ""
+                        keyVisible = false
+                        removeSearchKey = false
+                        notice = null
+                        search = WebService.entries.find { it.name == option.name }?.let { service ->
+                            original?.search?.takeIf { it.service == service }?.copy(key = "") ?: WebProfile(service)
+                        }
+                    }
+                },
             )
         }
         SettingsSectionTitle(strings.get(R.string.batch_d_web_configuration))
@@ -145,7 +181,7 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
                     color = colors.onSurfaceVariant,
                 ) else if (backend == SearchBackend.SEARXNG) ThetaTextField(
                     value = endpoint,
-                    onValueChange = { if (it.length <= 8192) endpoint = it },
+                    onValueChange = { if (it.length <= 8192) endpoint = it; notice = null },
                     enabled = !busy && !loading,
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text(strings.get(R.string.web_endpoint)) },
@@ -157,9 +193,12 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
                     },
                     singleLine = true,
                 )
-                else ThetaSecretTextField(
+                else if (search != null) {
+                    WebProfileEditor(requireNotNull(search), original?.search, false, !busy && !loading,
+                        removeSearchKey, { removeSearchKey = it; notice = null }) { search = it; notice = null }
+                } else ThetaSecretTextField(
                     value = key,
-                    onValueChange = { if (it.length <= 4096) key = it },
+                    onValueChange = { if (it.length <= 4096) key = it; notice = null },
                     visible = keyVisible,
                     onToggleVisible = { keyVisible = !keyVisible },
                     toggleDescription = strings.get(if (keyVisible) R.string.provider_key_hide else R.string.provider_key_show),
@@ -170,6 +209,37 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
                         Text(strings.get(if (original?.backend == backend && !unreadable) R.string.web_keep_key else R.string.web_key_hint))
                     },
                 )
+            }
+        }
+        SettingsSectionTitle(strings.get(R.string.web_fetch_section))
+        val readers = listOf(null, WebService.DEEPSEEK, WebService.CUSTOM)
+        SettingsItemGroup(readers.size) { index ->
+            val service = readers[index]
+            SettingsRadioRow(
+                label = strings.get(when (service) {
+                    null -> R.string.web_direct
+                    WebService.DEEPSEEK -> R.string.web_deep_reader
+                    WebService.CUSTOM -> R.string.web_custom_reader
+                }),
+                subtitle = strings.get(if (service == null) R.string.web_direct_hint else R.string.web_reader_hint),
+                selected = fetch?.service == service, enabled = !loading && !busy,
+                onClick = {
+                    if (fetch?.service != service) {
+                        removeFetchKey = false
+                        notice = null
+                        fetch = service?.let { type ->
+                            original?.fetch?.takeIf { it.service == type }?.copy(key = "") ?: WebProfile(type)
+                        }
+                    }
+                },
+            )
+        }
+        SettingsCard {
+            Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                fetch?.let { reader ->
+                    WebProfileEditor(reader, original?.fetch, true, !busy && !loading,
+                        removeFetchKey, { removeFetchKey = it; notice = null }) { fetch = it; notice = null }
+                }
                 notice?.let {
                     Text(
                         strings.get(it),
