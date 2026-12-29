@@ -14,4 +14,5 @@
     <string name="device_settings_network">開啟無線網路設定</string>
     <string name="device_settings_bluetooth">開啟藍芽設定</string>
     <string name="device_settings_internet">開啟網路連線面板</string>
+    <string name="device_settings_status">查看系統設定狀態</string>
 </resources>

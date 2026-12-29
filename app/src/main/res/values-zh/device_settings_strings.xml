@@ -14,4 +14,5 @@
     <string name="device_settings_network">打开无线网络设置</string>
     <string name="device_settings_bluetooth">打开蓝牙设置</string>
     <string name="device_settings_internet">打开网络连接面板</string>
+    <string name="device_settings_status">查看系统设置状态</string>
 </resources>

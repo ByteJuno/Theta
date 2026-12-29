@@ -60,6 +60,7 @@ internal fun builtinTitleForKey(key: String): Int? = when (key) {
     "host/notifications_recent" -> R.string.chat_builtin_notifications_recent
     "host/clipboard_write" -> R.string.chat_builtin_clipboard_write
     "host/device_open_url" -> R.string.chat_builtin_device_open_url
+    io.github.bytejuno.thetacore.utility.DEVICE_SETTINGS_STATUS_KEY -> R.string.device_settings_status
     io.github.bytejuno.thetacore.utility.NEXT_ALARM_KEY -> R.string.device_settings_next_alarm
     io.github.bytejuno.thetacore.utility.DEVICE_SETTINGS_KEY -> R.string.device_settings_control
     io.github.bytejuno.thetacore.utility.DEVICE_STATUS_TOOL_KEY -> R.string.chat_builtin_device_status

@@ -14,4 +14,5 @@
     <string name="device_settings_network">Open wireless settings</string>
     <string name="device_settings_bluetooth">Open Bluetooth settings</string>
     <string name="device_settings_internet">Open the internet panel</string>
+    <string name="device_settings_status">Check device settings</string>
 </resources>
