@@ -15,6 +15,8 @@ import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
+import android.webkit.JsResult
+import android.webkit.JsPromptResult
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -34,18 +36,17 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlin.coroutines.resume
 
 internal typealias BrowserFileChooserHandler = (
     intent: Intent,
@@ -55,6 +56,8 @@ internal typealias BrowserFileChooserHandler = (
 /** Injectable backend seam so browser logic and tools can be verified in deterministic JVM tests. */
 internal interface SharedBrowserBackend {
     fun observePage(listener: (BrowserPageInfo) -> Unit) {}
+    fun observeDialog(listener: (BrowserDialog?) -> Unit) {}
+    fun respondToDialog(id: Long, accept: Boolean, input: String) {}
     fun observeProgress(listener: (Int) -> Unit) {}
     fun observeVisualCue(listener: (BrowserVisualCue) -> Unit) {}
     fun attachPreviewSurface(surface: Surface, width: Int, height: Int): Boolean = false
@@ -122,6 +125,32 @@ internal class AndroidWebViewBrowserBackend(
     override fun observeProgress(listener: (Int) -> Unit) { progressListener = listener }
     override fun observeVisualCue(listener: (BrowserVisualCue) -> Unit) { cueListener = listener }
 
+    private val dialogs = BrowserDialogs()
+    private val pendingScripts = mutableSetOf<CompletableDeferred<String>>()
+    override fun observeDialog(listener: (BrowserDialog?) -> Unit) { dialogs.observer = listener }
+    override fun respondToDialog(id: Long, accept: Boolean, input: String) {
+        dialogs.respond(id, accept, input, user = true)
+    }
+
+    private fun showDialog(kind: BrowserDialogKind, url: String?, message: String?, initial: String?, result: JsResult): Boolean {
+        if (closingPage) {
+            result.cancel()
+            return true
+        }
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        var expiry: Runnable? = null
+        val id = dialogs.open(kind, url.orEmpty(), message.orEmpty(), initial.orEmpty()) { accept, text ->
+            expiry?.let { handler.removeCallbacks(it) }
+            if (!accept) result.cancel() else if (result is JsPromptResult) result.confirm(text) else result.confirm()
+        }
+        expiry = Runnable { dialogs.respond(id, false) }
+        handler.postDelayed(requireNotNull(expiry), 60_000)
+        // JavaScript blocks until a modal is answered. Return the dialog to the caller immediately.
+        pageFinishedSignal?.complete(Unit)
+        pendingScripts.toList().forEach { it.complete("null") }
+        return true
+    }
+
     private fun cancelPendingFileChooser() {
         pendingFileCallback?.onReceiveValue(null)
         pendingFileCallback = null
@@ -168,6 +197,13 @@ internal class AndroidWebViewBrowserBackend(
             CookieManager.getInstance().setAcceptCookie(true)
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
             webChromeClient = object : WebChromeClient() {
+                override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult) =
+                    showDialog(BrowserDialogKind.ALERT, url, message, null, result)
+                override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: JsResult) =
+                    showDialog(BrowserDialogKind.CONFIRM, url, message, null, result)
+                override fun onJsPrompt(view: WebView?, url: String?, message: String?, defaultValue: String?, result: JsPromptResult) =
+                    showDialog(BrowserDialogKind.PROMPT, url, message, defaultValue, result)
+
                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
                     progressListener?.invoke(newProgress.coerceIn(0, 100))
                     // Chromium reports progress before onPageStarted when a link is waiting for headers.
@@ -263,6 +299,7 @@ internal class AndroidWebViewBrowserBackend(
             }
             webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                    dialogs.cancel()
                     if (url != BLANK_PAGE) closingPage = false
                     loading = true
                     lastTitle = ""
@@ -294,6 +331,7 @@ internal class AndroidWebViewBrowserBackend(
                 }
 
                 override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                    dialogs.cancel()
                     cancelPendingFileChooser()
                     surfaceHost.detach(view)
                     (view?.parent as? ViewGroup)?.removeView(view)
@@ -375,6 +413,7 @@ internal class AndroidWebViewBrowserBackend(
         val signal = CompletableDeferred<Unit>()
         withContext(Dispatchers.Main.immediate) {
             val view = ensureWebViewOnMain()
+            dialogs.cancel()
             pageFinishedSignal = signal
             loading = true
             lastUrl = cleanUrl
@@ -396,6 +435,7 @@ internal class AndroidWebViewBrowserBackend(
     override suspend fun closePage(): BrowserPageInfo = withContext(Dispatchers.Main.immediate) {
         stopLoading()
         closingPage = true
+        dialogs.cancel()
         lastTitle = ""
         lastUrl = BLANK_PAGE
         ensureWebViewOnMain().loadUrl(BLANK_PAGE)
@@ -449,6 +489,9 @@ internal class AndroidWebViewBrowserBackend(
         maxElements: Int,
     ): BrowserSnapshot {
         val page = currentPage()
+        if (withContext(Dispatchers.Main.immediate) { dialogs.current != null }) {
+            return browserSnapshot(page, "", emptyList(), null)
+        }
         val text = if (includeText) {
             val raw = evalJsRaw(
                 "(function(){var t=(document.body&&document.body.innerText)?document.body.innerText:'';return t.slice(0,${maxTextChars.coerceIn(256, 200_000)});})()",
@@ -473,7 +516,22 @@ internal class AndroidWebViewBrowserBackend(
     }
 
     override suspend fun act(request: BrowserActionRequest): BrowserPageInfo {
+        withContext(Dispatchers.Main.immediate) {
+            if (request.action in setOf("back", "forward", "reload")) dialogs.cancel()
+            else if (request.action != "handle_dialog") check(dialogs.current == null) { "Resolve the pending web dialog first" }
+        }
         when (request.action) {
+            "handle_dialog" -> withContext(Dispatchers.Main.immediate) {
+                require(request is ControlAction)
+                check(dialogs.respond(requireNotNull(request.dialogId), request.desired?.booleanOrNull == true)) {
+                    "Dialog changed or user confirmation is required"
+                }
+            }
+            "select_option", "set_checked", "wait_for_selector" -> {
+                require(request is ControlAction)
+                if (request.action != "wait_for_selector") emitElementCue(BrowserCueKind.FILL, request)
+                applyControl(request) { script -> decodeJsJsonString(evalJsRaw(script)) }
+            }
             "back" -> withContext(Dispatchers.Main.immediate) {
                 val v = ensureWebViewOnMain()
                 if (v.canGoBack()) v.goBack()
@@ -597,11 +655,13 @@ internal class AndroidWebViewBrowserBackend(
 
     private suspend fun evalJsRaw(script: String): String = withContext(Dispatchers.Main.immediate) {
         val view = ensureWebViewOnMain()
-        suspendCancellableCoroutine { cont ->
-            view.evaluateJavascript(script) { value ->
-                if (cont.isActive) cont.resume(value ?: "null")
-            }
-        }
+        check(dialogs.current == null) { "Resolve the pending web dialog first" }
+        val result = CompletableDeferred<String>()
+        pendingScripts.add(result)
+        try {
+            view.evaluateJavascript(script) { value -> result.complete(value ?: "null") }
+            result.await()
+        } finally { pendingScripts.remove(result) }
     }
 
     private suspend fun capturePng(): ByteArray? = withContext(Dispatchers.Main.immediate) {
@@ -673,6 +733,14 @@ internal class AndroidWebViewBrowserBackend(
                 var el = nodes[i];
                 el.setAttribute('data-theta-idx', String(out.length));
                 var text = (el.innerText || el.value || el.getAttribute('aria-label') || '').trim().slice(0, 120);
+                if (el.tagName === 'INPUT' && ['checkbox', 'radio'].includes(el.type)) {
+                  text = (el.checked ? '[x] ' : '[ ] ') + text;
+                }
+                if (el.tagName === 'SELECT') {
+                  text = Array.from(el.options).slice(0, 12).map(function(opt) {
+                    return (opt.selected ? '* ' : '') + opt.label;
+                  }).join(' | ').slice(0, 240);
+                }
                 var sel = el.id ? ('#' + el.id) : ('[data-theta-idx="' + out.length + '"]');
                 out.push({
                   index: out.length,

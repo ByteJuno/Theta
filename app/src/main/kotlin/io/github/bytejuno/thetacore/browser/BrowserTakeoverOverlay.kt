@@ -77,6 +77,7 @@ internal fun parseBrowserFileChooserResult(resultCode: Int, data: Intent?): Arra
 @Composable
 internal fun BrowserTakeoverOverlay(controller: SharedBrowserController) {
     val state by controller.state.collectAsState()
+    if (!state.recoverySuspended) state.dialog?.let { BrowserDialogPanel(it, controller::respondToDialog) }
     if (!state.takeoverActive) return
     val isCompactPhone = LocalConfiguration.current.smallestScreenWidthDp < 600
     LaunchedEffect(controller, state.takeoverId) {
