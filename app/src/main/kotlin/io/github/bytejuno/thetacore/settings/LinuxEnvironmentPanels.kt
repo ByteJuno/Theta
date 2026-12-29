@@ -46,10 +46,14 @@ internal fun LinuxPackageActions(
             LinuxPackage.PYTHON -> R.string.linux_python
             LinuxPackage.NODE -> R.string.linux_node
             LinuxPackage.SSH -> R.string.linux_ssh
+            LinuxPackage.SSH_SERVER -> R.string.linux_ssh_server
         })
         val missing = profile.missing(state.availableTools)
         SettingsCardDivider(insetStart = 0.dp)
         Text(title, style = MaterialTheme.typography.titleSmall)
+        if (profile == LinuxPackage.SSH_SERVER) {
+            Text(strings.get(R.string.linux_ssh_server_hint), style = MaterialTheme.typography.bodySmall)
+        }
         if (missing.isEmpty()) {
             Text(strings.get(R.string.linux_present), style = MaterialTheme.typography.bodySmall)
         } else {

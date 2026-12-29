@@ -441,7 +441,7 @@ internal class LinuxEnvironmentManager(
         val found = linkedSetOf<String>()
         val probeNames = listOf(
             "sh", "ash", "bash", "busybox", "python3", "python", "node", "npm",
-            "uv", "ssh", "ssh-keygen", "apk", "apt-get", "git", "curl", "wget", "tar", "gzip", "awk", "sed", "grep", "jq", "proot",
+            "uv", "ssh", "ssh-keygen", "sshd", "apk", "apt-get", "git", "curl", "wget", "tar", "gzip", "awk", "sed", "grep", "jq", "proot",
         )
         val binDirs = listOf("usr/local/bin", "usr/bin", "bin", "usr/sbin", "sbin")
             .map { File(root, it) }

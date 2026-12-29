@@ -7,6 +7,8 @@
     <string name="linux_python">Python 和 uv</string>
     <string name="linux_node">Node.js 和 npm</string>
     <string name="linux_ssh">SSH 客戶端</string>
+    <string name="linux_ssh_server">SSH 伺服器</string>
+    <string name="linux_ssh_server_hint">安裝 OpenSSH 並準備主機金鑰。如需監聽連線，請手動設定並啟動。Debian 系環境已有自訂服務原則時，請改用終端機手動安裝。</string>
     <string name="linux_present">工具檔案齊全</string>
     <string name="linux_missing">缺少工具 · %1$s</string>
     <string name="linux_unsupported_manager">無法確定使用 apk 還是 apt-get，請在終端手動安裝。</string>
