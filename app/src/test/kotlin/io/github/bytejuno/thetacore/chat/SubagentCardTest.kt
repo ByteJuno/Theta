@@ -125,7 +125,8 @@ class SubagentCardTest {
         show(UiStyle.MATERIAL3, 1.6f) {
             text("Show full result").performScrollTo().performClick()
             settle()
-            text("Show less").performScrollTo().assertIsDisplayed()
+            text("Show less").assertDoesNotExist()
+            text("Result").performScrollTo().assertIsDisplayed().assertHasClickAction()
             rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Schedule review"))
             text("Schedule review").assertIsDisplayed()
             capture("progress-large")
