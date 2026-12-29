@@ -157,6 +157,45 @@ class SubagentCardTest {
         }
     }
 
+    @Test fun oldReceiptsDoNotInferRestrictionsFromRequestedArguments() = runBlocking<Unit> {
+        val old = done().copy(executionArgs = """{"readonly":true,"fork":true}""")
+        assertTrue(subagentHistory("s", old, null).all { it.readonly == null && it.inheritedTurns == null })
+        val result = requireNotNull(old.result)
+        val metrics = """{"results":[{"status":"COMPLETED","activity":{"readonly":false,"inheritedTurns":0}},
+            {"status":"COMPLETED","activity":{"readonly":"true","inheritedTurns":99}}]}""".replace("\n", "")
+        val rows = subagentHistory("s", old.copy(result = result.copy(text = "[structured JSON]\n$metrics")), null)
+        assertEquals(false, rows.first().readonly)
+        assertEquals(0, rows.first().inheritedTurns)
+        assertNull(rows.last().readonly)
+        assertNull(rows.last().inheritedTurns)
+    }
+
+    @Test fun delegationOptionsAreOffByDefaultAndOnlyChangeTheReviewedDraft() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val drafts = mutableListOf<String>()
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                ThetaTheme { DelegationDraft({ drafts.add(it) }) {} }
+            } })
+            settle()
+            rule.onNode(hasSetTextAction()).performTextReplacement("检查 100%")
+            text("加入草稿").performScrollTo().performClick()
+            assertTrue(drafts.single().contains("fork=false"))
+            assertFalse(drafts.single().contains("readonly=true"))
+            text("并行分工").performScrollTo().performClick()
+            text("请求只读").performScrollTo().performClick()
+            text("继承历史问答").performScrollTo().performClick()
+            assertEquals(1, drafts.size)
+            text("加入草稿").performScrollTo().performClick()
+            assertEquals(2, drafts.size)
+            assertTrue(drafts.last().contains("readonly=true"))
+            assertTrue(drafts.last().contains("fork=true"))
+            assertTrue(drafts.last().contains("tasks"))
+            assertTrue(drafts.last().endsWith("检查 100%"))
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun boardButtonScopesCountsAndDelegationRequiresExplicitDraftAction() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {

@@ -72,6 +72,14 @@ class SubagentRuntimeRegressionTest {
                 (it.parts.single() as ContentPart.Text).text
             })
             assertTrue(requests.single().tools.single().name.contains("clock"))
+            val row = runtime.batches("parent").getValue("call").single()
+            assertEquals(true, row.readonly)
+            assertEquals(1, row.inheritedTurns)
+            val metrics = requireNotNull(result.structured).jsonObject.getValue("results").jsonArray.single()
+                .jsonObject.getValue("activity").jsonObject
+            assertEquals(true, metrics.getValue("readonly").jsonPrimitive.boolean)
+            assertEquals(1, metrics.getValue("inheritedTurns").jsonPrimitive.int)
+            assertFalse(metrics.toString().contains("earlier"))
         }
     }
 

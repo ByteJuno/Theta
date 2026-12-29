@@ -173,6 +173,8 @@ internal fun SubagentTaskRow(number: Int, row: Subtask, stop: (() -> Unit)?,
         else -> colors.secondary
     }
     val summary = buildList {
+        row.readonly?.let { add(strings.get(if (it) R.string.delegate_readonly_applied else R.string.delegate_normal_applied)) }
+        row.inheritedTurns?.let { add(strings.get(R.string.delegate_turns, it)) }
         row.model?.takeIf { it.isNotBlank() }?.let { add(it) }
         if (row.steps > 0) add(if (row.active && row.limit != null) strings.get(R.string.subagents_budget, row.steps, row.limit)
             else strings.get(R.string.subagents_step, row.steps))
@@ -235,7 +237,8 @@ internal fun SubagentTaskRow(number: Int, row: Subtask, stop: (() -> Unit)?,
                 if (inspect == null) ThetaTextField(followUp, { followUp = it; failed = false },
                     Modifier.fillMaxWidth(), maxLines = 5, placeholder = { Text(strings.get(R.string.subagents_follow_up)) })
                 ThetaTextButton({
-                    val prompt = strings.get(R.string.subagents_resume_prompt, row.childId)
+                    val resume = strings.get(R.string.subagents_resume_prompt, row.childId)
+                    val prompt = if (row.readonly == true) strings.get(R.string.delegate_readonly_request) + '\n' + resume else resume
                     failed = !appendDraft(if (inspect != null || followUp.isBlank()) prompt else prompt + '\n' + followUp.trim())
                 }) {
                     Text(strings.get(R.string.subagents_resume_draft))

@@ -40,6 +40,8 @@ internal fun DelegationDraft(append: (String) -> Boolean, back: () -> Unit) {
     val strings = uiStrings()
     var task by remember { mutableStateOf("") }
     var parallel by remember { mutableStateOf(false) }
+    var readonly by remember { mutableStateOf(false) }
+    var fork by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -52,10 +54,21 @@ internal fun DelegationDraft(append: (String) -> Boolean, back: () -> Unit) {
         }
         ThetaTextField(task, { task = it; failed = false }, Modifier.fillMaxWidth(), minLines = 3, maxLines = 6,
             placeholder = { Text(strings.get(if (parallel) R.string.subagents_split_hint else R.string.subagents_single_hint)) })
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ThetaFilterChip(readonly, { readonly = !readonly; failed = false }, strings.get(R.string.delegate_readonly))
+            ThetaFilterChip(fork, { fork = !fork; failed = false }, strings.get(R.string.delegate_fork))
+        }
+        if (readonly) Text(strings.get(R.string.delegate_readonly_hint), style = MaterialTheme.typography.bodySmall)
+        if (fork) Text(strings.get(R.string.delegate_fork_hint), style = MaterialTheme.typography.bodySmall)
         Text(strings.get(R.string.subagents_review), style = MaterialTheme.typography.bodySmall)
         ThetaTextButton(onClick = {
             val template = if (parallel) R.string.subagents_split_prompt else R.string.subagents_single_prompt
-            failed = !append(strings.get(template, task.trim()))
+            val instructions = buildList {
+                if (readonly) add(strings.get(R.string.delegate_readonly_request))
+                add(strings.get(if (fork) R.string.delegate_fork_request else R.string.delegate_private_request))
+                add(strings.get(template, task.trim()))
+            }
+            failed = !append(instructions.joinToString('\n'.toString()))
         }, enabled = task.isNotBlank()) { Text(strings.get(R.string.subagents_add)) }
         if (failed) Text(strings.get(R.string.subagents_draft_failed), color = MaterialTheme.colorScheme.error)
     }

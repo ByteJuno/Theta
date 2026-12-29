@@ -1,0 +1,12 @@
+<resources>
+    <string name="delegate_readonly">请求只读</string>
+    <string name="delegate_fork">继承历史问答</string>
+    <string name="delegate_readonly_hint">请求本次派发仅使用只读工具，仍可能联网查询。草稿不是权限设置，请在任务卡核对实际模式。</string>
+    <string name="delegate_fork_hint">每个新子任务的模型可能收到近期已完成的问答文本，不含当前轮、推理、工具和附件。请先检查隐私。</string>
+    <string name="delegate_readonly_request">本次派发必须在工具顶层设置 readonly=true，适用于所有子任务。如无法只读执行，请停止并说明原因。</string>
+    <string name="delegate_fork_request">请为所有新子任务设置 fork=true，继承近期已完成的问答，不续接旧子会话。</string>
+    <string name="delegate_private_request">请为所有新子任务设置 fork=false，不继承父会话历史。</string>
+    <string name="delegate_readonly_applied">已启用只读限制</string>
+    <string name="delegate_normal_applied">未启用只读限制</string>
+    <string name="delegate_turns">继承 %1$d 轮问答</string>
+</resources>

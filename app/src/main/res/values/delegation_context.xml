@@ -1,0 +1,12 @@
+<resources>
+    <string name="delegate_readonly">Request read-only</string>
+    <string name="delegate_fork">Include past Q&amp;A</string>
+    <string name="delegate_readonly_hint">Request read-only tools for this run. Web lookups may still occur. A draft does not enforce permissions. Check the task card for the actual mode.</string>
+    <string name="delegate_fork_hint">Each new child model may receive recent completed Q&amp;A text, excluding this turn, reasoning, tools and attachments. Check for private information first.</string>
+    <string name="delegate_readonly_request">Set readonly=true at the top level for every task in this delegation. If read-only work is unavailable, stop and explain why.</string>
+    <string name="delegate_fork_request">Set fork=true for all new tasks to include recent completed Q&amp;A. Do not resume old child sessions.</string>
+    <string name="delegate_private_request">Set fork=false for every new task. Do not inherit the parent conversation history.</string>
+    <string name="delegate_readonly_applied">Read-only restriction enabled</string>
+    <string name="delegate_normal_applied">No read-only restriction</string>
+    <string name="delegate_turns">Inherited Q&amp;A turns: %1$d</string>
+</resources>
