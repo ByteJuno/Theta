@@ -62,11 +62,24 @@ internal fun SpeechReviewDialog(
     var original by remember { mutableStateOf(transcript) }
     var edited by remember { mutableStateOf(transcript.orEmpty()) }
     var error by remember { mutableStateOf<Int?>(if (uri == null && transcript == null) R.string.file_voice_format else null) }
-    var busy by remember { mutableStateOf(uri != null && profiles.isNotEmpty()) }
+    var busy by remember { mutableStateOf(uri != null) }
+    var storage by remember { mutableStateOf<OssInfo?>(null) }
+    var segments by remember { mutableStateOf<List<ByteArray>>(emptyList()) }
+    val fileTarget = storage?.takeIf { selected == null }
+    val canUpload = audio != null && (selected != null || fileTarget?.pending == 0)
     var part by remember { mutableIntStateOf(0) }
     LaunchedEffect(uri) {
-        if (uri == null || profiles.isEmpty()) return@LaunchedEffect
-        try { audio = decodeVoiceFile(context, uri) }
+        if (uri == null) return@LaunchedEffect
+        try {
+            storage = try {
+                withContext(Dispatchers.IO) { SpeechBucket.forApp(context).info() }
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (_: Exception) { error = R.string.oss_unavailable; null }
+            if (profiles.isEmpty() && storage == null) return@LaunchedEffect
+            val decoded = decodeVoiceFile(context, uri)
+            segments = withContext(Dispatchers.Default) { decoded.filter(::hasVoiceSamples) }
+            audio = decoded
+        }
         catch (cancel: CancellationException) { throw cancel }
         catch (failure: VoiceFailure) { error = failure.resource }
         catch (_: Exception) { error = R.string.file_voice_format }
@@ -75,25 +88,41 @@ internal fun SpeechReviewDialog(
     val reviewing = original != null
     val fits = appendDictation(draft, edited).length <= 32_000
     fun upload() {
-        val profile = selected ?: return
+        val profile = selected
         val parts = audio ?: return
-        if (busy) return
+        if (busy || !canUpload) return
         busy = true
         error = null
         scope.launch {
             try {
-                val store = OpenAiVoiceConfigStore.forContext(context)
-                val client = OpenAiVoiceClient()
-                val result = transcribeParts(parts, { part = it }) { wav ->
-                    withContext(Dispatchers.IO) { client.transcribe(store.fileCredentials(profile), wav) }
+                val result = if (profile == null) {
+                    withContext(Dispatchers.IO) {
+                        SpeechBucket.forApp(context).transcribe(requireNotNull(fileTarget), parts, OssFileApi())
+                    }
+                } else {
+                    val store = OpenAiVoiceConfigStore.forContext(context)
+                    val client = OpenAiVoiceClient()
+                    transcribeParts(segments, { part = it }) { wav ->
+                        withContext(Dispatchers.IO) { client.transcribe(store.fileCredentials(profile), wav) }
+                    }
                 }
+                segments = emptyList()
                 edited = result
                 original = result
                 audio = null
             } catch (cancel: CancellationException) { throw cancel }
             catch (failure: VoiceFailure) { error = failure.resource }
             catch (_: Exception) { error = R.string.voice_remote_failed }
-            finally { busy = false; part = 0 }
+            finally {
+                if (profile == null && isActive) {
+                    try {
+                        storage = withContext(Dispatchers.IO) { SpeechBucket.forApp(context).info() }
+                    } catch (cancel: CancellationException) { throw cancel }
+                    catch (_: Exception) { error = R.string.oss_unavailable }
+                }
+                busy = false
+                part = 0
+            }
         }
     }
     fun proofread() {
@@ -116,7 +145,7 @@ internal fun SpeechReviewDialog(
         title = strings.get(if (reviewing) R.string.file_voice_preview else R.string.file_voice_choose),
         onDismissRequest = close, dismissLabel = strings.get(R.string.cancel),
         confirmLabel = strings.get(if (reviewing) R.string.file_voice_insert else R.string.file_voice_upload),
-        confirmEnabled = !busy && if (reviewing) edited.isNotBlank() && fits else selected != null && audio != null,
+        confirmEnabled = !busy && if (reviewing) edited.isNotBlank() && fits else canUpload,
         onConfirm = {
             if (!busy && reviewing && edited.isNotBlank() && fits) { append(edited); close() }
             else if (!reviewing) upload()
@@ -136,19 +165,35 @@ internal fun SpeechReviewDialog(
                     }
                 }
                 if (!fits) Text(strings.get(R.string.voice_draft_full), color = MaterialTheme.colorScheme.error)
-            } else if (profiles.isEmpty()) Text(strings.get(R.string.file_voice_setup))
-            else {
-                Text(strings.get(R.string.file_voice_hint), style = MaterialTheme.typography.bodySmall)
+            } else if (profiles.isEmpty() && storage == null) {
+                if (!busy) Text(strings.get(R.string.file_voice_setup))
+            } else {
+                if (selected != null) Text(strings.get(R.string.file_voice_hint), style = MaterialTheme.typography.bodySmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     profiles.forEach { option ->
                         ThetaFilterChip(selected == option, { selected = option }, option.config.asrModel, enabled = !busy)
                     }
+                    if (storage != null) ThetaFilterChip(selected == null, { selected = null },
+                        strings.get(R.string.oss_file), enabled = !busy)
                 }
-                selected?.let { Text(it.config.baseUrl, style = MaterialTheme.typography.bodySmall) }
-                audio?.let { Text(strings.get(R.string.file_voice_parts, it.size)) }
+                selected?.let {
+                    Text(it.config.baseUrl, style = MaterialTheme.typography.bodySmall)
+                    if (audio != null) Text(strings.get(R.string.file_voice_parts, segments.size))
+                }
+                fileTarget?.target?.let {
+                    Text(strings.get(R.string.oss_confirm, it.directory, it.api),
+                        style = MaterialTheme.typography.bodySmall)
+                }
             }
-            if (busy) Text(if (part > 0) strings.get(R.string.file_voice_progress, part, audio?.size ?: part)
-                else strings.get(if (reviewing) R.string.file_voice_checking else R.string.file_voice_decoding))
+            if (fileTarget != null && fileTarget.pending > 0) {
+                Text(strings.get(R.string.oss_pending_error), color = MaterialTheme.colorScheme.error)
+            }
+            if (busy) Text(if (part > 0) strings.get(R.string.file_voice_progress, part, segments.size)
+                else strings.get(when {
+                    reviewing -> R.string.file_voice_checking
+                    fileTarget != null && audio != null -> R.string.oss_working
+                    else -> R.string.file_voice_decoding
+                }))
             error?.let { Text(strings.get(it), color = MaterialTheme.colorScheme.error) }
         }
     }

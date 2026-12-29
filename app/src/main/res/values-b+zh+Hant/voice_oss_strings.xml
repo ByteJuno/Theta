@@ -1,0 +1,27 @@
+<resources>
+    <string name="oss_title">錄音物件儲存 · OSS</string>
+    <string name="oss_summary">為千問檔案轉寫設定私人儲存桶</string>
+    <string name="oss_notice">選用。匯入音訊時選擇千問檔案轉寫才會使用。請使用未啟用版本控制的私人儲存桶，為錄音目錄設定短期自動清理規則，僅授權該目錄的讀寫與刪除。</string>
+    <string name="oss_bucket">儲存桶名稱</string>
+    <string name="oss_region">OSS 地區，例如 cn-hangzhou</string>
+    <string name="oss_prefix">錄音目錄前綴</string>
+    <string name="oss_international">使用百鍊新加坡服務</string>
+    <string name="oss_location">關閉時使用北京服務，請選擇與 API Key 對應的地區。</string>
+    <string name="oss_id">OSS AccessKey ID</string>
+    <string name="oss_secret">OSS AccessKey Secret</string>
+    <string name="oss_sts">臨時憑證的 STS 權杖</string>
+    <string name="oss_dash">百鍊 API Key</string>
+    <string name="oss_kept">已儲存憑證。四項留空可保留原值。更換目標或更新金鑰時請重新填寫整組憑證。</string>
+    <string name="oss_save">儲存</string>
+    <string name="oss_remove">清除設定</string>
+    <string name="oss_remove_confirm">清除此裝置上儲存的儲存桶設定與憑證？</string>
+    <string name="oss_invalid">請檢查儲存桶、地區、目錄與憑證。</string>
+    <string name="oss_saved">已儲存在本機，尚未驗證服務可用性。</string>
+    <string name="oss_pending_error">OSS 可能仍有臨時錄音。請在錄音物件儲存設定中重試清理，再更換目標或上傳。</string>
+    <string name="oss_retry">重試清理</string>
+    <string name="oss_timeout">等待轉寫逾時，遠端工作仍可能計費。</string>
+    <string name="oss_file">千問檔案轉寫 · OSS</string>
+    <string name="oss_confirm">將上傳一份私人 WAV 至 %1$s，並向 %2$s 提供 15 分鐘有效的讀取連結用於轉寫，可能產生費用。完成或取消後會嘗試刪除錄音。</string>
+    <string name="oss_working">正在上傳並等待千問轉寫…</string>
+    <string name="oss_unavailable">無法讀取已儲存的設定。</string>
+</resources>

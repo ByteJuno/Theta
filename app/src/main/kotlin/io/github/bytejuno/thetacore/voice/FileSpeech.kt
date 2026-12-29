@@ -45,7 +45,8 @@ internal class FileSamples(private val rate: Int, private val channels: Int) {
 
     fun finish(): List<ByteArray> {
         if (chunk.position() > 0) segments.add(chunk.array().copyOf(chunk.position()))
-        return segments.filter(::hasVoiceSamples).ifEmpty { throw VoiceFailure(R.string.voice_no_speech) }
+        if (segments.none(::hasVoiceSamples)) throw VoiceFailure(R.string.voice_no_speech)
+        return segments.toList()
     }
 }
 
