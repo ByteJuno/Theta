@@ -15,19 +15,31 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [33])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ScreenCaptureTest {
-    @Test fun rootCaptureDecodesValidPngAndDownsamplesLargePng() = kotlinx.coroutines.runBlocking {
+    private fun rawScreencapFrame(width: Int, height: Int, headerBytes: Int, format: Int = 1, r: Int = 0x13, g: Int = 0x7c, b: Int = 0x9a): ByteArray {
+        val out = java.nio.ByteBuffer.allocate(headerBytes + width * height * 4)
+            .order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        out.putInt(width)
+        out.putInt(height)
+        out.putInt(format)
+        if (headerBytes == 16) out.putInt(0)
+        repeat(width * height) {
+            out.put(r.toByte()); out.put(g.toByte()); out.put(b.toByte()); out.put(0xFF.toByte())
+        }
+        return out.array()
+    }
+
+    @Test fun rootCaptureDecodesRawRgbaFramesFastAndFallsBackToPngForExoticFormat() = kotlinx.coroutines.runBlocking {
         org.junit.Assume.assumeFalse("Native bitmap encoding requires Linux", System.getProperty("os.name").startsWith("Windows"))
         val context = org.robolectric.RuntimeEnvironment.getApplication() as android.content.Context
-        for ((width, height) in listOf(48 to 64, 3600 to 4800)) {
-            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-            val png = try {
-                bitmap.eraseColor(0xff137c9a.toInt())
-                java.io.ByteArrayOutputStream().also { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }.toByteArray()
-            } finally { bitmap.recycle() }
+        // 1) Raw RGBA frames (16-byte API 31+ header & 12-byte legacy header) decode directly without `screencap -p`.
+        for ((dims, headerBytes) in listOf((48 to 64) to 16, (1440 to 2400) to 12)) {
+            val (width, height) = dims
+            val raw = rawScreencapFrame(width, height, headerBytes)
+            val commands = mutableListOf<String>()
             val backend = RootScreenBackend(context, io.github.bytejuno.thetacore.root.RootBridge(
                 io.github.bytejuno.thetacore.root.RootBackend { command ->
-                    assertTrue(command.contains("screencap -p"))
-                    java.io.File(context.noBackupFilesDir, "screen-calls").listFiles()!!.single().resolve("data").writeBytes(png)
+                    commands += command
+                    java.io.File(context.noBackupFilesDir, "screen-calls").listFiles()!!.single().resolve("data").writeBytes(raw)
                     object : io.github.bytejuno.thetacore.root.RootProcess {
                         override val exitCode = 0
                         override val rootConfirmed = true
@@ -42,6 +54,9 @@ class ScreenCaptureTest {
                 }), authorized = { true })
             val reply = backend.execute(ScreenAction("screen_capture", buildJsonObject {}))
             assertFalse(reply.unavailableBeforeStart); assertFalse(reply.result.isError)
+            assertEquals(1, commands.size)
+            assertTrue(commands.single().contains("screencap >"))
+            assertFalse(commands.single().contains("screencap -p"))
             val media = reply.result.content.single() as ToolContent.Media
             assertTrue(media.bytes.size <= SCREEN_IMAGE_BYTES)
             val decoded = requireNotNull(BitmapFactory.decodeByteArray(media.bytes, 0, media.bytes.size))
@@ -53,6 +68,44 @@ class ScreenCaptureTest {
             } finally { decoded.recycle() }
             assertTrue(java.io.File(context.noBackupFilesDir, "screen-calls").listFiles()!!.isEmpty())
         }
+
+        // 2) Exotic raw format falls back cleanly once to `screencap -p` PNG and downsamples large PNGs.
+        val bitmap = Bitmap.createBitmap(3600, 4800, Bitmap.Config.ARGB_8888)
+        val png = try {
+            bitmap.eraseColor(0xff137c9a.toInt())
+            java.io.ByteArrayOutputStream().also { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }.toByteArray()
+        } finally { bitmap.recycle() }
+        val fallbackCommands = mutableListOf<String>()
+        val fallbackBackend = RootScreenBackend(context, io.github.bytejuno.thetacore.root.RootBridge(
+            io.github.bytejuno.thetacore.root.RootBackend { command ->
+                fallbackCommands += command
+                val target = java.io.File(context.noBackupFilesDir, "screen-calls").listFiles()!!.single().resolve("data")
+                if (command.contains("screencap -p")) target.writeBytes(png)
+                else target.writeBytes(rawScreencapFrame(32, 32, 16, format = 99)) // Unsupported pixel format
+                object : io.github.bytejuno.thetacore.root.RootProcess {
+                    override val exitCode = 0
+                    override val rootConfirmed = true
+                    override val commandStarted = true
+                    override val actualExit = true
+                    override val outcome = io.github.bytejuno.thetacore.root.RootOutcome.COMPLETED
+                    override val outputTruncated = false
+                    override fun requestStop() = Unit
+                    override fun output() = "" to ""
+                    override fun close() = Unit
+                }
+            }), authorized = { true })
+        val fallbackReply = fallbackBackend.execute(ScreenAction("screen_capture", buildJsonObject {}))
+        assertFalse(fallbackReply.result.isError)
+        assertEquals(2, fallbackCommands.size)
+        assertTrue(fallbackCommands[1].contains("screencap -p"))
+        val media = fallbackReply.result.content.single() as ToolContent.Media
+        val decoded = requireNotNull(BitmapFactory.decodeByteArray(media.bytes, 0, media.bytes.size))
+        try {
+            val expected = screenImageSize(3600, 4800)
+            assertEquals(expected.first, decoded.width); assertEquals(expected.second, decoded.height)
+            assertEquals(3600, fallbackReply.result.structured!!.jsonObject["originalWidth"]!!.jsonPrimitive.int)
+            assertEquals(4800, fallbackReply.result.structured!!.jsonObject["originalHeight"]!!.jsonPrimitive.int)
+        } finally { decoded.recycle() }
     }
 
     @Test fun captureScalesAndReturnsRealEncodedBoundedImageWithOriginalCoordinates() {
@@ -67,7 +120,7 @@ class ScreenCaptureTest {
             assertTrue(media.bytes.size <= SCREEN_IMAGE_BYTES)
             val decoded = BitmapFactory.decodeByteArray(media.bytes, 0, media.bytes.size)
             try {
-                assertEquals(1600, decoded.height); assertTrue(decoded.width <= 1600)
+                assertEquals(SCREEN_IMAGE_EDGE, decoded.height); assertTrue(decoded.width <= SCREEN_IMAGE_EDGE)
                 assertEquals(3600, result.structured!!.jsonObject["originalHeight"]!!.jsonPrimitive.int)
             } finally { decoded.recycle() }
         } finally { bitmap.recycle() }

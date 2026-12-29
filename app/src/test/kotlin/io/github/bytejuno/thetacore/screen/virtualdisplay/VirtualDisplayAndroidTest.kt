@@ -24,17 +24,21 @@ import java.util.Base64
 class VirtualDisplayAndroidTest {
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun imageReaderPaddingAndMissingFinalPaddingPreserveRgbaPixels() {
-        val width = 64; val height = 64; val stride = width * 4 + 32
-        val bytes = java.nio.ByteBuffer.allocate((height - 1) * stride + width * 4)
-        for (y in 0 until height) for (x in 0 until width) {
-            val offset = y * stride + x * 4
-            bytes.put(offset, x.toByte()); bytes.put(offset + 1, y.toByte()); bytes.put(offset + 2, 127); bytes.put(offset + 3, 255.toByte())
+        val width = 64; val height = 64
+        for (stride in listOf(width * 4, width * 4 + 32)) {
+            val bytes = java.nio.ByteBuffer.allocate((height - 1) * stride + width * 4)
+            for (y in 0 until height) for (x in 0 until width) {
+                val offset = y * stride + x * 4
+                bytes.put(offset, x.toByte()); bytes.put(offset + 1, y.toByte()); bytes.put(offset + 2, 127); bytes.put(offset + 3, 255.toByte())
+            }
+            val bitmap = copyVirtualDisplayFrame(bytes, width, height, stride, 4)
+            try {
+                assertEquals(android.graphics.Color.argb(255, 63, 63, 127), bitmap.getPixel(63, 63))
+                assertEquals(android.graphics.Color.argb(255, 10, 20, 127), bitmap.getPixel(10, 20))
+            } finally { bitmap.recycle() }
+            bytes.limit(bytes.limit() - 1)
+            assertThrows(IllegalArgumentException::class.java) { copyVirtualDisplayFrame(bytes, width, height, stride, 4) }
         }
-        val bitmap = copyVirtualDisplayFrame(bytes, width, height, stride, 4)
-        try { assertEquals(android.graphics.Color.argb(255, 63, 63, 127), bitmap.getPixel(63, 63)) }
-        finally { bitmap.recycle() }
-        bytes.limit(bytes.limit() - 1)
-        assertThrows(IllegalArgumentException::class.java) { copyVirtualDisplayFrame(bytes, width, height, stride, 4) }
     }
 
     @Test fun secondaryTreeExcludesMainAndOtherDisplaysAndPasswordText() = runBlocking {
@@ -65,9 +69,9 @@ class VirtualDisplayAndroidTest {
     }
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun capturedBlackFrameReportsProtectedDisplayAndPublishesBoundedPreview() = runBlocking {
-        val bitmap = Bitmap.createBitmap(720, 1600, Bitmap.Config.ARGB_8888)
+        val bitmap = Bitmap.createBitmap(540, 1200, Bitmap.Config.ARGB_8888)
         bitmap.eraseColor(android.graphics.Color.BLACK)
-        val jpeg = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+        val jpeg = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 75, it) }.toByteArray()
         bitmap.recycle()
         val transport = object : VirtualDisplayTransport, VirtualDisplayConnection {
             override val ready = true
@@ -96,7 +100,7 @@ class VirtualDisplayAndroidTest {
                 put("x1", 0); put("y1", 0); put("x2", 539); put("y2", 1199); put("coordinateSpace", "screen")
             }), null)!!
             assertEquals("[0,0,539,1199]", zoom.structured!!.jsonObject.getValue("regionBounds").toString())
-            assertEquals(799, zoom.structured!!.jsonObject.getValue("height").jsonPrimitive.int)
+            assertEquals(599, zoom.structured!!.jsonObject.getValue("height").jsonPrimitive.int)
         } finally { session.stop(); scope.cancel() }
     }
 }

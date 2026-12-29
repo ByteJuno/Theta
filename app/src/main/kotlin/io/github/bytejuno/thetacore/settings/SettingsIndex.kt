@@ -81,7 +81,7 @@ internal enum class DeviceSection(val label: Int, val terms: String) {
     BACKGROUND(R.string.background_title, "后台 后台运行 电池 电池优化 省电 保活 battery background diagnostics keepalive"),
     DELIVERY(R.string.delivery_title, "通知渠道 通知类别 通知分类 任务通知 聊天结果 进度通知 定时通知 实时更新 notification channels task alerts promoted"),
     ALARMS(R.string.task_alarm_title, "精确闹钟 准时唤醒 闹钟和提醒 定时唤醒 exact alarms reminders task wakeup"),
-    CONTROL(R.string.access_control, "屏幕控制 控屏 Root screen control"),
+    CONTROL(R.string.access_control, "屏幕控制 控屏 Root screen control OCR 本地识别 快速控屏模型 技能回放 replay"),
     ACCESSIBILITY(R.string.access_service, "无障碍 增强 accessibility"),
     VIRTUAL(R.string.access_virtual, "虚拟屏 后台屏幕 Shizuku virtual display"),
     LISTENER(R.string.notification_access_title, "通知使用权 读取通知 通知读取 notification access listener read notifications"),

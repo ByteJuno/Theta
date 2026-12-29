@@ -2,7 +2,8 @@ package io.github.bytejuno.thetacore
 
 import io.github.bytejuno.thetacore.plugin.market.MarketStage
 import io.github.bytejuno.thetacore.plugin.market.StagedHookPlugin
-import io.github.bytejuno.thetacore.ui.plugins.MarketAuthorityConsent
+import io.github.bytejuno.thetacore.ui.plugins.MarketAuthorityNotice
+import io.github.bytejuno.thetacore.ui.plugins.MarketHookInstallDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -628,57 +629,45 @@ private fun ThetaCoreApp(
             }
             stagedHook?.let { hookStage ->
                 val importSession = checkNotNull(requests.current).session
-                var authority by remember(hookStage) { mutableStateOf(false) }
-                val signerLabel = hookStage.hook.signers.ifBlank { strings.get(R.string.hook_signer_unsigned) }
-                io.github.bytejuno.thetacore.ui.theme.ThetaDialog(
-                    title = strings.get(R.string.market_hook_confirm_title, hookStage.entry.name),
-                    onDismissRequest = { stagedHook = null; operate { manager.discardImport(importSession) } },
-                    confirmLabel = strings.get(R.string.market_hook_install_action),
-                    onConfirm = {
+                MarketHookInstallDialog(
+                    hookStage = hookStage,
+                    importSession = importSession,
+                    onConfirm = { authority ->
                         stagedHook = null
                         operate { manager.installMarketHook(hookStage, importSession, marketAuthorityAcknowledged = authority) }
                     },
-                    confirmEnabled = importSession.marketConfirmation == null || authority,
-                    dismissLabel = strings.get(R.string.cancel),
-                    onDismiss = { stagedHook = null; operate { manager.discardImport(importSession) } },
-                ) {
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
-                        Text(
-                            strings.get(
-                                R.string.market_hook_confirm_metadata,
-                                hookStage.hook.descriptor.id,
-                                hookStage.version.version,
-                                hookStage.hook.descriptor.version,
-                                hookStage.hook.descriptor.target,
-                                hookStage.version.repositoryUrl,
-                                signerLabel,
-                            ),
-                        )
-                        Text(strings.get(R.string.market_hook_confirm_notice))
-                        if (!HookHost.isConnected) {
-                            Text(strings.get(R.string.market_hook_framework_required), color = MaterialTheme.colorScheme.error)
-                        }
-                        MarketAuthorityConsent(importSession, authority) { authority = it }
-                    }
-                }
+                    onDismiss = {
+                        stagedHook = null
+                        operate { manager.discardImport(importSession) }
+                    },
+                )
             }
             stagedData?.let { plugin ->
                 val importSession = checkNotNull(requests.current).session
-                var authority by remember(plugin) { mutableStateOf(false) }
-                var acknowledged by remember(plugin) { mutableStateOf(false) }
                 io.github.bytejuno.thetacore.ui.theme.ThetaDialog(
                     title = strings.get(R.string.data_confirm_title),
                     onDismissRequest = { stagedData = null; operate { manager.discardImport(importSession) } },
                     confirmLabel = strings.get(R.string.confirm_zip),
                     onConfirm = {
                         stagedData = null
-                        operate { manager.installData(importSession, plugin, plugin.sha256, acknowledged, marketAuthorityAcknowledged = authority) }
+                        operate {
+                            manager.installData(
+                                importSession,
+                                plugin,
+                                plugin.sha256,
+                                acknowledged = true,
+                                marketAuthorityAcknowledged = importSession.marketConfirmation != null,
+                            )
+                        }
                     },
-                    confirmEnabled = acknowledged && (importSession.marketConfirmation == null || authority) && !manager.dataRecoveryBlocked && !restorePolicy.skipData,
+                    confirmEnabled = !manager.dataRecoveryBlocked && !restorePolicy.skipData,
                     dismissLabel = strings.get(R.string.cancel),
                     onDismiss = { stagedData = null; operate { manager.discardImport(importSession) } },
                 ) {
-                    DataInstallDetails(plugin, acknowledged, extraDetails = { MarketAuthorityConsent(importSession, authority) { authority = it } }) { acknowledged = it }
+                    DataInstallDetails(
+                        plugin = plugin,
+                        extraDetails = { MarketAuthorityNotice(importSession) },
+                    )
                 }
             }
             dataUninstall?.let { id ->
@@ -696,6 +685,7 @@ private fun ThetaCoreApp(
                 val importSession = checkNotNull(requests.current).session
                 val installed = manager.plugins.firstOrNull { it.manifest.id == plugin.manifest.id }
                 val isUpdate = installed != null && plugin.manifest.versionCode > installed.manifest.versionCode
+                val market = manager.peekMarket()
                 io.github.bytejuno.thetacore.ui.plugins.CodePluginInstallDialog(
                     plugin = plugin,
                     importSession = importSession,
@@ -718,6 +708,9 @@ private fun ThetaCoreApp(
                         staged = null
                         operate { manager.discardImport(importSession) }
                     },
+                    previousVersion = installed?.manifest?.version,
+                    marketLocales = market?.stats?.get(plugin.manifest.id)?.locales,
+                    isOfficialMarket = market?.isCustomSource == false,
                 )
             }
             removingRejected?.let { id ->

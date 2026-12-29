@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ui.plugins.CodePluginInstallDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaTheme
@@ -287,7 +288,7 @@ class OpenPluginPolicyTest {
             val manifest = PluginManifest("test.ui.plugin", "Demo", "2.0", 2L, 1, "test.Entry")
             val digest = "a".repeat(64)
 
-            // 1. Unsigned APK confirmation shows objective unsigned notice and allows install.
+            // 1. Unsigned APK confirmation shows compact summary, enables install directly, and keeps full details collapsible.
             var unsignedConfirmed = false
             val unsignedStaged = StagedPlugin(File(activity.cacheDir, "u.apk"), manifest, "0".repeat(64), PluginSigners.UNSIGNED)
             activity.setContentView(ComposeView(activity).apply {
@@ -306,6 +307,15 @@ class OpenPluginPolicyTest {
                 }
             })
             compose.waitForIdle()
+            compose.onNodeWithText(activity.getString(R.string.plugin_install_version_short, "2.0")).assertExists()
+            compose.onNodeWithText(
+                activity.getString(
+                    R.string.plugin_install_summary_source_sig,
+                    activity.getString(R.string.plugin_install_source_local_short),
+                    activity.getString(R.string.plugin_install_unsigned_short),
+                ),
+            ).assertExists()
+            compose.onNodeWithText(activity.getString(R.string.plugin_install_technical_details)).performScrollTo().performClick()
             compose.onNodeWithText(activity.getString(R.string.open_signer_status_unsigned_title)).assertExists()
             compose.onNodeWithText(activity.getString(R.string.open_signer_unsigned_notice)).assertExists()
             compose.onNodeWithText(activity.getString(R.string.plugin_install_version_code, "2.0", 2L)).assertExists()
@@ -315,25 +325,60 @@ class OpenPluginPolicyTest {
             compose.onNodeWithText(activity.getString(R.string.install)).assertIsDisplayed().assertIsEnabled().performClick()
             assertTrue(unsignedConfirmed)
 
-            // 2. Signed APK confirmation shows SHA-256 fingerprint and open cross-signer update notice.
+            // 2. Signed APK update confirmation shows upgrade summary, enables update directly without checkboxes, and reveals SHA-256 on expand.
             var signedConfirmed = false
+            var signedAuthority = false
             val signedStaged = StagedPlugin(File(activity.cacheDir, "s.apk"), manifest, "1".repeat(64), PluginSigners(listOf(digest)))
+            val marketEntry = io.github.bytejuno.thetacore.plugin.market.MarketPluginEntry(
+                id = manifest.id,
+                type = io.github.bytejuno.thetacore.plugin.market.MarketPluginType.CODE,
+                name = manifest.name,
+                summary = "Demo",
+                author = "Author",
+                repositoryUrl = "https://example.org/repo",
+                reportUrl = "https://example.org/issues",
+                revocation = io.github.bytejuno.thetacore.plugin.market.MarketRevocation(false, null),
+                versions = emptyList(),
+            )
+            val marketVersion = io.github.bytejuno.thetacore.plugin.market.MarketVersionEntry(
+                version = manifest.version,
+                versionCode = manifest.versionCode,
+                apiLevel = manifest.apiLevel,
+                sha256 = signedStaged.sha256,
+                signerFingerprint = digest,
+                mirrors = listOf("https://example.org/plugin.apk"),
+                reviewSummary = "Reviewed",
+                repositoryUrl = "https://example.org/repo",
+                commit = "abc123",
+                revocation = io.github.bytejuno.thetacore.plugin.market.MarketRevocation(false, null),
+            )
+            val marketSession = PluginImportSession().apply {
+                marketConfirmation = io.github.bytejuno.thetacore.plugin.market.MarketConfirmation(marketEntry, marketVersion) {}
+            }
             activity.setContentView(ComposeView(activity).apply {
                 setContent {
                     ThetaTheme(systemDark = false) {
                         CodePluginInstallDialog(
                             plugin = signedStaged,
-                            importSession = PluginImportSession(),
+                            importSession = marketSession,
                             isUpdate = true,
                             hostEnvironment = HostEnvironmentStatus(),
                             onOpenAccessibility = {},
-                            onConfirm = { _, _, _ -> signedConfirmed = true },
+                            onConfirm = { _, authority, _ ->
+                                signedConfirmed = true
+                                signedAuthority = authority
+                            },
                             onDismiss = {},
+                            previousVersion = "1.0",
+                            isOfficialMarket = true,
                         )
                     }
                 }
             })
             compose.waitForIdle()
+            compose.onNodeWithText(activity.getString(R.string.plugin_install_version_upgrade_short, "1.0", "2.0")).assertExists()
+            compose.onNodeWithText(activity.getString(R.string.market_authority_notice)).assertExists()
+            compose.onNodeWithText(activity.getString(R.string.plugin_install_technical_details_advanced)).performScrollTo().performClick()
             compose.onNodeWithText(activity.getString(R.string.integrity_notice)).assertExists()
             compose.onNodeWithText(activity.getString(R.string.signer_digest_title)).assertExists()
             compose.onNodeWithText(digest).assertExists()
@@ -341,8 +386,9 @@ class OpenPluginPolicyTest {
             if (chinese) {
                 assertTrue(activity.getString(R.string.open_signer_status_unsigned_title).contains("未签名"))
             }
-            compose.onNodeWithText(activity.getString(R.string.install)).assertIsDisplayed().assertIsEnabled().performClick()
+            compose.onNodeWithText(activity.getString(R.string.market_update)).assertIsDisplayed().assertIsEnabled().performClick()
             assertTrue(signedConfirmed)
+            assertTrue(signedAuthority)
         } finally {
             controller.pause().stop().destroy()
         }

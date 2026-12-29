@@ -35,8 +35,9 @@ internal class RootScreenBackend(
         try {
             val output = screenShellQuote(data.absolutePath)
             val command = when (action.name) {
-                // A 16 MiB per-file cap also bounds a malicious/broken producer before allocation.
-                "screen_capture", "screen_zoom" -> "ulimit -f 32768; screencap -p > $output"
+                // Prefer raw RGBA screencap to bypass slow single-threaded zlib PNG encoding;
+                // falls back to `screencap -p` below if the device emits an exotic pixel format.
+                "screen_capture", "screen_zoom" -> "ulimit -f 98304; screencap > $output"
                 "screen_ui_tree" -> "ulimit -f 2048; uiautomator dump --compressed $output >/dev/null"
                 "screen_tap", "screen_tap_element" -> "input tap ${action.number("x")} ${action.number("y")}"
                 "screen_long_press", "screen_long_press_element" -> "input swipe ${action.number("x")} ${action.number("y")} ${action.number("x")} ${action.number("y")} ${action.number("durationMs", 800)}"
@@ -50,7 +51,7 @@ internal class RootScreenBackend(
                     )
                     val amount = action.optionalText("amount") ?: "page"
                     val swipe = computeScrollSwipe(area, action.text("direction"), amount)
-                    val duration = if (amount == "small") 320 else 480
+                    val duration = if (amount == "small") 160 else 240
                     "input swipe ${swipe.x1} ${swipe.y1} ${swipe.x2} ${swipe.y2} $duration"
                 }
                 "screen_key" -> "input keyevent " + mapOf("back" to 4, "home" to 3, "recents" to 187, "enter" to 66).getValue(action.text("key"))
@@ -82,11 +83,15 @@ internal class RootScreenBackend(
                     isError = true, effect = ToolEffect.UNKNOWN))
             }
             val value = when (action.name) {
-                "screen_capture" -> decodeScreenCapture(readBounded(data, 16 * 1024 * 1024), action.annotateNodes)
-                "screen_zoom" -> decodeAndCropScreenRegion(
-                    readBounded(data, 16 * 1024 * 1024),
-                    action.number("x1"), action.number("y1"), action.number("x2"), action.number("y2"),
-                )
+                "screen_capture" -> decodeCaptureWithPngFallback(data, output) { bytes ->
+                    decodeScreenCapture(bytes, action.annotateNodes)
+                }
+                "screen_zoom" -> decodeCaptureWithPngFallback(data, output) { bytes ->
+                    decodeAndCropScreenRegion(
+                        bytes,
+                        action.number("x1"), action.number("y1"), action.number("x2"), action.number("y2"),
+                    )
+                }
                 "screen_ui_tree" -> ToolResult(
                     structured = parseScreenXmlWithNodes(
                         String(readBounded(data, 1024 * 1024), Charsets.UTF_8),
@@ -112,6 +117,22 @@ internal class RootScreenBackend(
             // RootBridge has already joined privileged process-group cleanup and readers.
             data.delete(); directory.delete()
         }
+    }
+
+    private suspend fun decodeCaptureWithPngFallback(
+        data: File,
+        quotedOutput: String,
+        decode: (ByteArray) -> ToolResult,
+    ): ToolResult {
+        val raw = runCatching { readBounded(data, SCREEN_RAW_CAPTURE_BYTES) }.getOrNull()
+        if (raw != null) {
+            runCatching { decode(raw) }.getOrNull()?.let { return it }
+        }
+        // Fallback for exotic pixel formats (e.g. 10-bit HDR RGBA_1010102): ask screencap to encode PNG.
+        data.delete()
+        val pngResult = bridge.execute("ulimit -f 32768; screencap -p > $quotedOutput", 25_000)
+        check(pngResult.outcome == RootOutcome.COMPLETED && pngResult.exitCode == 0)
+        return decode(readBounded(data, 16 * 1024 * 1024))
     }
 }
 

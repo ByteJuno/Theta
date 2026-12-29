@@ -6,4 +6,5 @@
     <string name="lesson_label">项目经验（最多 %1$d 字）</string>
     <string name="lesson_invalid">请检查重复内容、隐藏字符或长度。项目指令合计最多 4000 字。</string>
     <string name="lesson_confirm">追加到项目指令</string>
+    <string name="lesson_full">剩余空间不足以追加经验，请先在项目设置中精简指令。</string>
 </resources>

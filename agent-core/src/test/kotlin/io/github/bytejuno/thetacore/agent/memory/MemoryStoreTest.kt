@@ -163,6 +163,37 @@ class MemoryStoreTest {
         assertTrue(store.blocks().isEmpty())
     }
 
+    @Test fun activeSqlPagesAndPromptSnapshotsMatchFullCorpusAcrossCutoffs() = database().use { db ->
+        var now = 1L
+        val store = MemoryStore(db) { now }
+        val special = "项目'_%"
+        val oldest = store.save("unique needle", special)
+        val rows = listOf(oldest) + List(133) { i ->
+            now = 2L + i / 4
+            store.save("entry $i", if (i % 2 == 0) special else "General", pinned = i % 7 == 0,
+                expiresAt = when (i % 11) { 0 -> 100L; 1 -> 101L; else -> null }, archived = i % 13 == 0)
+        }
+        now = 100L
+        val active = rows.filter { it.active(now) }.sortedWith(compareByDescending<MemoryEntry> { it.pinned }
+            .thenByDescending { it.updatedAt }.thenBy { it.id })
+        assertTrue(active.indexOf(oldest) >= 100)
+        for (category in listOf(null, special, "General", "general")) {
+            val filtered = active.filter { category == null || it.category == category }
+            for (offset in listOf(0, 17, 97, 100, 1000)) {
+                assertEquals(filtered.drop(offset).take(23), store.search("  ", category, 23, offset))
+            }
+            assertEquals(filtered.take(19), store.rankForQuery("", 19, category = category))
+            assertEquals(MemoryRanker.rank(filtered, "entry 8", now).take(19),
+                store.rankForQuery("entry 8", 19, category = category))
+        }
+        assertEquals(active.take(100), store.promptEntries())
+        assertEquals(MemoryPrompt.tieredSnapshot(emptyList(), active.take(100)), store.promptSnapshot("\n"))
+        val ranked = active.take(100).filter { it.pinned } + MemoryRanker.rank(rows, "unique needle", now).take(30)
+        assertEquals(MemoryPrompt.tieredSnapshot(emptyList(), ranked), store.promptSnapshot("unique needle"))
+        assertEquals(listOf(oldest), store.search("unique needle", special, limit = 1))
+        assertEquals(listOf(oldest), store.search("NEEDLE", special, limit = 1))
+    }
+
     @Test fun sparseScoringMatchesFullTokenReferenceAcrossScriptsTiesAndLiteralFallback() {
         val entries = List(80) { i ->
             val content = listOf("Tea tea tea", "茶绿色茶", "café 12", "🙂", "東京かな", "한국어", "tea 中文", "🔎")
@@ -213,11 +244,27 @@ class MemoryStoreTest {
         val block = MemoryBlock("preferences", "prefs", source, 10)
         val snapshot = MemoryPrompt.tieredSnapshot(listOf(block), emptyList(), 480)
         val visible = snapshot.blocks.single().content
+        assertEquals(setOf(block.key), snapshot.shortenedBlockKeys)
+        assertTrue(MemoryPrompt.tieredSnapshot(snapshot.blocks, emptyList(), 480).shortenedBlockKeys.isEmpty())
         assertTrue(source.startsWith(visible) && visible.length < source.length)
         assertTrue(io.github.bytejuno.thetacore.agent.run.HistoryCodec.isUtf8(visible))
         assertEquals(snapshot.section, MemoryPrompt.tieredSection(snapshot.blocks, emptyList()))
         val longer = source.substring(0, source.offsetByCodePoints(visible.length, 1))
         assertTrue(MemoryPrompt.tieredSection(listOf(block.copy(content = longer)), emptyList()).length > 480)
+    }
+
+    @Test fun previewCountsOnlyUniqueBudgetMissesAndKeepsLaterShortFacts() {
+        val large = MemoryEntry("big", "work", "hidden".repeat(100), true, 0, 0, null)
+        val short = large.copy(id = "small", content = "kept", pinned = false)
+        val entries = listOf(large, short, large, short)
+        val snapshot = MemoryPrompt.tieredSnapshot(emptyList(), entries, 240)
+        assertEquals(1, snapshot.skippedEntryCount)
+        assertEquals(listOf(short.id), snapshot.entryIds)
+        assertEquals(listOf(short), snapshot.entries)
+        assertEquals(MemoryPrompt.tieredSection(emptyList(), listOf(short)), snapshot.section)
+        assertFalse(snapshot.toString().contains("hidden"))
+        assertEquals(2, MemoryPrompt.tieredSnapshot(emptyList(), entries, 0).skippedEntryCount)
+        assertEquals(0, MemoryPrompt.tieredSnapshot(emptyList(), entries).skippedEntryCount)
     }
 
     @Test fun recentExtractionSessionsUseActivityAcrossEntireIndexAndSkipDeleted() = database().use { db ->
@@ -268,6 +315,40 @@ class MemoryStoreTest {
         assertEquals(listOf(entry), store.search("café"))
         assertEquals(listOf(entry), store.search(originalCategory))
         assertEquals(listOf(entry), store.search(original, originalCategory))
+    }
+
+    @Test fun usageCountsUtf8AndKeepsInactiveDuplicatesOutOfActiveTotals() = database().use { db ->
+        var now = 10L
+        val store = MemoryStore(db) { now }
+        val a = store.save("cafe\u0301😀", "Work", sourceSessionId = "会话😀")
+        val b = store.save("备注", "work")
+        val c = store.save("second", "Work", expiresAt = 20L)
+        val archived = store.save("old", "资料", archived = true, expiresAt = 20L)
+        fun expected(vararg entries: MemoryEntry) = MemoryUsage(entries.size, entries.sumOf {
+            (it.category + it.content + it.sourceSessionId.orEmpty()).toByteArray(Charsets.UTF_8).size.toLong()
+        })
+        assertEquals(expected(a, b, c), store.usage())
+        assertEquals(listOf("Work", "work"), store.categories())
+        assertEquals(a, store.findDuplicate(" cafe\u0301😀 ", "Work"))
+        assertNull(store.findDuplicate("\ud800"))
+        assertNull(store.findDuplicate("old\u0000", "资料"))
+        now = 20L
+        assertEquals(expected(a, b), store.usage())
+        assertEquals(archived, store.findDuplicate("old", "资料"))
+        assertEquals(c, store.findDuplicate("second", "Work"))
+        assertFailsWith<IllegalArgumentException> { store.update(a.id, content = "second") }
+        assertFailsWith<IllegalArgumentException> { store.update(b.id, content = "old", category = "资料") }
+        assertEquals(2, store.pruneExpired())
+        assertEquals(0, store.pruneExpired())
+        assertNull(store.findDuplicate("old", "资料"))
+        val edited = store.update(a.id, content = "second")
+        assertEquals(expected(edited, b), store.usage())
+        assertTrue(store.restoreEntry(edited, a))
+        assertEquals(expected(a, b), store.usage())
+        store.archive(a.id)
+        assertEquals(expected(b), store.usage())
+        assertEquals(listOf("work"), store.categories())
+        db.ready()
     }
 
     @Test fun invalidAndCountCapacityRejectionsNeverPoisonSharedDatabase() = database().use { db ->

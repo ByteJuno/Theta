@@ -4,7 +4,7 @@
     <string name="file_voice_review_hint">聽寫後先預覽，可編輯或選擇模型校對，再放入草稿。</string>
     <string name="file_voice_limit">請選擇不超過 15 分鐘、64 MB 的音訊。</string>
     <string name="file_voice_format">無法讀取錄音，請選擇 Android 支援的單聲道或立體聲音訊。</string>
-    <string name="file_voice_setup">請先在語音設定中儲存 OpenAI 相容、千問 Flash、MiMo 或 DeepSeek 識別配置。</string>
+    <string name="file_voice_setup">請先在語音設定中設定檔案辨識服務或錄音物件儲存 · OSS。</string>
     <string name="file_voice_hint">音訊在本機解碼。確認後按每段最長一分鐘上傳至下方服務，可能產生費用。取消可停止後續上傳。</string>
     <string name="file_voice_parts">將上傳 %1$d 段音訊</string>
     <string name="file_voice_upload">上傳並轉寫</string>

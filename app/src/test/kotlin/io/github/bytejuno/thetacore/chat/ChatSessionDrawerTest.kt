@@ -198,7 +198,8 @@ class ChatSessionDrawerTest {
             rule.onAllNodesWithText(activity.getString(R.string.character_shortcut)).assertCountEquals(0)
             rule.onAllNodesWithText(activity.getString(R.string.drawer_workspace)).assertCountEquals(0)
             rule.onAllNodesWithText(activity.getString(R.string.drawer_memory)).assertCountEquals(0)
-            text(R.string.chat_drawer_history).assertIsDisplayed()
+            rule.onAllNodesWithText(activity.getString(R.string.chat_drawer_history)).assertCountEquals(0)
+            rule.onAllNodesWithText("Preview needle").assertCountEquals(0)
             text(R.string.chat_drawer_groups).assertIsDisplayed()
             shortcuts.forEach { text(it).assertIsDisplayed().performClick() }
             rule.runOnIdle { assertEquals(shortcuts, destinations) }

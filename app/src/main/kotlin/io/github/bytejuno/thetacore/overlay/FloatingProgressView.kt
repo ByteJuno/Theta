@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.overlay
 
+import android.annotation.SuppressLint
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
@@ -41,6 +42,8 @@ internal class FloatingProgressView(
     private val oldTitle = TextView(context)
     internal val status = TextView(context)
     internal val subtitle = TextView(context)
+    // The overlay uses the platform Theme.Material and supplies its own styling.
+    @SuppressLint("AppCompatCustomView")
     private val microThumb = object : ImageView(context) {
         private val mask = Path()
         override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

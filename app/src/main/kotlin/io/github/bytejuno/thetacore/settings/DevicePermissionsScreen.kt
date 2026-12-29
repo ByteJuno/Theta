@@ -50,6 +50,7 @@ internal data class DevicePermissionsStatus(val root: Boolean, val accessibility
 @Composable
 internal fun DevicePermissionsScreen(back: () -> Unit,
     initialSection: DeviceSection = DeviceSection.ALL,
+    manageModels: () -> Unit = {},
     checkPermission: suspend (Context) -> RootPermissionCheck? = { RootRuntime.checkPermission(it) },
 ) {
     val context = LocalContext.current
@@ -83,6 +84,11 @@ internal fun DevicePermissionsScreen(back: () -> Unit,
                     scope.launch { checkPermission(context) }
                 }, openAccessibility = { settingsFailed = !openAccessibilitySettings(context) },
                 openAccess = { settingsFailed = !openDeviceAccess(context, it) },
+                screenOptions = {
+                    (context.applicationContext as? io.github.bytejuno.thetacore.ThetaApplication)?.let {
+                        ScreenOptions(it, manageModels)
+                    }
+                },
                 accessibilityContent = { AccessibilityEnhancementControls() },
                 notificationContent = { io.github.bytejuno.thetacore.notification.NotificationPermissionCard() },
                 virtualDisplayContent = { io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayControls() },
@@ -139,6 +145,7 @@ internal fun DevicePermissionsContent(status: DevicePermissionsStatus, checkStat
     settingsFailed: Boolean, back: () -> Unit, checkRoot: () -> Unit,
     openAccessibility: () -> Unit, openAccess: (DeviceAccess) -> Unit,
     initialSection: DeviceSection = DeviceSection.ALL,
+    screenOptions: @Composable () -> Unit = {},
     notificationContent: @Composable () -> Unit = {},
     accessibilityContent: @Composable () -> Unit = {},
     virtualDisplayContent: @Composable () -> Unit = {},
@@ -195,6 +202,7 @@ internal fun DevicePermissionsContent(status: DevicePermissionsStatus, checkStat
             if (settingsFailed) Text(strings.get(R.string.device_settings_failed), color = MaterialTheme.colorScheme.error)
             if (show(DeviceSection.CONTROL)) {
                 DeviceControlCards(status, checkState, checkRoot)
+                screenOptions()
                 SystemWriteAccessCard()
             }
             if (show(DeviceSection.ACCESSIBILITY)) {

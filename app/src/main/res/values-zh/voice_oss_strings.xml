@@ -1,0 +1,27 @@
+<resources>
+    <string name="oss_title">录音对象存储 · OSS</string>
+    <string name="oss_summary">为千问文件转写配置私有存储桶</string>
+    <string name="oss_notice">可选。导入音频时选择千问文件转写才会使用。请使用未启用版本控制的私有桶，为录音目录设置短期自动清理规则，仅授权该目录的读写和删除。</string>
+    <string name="oss_bucket">存储桶名称</string>
+    <string name="oss_region">OSS 地域，例如 cn-hangzhou</string>
+    <string name="oss_prefix">录音目录前缀</string>
+    <string name="oss_international">使用百炼新加坡服务</string>
+    <string name="oss_location">关闭时使用北京服务，请选择与 API Key 对应的地域。</string>
+    <string name="oss_id">OSS AccessKey ID</string>
+    <string name="oss_secret">OSS AccessKey Secret</string>
+    <string name="oss_sts">临时凭证的 STS 令牌</string>
+    <string name="oss_dash">百炼 API Key</string>
+    <string name="oss_kept">已保存凭据。四项留空可保留原值。更换目标或更新密钥时请重新填写整组凭据。</string>
+    <string name="oss_save">保存</string>
+    <string name="oss_remove">清除配置</string>
+    <string name="oss_remove_confirm">清除此设备上保存的存储桶配置和凭据？</string>
+    <string name="oss_invalid">请检查存储桶、地域、目录和凭据。</string>
+    <string name="oss_saved">已保存在本机，尚未验证服务可用性。</string>
+    <string name="oss_pending_error">OSS 可能仍有临时录音。请在录音对象存储设置中重试清理，再更换目标或上传。</string>
+    <string name="oss_retry">重试清理</string>
+    <string name="oss_timeout">等待转写超时，远端任务仍可能计费。</string>
+    <string name="oss_file">千问文件转写 · OSS</string>
+    <string name="oss_confirm">将上传一份私有 WAV 至 %1$s，并向 %2$s 提供 15 分钟有效的读取链接用于转写，可能产生费用。完成或取消后会尝试删除录音。</string>
+    <string name="oss_working">正在上传并等待千问转写…</string>
+    <string name="oss_unavailable">无法读取已保存的配置。</string>
+</resources>

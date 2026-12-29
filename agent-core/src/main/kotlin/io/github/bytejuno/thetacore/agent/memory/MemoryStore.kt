@@ -59,6 +59,8 @@ class MemoryDisabledException : IllegalStateException("Memory is disabled")
  */
 class MemoryStore(private val database: AgentDatabase, private val clock: () -> Long = System::currentTimeMillis) {
     private val db get() = database.connection
+    // SQLite casts text to blobs in the file encoding. The quota is always UTF-8.
+    private val utf8Database by lazy(LazyThreadSafetyMode.NONE) { db.textValue("PRAGMA encoding") == "UTF-8" }
     private val revision = MutableStateFlow(0L)
     val changes = revision.asStateFlow()
 
@@ -67,14 +69,25 @@ class MemoryStore(private val database: AgentDatabase, private val clock: () -> 
         database.transaction { db.execute("UPDATE memory_settings SET enabled=${if (value) 1 else 0} WHERE id=1") }
         changed()
     }
-    fun usage(): MemoryUsage = database.access {
-        val now = clock(); val entries = allEntries().filter { it.active(now) }
-        MemoryUsage(entries.size, entries.sumOf { it.bytes() })
+    fun usage(): MemoryUsage = database.access { activeUsage(clock()) }
+    private fun activeUsage(now: Long): MemoryUsage {
+        if (!utf8Database) {
+            val entries = activeEntries(now)
+            return MemoryUsage(entries.size, entries.sumOf { it.bytes() })
+        }
+        return db.prepare("""SELECT count(*), coalesce(sum(length(CAST(category AS BLOB)) +
+            length(CAST(content AS BLOB)) + coalesce(length(CAST(source_session_id AS BLOB)), 0)), 0)
+            FROM memories WHERE $ACTIVE_ROWS""").use {
+            it.bindLong(1, now)
+            check(it.step())
+            MemoryUsage(it.getLong(0).toInt(), it.getLong(1))
+        }
     }
     fun categories(): List<String> = database.access {
-        val now = clock()
-        allEntries().filter { it.active(now) }.map { it.category }.distinct()
-            .sortedWith(compareBy<String> { it.lowercase() }.thenBy { it })
+        db.prepare("SELECT DISTINCT category FROM memories WHERE $ACTIVE_ROWS").use { rows ->
+            rows.bindLong(1, clock())
+            buildList { while (rows.step()) add(rows.getText(0)) }
+        }.sortedWith(compareBy<String> { it.lowercase() }.thenBy { it })
     }
     fun get(id: String): MemoryEntry? = database.access {
         requireId(id)
@@ -89,12 +102,11 @@ class MemoryStore(private val database: AgentDatabase, private val clock: () -> 
         val filter = category?.let(::category)
         if (requireEnabled) checkEnabled()
         val now = clock()
-        val entries = allEntries().filter { it.active(now) && (filter == null || it.category == filter) }
-        val matches = if (keyword.isBlank()) entries else {
-            val literal = entries.filter { it.content.contains(keyword, true) || it.category.contains(keyword, true) }
-            if (MemoryRanker.semanticQuery(keyword)) (MemoryRanker.rank(entries, keyword, now) + literal).distinctBy { it.id }
+        if (keyword.isBlank()) return@access activeEntries(now, filter, limit, offset)
+        val entries = activeEntries(now, filter)
+        val literal = entries.filter { it.content.contains(keyword, true) || it.category.contains(keyword, true) }
+        val matches = if (MemoryRanker.semanticQuery(keyword)) (MemoryRanker.rank(entries, keyword, now) + literal).distinctBy { it.id }
             else literal
-        }
         matches.drop(offset).take(limit)
     }
 
@@ -110,9 +122,7 @@ class MemoryStore(private val database: AgentDatabase, private val clock: () -> 
         sourceSessionId?.let { require(it.isNotBlank() && it.length <= 256 && HistoryCodec.isUtf8(it) && '\u0000' !in it) }
         if (requireEnabled) checkEnabled()
         val editing = id?.let { requireNotNull(get(it)) { "Memory no longer exists" } }
-        val duplicate = db.prepare("SELECT * FROM memories WHERE category=? AND content=?").use {
-            it.bindText(1, group); it.bindText(2, text); if (it.step()) it.entry() else null
-        }
+        val duplicate = duplicateEntry(group, text)
         require(editing == null || duplicate == null || duplicate.id == editing.id) { "Duplicate memory" }
         val previous = editing ?: duplicate
         val now = maxOf(0, clock(), previous?.updatedAt ?: 0)
@@ -150,27 +160,50 @@ class MemoryStore(private val database: AgentDatabase, private val clock: () -> 
         // Use one ordered read and one expiry boundary for both tiers. The prompt
         // builder deduplicates IDs after the ranked cutoff, preserving pinned priority.
         val now = clock()
-        val rows = allEntries()
-        val recent = rows.asSequence().filter { it.active(now) }.take(100)
-        val entries = if (hint.isNullOrBlank()) recent.toList() else {
+        val entries = if (hint.isNullOrBlank()) activeEntries(now, limit = 100) else {
             require(HistoryCodec.isUtf8(hint))
-            recent.filter { it.pinned }.toList() + MemoryRanker.rank(rows, normalize(hint), now).take(30)
+            val rows = activeEntries(now)
+            rows.take(100).filter { it.pinned } + MemoryRanker.rank(rows, normalize(hint), now).take(30)
         }
         MemoryPrompt.tieredSnapshot(blocks(), entries)
     }
     fun findDuplicate(content: String, category: String = "general"): MemoryEntry? = database.access {
         val text = normalize(content); val group = category(category)
-        allEntries().firstOrNull { it.content == text && it.category == group }
+        if (!HistoryCodec.isUtf8(text) || '\u0000' in text) null else duplicateEntry(group, text)
     }
-    private fun allEntries(): List<MemoryEntry> = db.prepare("SELECT * FROM memories ORDER BY pinned DESC,updated_at DESC,id").use {
-        buildList { while (it.step()) add(it.entry()) }
+    // The uniqueness constraint includes archived and expired entries, even during undo.
+    private fun duplicateEntry(group: String, text: String): MemoryEntry? =
+        db.prepare("SELECT * FROM memories WHERE category=? AND content=?").use {
+            it.bindText(1, group); it.bindText(2, text); if (it.step()) it.entry() else null
+        }
+    // Only page before ranking for a blank query. BM25 needs the entire active corpus,
+    // including rows without hits, to preserve document frequency and average length.
+    private fun activeEntries(now: Long, category: String? = null, limit: Int? = null, offset: Int = 0): List<MemoryEntry> {
+        val sql = buildString {
+            append("SELECT * FROM memories WHERE $ACTIVE_ROWS")
+            if (category != null) append(" AND category=?")
+            append(" ORDER BY pinned DESC,updated_at DESC,id")
+            if (limit != null) append(" LIMIT ? OFFSET ?")
+        }
+        return db.prepare(sql).use { rows ->
+            rows.bindLong(1, now)
+            var index = 2
+            if (category != null) rows.bindText(index++, category)
+            if (limit != null) {
+                rows.bindLong(index++, limit.toLong())
+                rows.bindLong(index, offset.toLong())
+            }
+            buildList { while (rows.step()) add(rows.entry()) }
+        }
     }
     fun rankForQuery(query: String, limit: Int = 20, nowMs: Long = clock(), category: String? = null,
         requireEnabled: Boolean = false): List<MemoryEntry> = database.access {
         require(query.length <= MAX_QUERY_CHARS && HistoryCodec.isUtf8(query) && limit in 1..100)
         if (requireEnabled) checkEnabled()
         val filter = category?.let(::category)
-        MemoryRanker.rank(allEntries().filter { filter == null || it.category == filter }, normalize(query), nowMs).take(limit)
+        val keyword = normalize(query)
+        if (keyword.isBlank()) activeEntries(nowMs, filter, limit)
+        else MemoryRanker.rank(activeEntries(nowMs, filter), keyword, nowMs).take(limit)
     }
     fun update(id: String, content: String? = null, category: String? = null, pinned: Boolean? = null,
         importance: Int? = null, expiresAt: Long? = null, clearExpiry: Boolean = false,
@@ -199,7 +232,10 @@ class MemoryStore(private val database: AgentDatabase, private val clock: () -> 
         } }
     }
     fun pruneExpired(nowMs: Long = clock()): Int = database.access {
-        val ids = allEntries().filter { it.expiresAt != null && it.expiresAt <= nowMs }.map { it.id }
+        val ids = db.prepare("SELECT id FROM memories WHERE expires_at<=?").use { rows ->
+            rows.bindLong(1, nowMs)
+            buildList { while (rows.step()) add(rows.getText(0)) }
+        }
         if (ids.isNotEmpty()) { database.transaction { ids.forEach(::removeEntry) }; changed() }; ids.size
     }
     fun autoExtractEnabled(): Boolean = database.access { db.longValue("SELECT auto_extract FROM memory_settings WHERE id=1") == 1L }
@@ -271,11 +307,12 @@ class MemoryStore(private val database: AgentDatabase, private val clock: () -> 
         requireId(entry.id); category(entry.category); validateSource(entry.sourceSessionId)
         require(entry.content.isNotBlank() && entry.content.length <= MAX_CONTENT_CHARS && HistoryCodec.isUtf8(entry.content) && '\u0000' !in entry.content)
         require(entry.importance in 1..5 && (entry.expiresAt == null || entry.expiresAt >= 0))
-        require(allEntries().none { it.id != entry.id && it.content == entry.content && it.category == entry.category }) { "Duplicate memory" }
+        val duplicate = duplicateEntry(entry.category, entry.content)
+        require(duplicate == null || duplicate.id == entry.id) { "Duplicate memory" }
     }
     private fun checkCapacity(entry: MemoryEntry, previous: MemoryEntry?) {
-        val now = clock(); val entries = allEntries().filter { it.active(now) }
-        val usage = MemoryUsage(entries.size, entries.sumOf { it.bytes() })
+        val now = clock()
+        val usage = activeUsage(now)
         val oldActive = previous?.takeIf { it.active(now) }; val newActive = entry.takeIf { it.active(now) }
         if (usage.count - (if (oldActive == null) 0 else 1) + (if (newActive == null) 0 else 1) > MAX_ENTRIES ||
             usage.bytes - (oldActive?.bytes() ?: 0) + (newActive?.bytes() ?: 0) > MAX_TOTAL_BYTES) throw MemoryCapacityException()
@@ -309,6 +346,7 @@ class MemoryStore(private val database: AgentDatabase, private val clock: () -> 
         if (isNull(10)) null else getLong(10), getLong(11) == 1L)
     private fun MemoryEntry.bytes(): Long = listOf(category, content, sourceSessionId.orEmpty()).sumOf { it.toByteArray(Charsets.UTF_8).size.toLong() }
     companion object {
+        private const val ACTIVE_ROWS = "archived=0 AND (expires_at IS NULL OR expires_at>?)"
         const val MAX_CONTENT_CHARS = 2000
         const val MAX_QUERY_CHARS = 200
         const val MAX_BLOCK_CHARS = 1200

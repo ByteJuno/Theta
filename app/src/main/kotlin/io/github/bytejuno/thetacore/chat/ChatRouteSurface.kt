@@ -65,8 +65,10 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         recoveryPolicy = recoveryPolicy,
         safeMode = host.plugins.isSafeMode,
     )
+    val screenChoice by host.screenChatModels.choice.collectAsState()
     val quickChoice = if (quick != null) host.quickChatModels.choice.collectAsState().value else null
     val route = if (quick != null) modelState.catalog.quickRoute() else null
+    fun screenOverride(text: String) = screenChoice.forScreenTask(text, quick != null)
     LaunchedEffect(submittingReceipt, state.sessionId, composer.textVersion, composer.input, composer.images, composer.documents) {
         val active = submittingReceipt ?: return@LaunchedEffect
         if (active.sessionId != state.sessionId) {
@@ -150,12 +152,17 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
     fun sendComposer(allowSlash: Boolean) {
         if (!locked() && state.sessionId != null && liveComposer()) {
             val text = composer.input
-            val slash = if (allowSlash && composer.images.isEmpty() && composer.documents.isEmpty()) {
+            val screenModel = if (allowSlash) screenOverride(text) else null
+            val useScreenModel = screenModel != null
+            val sendRoute = if (screenModel != null) screenModel.catalog(modelState.catalog).quickRoute() else route
+            val slash = if (allowSlash && !useScreenModel && composer.images.isEmpty() && composer.documents.isEmpty()) {
                 parseSlashInvocation(text, activeSlashCommands)
             } else null
-            if (slash != null) {
+            if (useScreenModel && sendRoute == null) {
+                rejected(R.string.screen_fast_model_missing)
+            } else if (slash != null) {
                 executeSlashCommand(slash.command, slash.args)
-            } else if (modelState.catalog.chatModelAccess() != ChatModelAccess.READY) {
+            } else if (!useScreenModel && modelState.catalog.chatModelAccess() != ChatModelAccess.READY) {
                 settings.open(SettingsDestination.PROVIDERS)
             } else {
                 val images = composer.images
@@ -167,8 +174,8 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
                 var sendJob: Job? = null
                 launchTask {
                     sendJob = if (firstAssistantMessage()) owner.sendAssistant(state.sessionId, text, images,
-                        pendingSend.receipt, documents, route, pendingSend.pendingFlush, ::rejected)
-                    else owner.send(text, images, pendingSend.receipt, documents, route, beforeSend = pendingSend.pendingFlush)
+                        pendingSend.receipt, documents, sendRoute, pendingSend.pendingFlush, ::rejected)
+                    else owner.send(text, images, pendingSend.receipt, documents, sendRoute, beforeSend = pendingSend.pendingFlush)
                 }
                 if (sendJob != null) {
                     val job = sendJob!!
@@ -305,10 +312,13 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
             }
         },
         queue = { interrupt -> if (!draftLocked() && state.sessionId != null && liveComposer()) {
-            if (quick != null && route == null) settings.open(SettingsDestination.PROVIDERS)
+            val screenModel = screenOverride(composer.input)
+            val queueRoute = if (screenModel != null) screenModel.catalog(modelState.catalog).quickRoute() else route
+            if (screenModel != null && queueRoute == null) rejected(R.string.screen_fast_model_missing)
+            else if (quick != null && route == null) settings.open(SettingsDestination.PROVIDERS)
             else {
                 tailAnchorToken++
-                launchTask { owner.moveQueueDraft(state, composer, interrupt = interrupt, modelRoute = route) }
+                launchTask { owner.moveQueueDraft(state, composer, interrupt = interrupt, modelRoute = queueRoute) }
             }
         } },
         recallEntry = { item, done -> owner.moveQueueDraft(state, composer, recall = item, done = done) },

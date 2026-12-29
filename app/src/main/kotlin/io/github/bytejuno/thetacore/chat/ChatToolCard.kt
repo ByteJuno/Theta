@@ -85,6 +85,7 @@ internal fun ToolCard(
     inTimeline: Boolean = false,
     durationMillis: Long? = null,
     callNumber: Int? = null,
+    settledIssue: Boolean = false,
 ) {
     val strings = uiStrings()
     var expanded by rememberSaveable(call.binding.callId) { mutableStateOf(false) }
@@ -207,6 +208,9 @@ internal fun ToolCard(
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
     val compactIssue = inTimeline && attention && !actionRequired && !showRaw
+    // Keep the original failure label and disclosure. Only the visual emphasis changes.
+    val quiet = inTimeline && settledIssue && !actionRequired && record?.result?.effect == Effect.NONE
+    val alert = attention && !quiet
     val details: @Composable () -> Unit = {
         Column(if (compactIssue) Modifier.padding(top = 2.dp, bottom = 6.dp) else Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(if (compactIssue) 2.dp else 8.dp)) {
@@ -217,7 +221,7 @@ internal fun ToolCard(
                 Row(Modifier.fillMaxWidth().then(toggle).heightIn(min = if (compactIssue) 32.dp else 48.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (!compactIssue) Box(Modifier.size(6.dp).background(colors.error, CircleShape))
+                    if (!compactIssue && alert) Box(Modifier.size(6.dp).background(colors.error, CircleShape))
                     Text(
                         if (compactIssue && argPreview != null) formatTimelineToolTitle(title, argPreview) else title,
                         Modifier.weight(1f),
@@ -228,8 +232,8 @@ internal fun ToolCard(
                     )
                     if (compactIssue && elapsed != null) Text(elapsed, style = MaterialTheme.typography.labelSmall,
                         color = colors.onSurfaceVariant)
-                    if (compactIssue) Text(strings.get(toolState(record)), style = MaterialTheme.typography.labelSmall,
-                        color = colors.error)
+                    if (compactIssue || quiet) Text(strings.get(toolState(record)), style = MaterialTheme.typography.labelSmall,
+                        color = if (quiet) colors.onSurfaceVariant else colors.error)
                     else Surface(color = colors.errorContainer, shape = CircleShape) {
                         Text(strings.get(toolState(record)), Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             style = MaterialTheme.typography.labelSmall, color = colors.onErrorContainer)
@@ -363,13 +367,13 @@ internal fun ToolCard(
             }
         }
     }
-    if (compactIssue) details() else if (attention && tokens.hyper) {
+    if (compactIssue) details() else if (alert && tokens.hyper) {
         WithSafeSquircle {
             Box(Modifier.fillMaxWidth().squircleSurface(
                 color = colors.errorContainer.copy(alpha = if (isDark) 0.45f else 0.38f),
                 cornerRadius = tokens.cardCorner)) { details() }
         }
-    } else if (attention) {
+    } else if (alert) {
         Surface(modifier = Modifier.fillMaxWidth(), shape = thetaShape(Corner.TILE),
             color = colors.errorContainer.copy(alpha = 0.28f), contentColor = colors.onSurface,
             border = BorderStroke(0.8.dp, colors.error.copy(alpha = 0.36f))) { details() }

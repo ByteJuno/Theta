@@ -149,6 +149,11 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
     val colors = MaterialTheme.colorScheme
     val techSource = remember { MutableInteractionSource() }
     var editing by remember { mutableStateOf<VoiceService?>(null) }
+    var storageOpen by remember { mutableStateOf(false) }
+    if (storageOpen) {
+        RecordingStorageSettings { storageOpen = false }
+        return
+    }
     val service = editing
     if (service != null) {
         VoiceServiceEditor(remote, service, close = { editing = null },
@@ -264,6 +269,12 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
                     subtitle = strings.get(R.string.voice_auto_speak_hint),
                     checked = preference.autoSpeak, enabled = preference.enabled,
                     onCheckedChange = { on -> update { it.copy(autoSpeak = it.enabled && on) } })
+            }
+        }
+        SettingsCard {
+            SettingsLink(strings.get(R.string.oss_title), strings.get(R.string.oss_summary)) {
+                reader.close()
+                storageOpen = true
             }
         }
         if (wakeupPreference != null && onWakeupChange != null) {

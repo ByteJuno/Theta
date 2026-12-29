@@ -36,7 +36,7 @@ internal object VirtualDisplayDaemon {
             try {
                 while (!finished.get()) {
                     Thread.sleep(1000)
-                    if (SystemClock.elapsedRealtime() - lastCommand.get() >= 90_000) {
+                    if (SystemClock.elapsedRealtime() - lastCommand.get() >= 240_000) {
                         engine.close(); exitProcess(0)
                     }
                 }
@@ -258,25 +258,33 @@ internal class VirtualDisplayFrames(
     @Synchronized override fun close() { closed = true; latest = null }
 }
 
-/** ImageReader may omit padding after the final row. Copy only valid RGBA pixels. */
+/** ImageReader may omit padding after the final row. Pack valid RGBA rows into ARGB in one native upload. */
 internal fun copyVirtualDisplayFrame(buffer: java.nio.ByteBuffer, width: Int, height: Int, rowStride: Int, pixelStride: Int): Bitmap {
     VirtualDisplaySize(width, height)
     require(pixelStride == 4 && rowStride >= width * 4 && rowStride <= (width + 4096) * 4)
     val source = buffer.duplicate()
     val start = source.position()
-    require((height - 1L) * rowStride + width * 4L <= source.remaining())
-    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-    val row = IntArray(width)
-    try {
-        for (y in 0 until height) {
-            for (x in 0 until width) {
-                val offset = start + y * rowStride + x * 4
-                row[x] = ((source.get(offset + 3).toInt() and 255) shl 24) or
-                    ((source.get(offset).toInt() and 255) shl 16) or
-                    ((source.get(offset + 1).toInt() and 255) shl 8) or (source.get(offset + 2).toInt() and 255)
-            }
-            bitmap.setPixels(row, 0, width, 0, y, width, 1)
+    val rowBytes = width * 4
+    require((height - 1L) * rowStride + rowBytes.toLong() <= source.remaining())
+    val pixels = IntArray(width * height)
+    val rawRow = ByteArray(rowBytes)
+    var dst = 0
+    for (y in 0 until height) {
+        source.position(start + y * rowStride)
+        source.get(rawRow, 0, rowBytes)
+        var i = 0
+        while (i < rowBytes) {
+            val r = rawRow[i].toInt() and 0xFF
+            val g = rawRow[i + 1].toInt() and 0xFF
+            val b = rawRow[i + 2].toInt() and 0xFF
+            val a = rawRow[i + 3].toInt() and 0xFF
+            pixels[dst++] = (a shl 24) or (r shl 16) or (g shl 8) or b
+            i += 4
         }
-        return bitmap
+    }
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    return try {
+        bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
+        bitmap
     } catch (error: Throwable) { bitmap.recycle(); throw error }
 }

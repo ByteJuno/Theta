@@ -148,6 +148,8 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach 
 }
 
 dependencies {
+    // Bundled Chinese and Latin recognition. No Play Services download or remote OCR.
+    implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
     implementation(libs.shizuku.api) // MIT; explicit permission and non-daemon UserService.
     implementation(libs.shizuku.provider)
     implementation(project(":sdk"))

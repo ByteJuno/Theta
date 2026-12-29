@@ -36,6 +36,7 @@ internal fun builtinTitleForKey(key: String): Int? = when (key) {
     "host/screen_scroll" -> R.string.chat_builtin_screen_scroll
     "host/screen_input_text" -> R.string.chat_builtin_screen_input_text
     "host/screen_key" -> R.string.chat_builtin_screen_key
+    "host/screen_actions" -> R.string.chat_builtin_screen_actions
     "host/app_list" -> R.string.chat_builtin_app_list
     "host/app_search" -> R.string.chat_builtin_app_search
     "host/app_launch" -> R.string.chat_builtin_app_launch

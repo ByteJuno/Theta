@@ -6,4 +6,19 @@
     <string name="open_signer_status_unsigned_title">Signature status: Unsigned</string>
     <string name="open_signer_unsigned_notice">This APK has no signature. Local development and sideloaded packages can be installed and updated directly without a signature. Plugins execute with the host\'s full privileges.</string>
     <string name="open_signer_update_notice">Future updates can use a different signer or be unsigned without clearing plugin data. Plugins execute with the host\'s full privileges.</string>
+    <string name="plugin_install_dialog_title">Install %1$s</string>
+    <string name="plugin_update_dialog_title">Update %1$s</string>
+    <string name="plugin_install_version_short">Version v%1$s</string>
+    <string name="plugin_install_version_upgrade_short">Version v%1$s → v%2$s</string>
+    <string name="plugin_install_source_official_market">Official market</string>
+    <string name="plugin_install_source_custom_market">Third-party index</string>
+    <string name="plugin_install_source_local_short">Local package</string>
+    <string name="plugin_install_signed_short">Signed</string>
+    <string name="plugin_install_unsigned_short">Unsigned</string>
+    <string name="plugin_install_summary_source_sig">%1$s · %2$s</string>
+    <string name="plugin_install_update_restart_hint">Restart Theta after updating to apply changes. Your enabled state and data are preserved.</string>
+    <string name="plugin_install_embedded_hook_target">Target: %1$s</string>
+    <string name="plugin_install_technical_details">Technical details</string>
+    <string name="plugin_install_technical_details_advanced">Technical details &amp; advanced options</string>
+    <string name="plugin_install_env_missing_title">Runtime requirements not ready</string>
 </resources>

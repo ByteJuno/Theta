@@ -29,7 +29,7 @@ internal enum class TaskToolGroup(val title: Int, val detail: Int, vararg val to
         "screen_observe", "screen_capture", "screen_ui_tree", "screen_wait", "screen_zoom"),
     SCREEN_INPUT(R.string.task_tools_input, R.string.task_tools_input_desc,
         "screen_tap", "screen_tap_element", "screen_long_press", "screen_long_press_element",
-        "screen_swipe", "screen_scroll", "screen_input_text", "screen_key"),
+        "screen_swipe", "screen_scroll", "screen_input_text", "screen_key", "screen_actions"),
     TERMINAL(R.string.task_tools_terminal, R.string.task_tools_terminal_desc,
         "terminal_exec", "terminal_bg_manage", "script_list", "script_write", "script_delete"),
     ROOT(R.string.task_tools_root, R.string.task_tools_root_desc, "root_shell"),
@@ -53,6 +53,10 @@ internal data class TaskToolScope(val groups: Set<TaskToolGroup>? = null) {
         io.github.bytejuno.thetacore.chat.SESSION_WAKEUP_TOOL_KEY,
         io.github.bytejuno.thetacore.chat.SESSION_WATCH_TOOL_KEY,
         -> false // Never expose task/wakeup/watch creation inside unattended runs.
+        // A batch can read a window and launch an app as well as inject input.
+        "host/screen_actions" -> groups == null || groups.containsAll(
+            setOf(TaskToolGroup.SCREEN_INPUT, TaskToolGroup.SCREEN_READ, TaskToolGroup.DEVICE_ACTION),
+        )
         TASK_REPORT_KEY, TASK_PROGRESS_KEY -> true // Also gated by this occurrence's scheduledTools.
         else -> groups == null || TaskToolGroup.forTool(definition) in groups
     }

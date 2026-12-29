@@ -104,6 +104,20 @@ class BuiltinProviderPresetsTest {
         "https://example.invalid/v1", "m", parameters = OpenAiParameters(maxOutputTokens = 4096),
         compat = OpenAiChatConfig.Compat(supportsImageInput = vision)), ApiKeyCredentials("test-key"))
 
+    @Test fun screenVisionUsesTheCurrentRunAndExpiresWithItsBinding() {
+        val models = RunModelSnapshots()
+        assertFalse(models.supportsScreenImages("a"))
+        models.bind("a", snapshot(true))
+        models.bind("b", snapshot(false))
+        assertTrue(models.supportsScreenImages("a"))
+        assertFalse(models.supportsScreenImages("b"))
+        models.bind("a", snapshot(false))
+        assertFalse(models.supportsScreenImages("a"))
+        models.bind("b", snapshot(true))
+        models.release("b")
+        assertFalse(models.supportsScreenImages("b"))
+    }
+
     private fun response(tool: Boolean = false): String = if (tool)
         """data: {"id":"probe","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_probe","type":"function","function":{"name":"probe_ping","arguments":"{}"}}]},"finish_reason":null}]}""" + "\n\n" +
         """data: {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}""" + "\n\ndata: [DONE]\n\n"

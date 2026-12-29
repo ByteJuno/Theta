@@ -8,6 +8,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -24,7 +25,7 @@ class ColdScreenRootTest {
         }
     }
 
-    @Test fun coldCaptureRequiresPriorConfirmationAndLiveUidBeforeRouting() = runBlocking {
+    @Test fun coldCaptureAndWriteRequirePriorConfirmationAndLiveUidBeforeRouting() = runBlocking {
         val directory = temporary.root
         val calls = AtomicInteger()
         var uidConfirmed = false
@@ -32,28 +33,36 @@ class ColdScreenRootTest {
         val root = Backend("root", false)
         val access = Backend("access", true)
         var permitted = true
-        val tool = ScreenTool("screen_capture", ScreenController(root, access, { "missing" }) {
+        val controller = ScreenController(root, access, { "missing" }) {
             cold.confirm(directory, { root.ready }, { root.ready = true }, { permitted })
-        })
-        val args = buildJsonObject {}
-        assertEquals("access", tool.call(args, env).text)
+        }
+        val captureTool = ScreenTool("screen_capture", controller)
+        val tapTool = ScreenTool("screen_tap", controller)
+        val emptyArgs = buildJsonObject {}
+        val tapArgs = buildJsonObject { put("x", 10); put("y", 20) }
+
+        // Read-only capture uses ready Accessibility directly without triggering cold su check.
+        assertEquals("access", captureTool.call(emptyArgs, env).text)
         assertEquals(0, calls.get())
         // A different runtime made the explicit observation, before the simulated restart.
         ScreenRootConfirmation { error("unexpected check") }.record(directory, true)
-        assertEquals("screen_capture", tool.spec.name)
+        assertEquals("screen_capture", captureTool.spec.name)
         assertFalse(root.ready)
         assertEquals(0, calls.get())
+        // Write action respects denial before live UID check.
         permitted = false
-        assertEquals("access", tool.call(args, env).text)
+        assertEquals("access", tapTool.call(tapArgs, env).text)
         assertEquals(0, calls.get())
         permitted = true
-        assertEquals("access", tool.call(args, env).text)
+        assertEquals("access", tapTool.call(tapArgs, env).text)
         assertEquals(1, calls.get())
+        // When Accessibility is unavailable, capture falls back to cold Root check.
         access.ready = false
-        assertTrue(tool.call(args, env).isError)
+        assertTrue(captureTool.call(emptyArgs, env).isError)
+        assertEquals(2, calls.get())
         uidConfirmed = true
-        assertEquals("root", tool.call(args, env).text)
-        assertEquals("root", tool.call(args, env).text)
+        assertEquals("root", captureTool.call(emptyArgs, env).text)
+        assertEquals("root", captureTool.call(emptyArgs, env).text)
         assertEquals(3, calls.get())
         assertEquals(listOf("screen_capture", "screen_capture"), root.calls)
     }

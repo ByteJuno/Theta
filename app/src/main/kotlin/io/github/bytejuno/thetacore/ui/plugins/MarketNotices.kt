@@ -1,20 +1,15 @@
 package io.github.bytejuno.thetacore.ui.plugins
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.uiFailure
 import io.github.bytejuno.thetacore.plugin.*
 import io.github.bytejuno.thetacore.plugin.market.*
-import io.github.bytejuno.thetacore.ui.theme.ThetaCheckbox
 import kotlinx.coroutines.CancellationException
 
 internal data class MarketInventoryItem(val id: String, val name: String, val type: MarketPluginType,
@@ -114,11 +109,11 @@ internal fun MarketNotices(notices: List<DisabledMarketPlugin>, reenable: (Marke
 }
 
 @Composable
-internal fun MarketAuthorityConsent(session: PluginImportSession, checked: Boolean, change: (Boolean) -> Unit) {
+internal fun MarketAuthorityNotice(session: PluginImportSession) {
     if (session.marketConfirmation == null) return
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, role = Role.Checkbox, onValueChange = change),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        ThetaCheckbox(checked, onCheckedChange = null)
-        Text(stringResource(R.string.market_authority))
-    }
+    Text(
+        stringResource(R.string.market_authority_notice),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }

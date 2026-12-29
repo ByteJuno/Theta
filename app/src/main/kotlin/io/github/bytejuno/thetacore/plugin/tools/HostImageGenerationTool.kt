@@ -21,8 +21,9 @@ internal class HostImageGenerationTool(
         if (ref.startsWith("private:")) attachments.read(env.sessionId, ref.removePrefix("private:")) else null
     },
     private val normalizeGenerated: (ByteArray) -> ByteArray = normalize,
+    internal val configurations: io.github.bytejuno.thetacore.provider.RunModelSnapshots =
+        io.github.bytejuno.thetacore.provider.RunModelSnapshots(),
 ) : Tool {
-    internal val configurations = io.github.bytejuno.thetacore.provider.RunModelSnapshots()
     override val id = "generate_image"
     override val spec = ToolSpec(id,
         "Generate or edit one image ONLY when the user asks to create, draw, or edit an image. Do not call for writing prompts, explaining image APIs, or discussing images. Supply the visual description as prompt, optional aspect_ratio and resolution, and up to 4 reference_images (private:<call_id> or workspace image file paths). The image is displayed privately in this chat; never retrieve image bytes or URLs into the conversation. This may incur a charge and requires approval. Configuration errors need user action, not another call.",
@@ -73,4 +74,3 @@ internal class HostImageGenerationTool(
         }
     }
 }
-
