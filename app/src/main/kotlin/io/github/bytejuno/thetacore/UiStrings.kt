@@ -38,6 +38,8 @@ internal class UiStrings(
         }
         return resources.getString(key, *arguments)
     }
+    val locale: Locale
+        get() = pack?.locale ?: if (!resources.configuration.locales.isEmpty) resources.configuration.locales[0] else Locale.getDefault()
     fun dateTime(timestamp: Long): String = java.text.DateFormat.getDateTimeInstance(
         java.text.DateFormat.DEFAULT, java.text.DateFormat.DEFAULT, resources.configuration.locales[0],
     ).format(java.util.Date(timestamp))

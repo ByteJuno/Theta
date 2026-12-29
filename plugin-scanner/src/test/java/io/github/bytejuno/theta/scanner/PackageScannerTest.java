@@ -533,6 +533,33 @@ public class PackageScannerTest {
         rejects(zip(mismatchIdEntries, false), "HOOK_MANIFEST_MISMATCH");
     }
 
+    @Test public void summaryAndLocalesAreValidatedInDataManifest() throws Exception {
+        String validManifest = """
+                {"schema":1,"type":"data","id":"test.plugin","name":"Test","summary":"Default summary","version":"1.0","versionCode":1,"apiLevel":1,"locales":{"zh":{"name":"测试插件","summary":"中文简介"},"en":{"name":"Test Plugin","summary":"English summary"}}}
+                """;
+        var validEntries = new LinkedHashMap<String, byte[]>();
+        validEntries.put("theta-plugin.json", text(validManifest));
+        validEntries.put("skills/demo/SKILL.md", text("Demo"));
+        var ok = scan(zip(validEntries, true));
+        assertTrue(ok.accepted(), ok.toString());
+
+        String badTagManifest = """
+                {"schema":1,"type":"data","id":"test.plugin","name":"Test","version":"1.0","versionCode":1,"apiLevel":1,"locales":{"bad_tag_123!":{"name":"Bad"}}}
+                """;
+        var badTagEntries = new LinkedHashMap<String, byte[]>();
+        badTagEntries.put("theta-plugin.json", text(badTagManifest));
+        badTagEntries.put("skills/demo/SKILL.md", text("Demo"));
+        rejects(zip(badTagEntries, true), "INVALID_LOCALES");
+
+        String badFieldManifest = """
+                {"schema":1,"type":"data","id":"test.plugin","name":"Test","version":"1.0","versionCode":1,"apiLevel":1,"locales":{"zh":{"name":"Ok","extra":"Nope"}}}
+                """;
+        var badFieldEntries = new LinkedHashMap<String, byte[]>();
+        badFieldEntries.put("theta-plugin.json", text(badFieldManifest));
+        badFieldEntries.put("skills/demo/SKILL.md", text("Demo"));
+        rejects(zip(badFieldEntries, true), "UNKNOWN_MANIFEST_FIELD");
+    }
+
     @Test public void cliReturnsNonzeroWithJsonForRejectedPackages() throws Exception {
         Path file = Files.createTempFile("theta-rejected-cli", ".zip");
         try {

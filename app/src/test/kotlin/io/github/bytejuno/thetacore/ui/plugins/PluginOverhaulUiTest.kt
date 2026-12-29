@@ -20,6 +20,7 @@ import io.github.bytejuno.thetacore.plugin.PluginState
 import io.github.bytejuno.thetacore.plugin.market.MarketFixture
 import io.github.bytejuno.thetacore.plugin.market.MarketPluginType
 import io.github.bytejuno.thetacore.plugin.market.MarketSource
+import io.github.bytejuno.thetacore.plugin.market.searchableTexts
 import io.github.bytejuno.thetacore.ui.theme.ThetaTheme
 import java.util.Base64
 import org.junit.Assert.assertEquals
@@ -183,6 +184,172 @@ class PluginOverhaulUiTest {
             rule.onNodeWithText(activity.getString(R.string.plugin_diagnostics_clear)).performClick()
             rule.waitForIdle()
             assertEquals(0, manager.failures.size)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test @Config(qualifiers = "zh-w360dp-h640dp-mdpi")
+    fun marketDiscoverShowsChineseLocaleAndSearchesBothLanguages() {
+        val fixture = MarketFixture()
+        val source = MarketSource.parse(
+            "https://example.org/index.json",
+            Base64.getEncoder().encodeToString(fixture.key.public.encoded),
+        )!!
+        val index = fixture.verified(fixture.json(type = "code", expires = Long.MAX_VALUE)).index
+        val stats = mapOf(
+            "test.market" to io.github.bytejuno.thetacore.plugin.market.MarketPluginStats(
+                downloads = 12,
+                stars = 3,
+                latestPublishedAtEpochMs = null,
+                locales = mapOf(
+                    "zh" to io.github.bytejuno.thetacore.plugin.LocalizedPluginText(
+                        name = "测试插件中文名",
+                        summary = "这是中文插件简介",
+                    ),
+                    "en" to io.github.bytejuno.thetacore.plugin.LocalizedPluginText(
+                        name = "Sample English Name",
+                        summary = "English plugin summary",
+                    ),
+                ),
+            ),
+        )
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val compose = ComposeView(activity)
+            activity.setContentView(compose)
+            compose.setContent {
+                ThetaTheme {
+                    MarketDiscoverContent(
+                        source = source,
+                        isCustomSource = true,
+                        index = index,
+                        loading = false,
+                        failure = null,
+                        inventory = emptyList(),
+                        notices = emptyList(),
+                        reenable = {},
+                        staging = false,
+                        blocked = false,
+                        error = null,
+                        stage = { _, _ -> },
+                        cancel = {},
+                        configure = {},
+                        refresh = {},
+                        stats = stats,
+                    )
+                }
+            }
+            rule.waitForIdle()
+            rule.onNodeWithText("测试插件中文名").assertExists()
+            rule.onNodeWithText("这是中文插件简介").assertExists()
+            rule.onNodeWithText("Sample English Name").assertDoesNotExist()
+            // Search query matches English localized text even while Chinese is displayed.
+            val entry = index.entries.single()
+            assert(entry.searchableTexts(stats["test.market"]).any { it.contains("English plugin summary") })
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test fun marketDiscoverShowsEnglishLocale() {
+        val fixture = MarketFixture()
+        val source = MarketSource.parse(
+            "https://example.org/index.json",
+            Base64.getEncoder().encodeToString(fixture.key.public.encoded),
+        )!!
+        val index = fixture.verified(fixture.json(type = "code", expires = Long.MAX_VALUE)).index
+        val locales = mapOf(
+            "zh" to io.github.bytejuno.thetacore.plugin.LocalizedPluginText(
+                name = "中文名称",
+                summary = "中文简介",
+            ),
+            "en" to io.github.bytejuno.thetacore.plugin.LocalizedPluginText(
+                name = "Localized English Name",
+                summary = "Localized English summary",
+            ),
+        )
+        val stats = mapOf(
+            "test.market" to io.github.bytejuno.thetacore.plugin.market.MarketPluginStats(
+                downloads = 5,
+                stars = null,
+                latestPublishedAtEpochMs = null,
+                locales = locales,
+            ),
+        )
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val compose = ComposeView(activity)
+            activity.setContentView(compose)
+            compose.setContent {
+                ThetaTheme {
+                    MarketDiscoverContent(
+                        source = source,
+                        isCustomSource = true,
+                        index = index,
+                        loading = false,
+                        failure = null,
+                        inventory = emptyList(),
+                        notices = emptyList(),
+                        reenable = {},
+                        staging = false,
+                        blocked = false,
+                        error = null,
+                        stage = { _, _ -> },
+                        cancel = {},
+                        configure = {},
+                        refresh = {},
+                        stats = stats,
+                    )
+                }
+            }
+            rule.waitForIdle()
+            rule.onNodeWithText("Localized English Name").assertExists()
+            rule.onNodeWithText("Localized English summary").assertExists()
+            rule.onNodeWithText("中文名称").assertDoesNotExist()
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test fun codePackagesLocalizesNameAndSummary() {
+        val locales = mapOf(
+            "en" to io.github.bytejuno.thetacore.plugin.LocalizedPluginText(
+                name = "Localized English Name",
+                summary = "Localized English summary",
+            ),
+        )
+        val plugin = ManagedPlugin(
+            PluginManifest("test.market", "Raw Name", "1.0", 1, 2, "sample.Entry"),
+            PluginState(enabled = true),
+        )
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val compose = ComposeView(activity)
+            activity.setContentView(compose)
+            compose.setContent {
+                ThetaTheme {
+                    Column {
+                        CodePackages(
+                            plugins = listOf(plugin),
+                            hostEnvironment = HostEnvironmentStatus(),
+                            onOpenAccessibility = {},
+                            onToggle = {},
+                            onUninstall = {},
+                            onRollback = {},
+                            onTool = {},
+                            onOpen = {},
+                            marketLocales = mapOf("test.market" to locales),
+                        )
+                    }
+                }
+            }
+            rule.waitForIdle()
+            rule.onNodeWithText(activity.getString(R.string.package_name_version, "Localized English Name", "1.0")).assertExists()
+            rule.onNodeWithText("Localized English summary").assertExists()
         } finally {
             controller.pause().stop().destroy()
         }

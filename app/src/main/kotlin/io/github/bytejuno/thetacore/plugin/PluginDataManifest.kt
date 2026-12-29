@@ -6,8 +6,116 @@ import java.nio.charset.CodingErrorAction
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+
+internal data class LocalizedPluginText(
+    val name: String? = null,
+    val summary: String? = null,
+)
+
+private val LOCALE_TAG_REGEX = Regex("^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$")
+private const val LOCALES_MAX_COUNT = 16
+private const val LOCALE_NAME_MAX_CHARS = 200
+private const val LOCALE_SUMMARY_MAX_CHARS = 2048
+private val LOCALE_ENTRY_KEYS = setOf("name", "summary")
+
+internal fun normalizeLocaleTag(raw: String): String =
+    raw.trim().replace('_', '-').lowercase(java.util.Locale.ROOT)
+
+private fun validLocaleText(element: JsonElement?, maxChars: Int, key: String, strict: Boolean): String? {
+    if (element == null) return null
+    val primitive = element as? JsonPrimitive
+    val value = primitive?.takeIf { it.isString }?.content
+    val ok = value != null && value.isNotBlank() && value.length <= maxChars && value.none { it < ' ' }
+    if (!ok) {
+        if (strict) throw PluginPackageException("Invalid locale $key")
+        return null
+    }
+    return value
+}
+
+/** Parse optional BCP-47 localization table (`{ "zh": { "name": "...", "summary": "..." } }`).
+ * Strict mode rejects malformed entries (data manifests); non-strict skips them (companion stats / legacy). */
+internal fun parsePluginLocales(element: JsonElement?, strict: Boolean = false): Map<String, LocalizedPluginText> {
+    if (element == null) return emptyMap()
+    if (element == JsonNull) {
+        if (strict) throw PluginPackageException("locales must be an object")
+        return emptyMap()
+    }
+    val obj = element as? JsonObject ?: run {
+        if (strict) throw PluginPackageException("locales must be an object")
+        return emptyMap()
+    }
+    if (strict && (obj.isEmpty() || obj.size > LOCALES_MAX_COUNT)) {
+        throw PluginPackageException("locales must contain 1..$LOCALES_MAX_COUNT entries")
+    }
+    val out = linkedMapOf<String, LocalizedPluginText>()
+    for ((rawTag, rawEntry) in obj) {
+        if (out.size >= LOCALES_MAX_COUNT) {
+            if (strict) throw PluginPackageException("Too many locale entries")
+            break
+        }
+        val tag = normalizeLocaleTag(rawTag)
+        if (!LOCALE_TAG_REGEX.matches(tag)) {
+            if (strict) throw PluginPackageException("Invalid locale tag: $rawTag")
+            continue
+        }
+        if (tag in out) {
+            if (strict) throw PluginPackageException("Duplicate locale tag: $tag")
+            continue
+        }
+        val entry = rawEntry as? JsonObject ?: run {
+            if (strict) throw PluginPackageException("Locale entry '$tag' must be an object")
+            continue
+        }
+        if (strict && entry.keys.any { it !in LOCALE_ENTRY_KEYS }) {
+            throw PluginPackageException("Unsupported field in locale '$tag'")
+        }
+        val name = validLocaleText(entry["name"], LOCALE_NAME_MAX_CHARS, "$tag.name", strict)
+        val summary = validLocaleText(entry["summary"], LOCALE_SUMMARY_MAX_CHARS, "$tag.summary", strict)
+        if (name == null && summary == null) {
+            if (strict) throw PluginPackageException("Locale '$tag' must define name or summary")
+            continue
+        }
+        out[tag] = LocalizedPluginText(name = name, summary = summary)
+    }
+    return out
+}
+
+internal fun localeLookupOrder(locale: java.util.Locale): List<String> {
+    val result = mutableListOf<String>()
+    fun add(tag: String) {
+        val norm = normalizeLocaleTag(tag)
+        if (norm.isNotEmpty() && norm !in result) result += norm
+    }
+    val languageTag = locale.toLanguageTag()
+    if (languageTag.isNotBlank() && languageTag != "und") add(languageTag)
+    val lang = locale.language.orEmpty().lowercase(java.util.Locale.ROOT)
+    val script = locale.script.orEmpty().lowercase(java.util.Locale.ROOT)
+    val country = locale.country.orEmpty().lowercase(java.util.Locale.ROOT)
+    if (lang.isNotEmpty() && script.isNotEmpty()) add("$lang-$script")
+    if (lang.isNotEmpty() && country.isNotEmpty()) add("$lang-$country")
+    if (lang.isNotEmpty()) add(lang)
+    return result
+}
+
+internal fun resolveLocalizedPluginText(
+    locales: Map<String, LocalizedPluginText>,
+    locale: java.util.Locale,
+): LocalizedPluginText? {
+    if (locales.isEmpty()) return null
+    var name: String? = null
+    var summary: String? = null
+    for (tag in localeLookupOrder(locale)) {
+        val entry = locales[tag] ?: continue
+        if (name == null && !entry.name.isNullOrBlank()) name = entry.name
+        if (summary == null && !entry.summary.isNullOrBlank()) summary = entry.summary
+        if (name != null && summary != null) break
+    }
+    return if (name != null || summary != null) LocalizedPluginText(name = name, summary = summary) else null
+}
 
 /** Data metadata deliberately has no ThetaPlugin entry point or signer identity. */
 internal data class PluginDataManifest(
@@ -18,6 +126,8 @@ internal data class PluginDataManifest(
     val apiLevel: Int,
     val provides: List<String>,
     val declares: List<String>,
+    val summary: String? = null,
+    val locales: Map<String, LocalizedPluginText> = emptyMap(),
 )
 
 /** Display-only destination, never an instruction to connect or supply credentials. */
@@ -27,7 +137,7 @@ internal fun readPluginDataManifest(bytes: ByteArray, hostApiLevel: Int): Plugin
     dataRequire(bytes.size <= 64 * 1024, "Data manifest is too large")
     val json = dataJson(bytes)
     val allowed = setOf("schema", "type", "id", "name", "version", "versionCode", "apiLevel",
-        "provides", "declares", "requires", "hooks")
+        "provides", "declares", "requires", "hooks", "summary", "locales")
     dataRequire(json.keys.all { it in allowed }, "Unsupported data manifest field")
     dataRequire(dataInteger(json, "schema") == 1L, "Unsupported data schema; expected 1")
     dataRequire(dataString(json, "type") == "data", "Expected an explicit data ZIP")
@@ -47,8 +157,11 @@ internal fun readPluginDataManifest(bytes: ByteArray, hostApiLevel: Int): Plugin
             ?: throw PluginPackageException("hooks must be an array")
         dataRequire(hooks.isEmpty(), "Hook data is not supported by this slice")
     }
+    val summary = if ("summary" in json) dataString(json, "summary") else null
+    val locales = parsePluginLocales(json["locales"], strict = true)
     return PluginDataManifest(id, dataString(json, "name"), dataString(json, "version"),
-        versionCode, api.toInt(), dataStrings(json, "provides"), dataStrings(json, "declares"))
+        versionCode, api.toInt(), dataStrings(json, "provides"), dataStrings(json, "declares"),
+        summary = summary, locales = locales)
 }
 
 internal fun dataUtf8(bytes: ByteArray): String = try {

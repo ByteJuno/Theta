@@ -32,16 +32,21 @@ internal fun collectHostPluginSettingsPages(
     plugins: List<io.github.bytejuno.thetacore.plugin.ManagedPlugin>,
     inSafeMode: Boolean,
     marketIcons: Map<String, String> = emptyMap(),
+    marketLocales: Map<String, Map<String, io.github.bytejuno.thetacore.plugin.LocalizedPluginText>> = emptyMap(),
+    locale: java.util.Locale = java.util.Locale.getDefault(),
 ): List<HostPluginSettingsItem> {
     if (inSafeMode) return emptyList()
     return plugins.flatMap { plugin ->
+        val displayName = io.github.bytejuno.thetacore.plugin.resolvePluginDisplayName(
+            plugin.manifest.name, plugin.manifest.locales, marketLocales[plugin.manifest.id], locale,
+        )
         plugin.pages
             .filter { page -> runCatching { page.showInHostSettings }.getOrDefault(false) }
             .mapNotNull { page ->
                 runCatching {
                     HostPluginSettingsItem(
                         pluginId = plugin.manifest.id,
-                        pluginName = plugin.manifest.name,
+                        pluginName = displayName,
                         page = page,
                         iconSpec = PluginIconSpec.code(plugin, preview = marketIcons[plugin.manifest.id]),
                     )
@@ -77,21 +82,25 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
             val theme = LocalThemePreferenceState.current
             val inSafeMode = runCatching { host.crashRecovery.policy.skipCode || host.crashRecovery.policy.skipData }.getOrDefault(false)
             val activeMarket = host.plugins.peekMarket()
-            var cachedIcons by remember(host) { mutableStateOf<Map<String, String>>(emptyMap()) }
+            var cachedCompanion by remember(host) { mutableStateOf(io.github.bytejuno.thetacore.plugin.market.CachedMarketCompanion()) }
             LaunchedEffect(activeMarket, host) {
                 if (activeMarket != null) {
                     runCatching { activeMarket.hydrateCachedIndex() }
                 } else {
-                    cachedIcons = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        io.github.bytejuno.thetacore.plugin.market.loadCachedMarketIcons(host)
+                    cachedCompanion = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        io.github.bytejuno.thetacore.plugin.market.loadCachedMarketCompanion(host)
                     }
                 }
             }
-            val marketIcons = remember(activeMarket?.stats, cachedIcons) {
+            val marketIcons = remember(activeMarket?.stats, cachedCompanion) {
                 val live = activeMarket?.stats.orEmpty().mapNotNull { (id, s) -> s.iconBase64?.let { id to it } }.toMap()
-                if (live.isNotEmpty()) live else cachedIcons
+                if (live.isNotEmpty()) live else cachedCompanion.icons
             }
-            val pluginPages = collectHostPluginSettingsPages(host.plugins.plugins, inSafeMode, marketIcons)
+            val marketLocales = remember(activeMarket?.stats, cachedCompanion) {
+                val live = activeMarket?.stats.orEmpty().mapNotNull { (id, s) -> s.locales.takeIf { it.isNotEmpty() }?.let { id to it } }.toMap()
+                if (live.isNotEmpty()) live else cachedCompanion.locales
+            }
+            val pluginPages = collectHostPluginSettingsPages(host.plugins.plugins, inSafeMode, marketIcons, marketLocales, strings.locale)
             SettingsHome(
                 navigate = { dest ->
                     if (dest == SettingsDestination.PLUGINS && onPluginsAll != null) onPluginsAll()

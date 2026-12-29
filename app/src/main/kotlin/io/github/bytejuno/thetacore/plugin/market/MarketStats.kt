@@ -1,10 +1,13 @@
 package io.github.bytejuno.thetacore.plugin.market
 
+import io.github.bytejuno.thetacore.plugin.LocalizedPluginText
 import io.github.bytejuno.thetacore.plugin.PluginFailureReason
 import io.github.bytejuno.thetacore.plugin.PluginPackageException
 import io.github.bytejuno.thetacore.plugin.dataInteger
 import io.github.bytejuno.thetacore.plugin.dataJson
 import io.github.bytejuno.thetacore.plugin.dataRequire
+import io.github.bytejuno.thetacore.plugin.parsePluginLocales
+import io.github.bytejuno.thetacore.plugin.resolveLocalizedPluginText
 import java.io.File
 import java.nio.file.Files
 import java.time.Instant
@@ -37,12 +40,30 @@ internal data class MarketVersionStats(
     val publishedAtEpochMs: Long?,
 )
 
+internal fun MarketPluginEntry.localizedName(stats: MarketPluginStats?, locale: Locale): String =
+    stats?.locales?.let { resolveLocalizedPluginText(it, locale)?.name } ?: name
+
+internal fun MarketPluginEntry.localizedSummary(stats: MarketPluginStats?, locale: Locale): String =
+    stats?.locales?.let { resolveLocalizedPluginText(it, locale)?.summary } ?: summary
+
+internal fun MarketPluginEntry.searchableTexts(stats: MarketPluginStats?): List<String> = buildList {
+    add(name)
+    add(id)
+    add(author)
+    add(summary)
+    stats?.locales?.values?.forEach { entry ->
+        entry.name?.let(::add)
+        entry.summary?.let(::add)
+    }
+}
+
 internal data class MarketPluginStats(
     val downloads: Long,
     val stars: Long?,
     val latestPublishedAtEpochMs: Long?,
     val versions: Map<Long, MarketVersionStats> = emptyMap(),
     val iconBase64: String? = null,
+    val locales: Map<String, LocalizedPluginText> = emptyMap(),
 )
 
 internal data class MarketStatsSnapshot(
@@ -104,6 +125,7 @@ internal fun parseMarketStats(bytes: ByteArray): MarketStatsSnapshot {
             versions = versions,
             iconBase64 = (item["iconBase64"] as? JsonPrimitive)
                 ?.takeIf { it.isString && it.content.length in 1..16384 }?.content,
+            locales = parsePluginLocales(item["locales"], strict = false),
         )
     }
     return MarketStatsSnapshot(

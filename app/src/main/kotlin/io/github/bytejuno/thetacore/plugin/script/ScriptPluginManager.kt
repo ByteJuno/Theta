@@ -346,6 +346,7 @@ internal class ScriptPluginManager(
                     versionCode = manifest.versionCode,
                     toolKeys = keys,
                     rollbackCode = rec.rollbackCode,
+                    locales = manifest.locales,
                 )
             }
         }

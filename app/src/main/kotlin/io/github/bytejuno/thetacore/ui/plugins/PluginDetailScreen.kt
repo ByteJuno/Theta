@@ -96,6 +96,7 @@ internal fun PluginDetailScreen(
     onResetHookQuarantine: (String) -> Unit,
     onUpdatePlugin: (String, Long) -> Unit,
     marketIcons: Map<String, String> = emptyMap(),
+    marketLocales: Map<String, Map<String, io.github.bytejuno.thetacore.plugin.LocalizedPluginText>> = emptyMap(),
 ) {
     val strings = uiStrings()
     val tokens = LocalThetaThemeTokens.current
@@ -103,6 +104,16 @@ internal fun PluginDetailScreen(
     val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
     var expandedHookLogs by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val displayName = remember(plugin.manifest, marketLocales, strings.locale) {
+        io.github.bytejuno.thetacore.plugin.resolvePluginDisplayName(
+            plugin.manifest.name, plugin.manifest.locales, marketLocales[plugin.manifest.id], strings.locale,
+        )
+    }
+    val displaySummary = remember(plugin.manifest, marketLocales, strings.locale) {
+        io.github.bytejuno.thetacore.plugin.resolvePluginDisplaySummary(
+            plugin.manifest.summary, plugin.manifest.locales, marketLocales[plugin.manifest.id], strings.locale,
+        )
+    }
 
     val capabilities = manager.capabilities
     capabilities.revision // Subscribe to preference updates so switches recompute immediately.
@@ -118,7 +129,7 @@ internal fun PluginDetailScreen(
                 SettingsSectionTitle(strings.get(R.string.plugin_detail_overview))
                 PluginCard {
                     PluginPackageHeading(
-                        title = strings.get(R.string.package_name_version, plugin.manifest.name, plugin.manifest.version),
+                        title = strings.get(R.string.package_name_version, displayName, plugin.manifest.version),
                         subtitle = strings.get(
                             R.string.plugin_detail_meta,
                             plugin.manifest.version,
@@ -133,6 +144,13 @@ internal fun PluginDetailScreen(
                             )
                         },
                     )
+                    if (!displaySummary.isNullOrBlank()) {
+                        Text(
+                            displaySummary,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     plugin.updateObservation?.let { HostUpdateObservation(it) }
                     if (availableUpdate != null) {
                         ThetaPrimaryButton(
@@ -162,7 +180,7 @@ internal fun PluginDetailScreen(
                                 enabled = !plugin.busy && !plugin.pendingDelete,
                                 onClick = { onRollback(plugin) },
                             ) {
-                                Text(strings.get(R.string.rollback_plugin_named, plugin.manifest.name))
+                                Text(strings.get(R.string.rollback_plugin_named, displayName))
                             }
                         }
                         ThetaTextButton(
@@ -170,7 +188,7 @@ internal fun PluginDetailScreen(
                             contentColor = MaterialTheme.colorScheme.error,
                             onClick = { onUninstall(plugin) },
                         ) {
-                            Text(strings.get(R.string.uninstall_plugin_named, plugin.manifest.name))
+                            Text(strings.get(R.string.uninstall_plugin_named, displayName))
                         }
                     }
                 }
@@ -592,7 +610,7 @@ internal fun PluginDetailScreen(
     SettingsBackSurface(onBack = onBack) {
         when (tokens.uiStyle) {
             UiStyle.HYPER -> MiuixSettingsShell(
-                title = plugin.manifest.name,
+                title = displayName,
                 subtitle = plugin.manifest.id,
                 onBack = onBack,
                 contentUnderTopBar = true,
@@ -606,7 +624,7 @@ internal fun PluginDetailScreen(
                 }
             }
             UiStyle.MATERIAL3 -> Md3SettingsShell(
-                title = plugin.manifest.name,
+                title = displayName,
                 subtitle = plugin.manifest.id,
                 onBack = onBack,
                 scroll = scrollState,
