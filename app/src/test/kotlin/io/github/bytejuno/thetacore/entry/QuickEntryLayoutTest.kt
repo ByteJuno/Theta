@@ -12,6 +12,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.agent.protocol.Role as MessageRole
+import io.github.bytejuno.thetacore.agent.protocol.message
+import io.github.bytejuno.thetacore.agent.protocol.textPart
 import io.github.bytejuno.thetacore.chat.*
 import io.github.bytejuno.thetacore.provider.ModelSelectionState
 import org.junit.Assert.*
@@ -51,7 +54,7 @@ class QuickEntryLayoutTest {
                     }
                 }
             }
-            repeat(5) {
+            repeat(26) {
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(32))
                 compose.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY),
                     View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY))
@@ -62,17 +65,17 @@ class QuickEntryLayoutTest {
             assertTrue("Send visible: ${send.boundsInRoot}", send.boundsInRoot.height >= 24 && send.boundsInRoot.bottom <= 320)
             val input = all.first { it.config.getOrNull(SemanticsProperties.EditableText) != null }
             assertTrue(input.boundsInRoot.height >= 36)
-            for (label in listOf(R.string.quick_expand, R.string.quick_capture, R.string.quick_model_title, R.string.chat_close)) {
+            for (label in listOf(R.string.chat_add_attachment, R.string.quick_expand, R.string.quick_capture, R.string.quick_model_title, R.string.chat_close)) {
                 val text = all.first { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(activity.getString(label)) == true }
-                assertTrue("Header remains visible: ${text.boundsInRoot}", text.boundsInRoot.width > 0 && text.boundsInRoot.bottom <= 320)
+                assertTrue("Action remains visible: ${text.boundsInRoot}", text.boundsInRoot.width > 0 && text.boundsInRoot.bottom <= 320)
             }
             assertEquals(0, sends); assertEquals(0, captures); assertEquals(0, expansions)
             val clickable = all.first { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(activity.getString(R.string.quick_capture)) == true }
             val model = all.first { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(activity.getString(R.string.quick_model_title)) == true }
             assertTrue("Model sits above the draft", model.boundsInRoot.bottom <= input.boundsInRoot.top)
-            assertTrue("Capture belongs to the bottom action row", clickable.boundsInRoot.top >= input.boundsInRoot.bottom)
+            assertTrue("Capture sits beside the input", clickable.boundsInRoot.right <= input.boundsInRoot.left)
             assertTrue("Capture remains reachable", clickable.boundsInRoot.height >= 48 && clickable.boundsInRoot.right <= 320)
-            assertTrue("Send and capture do not overlap", clickable.boundsInRoot.right <= send.boundsInRoot.left)
+            assertTrue("Send sits beside the input", input.boundsInRoot.right <= send.boundsInRoot.left)
             var actionNode: SemanticsNode? = clickable
             while (actionNode != null && actionNode.config.getOrNull(SemanticsActions.OnClick) == null) actionNode = actionNode.parent
             requireNotNull(actionNode?.config?.getOrNull(SemanticsActions.OnClick)?.action).invoke()
@@ -83,23 +86,19 @@ class QuickEntryLayoutTest {
     @Test @Config(qualifiers = "zh-rCN-w320dp-h640dp-mdpi")
     fun chineseLargeTextDarkWindowPreservesMainActions() = checkLayout(1.5f, true)
 
-    @Test fun quickEntryStaysCompactWhenIdleAndExpandsForConversation() {
-        assertFalse(quickEntryExpanded(ChatState(loading = false, sessionId = "s")))
-        assertTrue(quickEntryExpanded(ChatState(loading = false, sessionId = "s", active = true)))
-        assertTrue(quickEntryExpanded(ChatState(loading = false, sessionId = "s", pending = true)))
-        assertTrue(
-            quickEntryExpanded(
-                ChatState(
-                    loading = false,
-                    sessionId = "s",
-                    messages = listOf(
-                        io.github.bytejuno.thetacore.agent.protocol.message(
-                            io.github.bytejuno.thetacore.agent.protocol.Role.USER,
-                            io.github.bytejuno.thetacore.agent.protocol.textPart("Hi"),
-                        ),
-                    ),
-                ),
-            ),
-        )
+    @Test fun assistantProjectionKeepsTheOriginalLedgerOffsetsAndOnlyTheRequestedTurns() {
+        val history = listOf(message(MessageRole.USER, textPart("Old question")),
+            message(MessageRole.ASSISTANT, textPart("Old answer")),
+            message(MessageRole.USER, textPart("New question")),
+            message(MessageRole.ASSISTANT, textPart("New answer")))
+        val state = ChatState(loading = false, sessionId = "s", messageOffset = 27L, messages = history)
+        assertFalse(state.hasAssistantWork())
+        assertTrue(state.copy(active = true).hasAssistantWork())
+        assertTrue(state.copy(pending = true).hasAssistantWork())
+        val latest = state.assistantTurns(1)
+        assertEquals(29L, latest.messageOffset)
+        assertEquals(history.takeLast(2), latest.messages)
+        assertSame(history.last(), latest.messages.last())
+        assertEquals(history, state.assistantTurns(2).messages)
     }
 }

@@ -61,7 +61,7 @@ class QuickModelSettingsTest {
             rule.chooseSetting("推理强度", "高")
             rule.waitUntil(5000) { quick.choice.value.effort == "high" }
             settle()
-            text("小窗模型").performClick()
+            text("助手模型").performClick()
             settle()
             text("跟随对话模型").assertIsDisplayed()
             text("disabled").assertDoesNotExist()
@@ -79,7 +79,7 @@ class QuickModelSettingsTest {
             capture("dark")
             assertEquals(QuickModelChoice(secondary, "medium"), QuickChatModels(activity).choice.value)
             assertEquals(primary, sessions.get("s"))
-            text("小窗模型").performClick()
+            text("助手模型").performClick()
             settle()
             text("跟随对话模型").performClick()
             rule.waitUntil(5000) { quick.choice.value.model == null }
@@ -142,12 +142,45 @@ class QuickModelSettingsTest {
             settle()
             text("Opacity 65%").assertExists()
             text("Small").performScrollTo().performClick()
-            text("Quick ask").performScrollTo().assertIsSelected()
+            text("Wake assistant").performScrollTo().assertIsSelected()
             text("Start workflow").assertIsNotEnabled()
             text("Save").assertIsDisplayed()
             capture("ball-compact", true)
             text("Cancel").performClick()
             assertTrue(dismissed)
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun wakeSettingsExplainTheScreenAndOnlyLaunchOnTap() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            var launches = 0
+            val store = WakeupPreferencesStore(activity.noBackupFilesDir)
+            store.save(WakeupPreference(autoStartVoice = true))
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                ThetaTheme(systemDark = false) {
+                    SettingsPage(activity.getString(R.string.floating_progress_title), {}) {
+                        val current by store.state.collectAsState()
+                        AssistantWakeSettings(current.destination, { choice ->
+                            store.update { it.copy(destination = choice) }
+                        }) { launches++ }
+                    }
+                }
+            } })
+            settle()
+            text("助手入口").assertIsDisplayed()
+            text(activity.getString(R.string.quick_open_hint)).assertIsDisplayed()
+            text(activity.getString(R.string.quick_open_permission)).assertIsDisplayed()
+            capture("wake-settings")
+            assertEquals(0, launches)
+            text("透明助手页").assertIsSelected()
+            text("主页面").performClick()
+            text("主页面").assertIsSelected()
+            assertEquals(WakeupPreference(WakeupDestination.FULL_CHAT, true), WakeupPreferencesStore(activity.noBackupFilesDir).read())
+            assertEquals(0, launches)
+            text("试用当前设置").performClick()
+            assertEquals(1, launches)
         } finally { controller.pause().stop().destroy() }
     }
 

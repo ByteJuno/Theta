@@ -26,6 +26,15 @@ object QuickEntryContract {
             .putExtra(EXTRA_INITIAL_TEXT, prompt?.take(QuickWorkflowPresets.MAX_PROMPT))
             .putExtra(EXTRA_ATTACH_SCREENSHOT, attachScreenshot)
 
+    // Dedicated screenshot workflows and shares need the translucent review surface.
+    // A generic public wakeup is UI-only. It never forwards automation extras.
+    internal fun followsWakeupDestination(intent: Intent): Boolean = when (intent.action) {
+        Intent.ACTION_ASSIST, ACTION_QUICK_ASK -> true
+        ACTION_INTERNAL -> isPrivateShortcut(intent) && !wantsScreenshot(intent) &&
+            intent.getStringExtra(EXTRA_INITIAL_TEXT).isNullOrBlank()
+        else -> false
+    }
+
     internal fun isPrivateShortcut(intent: Intent?): Boolean = intent?.action == ACTION_INTERNAL &&
         intent.component?.className == QuickAskActivity::class.java.name
 

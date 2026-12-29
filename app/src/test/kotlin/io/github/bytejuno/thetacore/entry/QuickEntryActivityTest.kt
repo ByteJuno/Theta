@@ -128,14 +128,17 @@ class QuickEntryActivityTest {
         budget.close(); store.close()
     }
 
-    @Test fun manualShortcutKeepsTheWindowAtTheBottomAndLetsTheKeyboardResizeIt() {
+    @Test fun manualShortcutUsesATranslucentFullScreenHostAndLetsTheKeyboardResizeIt() {
         val controller = Robolectric.buildActivity(QuickAskActivity::class.java, QuickEntryContract.shortcutIntent(host)).setup()
         try {
             val activity = controller.get()
             val params = activity.window.attributes
-            assertEquals(android.view.Gravity.BOTTOM, params.gravity and android.view.Gravity.VERTICAL_GRAVITY_MASK)
-            assertTrue(params.width in 1 until activity.windowManager.currentWindowMetrics.bounds.width())
-            assertEquals(android.view.WindowManager.LayoutParams.WRAP_CONTENT, params.height)
+            assertFalse(activity.window.isFloating)
+            assertEquals(android.view.WindowManager.LayoutParams.MATCH_PARENT, params.width)
+            assertEquals(android.view.WindowManager.LayoutParams.MATCH_PARENT, params.height)
+            assertEquals(0, params.flags and android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            val theme = activity.obtainStyledAttributes(intArrayOf(android.R.attr.windowIsTranslucent))
+            try { assertTrue(theme.getBoolean(0, false)) } finally { theme.recycle() }
             assertEquals(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE,
                 params.softInputMode and android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST)
             assertEquals(0L, owner.state.value.acceptedMessages)
@@ -313,6 +316,7 @@ class QuickEntryActivityTest {
             assertEquals(session, owner.state.value.sessionId)
             val full = shadowOf(second.get()).nextStartedActivity
             assertEquals(QuickEntryContract.ACTION_FULL_CHAT, full.action)
+            assertNotEquals(0, full.flags and Intent.FLAG_ACTIVITY_NEW_TASK)
             assertEquals("share for original", store.composerDrafts.read(session).text)
         } finally { second.pause().stop().destroy() }
     }
@@ -400,18 +404,20 @@ class QuickEntryActivityTest {
     @Test fun captureFailureRestoresWindowBusyStateAndFeedback() {
         val controller = Robolectric.buildActivity(QuickAskActivity::class.java, Intent(Intent.ACTION_ASSIST)).setup()
         try {
-            await { owner.state.value.sessionId != null }
+            await { controller.get().assistantId != null }
+            val assistant = requireNotNull(controller.get().assistantId)
+            assertNotEquals(session, assistant)
             QuickAskActivity::class.java.getDeclaredMethod("capture").apply { isAccessible = true }.invoke(controller.get())
             await {
                 QuickAskActivity::class.java.getDeclaredField("capturing\$delegate").let { field ->
                     field.isAccessible = true
                     !(field.get(controller.get()) as androidx.compose.runtime.State<*>).value.let { it as Boolean }
-                } && !owner.composerDrafts[session].importing
+                } && !owner.composerDrafts[assistant].importing
             }
             val message = QuickAskActivity::class.java.getDeclaredField("message\$delegate").apply { isAccessible = true }
             assertEquals(R.string.quick_capture_failed, (message.get(controller.get()) as androidx.compose.runtime.State<*>).value)
             assertEquals(View.VISIBLE, controller.get().window.decorView.visibility)
-            assertTrue(owner.composerDrafts[session].images.isEmpty())
+            assertTrue(owner.composerDrafts[assistant].images.isEmpty())
         } finally { controller.pause().stop().destroy() }
     }
 
@@ -434,6 +440,7 @@ class QuickEntryActivityTest {
             val navigation = requireNotNull(shadowOf(quick.get()).nextStartedActivity)
             assertEquals(QuickEntryContract.ACTION_FULL_CHAT, navigation.action)
             assertEquals(0, navigation.flags and Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            assertEquals(0, navigation.flags and Intent.FLAG_ACTIVITY_NEW_TASK)
             assertFalse("The failed share remains below full chat", quick.get().isFinishing)
             assertEquals(R.string.quick_share_invalid, entryMessage(quick.get()))
             assertEquals(original, store.composerDrafts.read(session).text)
@@ -549,7 +556,10 @@ class QuickEntryActivityTest {
         val controller = Robolectric.buildActivity(QuickAskActivity::class.java, Intent(Intent.ACTION_ASSIST)).setup()
         val capture = QuickAskActivity::class.java.getDeclaredMethod("capture").apply { isAccessible = true }
         try {
-            val draft = owner.composerDrafts[session]
+            await { controller.get().assistantId != null }
+            val assistant = requireNotNull(controller.get().assistantId)
+            assertNotEquals(session, assistant)
+            val draft = owner.composerDrafts[assistant]
             draft.edit("keep text")
             capture.invoke(controller.get())
             await { entered.isCompleted }
@@ -559,9 +569,9 @@ class QuickEntryActivityTest {
             release.complete(Unit)
             await { !draft.importing }
             assertEquals(picked, draft.images.map { it.localId })
-            assertEquals(picked, store.composerDrafts.read(session).images.map { it.id })
+            assertEquals(picked, store.composerDrafts.read(assistant).images.map { it.id })
             assertEquals("keep text", draft.input)
-            assertEquals("keep text", store.composerDrafts.read(session).text)
+            assertEquals("keep text", store.composerDrafts.read(assistant).text)
             assertEquals(R.string.quick_capture_failed, entryMessage(controller.get()))
             assertEquals(View.VISIBLE, controller.get().window.decorView.visibility)
             // Removing one image allows a new capture without losing the other picker results.
@@ -570,7 +580,7 @@ class QuickEntryActivityTest {
             await { !draft.importing }
             assertEquals(4, draft.images.size)
             assertEquals(picked.take(3), draft.images.take(3).map { it.localId })
-            assertEquals(draft.images.map { it.localId }, store.composerDrafts.read(session).images.map { it.id })
+            assertEquals(draft.images.map { it.localId }, store.composerDrafts.read(assistant).images.map { it.id })
             assertNull(entryMessage(controller.get()))
         } finally { release.complete(Unit); controller.pause().stop().destroy() }
     }

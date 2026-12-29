@@ -12,6 +12,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+// An unopened assistant must not inherit messages, approvals or busy state from the main chat.
+internal fun ChatState.forAssistant(id: String): ChatState =
+    if (sessionId == id) this else ChatState(sessionId = id, loading = false)
+
 @Composable
 internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resumed: Boolean = true,
     quick: io.github.bytejuno.thetacore.entry.QuickEntryControls? = null,
@@ -24,7 +28,8 @@ internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resum
     val context = LocalContext.current
     val owner = remember(host) { host.chat }
     val launchTask = rememberChatTaskLauncher(host)
-    val state by owner.state.collectAsState()
+    val current by owner.state.collectAsState()
+    val state = quick?.assistantId?.let(current::forAssistant) ?: current
     val composer = drafts[state.sessionId]
     AutoSaveChatDraft(drafts, state.sessionId, composer)
     var pickerSession by rememberSaveable { mutableStateOf<String?>(null) }
@@ -108,7 +113,7 @@ internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resum
             }
         }
     }
-    LaunchedEffect(owner) { owner.open() }
+    LaunchedEffect(owner, quick?.assistantId) { if (quick?.assistantId == null) owner.open() }
     var wasResumed by remember { mutableStateOf(resumed) }
     LaunchedEffect(drafts, resumed) {
         if (resumed && !wasResumed) {

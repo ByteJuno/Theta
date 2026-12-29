@@ -1,6 +1,11 @@
 <resources>
-    <string name="quick_dock_screen">截屏</string>
     <string name="quick_dock_hint">想问 Theta 什么？</string>
     <string name="quick_dock_attached">想了解附件里的什么内容？</string>
     <string name="quick_dock_follow_up">继续追问…</string>
+    <string name="quick_dock_summary">总结屏幕</string>
+    <string name="quick_dock_explain">解释页面</string>
+    <string name="quick_dock_extract">提取重点</string>
+    <string name="quick_dock_explain_prompt">请解释所附截图中这个页面的用途和主要操作。</string>
+    <string name="quick_dock_extract_prompt">请从所附截图中提取关键信息，分点列出。</string>
+    <string name="quick_dock_dismiss">收起助手</string>
 </resources>

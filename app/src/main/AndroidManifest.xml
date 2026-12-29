@@ -157,6 +157,7 @@
             </intent-filter>
         </activity>
         <activity android:name=".entry.QuickAskActivity" android:exported="false"
+            android:taskAffinity="${applicationId}.assistant" android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.ThetaCore.QuickAsk" android:excludeFromRecents="true"
             android:label="@string/quick_label" />
         <activity-alias android:name=".entry.ShareActivity" android:targetActivity=".entry.QuickAskActivity"

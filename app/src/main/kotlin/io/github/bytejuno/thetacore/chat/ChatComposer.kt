@@ -19,6 +19,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
@@ -91,6 +93,7 @@ internal fun ChatComposerContent(
     openModel: (() -> Unit)? = null,
     quickScreenAction: (@Composable () -> Unit)? = null,
     quickHint: String? = null,
+    quickFocus: FocusRequester? = null,
 ) {
     val strings = uiStrings()
     val tokens = io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens.current
@@ -115,21 +118,6 @@ internal fun ChatComposerContent(
         }
     }
 
-    val activeRef = snapshot.models.catalog.bindings.activeChatModelRef
-    val activeProvider = snapshot.models.catalog.providers.firstOrNull { it.connection.providerId == activeRef?.providerId }
-    val activeModel = snapshot.models.catalog.availableChatModel()
-    val reasoningChoices = remember(activeProvider?.connection?.protocol, activeModel?.modelId, activeModel?.reasoningLevels, activeModel?.parameters?.reasoningLevel) {
-        if (activeProvider == null || activeModel == null) {
-            emptyList()
-        } else {
-            availableReasoningChoices(
-                protocol = activeProvider.connection.protocol,
-                modelId = activeModel.modelId,
-                configured = activeModel.reasoningLevels,
-                currentLevel = activeModel.parameters.reasoningLevel,
-            )
-        }
-    }
     val showPendingBar = state.pending && !state.active && state.records.values.none { it.pending != null }
     val showUnattendedBar = !showPendingBar && !state.active && state.recovery?.identity?.unattended == true
 
@@ -369,7 +357,7 @@ internal fun ChatComposerContent(
     Column(
         Modifier
             .onGloballyPositioned { composerTopInWindowPx.intValue = it.positionInWindow().y.roundToInt() }
-            .padding(horizontal = 10.dp, vertical = if (compact) 4.dp else 8.dp),
+            .padding(horizontal = if (quickFocus != null) 5.dp else 10.dp, vertical = if (compact) 4.dp else 8.dp),
     ) {
             if (!compact && state.chatGoal != null &&
                 (state.chatGoal.phase != io.github.bytejuno.thetacore.agent.run.GoalPhase.COMPLETED || LocalOpenInspector.current == null)
@@ -573,34 +561,53 @@ internal fun ChatComposerContent(
                 }
             }
             // Keep the editor mounted when IME insets switch between compact and full layouts.
-            Column(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth()) input@{
                 val inputStyle = MaterialTheme.typography.bodyLarge.copy(
                     lineHeight = 22.sp,
                     lineHeightStyle = EditorialLineHeightStyle,
                 )
-                key(state.sessionId) {
-                    BasicTextField(
-                        value = draft.text,
-                        onValueChange = actions.edit,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp),
-                        enabled = edit,
-                        cursorBrush = SolidColor(colors.primary),
-                        textStyle = inputStyle.copy(color = colors.onSurface),
-                        minLines = 1,
-                        maxLines = if (compact) 2 else 6,
-                        decorationBox = { innerTextField ->
-                            Box(Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
-                                contentAlignment = Alignment.TopStart) {
-                                if (draft.text.isEmpty()) Text(
-                                    if (state.active && edit) strings.get(R.string.chat_running_hint)
-                                    else quickHint ?: strings.get(if (tokens.hyper) R.string.reading_input_hint else R.string.chat_message),
-                                    style = inputStyle, color = colors.onSurfaceVariant,
-                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                innerTextField()
-                            }
-                        },
-                    )
+                val editor: @Composable (Modifier) -> Unit = { modifier ->
+                    key(state.sessionId) {
+                        BasicTextField(
+                            value = draft.text,
+                            onValueChange = actions.edit,
+                            modifier = modifier.heightIn(min = 36.dp),
+                            enabled = edit,
+                            cursorBrush = SolidColor(colors.primary),
+                            textStyle = inputStyle.copy(color = colors.onSurface),
+                            minLines = 1,
+                            maxLines = if (quickFocus != null) 4 else if (compact) 2 else 6,
+                            decorationBox = { innerTextField ->
+                                Box(Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
+                                    contentAlignment = if (quickFocus == null) Alignment.TopStart else Alignment.CenterStart) {
+                                    if (draft.text.isEmpty()) Text(
+                                        if (state.active && edit) strings.get(R.string.chat_running_hint)
+                                        else quickHint ?: strings.get(if (tokens.hyper) R.string.reading_input_hint else R.string.chat_message),
+                                        style = inputStyle, color = colors.onSurfaceVariant,
+                                        maxLines = if (quickFocus == null) 2 else 1, overflow = TextOverflow.Ellipsis)
+                                    innerTextField()
+                                }
+                            },
+                        )
+                    }
                 }
+                val voicePref = io.github.bytejuno.thetacore.voice.voicePreference(io.github.bytejuno.thetacore.voice.voiceStore())
+                val showVoice = voicePref?.enabled != false || dictation.listening
+                val microphone: @Composable () -> Unit = {
+                    key(dictation) { io.github.bytejuno.thetacore.voice.MicrophoneButton(dictation, edit && state.sessionId != null) }
+                }
+                if (quickFocus != null) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        attachmentControl()
+                        quickScreenAction?.invoke()
+                        editor(Modifier.weight(1f).focusRequester(quickFocus))
+                        if (showVoice && !stop && (dictation.listening || (draft.text.isBlank() &&
+                                draft.images.isEmpty() && draft.documents.isEmpty()))) microphone()
+                        else sendControl()
+                    }
+                    return@input
+                }
+                editor(Modifier.fillMaxWidth())
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 4.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -612,7 +619,6 @@ internal fun ChatComposerContent(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         attachmentControl()
-                        quickScreenAction?.invoke()
                         if (layered && snapshot.slashCommands.isNotEmpty()) {
                             val prefix = strings.get(R.string.chat_shell_command_prefix)
                             ThetaAccessoryButton(
@@ -627,15 +633,7 @@ internal fun ChatComposerContent(
                                 Icon(painterResource(R.drawable.ic_chat_slash), strings.get(R.string.chat_shell_commands), Modifier.size(20.dp))
                             }
                         }
-                        if (reasoningChoices.size > 1) {
-                            ChatThinkingEffortChip(
-                                currentLevel = activeModel?.parameters?.reasoningLevel,
-                                choices = reasoningChoices,
-                                enabled = !stop && edit && !snapshot.models.saving,
-                                onSelect = actions.selectReasoningLevel,
-                                aboveBoundaryWindowPx = composerTopInWindowPx.intValue,
-                            )
-                        }
+                        ComposerReasoningControl(snapshot, actions, composerTopInWindowPx.intValue)
                     }
                     val effectiveStats = state.contextStats
                     val window = snapshot.contextWindow
@@ -651,14 +649,40 @@ internal fun ChatComposerContent(
                             canCompact = state.canCompactContext,
                         )
                     }
-                    val voicePref = io.github.bytejuno.thetacore.voice.voicePreference(io.github.bytejuno.thetacore.voice.voiceStore())
-                    if (voicePref?.enabled != false || dictation.listening) {
-                        key(dictation) { io.github.bytejuno.thetacore.voice.MicrophoneButton(dictation, edit && state.sessionId != null) }
-                    }
+                    if (showVoice) microphone()
                     sendControl()
                 }
             }
         }
+}
+
+@Composable
+internal fun ComposerReasoningControl(snapshot: ChatUiSnapshot, actions: ChatUiActions, boundaryPx: Int) {
+    val activeRef = snapshot.models.catalog.bindings.activeChatModelRef
+    val activeProvider = snapshot.models.catalog.providers.firstOrNull { it.connection.providerId == activeRef?.providerId }
+    val activeModel = snapshot.models.catalog.availableChatModel()
+    val reasoningChoices = remember(activeProvider?.connection?.protocol, activeModel?.modelId, activeModel?.reasoningLevels, activeModel?.parameters?.reasoningLevel) {
+        if (activeProvider == null || activeModel == null) {
+            emptyList()
+        } else {
+            availableReasoningChoices(
+                protocol = activeProvider.connection.protocol,
+                modelId = activeModel.modelId,
+                configured = activeModel.reasoningLevels,
+                currentLevel = activeModel.parameters.reasoningLevel,
+            )
+        }
+    }
+    val available = chatComposerAvailability(snapshot.chat, snapshot.models.saving || snapshot.persona.busy, snapshot.draft)
+    if (reasoningChoices.size > 1) {
+        ChatThinkingEffortChip(
+            currentLevel = activeModel?.parameters?.reasoningLevel,
+            choices = reasoningChoices,
+            enabled = !available.stop && available.edit,
+            onSelect = actions.selectReasoningLevel,
+            aboveBoundaryWindowPx = boundaryPx,
+        )
+    }
 }
 
 @Composable

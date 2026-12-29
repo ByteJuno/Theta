@@ -11,6 +11,7 @@ import io.github.bytejuno.thetacore.R
 
 internal interface DictationBackend {
     fun start(partial: (String) -> Unit, finish: (String?, Int?) -> Unit)
+    fun reportLevel(report: (Float) -> Unit) = Unit
     fun stop()
     fun close()
 }
@@ -24,6 +25,8 @@ internal fun appendDictation(draft: String, result: String): String {
 internal class Dictation(private val create: () -> DictationBackend, private val append: (String) -> Unit) {
     private var backend: DictationBackend? = null
     var listening by mutableStateOf(false)
+        private set
+    var speechLevel by mutableFloatStateOf(0f)
         private set
     var preview by mutableStateOf("")
         private set
@@ -46,6 +49,7 @@ internal class Dictation(private val create: () -> DictationBackend, private val
             backend = current
             listening = true
             holding = hold
+            current.reportLevel { if (backend === current) speechLevel = it }
             current.start({ if (backend === current) preview = it }) finished@{ result, failure ->
                 if (backend === current) {
                     if (holding && failure == null && !result.isNullOrBlank()) {
@@ -91,12 +95,15 @@ internal class Dictation(private val create: () -> DictationBackend, private val
         processing = false
         pending = null
         listening = false
+        speechLevel = 0f
         preview = ""
         previous?.close()
     }
 }
 
 internal class SystemDictation(context: Context) : DictationBackend {
+    private var level: ((Float) -> Unit)? = null
+    override fun reportLevel(report: (Float) -> Unit) { level = report }
     private val recognizer = checkNotNull(externalRecognizer(context))
     override fun start(partial: (String) -> Unit, finish: (String?, Int?) -> Unit) {
         fun first(bundle: Bundle?) = bundle?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
@@ -113,7 +120,9 @@ internal class SystemDictation(context: Context) : DictationBackend {
             })
             override fun onReadyForSpeech(params: Bundle?) = Unit
             override fun onBeginningOfSpeech() = Unit
-            override fun onRmsChanged(rmsdB: Float) = Unit
+            override fun onRmsChanged(rmsdB: Float) {
+                if (rmsdB.isFinite()) level?.invoke((rmsdB / 10f).coerceIn(0f, 1f))
+            }
             override fun onBufferReceived(buffer: ByteArray?) = Unit
             override fun onEndOfSpeech() = Unit
             override fun onEvent(eventType: Int, params: Bundle?) = Unit

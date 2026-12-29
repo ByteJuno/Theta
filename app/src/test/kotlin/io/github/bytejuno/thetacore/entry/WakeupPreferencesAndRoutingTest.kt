@@ -9,7 +9,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -63,6 +62,29 @@ class WakeupPreferencesAndRoutingTest {
         }
     }
 
+    @Test fun plainWakeupsHonorTheSameDestinationButSharesAndScreenActionsAlwaysReview() {
+        val app = RuntimeEnvironment.getApplication()
+        val store = WakeupPreferences.inDirectory(app.noBackupFilesDir)
+        val original = store.read()
+        try {
+            store.save(WakeupPreference(WakeupDestination.FULL_CHAT, autoStartVoice = true))
+            val launch = QuickEntryContract.shortcutIntent(app)
+            assertTrue(QuickEntryContract.followsWakeupDestination(launch))
+            assertTrue(QuickEntryContract.followsWakeupDestination(QuickEntryContract.internalIntent(app)))
+            assertFalse(QuickEntryContract.followsWakeupDestination(QuickEntryContract.shortcutIntent(app, "explain")))
+            assertFalse(QuickEntryContract.followsWakeupDestination(QuickEntryContract.shortcutIntent(app, attachScreenshot = true)))
+            assertFalse(QuickEntryContract.followsWakeupDestination(Intent(Intent.ACTION_SEND)))
+            val controller = Robolectric.buildActivity(QuickAskActivity::class.java, launch).create()
+            try {
+                val activity = controller.get()
+                assertTrue(activity.isFinishing)
+                val forwarded = shadowOf(activity).nextStartedActivity
+                assertEquals(QuickEntryContract.ACTION_FULL_CHAT, forwarded.action)
+                assertNull(QuickEntryContract.extractWakeupRequest(forwarded, 1))
+            } finally { controller.destroy() }
+        } finally { store.save(original) }
+    }
+
     @Test fun assistRoutesToFullChatWithForwardedExtrasWhenConfigured() {
         val app = RuntimeEnvironment.getApplication()
         val store = WakeupPreferences.inDirectory(app.noBackupFilesDir)
@@ -110,9 +132,10 @@ class WakeupPreferencesAndRoutingTest {
         }
     }
 
-    @Test fun voiceSettingsExposesAndPersistsWakeupControls() {
+    @Test fun voiceSettingsUpdatesDictationWithoutDuplicatingOrChangingTheDestination() {
         val dir = Files.createTempDirectory("wakeup-settings-ui").toFile()
         val store = WakeupPreferencesStore(dir)
+        store.save(WakeupPreference(WakeupDestination.FULL_CHAT))
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {
             val activity = controller.get()
@@ -133,14 +156,14 @@ class WakeupPreferencesAndRoutingTest {
             })
             compose.waitForIdle()
             compose.onNodeWithText(activity.getString(R.string.wakeup_settings_section)).performScrollTo().assertExists()
-            compose.onNodeWithText(activity.getString(R.string.wakeup_destination_quick_ask)).performScrollTo().assertIsSelected()
+            compose.onNodeWithText(activity.getString(R.string.wakeup_destination_title)).assertDoesNotExist()
+            compose.onNodeWithText(activity.getString(R.string.wakeup_destination_quick_ask)).assertDoesNotExist()
+            compose.onNodeWithText(activity.getString(R.string.wakeup_destination_full_chat)).assertDoesNotExist()
             compose.onNodeWithText(activity.getString(R.string.wakeup_auto_voice_title)).performScrollTo().assertIsOff()
 
-            compose.onNodeWithText(activity.getString(R.string.wakeup_destination_full_chat)).performScrollTo().performClick()
             compose.onNodeWithText(activity.getString(R.string.wakeup_auto_voice_title)).performScrollTo().performClick()
             compose.waitForIdle()
 
-            compose.onNodeWithText(activity.getString(R.string.wakeup_destination_full_chat)).assertIsSelected()
             compose.onNodeWithText(activity.getString(R.string.wakeup_auto_voice_title)).assertIsOn()
             assertEquals(WakeupPreference(WakeupDestination.FULL_CHAT, true), WakeupPreferencesStore(dir).read())
         } finally {
