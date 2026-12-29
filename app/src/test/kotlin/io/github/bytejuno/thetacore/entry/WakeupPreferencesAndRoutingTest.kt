@@ -7,6 +7,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
@@ -134,6 +135,7 @@ class WakeupPreferencesAndRoutingTest {
             compose.waitForIdle()
             compose.onNodeWithText(activity.getString(R.string.wakeup_settings_section)).performScrollTo().assertExists()
             compose.onNodeWithText(activity.getString(R.string.wakeup_destination_quick_ask)).performScrollTo().assertIsSelected()
+            compose.onNodeWithText(activity.getString(R.string.wakeup_destination_quick_ask_desc)).performScrollTo().assertIsDisplayed()
             compose.onNodeWithText(activity.getString(R.string.wakeup_auto_voice_title)).performScrollTo().assertIsOff()
 
             compose.onNodeWithText(activity.getString(R.string.wakeup_destination_full_chat)).performScrollTo().performClick()

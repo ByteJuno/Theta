@@ -19,11 +19,11 @@
     <string name="market_hook_install_action">申请作用域并安装</string>
     <string name="market_hook_framework_required">未连接到 LSPosed 框架。请先在 LSPosed 管理器中启用 Theta 模块后再试。</string>
     <string name="wakeup_settings_section">助手唤醒</string>
-    <string name="wakeup_destination_title">唤醒后打开界面</string>
+    <string name="wakeup_destination_title">唤醒后显示</string>
     <string name="wakeup_destination_quick_ask">助手唤醒页</string>
-    <string name="wakeup_destination_quick_ask_desc">保留当前页面，在底部输入问题或选择屏幕操作。</string>
-    <string name="wakeup_destination_full_chat">完整聊天页面</string>
-    <string name="wakeup_destination_full_chat_desc">直接打开 Theta 主聊天界面。</string>
+    <string name="wakeup_destination_quick_ask_desc">保留当前应用，在屏幕底部输入或说出问题。回复会显示在输入栏上方。</string>
+    <string name="wakeup_destination_full_chat">完整对话</string>
+    <string name="wakeup_destination_full_chat_desc">打开 Theta，查看聊天记录并继续对话。</string>
     <string name="wakeup_auto_voice_title">唤醒后自动开始语音听写</string>
     <string name="wakeup_auto_voice_desc">通过 ACTION_ASSIST 唤醒且已授予麦克风权限时自动开始语音输入；未授权则静默回退到文字输入。</string>
     <string name="status_hook_quarantine_reset">已重置 %1$s 的隔离标记。请重启目标进程或手机以重新尝试加载。</string>

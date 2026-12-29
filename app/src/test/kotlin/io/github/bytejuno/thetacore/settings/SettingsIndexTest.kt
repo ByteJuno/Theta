@@ -26,6 +26,17 @@ class SettingsIndexTest {
         assertEquals(listOf(SettingsDestination.SKILLS), matches("技能管理"))
     }
 
+    @Test fun bothWakeSettingsAreSearchableIncludingPreviousShortcutNames() {
+        for (term in listOf("助手唤醒页", "assistant screen")) {
+            val results = matches(term)
+            assertTrue(SettingsDestination.VOICE in results)
+            assertTrue(SettingsDestination.FLOATING_PROGRESS in results)
+        }
+        for (term in listOf("快捷小窗", "小窗模型", "助手模型", "quick window", "屏幕建议")) {
+            assertEquals(listOf(SettingsDestination.FLOATING_PROGRESS), matches(term))
+        }
+    }
+
     @Test fun everyDirectDestinationAppearsOnce() {
         val all = matches("  ")
         assertEquals(all.distinct(), all)

@@ -19,11 +19,11 @@
     <string name="market_hook_install_action">Request scope &amp; install</string>
     <string name="market_hook_framework_required">LSPosed framework is not connected. Enable Theta in LSPosed Manager, then try again.</string>
     <string name="wakeup_settings_section">Assistant wakeup</string>
-    <string name="wakeup_destination_title">Wakeup interface</string>
+    <string name="wakeup_destination_title">When the assistant opens</string>
     <string name="wakeup_destination_quick_ask">Assistant screen</string>
-    <string name="wakeup_destination_quick_ask_desc">Ask a question or choose a screen action over the current app.</string>
-    <string name="wakeup_destination_full_chat">Full chat screen</string>
-    <string name="wakeup_destination_full_chat_desc">Open the main Theta chat window directly.</string>
+    <string name="wakeup_destination_quick_ask_desc">Type or speak over the current app. Replies appear above the input bar.</string>
+    <string name="wakeup_destination_full_chat">Full chat</string>
+    <string name="wakeup_destination_full_chat_desc">Open Theta to browse your history and continue the conversation.</string>
     <string name="wakeup_auto_voice_title">Auto-start voice dictation on wakeup</string>
     <string name="wakeup_auto_voice_desc">Start speech input automatically when woken via ACTION_ASSIST if microphone permission is granted; otherwise fall back to text input.</string>
     <string name="status_hook_quarantine_reset">Cleared quarantine marker for %1$s. Restart the target process or reboot to retry loading.</string>

@@ -142,12 +142,35 @@ class QuickModelSettingsTest {
             settle()
             text("Opacity 65%").assertExists()
             text("Small").performScrollTo().performClick()
-            text("Quick ask").performScrollTo().assertIsSelected()
+            text("Wake assistant").performScrollTo().assertIsSelected()
             text("Start workflow").assertIsNotEnabled()
             text("Save").assertIsDisplayed()
             capture("ball-compact", true)
             text("Cancel").performClick()
             assertTrue(dismissed)
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun wakeSettingsExplainTheScreenAndOnlyLaunchOnTap() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            var launches = 0
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                ThetaTheme(systemDark = false) {
+                    SettingsPage(activity.getString(R.string.floating_progress_title), {}) {
+                        AssistantWakeSettings { launches++ }
+                    }
+                }
+            } })
+            settle()
+            text("助手入口").assertIsDisplayed()
+            text(activity.getString(R.string.quick_open_hint)).assertIsDisplayed()
+            text(activity.getString(R.string.quick_open_permission)).assertIsDisplayed()
+            capture("wake-settings")
+            assertEquals(0, launches)
+            text("打开助手唤醒页").performClick()
+            assertEquals(1, launches)
         } finally { controller.pause().stop().destroy() }
     }
 

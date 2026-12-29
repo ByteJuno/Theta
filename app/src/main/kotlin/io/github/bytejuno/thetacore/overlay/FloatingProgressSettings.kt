@@ -184,19 +184,27 @@ private fun QuickBallSettings(host: ThetaApplication) {
     val ball = host.quickFloatingBall
     val enabled by ball.enabled.collectAsState()
     var failed by remember { mutableStateOf(false) }
-    SettingsSectionTitle(strings.get(R.string.quick_assistant_entry))
+    AssistantWakeSettings {
+        failed = runCatching { host.startActivity(QuickEntryContract.shortcutIntent(host)) }.isFailure
+    }
+    if (failed) Text(strings.get(R.string.chat_operation_failed), color = MaterialTheme.colorScheme.error)
     SettingsCard {
         SettingsSwitchRow(strings.get(R.string.quick_ball_title), enabled, ball::setEnabled,
             strings.get(R.string.quick_ball_description))
         SettingsCardDivider()
-        SettingsLink(strings.get(R.string.quick_open), strings.get(R.string.quick_open_hint)) {
-            failed = runCatching { host.startActivity(QuickEntryContract.shortcutIntent(host)) }.isFailure
-        }
-        SettingsCardDivider()
         BallOptionsLink(ball, remember(host) { QuickWorkflowPresets(host) })
     }
-    if (failed) Text(strings.get(R.string.chat_operation_failed), color = MaterialTheme.colorScheme.error)
     if (enabled) SettingsHintText(strings.get(R.string.quick_ball_recovery))
+}
+
+@Composable
+internal fun AssistantWakeSettings(open: () -> Unit) {
+    val strings = uiStrings()
+    SettingsSectionTitle(strings.get(R.string.quick_assistant_entry))
+    SettingsCard {
+        SettingsLink(strings.get(R.string.quick_open), strings.get(R.string.quick_open_hint), onClick = open)
+    }
+    SettingsHintText(strings.get(R.string.quick_open_permission))
 }
 
 @Composable

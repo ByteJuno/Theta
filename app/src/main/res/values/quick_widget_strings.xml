@@ -1,7 +1,7 @@
 <resources>
     <string name="quick_widget_title">Theta shortcuts</string>
     <string name="quick_widget_description">Ask Theta, attach a screenshot, or start a favorite workflow.</string>
-    <string name="quick_widget_ask">Quick ask</string>
+    <string name="quick_widget_ask">Wake assistant</string>
     <string name="quick_widget_capture">Ask with screenshot</string>
     <string name="quick_widget_screen">Screenshot</string>
     <string name="quick_widget_extra">Large widget</string>
@@ -16,8 +16,8 @@
     <string name="quick_ball_collapse">Collapse shortcuts</string>
     <string name="quick_ball_hide">Hide floating ball</string>
     <string name="quick_ball_permission">Allow Theta to display over other apps to show the floating ball. Accessibility access alone does not enable it.</string>
-    <string name="quick_ball_recovery">Hidden during recovery mode, screenshots, quick ask, and floating task progress. Enable again here after hiding it.</string>
-    <string name="quick_ball_launch_failed">Could not open quick ask. Please open Theta and try again.</string>
+    <string name="quick_ball_recovery">The ball hides during recovery and screenshots, and while the assistant screen or floating task progress is visible.</string>
+    <string name="quick_ball_launch_failed">Could not open the assistant screen. Please open Theta and try again.</string>
     <string name="quick_workflow_title">Favorite workflows</string>
     <string name="quick_workflow_hint">Save up to 8 workflows. The pinned one appears in the widget and floating ball. Choose another from its menu to show it on taller widgets.</string>
     <string name="quick_workflow_add">Add workflow</string>
