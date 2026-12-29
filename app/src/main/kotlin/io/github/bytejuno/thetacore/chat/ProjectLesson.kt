@@ -7,6 +7,11 @@ import io.github.bytejuno.thetacore.agent.ledger.normalizedProjectInstructions
 internal const val LESSON_LIMIT = 500
 internal typealias SaveLesson = suspend (String, SessionGroup, String) -> Boolean
 
+internal fun lessonLength(raw: String): Int {
+    val text = raw.replace("\r\n", "\n").trim()
+    return text.codePointCount(0, text.length)
+}
+
 internal fun ChatState.lessonTarget(): SessionGroup? = currentGroup?.takeIf {
     sessionId != null && !loading && !active && !pending && !compacting && !showingOlder &&
         character == null && archivedTask == null && recovery == null && interruptedGoal == null

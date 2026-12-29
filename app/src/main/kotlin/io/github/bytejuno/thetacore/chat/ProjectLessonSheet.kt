@@ -23,7 +23,7 @@ internal fun ProjectLessonSheet(session: String, group: SessionGroup, source: St
     val original = remember(session, group.id) { group }
     // Never silently truncate long replies or persist unreviewed text in saved instance state.
     val capacity = remember(original) { original.lessonCapacity() }
-    val long = remember(source, capacity) { source.length > capacity * 2 || source.codePointCount(0, source.length) > capacity }
+    val long = remember(source, capacity) { source.length > LESSON_LIMIT * 2 || lessonLength(source) > capacity }
     var note by remember(session, original, source) { mutableStateOf(if (long) String() else source) }
     var saving by remember { mutableStateOf(false) }
     var conflict by remember { mutableStateOf(false) }
@@ -49,8 +49,7 @@ internal fun ProjectLessonSheet(session: String, group: SessionGroup, source: St
                     ThetaTextField(note, { if (it.length <= LESSON_LIMIT * 2) { note = it; failed = false } },
                         Modifier.fillMaxWidth(), enabled = !saving, minLines = 3, maxLines = 7,
                         label = { Text(strings.get(R.string.lesson_label, capacity)) })
-                    val trimmed = note.replace("\r\n", "\n").trim()
-                    Text(strings.get(R.string.project_count, trimmed.codePointCount(0, trimmed.length), capacity),
+                    Text(strings.get(R.string.project_count, lessonLength(note), capacity),
                         Modifier.align(androidx.compose.ui.Alignment.End), style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

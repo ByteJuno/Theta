@@ -35,6 +35,7 @@ class ProjectLessonTest {
     }
 
     @Test fun projectCapacityIncludesTheSeparatorAndCountsCodePoints() {
+        assertEquals(3, lessonLength(" 😀\r\n好 "))
         assertEquals(500, group.copy(instructions = "").lessonCapacity())
         val near = group.copy(instructions = "😀".repeat(3996))
         assertEquals(2, near.lessonCapacity())
