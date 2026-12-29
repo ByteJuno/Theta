@@ -367,6 +367,7 @@ internal class PluginManager(context: Context,
                 io.github.bytejuno.thetacore.plugin.tools.HostImageGenerationTool(
                     attachments = attachments,
                     generateWithOptions = imageClient::generate,
+                    normalizeGenerated = { io.github.bytejuno.thetacore.chat.normalizeGeneratedImage(it) },
                     defaultOptions = { io.github.bytejuno.thetacore.provider.ImageGenerationPreferenceStore(app).read().toOptions() },
                     readReference = { env, ref ->
                         if (ref.startsWith("private:")) {

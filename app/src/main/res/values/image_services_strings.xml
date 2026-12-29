@@ -1,0 +1,8 @@
+<resources>
+    <string name="image_generate_only">Generation only</string>
+    <string name="image_can_edit">Generate or edit · up to %1$d reference images</string>
+    <string name="image_quality_tiers">Quality %1$s</string>
+    <string name="image_output_bound">Unsupported defaults use Auto. Large results are scaled to fit the private chat storage limit of 4 megapixels and 8 MiB.</string>
+    <string name="image_tier_separator">" / "</string>
+    <string name="image_service_detail">%1$s · %2$s · %3$s</string>
+</resources>

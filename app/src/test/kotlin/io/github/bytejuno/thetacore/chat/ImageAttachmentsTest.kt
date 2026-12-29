@@ -17,6 +17,18 @@ import io.github.bytejuno.thetacore.plugin.AndroidAgentStore
 import org.junit.After
 
 class ImageAttachmentsTest {
+    @Test fun largeGeneratedOutputsScaleBeforeDecodeWithoutChangingUploadLimits() {
+        assertEquals(1024 to 1024, generatedImageSize(1024, 1024))
+        assertEquals(2048 to 2048, generatedImageSize(4096, 4096))
+        for ((w, h) in listOf(2816 to 1584, 5504 to 3040, 3520 to 4704)) {
+            val (width, height) = generatedImageSize(w, h)
+            assertTrue(io.github.bytejuno.thetacore.agent.provider.openai.ImageLimits.validDimensions(width, height))
+            assertEquals(w.toDouble() / h, width.toDouble() / height, 0.002)
+        }
+        assertThrows(IllegalArgumentException::class.java) { generatedImageSize(0, 100) }
+        assertThrows(IllegalArgumentException::class.java) { generatedImageSize(6000, 6000) }
+    }
+
     @get:Rule val temp = TemporaryFolder()
     private val owners = mutableListOf<AndroidAgentStore>()
     private fun open(root: java.io.File, fault: (SqliteWriteStage) -> Unit = {}) =
