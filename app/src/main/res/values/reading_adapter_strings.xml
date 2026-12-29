@@ -1,0 +1,5 @@
+<resources>
+    <string name="reading_deepseek">DeepSeek</string>
+    <string name="reading_doubao">Doubao 2.0</string>
+    <string name="reading_doubao3">Doubao 3.0</string>
+</resources>

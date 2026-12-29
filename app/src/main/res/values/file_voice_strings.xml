@@ -1,0 +1,20 @@
+<resources>
+    <string name="file_voice_choose">Transcribe audio</string>
+    <string name="file_voice_review">Review before inserting</string>
+    <string name="file_voice_review_hint">Edit or optionally proofread dictation before adding it to your draft.</string>
+    <string name="file_voice_limit">Choose up to 15 minutes and 64 MB of audio.</string>
+    <string name="file_voice_format">Cannot read this recording. Choose a mono or stereo audio file supported by Android.</string>
+    <string name="file_voice_setup">First save a file recognition profile in Voice settings. Choose OpenAI compatible, Qwen Flash, MiMo or DeepSeek.</string>
+    <string name="file_voice_hint">Decoded on this device. Confirm to upload the audio to the service below in one-minute parts. Charges may apply. Cancel stops future uploads.</string>
+    <string name="file_voice_parts">Audio parts to upload · %1$d</string>
+    <string name="file_voice_upload">Upload and transcribe</string>
+    <string name="file_voice_decoding">Reading audio on device…</string>
+    <string name="file_voice_progress">Transcribing %1$d of %2$d…</string>
+    <string name="file_voice_preview">Review transcript</string>
+    <string name="file_voice_proofread">Proofread with model</string>
+    <string name="file_voice_proofread_hint">Proofreading sends only this text to the default chat model. Up to 4,000 characters. Charges may apply.</string>
+    <string name="file_voice_checking">Proofreading…</string>
+    <string name="file_voice_correction_failed">Could not verify the correction. Text left unchanged.</string>
+    <string name="file_voice_insert">Add to draft</string>
+    <string name="file_voice_restore">Restore original</string>
+</resources>

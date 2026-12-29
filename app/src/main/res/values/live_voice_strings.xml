@@ -1,0 +1,10 @@
+<resources>
+    <string name="live_qwen">Qwen realtime</string>
+    <string name="live_doubao">Doubao realtime</string>
+    <string name="live_resource">ASR resource ID</string>
+    <string name="live_voice_hint">Microphone audio streams to this service as you speak. Use the HTTPS service root. Release to finish, slide to discard the text. Previously streamed audio cannot be recalled.</string>
+    <string name="live_deepseek">DeepSeek ASR</string>
+    <string name="live_deepseek_hint">Language is detected automatically. The complete WAV is uploaded after recording.</string>
+    <string name="live_silence">Stop after a pause</string>
+    <string name="live_silence_hint">Finish after about 1.5 seconds of silence following speech. Text goes to the draft. When holding, slide up to discard.</string>
+</resources>

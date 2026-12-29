@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <voice-interaction-service
     xmlns:android="http://schemas.android.com/apk/res/android"
+    android:recognitionService="io.github.bytejuno.thetacore.voice.ThetaRecognitionService"
     android:sessionService="io.github.bytejuno.thetacore.entry.ThetaVoiceInteractionSessionService"
     android:supportsAssist="true"
     android:supportsLaunchVoiceAssistFromKeyguard="true"

@@ -1,0 +1,9 @@
+<resources>
+    <string name="browser_dialog_alert">Web page message</string>
+    <string name="browser_dialog_confirm">The website asks for confirmation</string>
+    <string name="browser_dialog_prompt">The website requests input</string>
+    <string name="browser_dialog_site">From %1$s</string>
+    <string name="browser_dialog_unknown">Unknown site</string>
+    <string name="browser_dialog_confirm_action">Confirm</string>
+    <string name="browser_dialog_warning">The page will receive your response. Do not enter passwords or verification codes.</string>
+</resources>

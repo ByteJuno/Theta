@@ -47,11 +47,24 @@ internal fun defaultReadingConfig(engine: VoiceEngineMode): OpenAiVoiceConfig = 
         ttsModel = "speech-2.8-hd", ttsVoice = "Chinese (Mandarin)_Lyrical_Voice")
     VoiceEngineMode.GEMINI -> OpenAiVoiceConfig(ttsEngine = engine,
         baseUrl = "https://generativelanguage.googleapis.com/v1beta", ttsModel = "gemini-3.8-flash-tts", ttsVoice = "Kore")
+    VoiceEngineMode.QWEN_FLASH -> OpenAiVoiceConfig(ttsEngine = engine,
+        baseUrl = "https://dashscope.aliyuncs.com/api/v1", ttsModel = "qwen3-tts-flash", ttsVoice = "Cherry")
+    VoiceEngineMode.MIMO -> OpenAiVoiceConfig(ttsEngine = engine,
+        baseUrl = "https://api.xiaomimimo.com/v1", ttsModel = "mimo-v2.5-tts", ttsVoice = "mimo_default")
+    VoiceEngineMode.DOUBAO_TTS -> OpenAiVoiceConfig(ttsEngine = engine,
+        baseUrl = "https://openspeech.bytedance.com/api/v3", ttsModel = "seed-tts-2.0", ttsVoice = "zh_female_vv_uranus_bigtts")
+    VoiceEngineMode.DOUBAO_TTS_V3 -> OpenAiVoiceConfig(ttsEngine = engine,
+        baseUrl = "https://voice.cn-beijing.volces.com/api/v3", ttsModel = "doubao-seed-tts-3.0",
+        ttsVoice = "multi_female_tuanzi_v3_uranus_bigtts")
+    VoiceEngineMode.DEEPSEEK -> OpenAiVoiceConfig(ttsEngine = engine,
+        baseUrl = "https://api.deepseek.com/v1", ttsModel = "DeepSeek", ttsVoice = "stella")
     else -> OpenAiVoiceConfig(ttsEngine = engine)
 }
 
 internal fun readingModels(engine: VoiceEngineMode): List<String> = when (engine) {
-    VoiceEngineMode.SYSTEM, VoiceEngineMode.QWEN_FLASH, VoiceEngineMode.MIMO -> emptyList()
+    VoiceEngineMode.SYSTEM, VoiceEngineMode.DEEPSEEK, VoiceEngineMode.DOUBAO_REALTIME, VoiceEngineMode.QWEN_REALTIME -> emptyList()
+    VoiceEngineMode.QWEN_FLASH -> listOf("qwen3-tts-flash", "qwen3-tts-instruct-flash")
+    VoiceEngineMode.MIMO, VoiceEngineMode.DOUBAO_TTS, VoiceEngineMode.DOUBAO_TTS_V3 -> listOf(defaultReadingConfig(engine).ttsModel)
     VoiceEngineMode.OPENAI_COMPATIBLE -> listOf("tts-1", "tts-1-hd", "gpt-4o-mini-tts")
     VoiceEngineMode.MINIMAX -> listOf("speech-2.8-hd", "speech-2.8-turbo")
     VoiceEngineMode.GEMINI -> listOf("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-2.5-flash-preview-tts")
@@ -63,12 +76,21 @@ internal val OpenAiVoiceConfig.legacyGemini: Boolean
 internal val OpenAiVoiceConfig.supportsStyle: Boolean
     get() = when (ttsEngine) {
         VoiceEngineMode.OPENAI_COMPATIBLE -> !ttsModel.trim().startsWith("tts-1")
+        VoiceEngineMode.MIMO -> true
+        VoiceEngineMode.QWEN_FLASH -> ttsModel.trim().startsWith("qwen3-tts-instruct-")
         VoiceEngineMode.GEMINI -> !legacyGemini
         else -> false
     }
 
 internal fun builtInVoices(config: OpenAiVoiceConfig): List<ReadingVoice> = when (config.ttsEngine) {
-    VoiceEngineMode.SYSTEM, VoiceEngineMode.QWEN_FLASH, VoiceEngineMode.MIMO -> emptyList()
+    VoiceEngineMode.SYSTEM, VoiceEngineMode.DOUBAO_REALTIME, VoiceEngineMode.QWEN_REALTIME -> emptyList()
+    VoiceEngineMode.QWEN_FLASH -> listOf("Cherry", "Serena", "Ethan", "Chelsie", "Momo", "Vivian", "Moon", "Maia")
+    VoiceEngineMode.MIMO -> listOf("mimo_default", "冰糖", "茉莉", "苏打", "白桦", "Mia", "Chloe", "Milo", "Dean")
+    VoiceEngineMode.DEEPSEEK -> listOf("stella", "tide")
+    VoiceEngineMode.DOUBAO_TTS -> listOf("zh_female_vv", "zh_female_xiaohe", "zh_male_m191", "zh_male_taocheng",
+        "zh_male_liufei", "zh_female_cancan").map { it + "_uranus_bigtts" }
+    VoiceEngineMode.DOUBAO_TTS_V3 -> listOf("multi_female_tuanzi", "multi_female_xiaohe_taiwan", "multi_male_m191",
+        "multi_male_taocheng", "multi_female_wenroushunv").map { it + "_v3_uranus_bigtts" }
     VoiceEngineMode.GEMINI -> ("Zephyr Puck Charon Kore Fenrir Leda Orus Aoede Callirrhoe Autonoe Enceladus " +
         "Iapetus Umbriel Algieba Despina Erinome Algenib Rasalgethi Laomedeia Achernar Alnilam Schedar " +
         "Gacrux Pulcherrima Achird Zubenelgenubi Vindemiatrix Sadachbia Sadaltager Sulafat").split(' ')

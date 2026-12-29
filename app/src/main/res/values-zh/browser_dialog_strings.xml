@@ -1,0 +1,9 @@
+<resources>
+    <string name="browser_dialog_alert">网页消息</string>
+    <string name="browser_dialog_confirm">网站请求确认</string>
+    <string name="browser_dialog_prompt">网站请求输入</string>
+    <string name="browser_dialog_site">来自 %1$s</string>
+    <string name="browser_dialog_unknown">未知网站</string>
+    <string name="browser_dialog_confirm_action">确认</string>
+    <string name="browser_dialog_warning">内容会发给网页，请勿填写密码或验证码。</string>
+</resources>

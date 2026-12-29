@@ -44,7 +44,7 @@ class GeminiProvider(
         ToolSchemaProfiles().prepare(request.tools, config.schemaProfile).tools.map { it.name }.toSet()
     override fun chat(request: ChatRequest, auth: Credentials) = openAiEventFlow(
         config.endpoint(request.model).toString(),
-        if (transport is OkHttpModelTransport) transport.withAuthentication(ModelAuthentication.GEMINI) else transport,
+        if (transport is OkHttpModelTransport) transport.withAuthentication(VertexEndpoint.authentication(config.base.toString())) else transport,
         auth, { codec.encode(request, onSchemaDiagnostics) }, { GeminiStream(request, codec) },
         decodeHttpError = ::geminiError, requireAuthentication = true,
     )

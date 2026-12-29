@@ -39,7 +39,29 @@ internal interface AudioCaptureSession {
     fun close()
 }
 
-internal class AndroidAudioCaptureSession : AudioCaptureSession {
+/** Ignore leading silence and isolated taps. Only stop after sustained voice and a quiet tail. */
+internal class SpeechPauseDetector {
+    private var voiced = 0
+    private var quiet = 0
+    fun accept(samples: ShortArray, count: Int): Boolean {
+        require(count in 1..samples.size)
+        var energy = 0L
+        for (i in 0 until count) energy += samples[i].toLong() * samples[i]
+        if (energy >= count * 350L * 350L) {
+            voiced += count
+            quiet = 0
+        } else {
+            quiet += count
+            if (voiced < VOICE_SAMPLE_RATE / 5) voiced = 0
+        }
+        return voiced >= VOICE_SAMPLE_RATE / 5 && quiet >= VOICE_SAMPLE_RATE * 3 / 2
+    }
+}
+
+internal class AndroidAudioCaptureSession(
+    private val frame: ((ByteArray) -> Unit)? = null,
+    private val stopOnSilence: Boolean = false,
+) : AudioCaptureSession {
     private val lock = Any()
     @Volatile private var stopped = false
     private var recorder: AudioRecord? = null
@@ -61,6 +83,7 @@ internal class AndroidAudioCaptureSession : AudioCaptureSession {
             } catch (failure: Exception) { close(); throw failure }
         }
         try {
+            val detector = if (stopOnSilence) SpeechPauseDetector() else null
             val buffer = ShortArray(2048)
             val bytes = ByteArrayOutputStream()
             val deadline = System.nanoTime() + 60_000_000_000L
@@ -68,10 +91,11 @@ internal class AndroidAudioCaptureSession : AudioCaptureSession {
                 val count = current.read(buffer, 0, minOf(buffer.size, (MAX_VOICE_PCM_BYTES - bytes.size()) / 2))
                 if (stopped) break
                 check(count > 0)
-                for (i in 0 until count) {
-                    bytes.write(buffer[i].toInt() and 255)
-                    bytes.write(buffer[i].toInt() shr 8 and 255)
-                }
+                val block = ByteArray(count * 2)
+                ByteBuffer.wrap(block).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(buffer, 0, count)
+                bytes.write(block)
+                frame?.invoke(block)
+                if (detector?.accept(buffer, count) == true) break
             }
             return bytes.toByteArray()
         } finally { close() }

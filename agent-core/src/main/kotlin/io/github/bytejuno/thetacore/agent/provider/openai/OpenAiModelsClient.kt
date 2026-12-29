@@ -1,6 +1,7 @@
 package io.github.bytejuno.thetacore.agent.provider.openai
 
 import io.github.bytejuno.thetacore.agent.protocol.Credentials
+import io.github.bytejuno.thetacore.agent.provider.gemini.VertexEndpoint
 import io.github.bytejuno.thetacore.agent.transport.ModelAuthentication
 import io.github.bytejuno.thetacore.agent.transport.modelAuthentication
 import io.github.bytejuno.thetacore.agent.transport.validateCustomHeaders
@@ -54,6 +55,8 @@ class OpenAiModelsClient internal constructor(client: OkHttpClient, private val 
         customHeaders: Map<String, String> = emptyMap(), anthropicVersion: String? = null): List<DiscoveredModel> {
         try {
             if (baseUrl.length > 4096) fail(ModelsRequestException.Failure.INVALID_SETTINGS)
+            if (authentication == ModelAuthentication.GEMINI && VertexEndpoint.parse(baseUrl) != null)
+                fail(ModelsRequestException.Failure.INVALID_SETTINGS)
             // Reuse the exact provider URL validation and path normalization, without requiring a model.
             val chat = try { OpenAiChatConfig("models", baseUrl).endpoint }
                 catch (_: IllegalArgumentException) { fail(ModelsRequestException.Failure.INVALID_SETTINGS) }
