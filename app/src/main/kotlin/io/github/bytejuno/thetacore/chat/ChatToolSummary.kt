@@ -62,6 +62,7 @@ internal fun formatTimelineToolTitle(baseTitle: String, argPreview: String?): St
 internal fun toolTimelineArgPreview(toolKey: String?, argsJson: String): String? {
     val obj = runCatching { Json.parseToJsonElement(argsJson).jsonObject }.getOrNull() ?: return null
     if (toolKey == "host/calendar_query" || toolKey == "host/scheduled_tasks" || toolKey == SESSION_WAKEUP_TOOL_KEY || toolKey == SESSION_WATCH_TOOL_KEY ||
+        toolKey == io.github.bytejuno.thetacore.utility.DEVICE_SETTINGS_KEY ||
         toolKey == io.github.bytejuno.thetacore.utility.DEVICE_ALARM_TOOL_KEY ||
         toolKey == io.github.bytejuno.thetacore.utility.DEVICE_FLASHLIGHT_TOOL_KEY ||
         toolKey == io.github.bytejuno.thetacore.utility.DEVICE_VOLUME_TOOL_KEY ||
@@ -155,6 +156,8 @@ internal fun timelineToolIconRes(toolKey: String?): Int = when (toolKey) {
     "host/screen_info", io.github.bytejuno.thetacore.utility.DEVICE_STATUS_TOOL_KEY,
     io.github.bytejuno.thetacore.utility.DEVICE_FLASHLIGHT_TOOL_KEY,
     io.github.bytejuno.thetacore.utility.DEVICE_ALARM_TOOL_KEY,
+    io.github.bytejuno.thetacore.utility.DEVICE_SETTINGS_KEY,
+    io.github.bytejuno.thetacore.utility.NEXT_ALARM_KEY,
     io.github.bytejuno.thetacore.utility.DEVICE_VOLUME_TOOL_KEY,
     io.github.bytejuno.thetacore.utility.APP_INFO_TOOL_KEY,
     -> R.drawable.ic_settings_device
