@@ -139,7 +139,11 @@ internal class AndroidAgendaStore(private val app: Context) : AgendaStore {
                 val args = arrayOf(old.calendar.toString(), old.start.toString(), old.end.toString(), old.title,
                     old.zone, if (old.allDay) "1" else "0", old.description, old.location).flatMap { listOf(it, it) }.toTypedArray()
                 ops += Op.newAssertQuery(requireNotNull(uri)).withSelection(
-                    "$where AND ${E.DELETED}=0 AND ${E.RRULE} IS NULL AND ${E.ORIGINAL_ID} IS NULL", args)
+                    "$where AND ${E.DELETED}=0 AND ${E.ORIGINAL_ID} IS NULL" +
+                        " AND (${E.RRULE} IS NULL OR ${E.RRULE}='') AND (${E.RDATE} IS NULL OR ${E.RDATE}='')" +
+                        " AND COALESCE(${E.HAS_ATTENDEE_DATA},0)=0 AND COALESCE(${E.HAS_EXTENDED_PROPERTIES},0)=0" +
+                        " AND COALESCE(${E.STATUS},0)!=${E.STATUS_CANCELED} AND COALESCE(${E.ACCESS_LEVEL},0)=${E.ACCESS_DEFAULT}" +
+                        " AND COALESCE(${E.AVAILABILITY},0)=${E.AVAILABILITY_BUSY}", args)
                     .withExpectedCount(1).build()
                 ops += Op.newAssertQuery(R.CONTENT_URI).withSelection("${R.EVENT_ID}=?", arrayOf(old.id.toString()))
                     .withExpectedCount(old.reminders.size).build()
