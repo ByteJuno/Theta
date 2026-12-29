@@ -1,0 +1,19 @@
+<resources>
+    <string name="activity_title">活动摘要</string>
+    <string name="activity_help">仅在请求并确认后读取。结果会进入当前对话，并可能发给所选模型。应用使用时长根据系统现有记录估算。</string>
+    <string name="activity_location">上次大致位置 · 仅读缓存</string>
+    <string name="activity_usage">应用前台时长</string>
+    <string name="activity_recent">最近打开的应用</string>
+    <string name="activity_heart">平均心率</string>
+    <string name="activity_steps">步数</string>
+    <string name="activity_sleep">睡眠时长</string>
+    <string name="activity_exercise">运动时长</string>
+    <string name="activity_weight">平均体重</string>
+    <string name="activity_oxygen">最近一次血氧饱和度</string>
+    <string name="activity_review">将过去 %2$d 小时的「%1$s」发给当前对话和模型？</string>
+    <string name="activity_limit">\n最多 %1$d 个应用。</string>
+    <string name="activity_health">健康数据共享 · 需要 Android 14 或更高版本</string>
+    <string name="activity_health_policy">Theta 仅在确认后按所选时段读取获准的健康指标，将汇总值或最近一次血氧值交给当前对话和模型。不会写入健康数据共享，也不会在后台采集。可在系统设置中撤销权限。已有对话需要单独删除，模型服务商可能保留已发送的结果。</string>
+    <string name="activity_privacy">健康数据使用说明</string>
+    <string name="activity_usage_hint">请先在系统设置中授予使用情况访问权限，再回这里打开对应开关。</string>
+</resources>

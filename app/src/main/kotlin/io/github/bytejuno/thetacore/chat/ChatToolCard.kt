@@ -303,6 +303,10 @@ internal fun ToolCard(
                 }
                 if (toolKey == io.github.bytejuno.thetacore.utility.DEVICE_SETTINGS_KEY) {
                     SelectionContainer { Text(deviceSettingsReview(effectiveArgsJson, strings) ?: effectiveArgsJson) }
+                } else if (toolKey == io.github.bytejuno.thetacore.personal.ACTIVITY_SUMMARY_KEY) {
+                    SelectionContainer { Text(io.github.bytejuno.thetacore.personal.activityReview(effectiveArgsJson, strings)) }
+                } else if (toolKey == io.github.bytejuno.thetacore.personal.PERSONAL_SEARCH_KEY) {
+                    SelectionContainer { Text(io.github.bytejuno.thetacore.personal.personalReview(effectiveArgsJson, strings)) }
                 } else if (toolKey == io.github.bytejuno.thetacore.calendar.CALENDAR_APPLY) {
                     val review = remember(effectiveArgsJson, strings) { calendarReview(effectiveArgsJson, strings) }
                     SelectionContainer { Text(review ?: effectiveArgsJson) }
