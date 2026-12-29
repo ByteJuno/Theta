@@ -6,7 +6,7 @@ import io.github.bytejuno.thetacore.agent.protocol.Role
 import io.github.bytejuno.thetacore.agent.protocol.message
 import io.github.bytejuno.thetacore.agent.protocol.textPart
 import io.github.bytejuno.thetacore.automation.TaskToolGroup
-import io.github.bytejuno.thetacore.chat.documentExportText
+import io.github.bytejuno.thetacore.chat.documentExportTextWithin
 import kotlinx.serialization.json.*
 
 internal data class ChildContextOptions(val readonly: Boolean, val fork: Boolean)
@@ -41,23 +41,44 @@ internal fun isReadOnlyChildKey(key: String) = key in readOnlyChildKeys
 /** A portable conversation prefix. Do not copy provider replay tokens, private reasoning, tool
  * transactions, or session-local media IDs to another model. Keep whole, completed turns only. */
 internal fun completedChildPrefix(messages: List<Message>, budget: Int = 48_000): List<Message> {
-    val starts = messages.indices.filter { messages[it].role == Role.USER }
     val result = ArrayDeque<Message>()
     var remaining = budget
     // The last user turn belongs to the parent currently making the delegation call.
-    for (index in starts.lastIndex - 1 downTo 0) {
-        val user = messages[starts[index]]
-        val reply = messages[starts[index + 1] - 1]
+    var nextUser = messages.indexOfLast { it.role == Role.USER }
+    for (index in nextUser - 1 downTo 0) {
+        if (remaining < 2) break
+        val user = messages[index]
+        if (user.role != Role.USER) continue
+        val reply = messages[nextUser - 1]
+        nextUser = index
         if (user.taskEventId != null || reply.role != Role.ASSISTANT ||
             reply.parts.any { it is ContentPart.ToolCall }) continue
-        fun visible(item: Message) = item.parts.filterIsInstance<ContentPart.Text>().joinToString("\n") { documentExportText(it.text) }
-        val prompt = visible(user)
-        val answer = visible(reply)
-        if (prompt.isBlank() || answer.isBlank()) continue
-        if (prompt.length + answer.length > remaining) break
+        // A blank turn is skipped even if its whitespace would exceed the budget.
+        if (!user.hasChildText() || !reply.hasChildText()) continue
+        val prompt = user.childTextWithin(remaining - 1) ?: break
+        val answer = reply.childTextWithin(remaining - prompt.length) ?: break
         remaining -= prompt.length + answer.length
         result.addFirst(message(Role.ASSISTANT, textPart(answer)))
         result.addFirst(message(Role.USER, textPart(prompt)))
     }
     return result.toList()
+}
+
+private fun Message.hasChildText() = parts.any { it is ContentPart.Text && it.text.isNotBlank() }
+
+private fun Message.childTextWithin(limit: Int): String? {
+    val single = parts.singleOrNull() as? ContentPart.Text
+    if (single != null) return documentExportTextWithin(single.text, limit)
+    val joined = StringBuilder()
+    var first = true
+    for (part in parts) {
+        if (part !is ContentPart.Text) continue
+        if (!first) {
+            if (joined.length == limit) return null
+            joined.append('\n')
+        }
+        first = false
+        joined.append(documentExportTextWithin(part.text, limit - joined.length) ?: return null)
+    }
+    return joined.toString()
 }
