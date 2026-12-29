@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mcp_oauth_method">OAuth 2.1</string>
+    <string name="mcp_oauth_client">客戶端 ID（支援自動註冊時可留空）</string>
+    <string name="mcp_oauth_redirect">註冊客戶端時使用的回撥地址\n%1$s</string>
+    <string name="mcp_oauth_login">用瀏覽器登入</string>
+    <string name="mcp_oauth_connected">已登入</string>
+    <string name="mcp_oauth_again">重新登入</string>
+    <string name="mcp_oauth_logout">退出登入</string>
+    <string name="mcp_oauth_required">請登入後使用此連線。</string>
+    <string name="mcp_oauth_failed">登入失敗。請檢查 HTTPS 伺服器地址和客戶端 ID 後重試。</string>
+</resources>

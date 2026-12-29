@@ -1,0 +1,31 @@
+<resources>
+    <string name="chat_shell_md3">Material 聊天</string>
+    <string name="chat_shell_miuix">Miuix 聊天</string>
+    <string name="chat_shell_island">懸浮訊息輸入島</string>
+    <string name="chat_shell_glass_top">懸浮模型工具欄</string>
+    <string name="chat_shell_glass_bottom">懸浮訊息輸入艙</string>
+    <string name="chat_shell_commands">命令</string>
+    <string name="chat_shell_command_prefix">/</string>
+    <string name="chat_shell_assistant_model">%1$s · %2$s</string>
+    <string name="timeline_pair">%1$s · %2$s</string>
+    <string name="timeline_tool">%1$d 次工具呼叫</string>
+    <string name="timeline_tools">%1$d 次工具呼叫</string>
+    <string name="timeline_note">%1$d 條過程訊息</string>
+    <string name="timeline_notes">%1$d 條過程訊息</string>
+    <string name="timeline_thought">%1$d 段思考</string>
+    <string name="timeline_thoughts">%1$d 段思考</string>
+    <string name="timeline_reasoning">思考過程</string>
+    <string name="chat_shell_working">進行中 · %1$d 步</string>
+    <string name="timeline_finished_calls">進行中 · 已完成 %1$d 次呼叫</string>
+    <string name="timeline_earlier">之前的 %1$d 步</string>
+    <string name="timeline_issue_preview">%1$s：%2$s</string>
+    <string name="timeline_task_progress">%1$s · %2$d%%</string>
+    <string name="timeline_repeats">%1$s · 已完成 %2$d 次</string>
+    <string name="timeline_call_number">%1$s · 第 %2$d 次</string>
+    <string name="timeline_action">待處理 · %1$d 個工具</string>
+    <string name="timeline_issues">%2$d 個工具中有 %1$d 個未成功</string>
+    <string name="timeline_recovered">%1$d 次呼叫 · %2$d 次讀取失敗後已恢復</string>
+    <string name="timeline_partial_recovery">仍有 %1$d 次未成功 · 已恢復 %2$d 次</string>
+    <string name="timeline_duration">約 %1$.2f 秒</string>
+    <string name="timeline_background">正在背景操作裝置</string>
+</resources>

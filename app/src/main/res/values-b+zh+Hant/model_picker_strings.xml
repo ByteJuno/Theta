@@ -1,0 +1,3 @@
+<resources>
+    <string name="picker_provider_session_window">%1$s · 會話視窗：%2$,d 詞元</string>
+</resources>

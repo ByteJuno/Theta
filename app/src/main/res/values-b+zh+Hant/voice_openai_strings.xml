@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="voice_empty_value"></string>
+    <string name="voice_engines_title">語音引擎</string>
+    <string name="voice_asr_engine">語音輸入（ASR）</string>
+    <string name="voice_tts_engine">語音朗讀（TTS）</string>
+    <string name="voice_engine_system">系統語音引擎</string>
+    <string name="voice_base_url">介面地址（Base URL）</string>
+    <string name="voice_api_key">語音 API Key</string>
+    <string name="voice_key_retained">已儲存金鑰，留空可保留。</string>
+    <string name="voice_clear_key">清除已存金鑰</string>
+    <string name="voice_key_will_clear">儲存時將清除金鑰</string>
+    <string name="voice_no_auth">不使用 API Key 連線</string>
+    <string name="voice_no_auth_hint">僅在閘道器無需身份驗證時開啟。</string>
+    <string name="voice_asr_model">ASR 模型（Whisper）</string>
+    <string name="voice_asr_language">ASR 語言（可選，如 zh 或 en）</string>
+    <string name="voice_tts_model">TTS 模型</string>
+    <string name="voice_tts_voice">TTS 音色</string>
+    <string name="voice_save_config">儲存語音配置</string>
+    <string name="voice_invalid_config">請檢查 HTTP/HTTPS 地址、模型、音色和語言欄位。</string>
+    <string name="voice_config_failed">無法讀取或儲存語音配置。</string>
+    <string name="voice_endpoint_key_changed">介面地址已更改，請輸入新金鑰或明確清除已存金鑰。</string>
+    <string name="voice_key_required">請輸入語音 API Key，或明確啟用免鑑權閘道器。</string>
+    <string name="voice_auth_failed">語音鑑權失敗，請檢查語音 API Key。</string>
+    <string name="voice_remote_failed">語音請求失敗，請檢查網路、介面地址和模型後重試。</string>
+</resources>

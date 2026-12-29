@@ -1,0 +1,14 @@
+<resources>
+    <string name="reply_task_checked">回覆中已勾選</string>
+    <string name="reply_task_unchecked">回覆中未勾選</string>
+    <string name="reply_task_import">匯入任務清單 · %1$d 項</string>
+    <string name="reply_task_review">來自回覆的新任務已放在清單末尾，預設未勾選。請核對後再儲存，關閉則放棄本次匯入。</string>
+    <string name="goal_plan_next">下一項：%1$s</string>
+    <string name="goal_plan_note">關於「%1$s」，補充要求：</string>
+    <string name="goal_plan_draft">起草補充要求</string>
+    <string name="goal_plan_draft_hint">只追加到輸入欄。編輯後可選擇排隊或打斷當前回覆。</string>
+    <string name="goal_plan_title">任務清單 · 可選</string>
+    <string name="goal_plan_count">任務清單 · 已完成 %1$d / %2$d</string>
+    <string name="goal_plan_hint">每行一個任務，子任務行首加空格。在下方勾選後儲存，完成目標仍需驗收依據。</string>
+    <string name="goal_plan_invalid">首項請勿縮排。最多 24 項，每項標題不超過 120 字。</string>
+</resources>

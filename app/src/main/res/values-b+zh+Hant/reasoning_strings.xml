@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reasoning_level_adjusted">此模型不支援“%1$s”思考檔位，本次執行使用“%2$s”。</string>
+</resources>

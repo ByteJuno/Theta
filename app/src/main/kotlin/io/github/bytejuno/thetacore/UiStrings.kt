@@ -71,8 +71,9 @@ internal fun AppLanguageSetting(showTitle: Boolean = true) {
     val manager = context.getSystemService(LocaleManager::class.java)
     // LocaleManager is the only persistence owner (minSdk 33). Empty means follow system.
     // No configChanges interception or manual restart: Android recreates the Activity.
-    val selected = manager.applicationLocales.let { if (it.isEmpty) "" else it[0].language }
-    val builtins = listOf("" to R.string.language_system, "zh" to R.string.language_zh, "en" to R.string.language_en)
+    val selected = manager.applicationLocales.let { if (it.isEmpty) "" else hostLanguageTag(it[0]) }
+    val builtins = listOf("" to R.string.language_system, "zh" to R.string.language_zh,
+        TRADITIONAL_CHINESE to R.string.language_zh_hant, "en" to R.string.language_en)
     // Read the resolved host resource, not the first requested locale (which may be unsupported).
     val activeLanguage = stringResource(R.string.system_settings_language_name)
     Column {

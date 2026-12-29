@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_open_drawer">開啟導航選單</string>
+    <string name="chat_collapse_drawer">收起側欄</string>
+    <string name="chat_settings">設定</string>
+    <string name="chat_search_sessions">搜尋會話</string>
+    <string name="chat_no_sessions">沒有匹配的會話</string>
+    <string name="chat_today">今天</string>
+    <string name="chat_yesterday">昨天</string>
+    <string name="chat_earlier">更早</string>
+    <string name="chat_dynamic_color">使用桌布動態配色</string>
+    <string name="chat_welcome">今天一起探索什麼？</string>
+    <string name="chat_welcome_hint">提出問題、分享圖片，或看看可用工具。</string>
+    <string name="chat_explore_tools">探索工具</string>
+    <string name="chat_preview_image">預覽圖片</string>
+    <string name="chat_tool_capsule">%1$s · %2$s</string>
+</resources>

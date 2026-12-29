@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_settings_title">生圖設定</string>
+    <string name="image_settings_reset">恢復預設</string>
+    <string name="image_settings_model_section">當前生圖模型</string>
+    <string name="image_settings_model_none">未選擇</string>
+    <string name="image_settings_model_none_hint">未選擇模型時暫停生圖工具</string>
+    <string name="image_settings_model_empty">暫無可用生圖模型，請前往「服務商與模型」新增並開啟生圖用途。</string>
+    <string name="image_settings_manage_providers">管理服務商與生圖模型</string>
+    <string name="image_settings_manage_providers_hint">支援 OpenAI、Gemini 原生與 OpenAI 相容生圖介面</string>
+    <string name="image_settings_defaults_section">預設生成引數</string>
+    <string name="image_settings_aspect">預設寬高比</string>
+    <string name="image_settings_resolution">預設解析度</string>
+    <string name="image_settings_auto">自動（跟隨模型預設）</string>
+    <string name="image_settings_hint">未指定寬高比或解析度時自動使用以上預設值，最多支援 4 張參考圖。</string>
+    <string name="image_settings_error">讀取或儲存生圖設定失敗</string>
+    <string name="image_settings_summary_unset">未配置</string>
+    <string name="image_settings_summary_model">%1$s</string>
+    <string name="image_settings_summary_with_opts">%1$s · %2$s</string>
+</resources>

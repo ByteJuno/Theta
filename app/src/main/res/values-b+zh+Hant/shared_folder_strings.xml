@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shared_folders">共享資料夾</string>
+    <string name="shared_storage">裝置儲存</string>
+    <string name="shared_help">點選起始目錄。開啟開關後，新的手動 Linux 會話可透過 /shared/別名 訪問該目錄。</string>
+    <string name="shared_add">新增資料夾</string>
+    <string name="shared_alias">資料夾別名</string>
+    <string name="shared_input">可用中文、字母、數字、點、短橫線和下劃線，最多 48 個字元。</string>
+    <string name="shared_duplicate">別名或路徑已新增。</string>
+    <string name="shared_unavailable">目錄不可用，請檢查路徑和訪問權限，或關閉該目錄的 Linux 共享。</string>
+    <string name="shared_offline">無法訪問</string>
+    <string name="shared_limit">最多儲存 32 個資料夾。</string>
+    <string name="shared_changed">目錄配置已更改，請重新選擇起始目錄。</string>
+    <string name="shared_error">無法讀寫共享目錄配置，請重新整理重試。</string>
+    <string name="shared_save">儲存</string>
+    <string name="shared_search">搜尋別名或路徑</string>
+    <string name="shared_remove">移除共享</string>
+    <string name="shared_remove_done">移除</string>
+    <string name="shared_remove_help">僅移除“%1$s”的快捷入口和新會話掛載，原檔案和執行中的會話會保留。</string>
+    <string name="shared_edit">編輯 %1$s</string>
+    <string name="shared_enable">在 Linux 中共享 %1$s</string>
+    <string name="shared_current">當前專案</string>
+    <string name="shared_empty">新增常用目錄，之後可以直接在這裡啟動終端。</string>
+    <string name="shared_switch">在 Linux 中共享</string>
+    <string name="shared_summary">%1$s · Linux 共享 %2$d 項</string>
+    <string name="shared_path">Linux 路徑 %1$s</string>
+</resources>

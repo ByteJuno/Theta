@@ -1,0 +1,17 @@
+<resources>
+    <string name="sources_count">來源與連結 · %1$d</string>
+    <string name="sources_answer">回答連結</string>
+    <string name="sources_fetch">已讀取</string>
+    <string name="sources_search">搜尋結果</string>
+    <string name="sources_all">全部</string>
+    <string name="sources_hint">搜尋標題、域名或摘要</string>
+    <string name="sources_empty">沒有匹配的連結</string>
+    <string name="sources_reset">清空篩選</string>
+    <string name="sources_number">%1$d  ·  %2$s</string>
+    <string name="sources_address">完整網址</string>
+    <string name="sources_collapse">收起網址</string>
+    <string name="sources_copy">複製網址</string>
+    <string name="sources_open">在瀏覽器開啟</string>
+    <string name="sources_copy_list">複製當前列表的 %1$d 個網址</string>
+    <string name="sources_copy_error">複製失敗，請減少選擇範圍或單獨複製網址。</string>
+</resources>

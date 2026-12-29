@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- P1: 聊天运行态 -->
+    <string name="chat_controls_wait_for_run">當前任務執行中，完成後可編輯或重新生成。</string>
+
+    <!-- P1: 单工具规则 -->
+    <string name="approval_rules_summary">拒絕 %1$d · 詢問 %2$d · 風險調整 %3$d</string>
+    <string name="approval_rules_summary_none">未配置單工具例外</string>
+
+    <!-- P1: 侧栏搜索 -->
+    <string name="chat_search_clear">清除搜尋</string>
+
+    <!-- P1: 插件已安装与发现 -->
+    <string name="plugin_more_actions">%1$s 的更多操作</string>
+    <string name="plugin_empty_data_hint">可前往「發現擴充套件」安裝主題、語言或人設資料包，或點右上角「匯入」安裝本地包。</string>
+    <string name="market_error_official_title">無法載入官方索引</string>
+    <string name="market_error_custom_title">無法載入第三方索引</string>
+    <string name="market_official_signature_failed">官方索引校驗未透過。請重新整理重試，或檢查網路/代理是否攔截了響應。</string>
+    <string name="market_official_load_failed">官方索引暫時無法讀取，請重新整理重試。</string>
+    <string name="market_retry_action">重新整理重試</string>
+
+    <!-- P2: 设置首页摘要 -->
+    <string name="settings_voice_read_on">回覆朗讀已開啟</string>
+    <string name="settings_voice_read_off">回覆朗讀已關閉</string>
+    <string name="settings_appearance_summary">%1$s · %2$s</string>
+    <string name="settings_language_follow_resolved">跟隨系統 · %1$s</string>
+    <string name="settings_style_material_short">Material 3</string>
+    <string name="settings_style_hyper_short">Hyper</string>
+    <string name="settings_web_default_short">DuckDuckGo</string>
+    <string name="settings_web_searxng_short">SearXNG</string>
+    <string name="settings_web_brave_short">Brave Search</string>
+    <string name="settings_web_tavily_short">Tavily</string>
+    <string name="settings_automation_summary_enabled">已啟用 %1$d 項</string>
+    <string name="settings_automation_summary_none">暫無啟用任務</string>
+    <string name="settings_plugins_summary_enabled">已啟用 %1$d 項</string>
+    <string name="settings_plugins_summary_none">管理擴充套件、指令碼與主題</string>
+
+    <!-- P2: 服务商与模型 -->
+    <string name="providers_model_id_label">模型 ID</string>
+    <string name="providers_manual_add_title">手動新增模型</string>
+    <string name="providers_fetch_section_title">從服務商獲取模型</string>
+    <string name="providers_badge_chat">支援對話</string>
+    <string name="providers_badge_image">支援生圖</string>
+    <string name="providers_badge_default_chat">當前預設對話</string>
+    <string name="providers_badge_default_image">當前預設生圖</string>
+    <string name="providers_chat_protocol_hint">通用 OpenAI 相容介面（/chat/completions），適用於大多數對話與生圖服務。</string>
+    <string name="providers_url_invalid_inline">請輸入有效的 HTTPS 地址（本地/區域網允許 HTTP，不可包含查詢引數）。</string>
+    <string name="providers_key_initial_hint">在本機加密儲存，僅傳送到上方配置的介面地址。</string>
+
+    <!-- P2: 人设与技能 -->
+    <string name="settings_persona_refresh">重新整理人設與技能</string>
+
+    <!-- P2: 长期记忆 -->
+    <string name="memory_category_general">通用</string>
+    <string name="memory_pinned_help">置頂記憶會排在最前，並在每次新任務/新回覆的 4000 字元記憶預算中優先帶入（提高選用優先順序，若置頂內容超出預算不會強制全量帶入）。</string>
+    <string name="memory_pinned_badge">優先帶入</string>
+    <string name="memory_usage_simple">已儲存 %1$d / %2$d 條記憶</string>
+
+    <!-- P2: 联网搜索 -->
+    <string name="web_active_label">當前生效服務：%1$s</string>
+    <string name="web_brave_subtitle">需要 API 金鑰 · 搜尋詞發往 api.search.brave.com</string>
+    <string name="web_tavily_subtitle">需要 API 金鑰 · 搜尋詞發往 api.tavily.com</string>
+    <string name="web_searxng_subtitle">免金鑰 · 搜尋詞發往你填寫的公網 HTTPS 地址</string>
+    <string name="web_default_subtitle">免配置 · 搜尋詞發往 DuckDuckGo</string>
+    <string name="web_restore_default">恢復預設搜尋</string>
+
+    <!-- P2: 定时任务 -->
+    <string name="automation_pick_time">選擇時間</string>
+    <string name="automation_pick_date">選擇日期</string>
+    <string name="automation_pick_zone">選擇時區</string>
+    <string name="automation_zone_device">跟隨裝置時區（%1$s）</string>
+    <string name="automation_zone_custom">自定義 IANA 時區</string>
+    <string name="automation_next_preview">下次執行預覽：%1$s</string>
+    <string name="automation_next_preview_invalid">請先選擇有效的未來日期、時間和時區以預覽下次執行時間。</string>
+    <string name="automation_delay_short">Android 可能因省電策略延遲背景任務的實際觸發時間。</string>
+    <string name="automation_dst_toggle">查看時區與夏令時規則</string>
+
+    <!-- P2: MCP 连接 -->
+    <string name="mcp_create_title">新增連線</string>
+    <string name="mcp_auth_section">認證方式</string>
+    <string name="mcp_auth_bearer">Bearer 令牌（Authorization 請求頭）</string>
+    <string name="mcp_auth_api_key">API 金鑰（X-API-Key 請求頭）</string>
+    <string name="mcp_empty_hint_no_presets">新增一個 MCP 伺服器連線即可接入其工具。</string>
+
+    <!-- P2: 工具授权与规则 -->
+    <string name="tool_rules_search">搜尋工具名稱或 ID</string>
+    <string name="tool_rules_filter_all">全部工具</string>
+    <string name="tool_rules_filter_grants">生效授權</string>
+    <string name="tool_rules_filter_custom">自定義規則</string>
+    <string name="tool_rules_effective_deny">已禁止 · 單工具拒絕規則</string>
+    <string name="tool_rules_effective_ask_rule">執行前詢問 · 單工具規則</string>
+    <string name="tool_rules_effective_auto_full">直接執行</string>
+    <string name="tool_rules_no_matches">當前篩選條件下沒有匹配的工具。</string>
+
+    <!-- P2: 外观与语言 -->
+    <string name="ui_style_material_detail">標準 Material You 卡片、細描邊容器與經典控制元件。</string>
+    <string name="settings_preview_badge">介面預覽</string>
+
+    <!-- P2: 语音与朗读 -->
+    <string name="voice_section_reading">回覆朗讀</string>
+    <string name="wakeup_auto_voice_user_desc">透過系統助手入口喚醒且已授予麥克風權限時自動開始語音輸入。</string>
+    <string name="wakeup_tech_details">技術說明</string>
+    <string name="wakeup_tech_details_body">基於 Android 系統 ACTION_ASSIST 助手入口觸發；未授予麥克風權限時靜默回退到文字輸入。</string>
+    <string name="voice_mic_status_granted">麥克風權限已授予</string>
+    <string name="voice_mic_status_denied">未授予麥克風權限 · 仍可正常使用文字輸入</string>
+    <string name="voice_mic_open_settings">前往授權</string>
+
+    <!-- P2: 设备权限、悬浮条、后台运行与电池 -->
+    <string name="device_diag_overview_title">控屏狀態總覽</string>
+    <string name="device_diag_channel_label">當前控制通道：%1$s</string>
+    <string name="device_diag_channel_root">Root</string>
+    <string name="device_diag_channel_a11y">無障礙服務</string>
+    <string name="device_diag_channel_none">暫無可用通道</string>
+    <string name="device_diag_action_ok">無需處理，當前控屏功能可正常使用。</string>
+    <string name="device_diag_action_needed">需要控屏時，可開啟無障礙服務或檢測 Root 權限。</string>
+    <string name="floating_guide_title">懸浮條手勢說明</string>
+    <string name="floating_guide_tap">點懸浮條</string>
+    <string name="floating_guide_tap_desc">展開或收起</string>
+    <string name="floating_guide_drag">拖到邊緣</string>
+    <string name="floating_guide_drag_desc">貼邊收起</string>
+    <string name="floating_guide_stop">點紅色叉號</string>
+    <string name="floating_guide_stop_desc">取消任務</string>
+    <string name="background_oem_caveat">已獲電池最佳化豁免不等於不會被廠商背景策略限制。</string>
+    <string name="virtual_display_root_recheck_ready">已記錄 Root 授權：下次執行背景任務時會自動複核，或點選上方「檢測 Root 權限」立即確認。</string>
+</resources>

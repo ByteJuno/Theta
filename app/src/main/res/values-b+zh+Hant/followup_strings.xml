@@ -1,0 +1,37 @@
+<resources>
+    <string name="queue_open">待發列表（%1$d）</string>
+    <string name="queue_title">待發列表 · %1$d/%2$d</string>
+    <string name="queue_order">上一條正常回復後，自動傳送下一條。</string>
+    <string name="queue_first">首條草稿</string>
+    <string name="queue_hint">輸入下一條訊息</string>
+    <string name="queue_up">上移</string>
+    <string name="queue_edit">編輯</string>
+    <string name="queue_remove">移除</string>
+    <string name="queue_paused">已暫停。可手動傳送下一條，其餘訊息仍會保留。</string>
+    <string name="queue_long">請將訊息縮短到 32000 字元以內。</string>
+    <string name="queue_add">加入待發列表</string>
+    <string name="queue_full">待發列表已滿</string>
+    <string name="queue_recall">撤回到草稿</string>
+    <string name="queue_move_failed">未能加入待發列表，請核對當前會話和剩餘名額。</string>
+    <string name="queue_recall_failed">請檢查草稿長度、附件數量和待發列表後重試。</string>
+    <string name="queue_files">%1$d 張圖片 · %2$d 份文件</string>
+    <string name="queue_stale">當前訊息已發出或移除，編輯內容仍保留在這裡。</string>
+    <string name="queue_front">排在最前</string>
+    <string name="queue_steer">停止並先發這條</string>
+    <string name="queue_save_draft">儲存為新草稿</string>
+    <string name="queue_empty">列表已空</string>
+    <string name="queue_conflict">列表有變化，請核對後再試。</string>
+    <string name="queue_active">待傳送</string>
+    <string name="queue_paused_short">已暫停</string>
+    <string name="queue_pause">暫停排隊</string>
+    <string name="queue_next">傳送一條</string>
+    <string name="queue_resume">全部繼續</string>
+    <string name="queue_resolve">傳送前會重新檢查任務狀態。待發訊息已保留。</string>
+    <string name="queue_retry_next">檢查併傳送</string>
+    <string name="queue_block_step">上次操作尚未完成，請先處理工具確認或已儲存的步驟。</string>
+    <string name="queue_block_unknown">上次操作結果不確定，請先核實，避免重複執行。</string>
+    <string name="queue_block_run">上一輪未正常結束，請在待發列表中檢查恢復選項。</string>
+    <string name="queue_block_restart">工具服務需要重啟，請重新開啟 Theta。待發訊息已保留。</string>
+    <string name="queue_block_tool">工具尚未退出或仍在等待確認，請稍後重試。</string>
+    <string name="queue_wait">本輪結束後可繼續傳送，待發訊息會保留。</string>
+</resources>

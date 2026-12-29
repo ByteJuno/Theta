@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gemini_protocol">Google Gemini</string>
+    <string name="gemini_hint">原生 Gemini 協議。填寫 API 基礎地址（例如 https://generativelanguage.googleapis.com/v1beta）及 API 金鑰，支援聊天、圖片輸入和工具呼叫。</string>
+    <string name="gemini_thinking">思考檔位</string>
+    <string name="gemini_thinking_hint">可用檔位取決於模型。不支援的檔位可在新回覆開始前回退到模型預設；已進入工具迴圈的對話保持原設定。</string>
+    <string name="gemini_default">模型預設</string>
+    <string name="gemini_minimal">最低</string>
+    <string name="gemini_low">低</string>
+    <string name="gemini_medium">中</string>
+    <string name="gemini_high">高</string>
+    <string name="gemini_xhigh">極高</string>
+    <string name="gemini_max_tokens">最大輸出 token 數</string>
+    <string name="gemini_tokens_hint">留空使用模型或對話限制。</string>
+    <string name="gemini_tokens_invalid">請輸入正整數，或留空。</string>
+</resources>

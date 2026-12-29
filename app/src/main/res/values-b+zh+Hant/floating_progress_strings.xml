@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="floating_progress_title">懸浮助手</string>
+    <string name="floating_progress_description">普通任務切到背景後優先使用流體雲。螢幕操控優先顯示懸浮條，可展開停止任務或查看虛擬屏。</string>
+    <string name="floating_progress_fallback">未授權時，螢幕操控提示顯示在 Theta 內，切到背景後使用流體雲或通知。</string>
+    <string name="floating_progress_granted">已授權。開啟後，操控主屏、虛擬屏或 Theta 時優先顯示懸浮條。關閉後，前景顯示應用內提示，背景使用流體雲或通知。</string>
+    <string name="control_main">正在操控主屏</string>
+    <string name="control_self">正在操控 Theta</string>
+    <string name="control_virtual">正在操控虛擬屏</string>
+    <string name="control_main_short">主屏操控</string>
+    <string name="control_self_short">自身操控</string>
+    <string name="control_virtual_short">虛擬屏操控</string>
+    <string name="floating_progress_grant">允許顯示在其他應用上層</string>
+    <string name="floating_progress_settings_failed">無法開啟系統設定。請前往 Theta 應用設定，允許顯示在其他應用上層。</string>
+    <string name="floating_progress_model">思考中…</string>
+    <string name="floating_progress_tool">正在執行 %1$s</string>
+    <string name="floating_progress_approval">等待審批 · 點選處理</string>
+    <string name="floating_progress_recovery">等待恢復確認 · 點選處理</string>
+    <string name="floating_progress_stop">停止</string>
+    <string name="floating_progress_open">%1$s。開啟 Theta</string>
+    <string name="floating_progress_open_short">回 Theta</string>
+    <string name="floating_progress_tuck">貼邊收起</string>
+    <string name="floating_progress_restore">回到頂部</string>
+    <string name="floating_progress_supplement">插話</string>
+    <string name="floating_progress_supplement_hint">輸入補充或插話…</string>
+    <string name="floating_progress_send">傳送</string>
+    <string name="floating_progress_cancel">取消</string>
+    <string name="floating_progress_toggle">%1$s。點選展開或收起控制</string>
+    <string name="floating_result_title_done">任務已完成</string>
+    <string name="floating_result_title_failed">任務執行失敗</string>
+    <string name="floating_result_copy">複製</string>
+    <string name="floating_result_copied">已複製</string>
+    <string name="floating_result_done">關閉</string>
+    <string name="floating_result_open_theta">開啟 Theta</string>
+    <string name="floating_open_failed">無法開啟 Theta，請從桌面進入。</string>
+</resources>
