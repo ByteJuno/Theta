@@ -179,7 +179,8 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
                 if (!requiresAction) ThetaExpandChevron(expanded, Modifier.padding(end = 4.dp).size(14.dp))
             }
             ThetaExpandable(expanded) {
-                ChatStepTimeline(parts, snapshot, actions, rows = rows, live = working && !requiresAction)
+                ChatStepTimeline(parts, snapshot, actions, rows = rows, live = working && !requiresAction,
+                    settled = hasAnswer && !keepOpen && !working && !needsReview && !requiresAction)
             }
         }
     }
@@ -221,7 +222,7 @@ internal fun rememberPulseAlpha(working: Boolean): Float {
 @Composable
 internal fun ChatStepTimeline(
     parts: List<ContentPart>, snapshot: ChatUiSnapshot, actions: ChatUiActions,
-    rows: List<WorkRow>? = null, live: Boolean = false,
+    rows: List<WorkRow>? = null, live: Boolean = false, settled: Boolean = false,
 ) {
     val state = snapshot.chat
     val colors = MaterialTheme.colorScheme
@@ -256,16 +257,17 @@ internal fun ChatStepTimeline(
             val active = state.active && tool != null && record?.state?.terminal != true
             val success = record?.isTimelineSuccess() == true
             val issue = record != null && record.state.terminal && !success
+            val alert = issue && !settled
             val segment = when {
-                issue -> colors.error.copy(alpha = 0.55f)
+                alert -> colors.error.copy(alpha = 0.55f)
                 active -> colors.primary.copy(alpha = 0.65f)
                 success -> colors.primary.copy(alpha = 0.28f)
                 else -> railColor
             }
-            val hasHalo = active || issue
+            val hasHalo = active || alert
             val iconRes = when (part) {
                 is ContentPart.Reasoning -> R.drawable.ic_chat_thinking
-                is ContentPart.ToolCall -> if (issue) R.drawable.ic_chat_error else timelineToolIconRes(record?.input?.definition?.toolKey)
+                is ContentPart.ToolCall -> if (alert) R.drawable.ic_chat_error else timelineToolIconRes(record?.input?.definition?.toolKey)
                 else -> R.drawable.ic_chat_task
             }
             Row(
@@ -295,7 +297,7 @@ internal fun ChatStepTimeline(
                         ) {
                             Icon(painterResource(iconRes), null, Modifier.size(12.dp), tint = colors.primary)
                         }
-                        issue -> Box(
+                        alert -> Box(
                             Modifier.size(TimelineHaloSize)
                                 .clip(CircleShape).background(colors.error.copy(alpha = 0.10f)),
                             contentAlignment = Alignment.Center,
@@ -318,7 +320,8 @@ internal fun ChatStepTimeline(
                         }
                         is ContentPart.Reasoning -> ChatReasoning(part.summary.orEmpty(), inline = true)
                         is ContentPart.ToolCall -> key(part.binding.callId) {
-                            if (row.size == 1) TimelineCall(part, snapshot, actions, if (numbered) row.first + 1 else null)
+                            if (row.size == 1) TimelineCall(part, snapshot, actions, if (numbered) row.first + 1 else null,
+                                settledIssue = settled && issue)
                             else RepeatedCalls(steps.subList(row.first, row.first + row.size)
                                 .filterIsInstance<ContentPart.ToolCall>(), snapshot, actions)
                         }
@@ -367,10 +370,12 @@ private fun RepeatedCalls(calls: List<ContentPart.ToolCall>, snapshot: ChatUiSna
 }
 
 @Composable
-private fun TimelineCall(call: ContentPart.ToolCall, snapshot: ChatUiSnapshot, actions: ChatUiActions, number: Int?) {
+private fun TimelineCall(call: ContentPart.ToolCall, snapshot: ChatUiSnapshot, actions: ChatUiActions, number: Int?,
+    settledIssue: Boolean = false) {
     val state = snapshot.chat
     val id = call.binding.callId
     ToolCard(call, state.records[id], state.toolProgress[id], state.toolInputs[id],
         state.recoveries[id], snapshot.approval.allowRootLongTerm, actions,
-        inTimeline = true, durationMillis = state.timelineTiming?.durations?.get(id), callNumber = number)
+        inTimeline = true, durationMillis = state.timelineTiming?.durations?.get(id), callNumber = number,
+        settledIssue = settledIssue)
 }
