@@ -36,6 +36,8 @@ import android.widget.Toast
 import androidx.core.graphics.drawable.DrawableCompat
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
+import io.github.bytejuno.thetacore.chat.ChatState
+import io.github.bytejuno.thetacore.chat.runningSessionIds
 import androidx.core.view.ViewCompat
 import java.time.ZonedDateTime
 import io.github.bytejuno.thetacore.entry.QuickEntryContract
@@ -55,11 +57,20 @@ import kotlin.math.roundToInt
 
 internal data class QuickBallDock(val dockLeft: Boolean = false, val yFraction: Float = .5f)
 
+/** Navigation includes background monitors. Stopping a task still requires its live execution ID. */
+internal fun ChatState.ballSession(): String? {
+    if (active || pending) sessionId?.let { return it }
+    val candidates = activeSessionIds.ifEmpty { runningSessionIds }
+    return candidates.singleOrNull() ?: sessions.asSequence()
+        .filter { it.sessionId in candidates }
+        .maxByOrNull { it.updatedAtMillis ?: Long.MIN_VALUE }?.sessionId
+}
+
 internal data class BallOptions(
     val diameter: Int = 48,
     val opacity: Int = 100,
     val tap: String = MENU,
-    val idleOpacity: Int = 70,
+    val idleOpacity: Int = 60,
     val tuck: Boolean = false,
     val animated: Boolean = true,
 ) {
@@ -148,7 +159,7 @@ internal class QuickBallPreferences(context: Context) {
         preferences.edit().putBoolean("dockLeft", dock.dockLeft).putFloat("yFraction", dock.yFraction).apply()
     }
     fun options() = BallOptions(preferences.getInt("diameter", 48), preferences.getInt("opacity", 100),
-        preferences.getString("tap", null) ?: BallOptions.MENU, preferences.getInt("idleOpacity", 70),
+        preferences.getString("tap", null) ?: BallOptions.MENU, preferences.getInt("idleOpacity", 60),
         preferences.getBoolean("tuck", false), preferences.getBoolean("animated", true))
     fun saveOptions(options: BallOptions) {
         preferences.edit().putInt("diameter", options.diameter).putInt("opacity", options.opacity)
@@ -210,11 +221,23 @@ internal class QuickFloatingBall(
             val alpha = options.value.idleOpacity / 100f
             if (ValueAnimator.areAnimatorsEnabled()) current.animate().alpha(alpha).setDuration(280L).start()
             else current.alpha = alpha
-            if (options.value.tuck) {
-                tucked = true
-                move(animate = true)
-            }
         }
+    }
+    private val idleTuck = Runnable {
+        if (!pressed && !state.expanded && view?.isAttachedToWindow == true) {
+            tucked = true
+            move(animate = true)
+            if (options.value.animated) handler.postDelayed(peek, 12_000L)
+        }
+    }
+    private val peek: Runnable = Runnable { peekFromEdge() }
+
+    private fun peekFromEdge() {
+        if (!tucked || pressed || state.expanded || view?.isShown != true) return
+        val face = (view as? LinearLayout)?.getChildAt(0) as? QuickBallFace ?: return
+        if (!face.canAnimate) return
+        move(animate = true, peeking = true)
+        handler.postDelayed(idleTuck, 1_200L)
     }
     private val params = WindowManager.LayoutParams(0, 0,
         WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -300,8 +323,19 @@ internal class QuickFloatingBall(
 
     private fun schedule() { if (installed) refresh() }
 
-    private fun resetIdleFade() {
+    private fun cancelIdle() {
         handler.removeCallbacks(idleFade)
+        handler.removeCallbacks(idleTuck)
+        handler.removeCallbacks(peek)
+    }
+
+    private fun scheduleIdle() {
+        handler.postDelayed(idleFade, 10_000L)
+        if (options.value.tuck) handler.postDelayed(idleTuck, 30_000L)
+    }
+
+    private fun resetIdleFade() {
+        cancelIdle()
         val current = view ?: return
         current.animate().cancel()
         current.alpha = 1f
@@ -311,7 +345,7 @@ internal class QuickFloatingBall(
         handler.removeCallbacks(dismissMenu)
         if (!pressed && wheel == null) {
             if (state.expanded) handler.postDelayed(dismissMenu, 8000L)
-            else handler.postDelayed(idleFade, IDLE_FADE_MS)
+            else scheduleIdle()
         }
     }
 
@@ -466,7 +500,7 @@ internal class QuickFloatingBall(
                 content.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180L)
                     .setInterpolator(DecelerateInterpolator()).start()
                 if (state.expanded) handler.postDelayed(dismissMenu, 8000L)
-                else handler.postDelayed(idleFade, IDLE_FADE_MS)
+                else scheduleIdle()
             }
         } catch (_: RuntimeException) { remove() }
     }
@@ -540,7 +574,7 @@ internal class QuickFloatingBall(
         val owner = host ?: return
         val current = view ?: return
         if (wheel != null || state.expanded) return
-        handler.removeCallbacks(idleFade)
+        cancelIdle()
         cancelTap()
         snapAnimator?.cancel()
         val snapshot = (application as? ThetaApplication)?.chat?.state?.value
@@ -617,8 +651,8 @@ internal class QuickFloatingBall(
         state.collapse()
         mutablePanel.value = command
         val chat = (application as? ThetaApplication)?.chat?.state?.value
-        val relevant = chat?.let { if (it.active || it.pending) it.sessionId else it.activeSessionIds.singleOrNull() }
-        runCatching { application.startActivity(floatingTaskIntent(application, relevant.takeIf { command == null })) }
+        val relevant = if (command == null) chat?.ballSession() else null
+        runCatching { application.startActivity(floatingTaskIntent(application, relevant)) }
             .onFailure {
                 dismissPanel()
                 Toast.makeText(application, R.string.quick_ball_launch_failed, Toast.LENGTH_SHORT).show()
@@ -756,7 +790,7 @@ internal class QuickFloatingBall(
                     if (dragging) {
                         val hide = !state.expanded && dropZone(true)
                         dropZone(false)
-                        if (hide) { setEnabled(false); return@setOnTouchListener true }
+                        if (hide) { hideToday(); return@setOnTouchListener true }
                         if (abs(vx) > 600f) state.drag(vx * 0.05f, 0f)
                         state.release()
                         move(animate = true)
@@ -779,9 +813,10 @@ internal class QuickFloatingBall(
         }
     }
 
-    private fun move(animate: Boolean = false) {
+    private fun move(animate: Boolean = false, peeking: Boolean = false) {
         val current = view ?: return
-        val offset = if (tucked) (if (state.dock.dockLeft) -1 else 1) * params.width / 2 else 0
+        val hiddenWidth = if (peeking) params.width * 3 / 10 else params.width / 2
+        val offset = if (tucked) (if (state.dock.dockLeft) -hiddenWidth else hiddenWidth) else 0
         val targetX = state.x.roundToInt() + offset
         params.flags = if (tucked) params.flags or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
             else params.flags and WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS.inv()
@@ -837,7 +872,7 @@ internal class QuickFloatingBall(
             runCatching { host?.manager?.removeViewImmediate(menu) }
         }
         handler.removeCallbacks(dismissMenu)
-        handler.removeCallbacks(idleFade)
+        cancelIdle()
         snapAnimator?.cancel()
         snapAnimator = null
         shownPreset = null
@@ -867,7 +902,4 @@ internal class QuickFloatingBall(
         remove()
     }
 
-    private companion object {
-        const val IDLE_FADE_MS = 3_000L
-    }
 }

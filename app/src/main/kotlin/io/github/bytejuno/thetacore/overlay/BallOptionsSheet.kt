@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
+import io.github.bytejuno.thetacore.chat.runningSessionIds
 import io.github.bytejuno.thetacore.entry.QuickWorkflowPreset
 import io.github.bytejuno.thetacore.entry.QuickWorkflowPresets
 import io.github.bytejuno.thetacore.settings.*
@@ -67,6 +68,8 @@ internal fun BallShortcutPanel(host: ThetaApplication, resumed: Boolean) {
         }
         BallCommand.SWITCH -> {
             val chat by host.chat.state.collectAsState()
+            val running = remember(chat.activeSessionIds, chat.sessionId, chat.active,
+                chat.monitoringSessionIds, chat.pendingWakeups) { chat.runningSessionIds }
             ThetaBottomSheet(onDismissRequest = ball::dismissPanel, skipPartiallyExpanded = true) {
                 Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState())) {
                     Text(strings.get(R.string.ball_switch), style = MaterialTheme.typography.titleLarge)
@@ -80,6 +83,8 @@ internal fun BallShortcutPanel(host: ThetaApplication, resumed: Boolean) {
                             ThetaChoiceIndicator(selected, enabled = true)
                             Text(session.title?.takeIf { it.isNotBlank() } ?: strings.get(R.string.ball_untitled),
                                 Modifier.weight(1f), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            if (session.sessionId in running) Text(strings.get(R.string.drawer_running),
+                                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                     if (chat.moreSessionsAvailable) ThetaTextButton(onClick = { host.chat.moreSessions() }) {

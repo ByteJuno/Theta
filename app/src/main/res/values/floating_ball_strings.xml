@@ -18,7 +18,7 @@
     <string name="ball_prefs_summary">%1$s · %2$s · %3$d%%</string>
     <string name="ball_empty">Add a workflow first</string>
     <string name="ball_save">Save</string>
-    <string name="ball_double">Double-tap to return to the conversation. Drag to × to hide.</string>
+    <string name="ball_double">Double-tap to return to chat. Drag to × to hide until tomorrow.</string>
     <string name="ball_new">New chat</string>
     <string name="ball_ask">Ask</string>
     <string name="ball_shot">Screenshot</string>
@@ -29,10 +29,10 @@
     <string name="ball_later">Hide today</string>
     <string name="ball_resume">Show now</string>
     <string name="ball_asleep">Hidden until tomorrow</string>
-    <string name="ball_dismiss">Release to hide</string>
+    <string name="ball_dismiss">Release to hide until tomorrow</string>
     <string name="ball_idle">Idle opacity %1$d%%</string>
-    <string name="ball_idle_hint">After 3 seconds, the ball dims to this percentage of its normal opacity.</string>
-    <string name="ball_tuck">Tuck into the edge when idle</string>
+    <string name="ball_idle_hint">After 10 seconds, the ball dims to this percentage of its normal opacity.</string>
+    <string name="ball_tuck">Tuck into the edge after 30 seconds</string>
     <string name="ball_untitled">Untitled chat</string>
     <string name="ball_changed">This task has changed. Open the wheel again.</string>
     <string name="ball_more">Show more</string>

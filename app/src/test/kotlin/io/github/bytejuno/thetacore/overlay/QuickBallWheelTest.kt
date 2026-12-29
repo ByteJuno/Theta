@@ -10,6 +10,8 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.LinearLayout
+import io.github.bytejuno.thetacore.agent.run.SessionPreview
+import io.github.bytejuno.thetacore.chat.ChatState
 import io.github.bytejuno.thetacore.entry.QuickEntryContract
 import io.github.bytejuno.thetacore.ui.theme.THETA_MASCOT_CYCLE_MS
 import io.github.bytejuno.thetacore.ui.theme.thetaMascotPose
@@ -66,6 +68,27 @@ class QuickBallWheelTest {
                 assertEquals(-1, arc.picked(arc.x(i, 300f), arc.y(i, 300f)))
             }
             assertEquals(-1, arc.picked(if (left) 42f else 278f, 200f))
+        }
+    }
+
+    @Test fun wheelFollowsTheFingerContinuouslyButKeepsTheSelectedSectorNearItsBoundary() {
+        for (left in listOf(true, false)) {
+            var picked: BallCommand? = null
+            val menu = QuickBallWheel(app, resolveOverlayThemePalette(app), BallCommand.entries, left,
+                app.dp(360), app.dp(500), app.dp(if (left) 28 else 332), app.dp(250)) { picked = it }
+            val arc = menu.arc
+            val first = menu.getChildAt(4)
+            val next = menu.getChildAt(6)
+            event(menu, MotionEvent.ACTION_DOWN, arc.x(2), arc.y(2))
+            assertEquals(1.13f, first.scaleX, .001f)
+            assertEquals(1f, next.scaleX, .001f)
+            val x = (arc.x(2) + arc.x(3)) / 2
+            val y = (arc.y(2) + arc.y(3)) / 2
+            event(menu, MotionEvent.ACTION_MOVE, x, y)
+            assertTrue(first.scaleX in 1.05f..1.08f)
+            assertEquals(first.scaleX, next.scaleX, .001f)
+            event(menu, MotionEvent.ACTION_UP, x, y)
+            assertEquals(BallCommand.ASK, picked)
         }
     }
 
@@ -133,10 +156,19 @@ class QuickBallWheelTest {
 
     @Test fun directCaptureDoubleTapAndIdleRestoreAreExclusive() = withBall {
         applyOptions(BallOptions(tap = BallOptions.CAPTURE, idleOpacity = 40, tuck = true))
-        advance(3550)
         val params = view!!.layoutParams as WindowManager.LayoutParams
+        advance(9_500)
+        assertEquals(1f, view!!.alpha, .02f)
+        advance(1_000)
         assertEquals(.40f, view!!.alpha, .02f)
+        assertEquals(state.x.toInt(), params.x)
+        advance(20_000)
         assertTrue(params.x > state.x)
+        val tuckedX = params.x
+        advance(12_000)
+        assertTrue(params.x < tuckedX && params.x > state.x)
+        advance(1_200)
+        assertEquals(tuckedX, params.x)
         val v = face
         repeat(2) {
             event(v, MotionEvent.ACTION_DOWN, 770f, 820f)
@@ -150,6 +182,17 @@ class QuickBallWheelTest {
         assertNull(shadowOf(app).nextStartedActivity)
         v.performClick()
         assertTrue(QuickEntryContract.wantsScreenshot(shadowOf(app).nextStartedActivity))
+    }
+
+    @Test fun doubleTapFindsBackgroundMonitorsButPrefersTheCurrentRequestAndActiveExecutions() {
+        val state = ChatState(sessionId = "current", monitoringSessionIds = setOf("old", "recent"),
+            sessions = listOf(SessionPreview("old", null, updatedAtMillis = 1L),
+                SessionPreview("recent", null, updatedAtMillis = 2L)))
+        assertEquals("recent", state.ballSession())
+        assertEquals("current", state.copy(pending = true).ballSession())
+        assertEquals("current", state.copy(active = true).ballSession())
+        assertEquals("work", state.copy(activeSessionIds = setOf("work")).ballSession())
+        assertNull(ChatState().ballSession())
     }
 
     @Test fun temporaryHidePersistsWithoutDisablingAndCanBeUndone() = withBall {
@@ -186,7 +229,7 @@ class QuickBallWheelTest {
         assertFalse(intent.getBooleanExtra(QuickEntryContract.EXTRA_AUTO_SEND, false))
     }
 
-    @Test fun droppingOverTheBottomTargetHidesAndRemovesBothWindows() = withBall {
+    @Test fun droppingOverTheBottomTargetOnlyHidesUntilTomorrow() = withBall {
         val target = face
         val wm = app.getSystemService(WindowManager::class.java)
         val metrics = wm.currentWindowMetrics
@@ -199,9 +242,13 @@ class QuickBallWheelTest {
         event(target, MotionEvent.ACTION_DOWN, originalX, originalY)
         event(target, MotionEvent.ACTION_MOVE, x, y)
         event(target, MotionEvent.ACTION_UP, x, y)
-        assertFalse(enabled.value)
+        assertTrue(enabled.value)
+        assertTrue(hidden.value)
         assertNull(view)
         assertNull(shadowOf(app).nextStartedActivity)
+        hideToday(java.time.ZonedDateTime.now().minusDays(1))
+        assertFalse(hidden.value)
+        assertNotNull(view)
     }
 
     @Test fun defaultWheel() = render(false, "default", 6)

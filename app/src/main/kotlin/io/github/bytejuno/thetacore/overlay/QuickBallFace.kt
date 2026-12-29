@@ -31,6 +31,9 @@ internal class QuickBallFace(context: Context) : ImageButton(context) {
     private var start = 0L
     private var visible = false
     private var animateMascot = true
+    internal val canAnimate: Boolean
+        get() = visible && isAttachedToWindow && animateMascot && ValueAnimator.areAnimatorsEnabled() &&
+            power?.isPowerSaveMode != true
     internal var dark = false
         private set
 
@@ -65,9 +68,7 @@ internal class QuickBallFace(context: Context) : ImageButton(context) {
 
     override fun onDraw(canvas: Canvas) {
         removeCallbacks(nextFrame)
-        val moving = visible && isAttachedToWindow && animateMascot && ValueAnimator.areAnimatorsEnabled() &&
-            power?.isPowerSaveMode != true
-        if (!moving) {
+        if (!canAnimate) {
             drawPose(canvas, resting)
             return
         }

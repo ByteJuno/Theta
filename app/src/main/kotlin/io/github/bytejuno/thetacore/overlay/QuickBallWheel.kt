@@ -46,12 +46,13 @@ internal class BallArc(
     fun angle(index: Int) = step * index - span / 2
     fun x(index: Int, distance: Float = radius) = centerX + direction * distance * cos(angle(index))
     fun y(index: Int, distance: Float = radius) = centerY + distance * sin(angle(index))
+    fun position(x: Float, y: Float) = (atan2(y - centerY, (x - centerX) * direction) + span / 2) / step
     fun picked(x: Float, y: Float, last: Int = -1): Int {
         val dx = (x - centerX) * direction
         val dy = y - centerY
         val distance = hypot(dx, dy)
         if (distance < radius * .50f || distance > radius * 1.74f || dx < 0) return -1
-        val relative = (atan2(dy, dx) + span / 2) / step
+        val relative = position(x, y)
         if (relative < -.5f || relative > count - .5f) return -1
         return if (last >= 0 && abs(relative - last) < .58f) last else relative.roundToInt().coerceIn(0, count - 1)
     }
@@ -208,14 +209,23 @@ internal class QuickBallWheel(
             stop -> if (palette.dark) android.graphics.Color.BLACK else android.graphics.Color.WHITE
             else -> palette.onPrimary
         })
-        val size = if (selected) 1.13f else 1f
-        val dx = if (selected) (arc.x(index) - arc.centerX) * .055f else 0f
-        val dy = if (selected) (arc.y(index) - arc.centerY) * .055f else 0f
-        if (isAttachedToWindow && ValueAnimator.areAnimatorsEnabled()) {
-            icon.animate().scaleX(size).scaleY(size).translationX(dx).translationY(dy).setDuration(90L).start()
-        } else {
-            icon.scaleX = size; icon.scaleY = size
-            icon.translationX = dx; icon.translationY = dy
+    }
+
+    // Interpolate the visuals along the arc. Only sector changes affect haptics and execution.
+    private fun followFinger(position: Float?) {
+        val spread = context.dp(5)
+        icons.forEachIndexed { i, icon ->
+            val delta = if (position == null) 2f else i - position
+            val t = (1f - abs(delta)).coerceAtLeast(0f)
+            val focus = t * t * (3f - 2f * t)
+            val push = delta * (2f - abs(delta)).coerceAtLeast(0f) * spread
+            val x = arc.x(i) - arc.centerX
+            val y = arc.y(i) - arc.centerY
+            val turn = if (arc.left) push / arc.radius else -push / arc.radius
+            icon.scaleX = 1f + .13f * focus
+            icon.scaleY = icon.scaleX
+            icon.translationX = x * .055f * focus - y * turn
+            icon.translationY = y * .055f * focus + x * turn
         }
     }
 
@@ -224,10 +234,12 @@ internal class QuickBallWheel(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         if (!listMode && ValueAnimator.areAnimatorsEnabled()) {
-            icons.forEach { button ->
+            val center = icons.lastIndex / 2f
+            icons.forEachIndexed { i, button ->
                 button.scaleX = .55f; button.scaleY = .55f
                 button.alpha = 0f
                 button.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(190L)
+                    .setStartDelay((abs(i - center) * 24).toLong())
                     .setInterpolator(OvershootInterpolator(1.12f)).start()
             }
         }
@@ -245,6 +257,17 @@ internal class QuickBallWheel(
     private fun highlight(x: Float, y: Float) {
         val label = captions.indexOfFirst { x >= it.left && x <= it.right && y >= it.top && y <= it.bottom }
         val next = if (label >= 0) label else arc.picked(x, y, current)
+        if (current < 0 && next < 0) return
+        if (current < 0 && isAttachedToWindow) {
+            // A fast swipe can catch the opening animation before the outer buttons appear.
+            icons.forEach { it.animate().cancel(); it.alpha = 1f }
+        }
+        val focus = when {
+            next < 0 -> null
+            label >= 0 || !ValueAnimator.areAnimatorsEnabled() -> next.toFloat()
+            else -> arc.position(x, y).coerceIn(0f, icons.lastIndex.toFloat())
+        }
+        followFinger(focus)
         if (current == next) return
         if (current >= 0) style(current, false)
         current = next
