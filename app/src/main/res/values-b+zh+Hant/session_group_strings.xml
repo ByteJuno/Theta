@@ -1,0 +1,18 @@
+<resources>
+    <string name="session_group_all">全部</string>
+    <string name="session_group_ungrouped">未分組</string>
+    <string name="session_group_manage">管理分組</string>
+    <string name="session_group_create">新建分組</string>
+    <string name="session_group_rename">重新命名分組</string>
+    <string name="session_group_delete">刪除分組</string>
+    <string name="session_group_delete_named">刪除分組“%1$s”</string>
+    <string name="session_group_delete_message">刪除“%1$s”？分組裡的會話會保留在“全部”和“未分組”中。</string>
+    <string name="session_group_move">移動到分組</string>
+    <string name="session_group_create_move">新建分組並移入</string>
+    <string name="session_group_name">分組名稱</string>
+    <string name="session_group_invalid">請輸入 1 至 48 個字元的名稱，並避免重名。</string>
+    <string name="session_group_limit">最多可建立 50 個分組。</string>
+    <string name="session_group_empty">該分組暫無會話。</string>
+    <string name="session_group_empty_new_chat">在此分組新建對話</string>
+    <string name="drawer_group_running_state">%1$d 個執行中</string>
+</resources>

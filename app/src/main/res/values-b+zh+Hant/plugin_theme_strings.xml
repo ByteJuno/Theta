@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plugin_theme_heading">外掛主題皮膚</string>
+    <string name="plugin_theme_empty">匯入並啟用包含主題的資料 ZIP 後，即可在此選擇皮膚。</string>
+    <string name="plugin_theme_label">%1$s · %2$s（%3$s）</string>
+    <string name="plugin_theme_safety">僅顯示透過可讀性檢查的外掛主題，安全警示保持宿主配色。</string>
+    <string name="plugin_theme_fallback">所選主題已不可用，已恢復預設配色。</string>
+    <string name="plugin_theme_load_failed">主題載入失敗，仍可使用預設配色。請檢查外掛和診斷資訊後重試。</string>
+</resources>

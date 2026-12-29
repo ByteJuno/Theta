@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plugins_title">擴充套件與外掛</string>
+    <string name="plugins_filter_all">全部</string>
+    <string name="plugins_filter_code">程式碼</string>
+    <string name="plugins_filter_data">資料</string>
+    <string name="plugins_filter_environment">環境與 Hook</string>
+    <string name="plugins_expanded">已展開</string>
+    <string name="plugins_collapsed">已摺疊</string>
+    <string name="plugins_expand">展開</string>
+    <string name="plugins_collapse">收起</string>
+    <string name="plugins_show_hook">展開 Hook 診斷</string>
+    <string name="plugins_hide_hook">收起 Hook 診斷</string>
+</resources>

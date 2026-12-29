@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="virtual_shizuku_title">Shizuku 連線</string>
+    <string name="virtual_shizuku_missing">未安裝 Shizuku</string>
+    <string name="virtual_shizuku_stopped">已安裝 · 請先啟動 Shizuku</string>
+    <string name="virtual_shizuku_unauthorized">已安裝 · 尚未授權</string>
+    <string name="virtual_shizuku_ready">已授權就緒</string>
+    <string name="virtual_shizuku_help">透過無線除錯啟動 Shizuku，再在此連線。進入設定不會請求授權。</string>
+    <string name="virtual_shizuku_connect">連線並授權 Shizuku</string>
+    <string name="virtual_shizuku_waiting">等待授權…</string>
+    <string name="virtual_shizuku_failed">授權不可用或已拒絕，請檢查 Shizuku 後重試。</string>
+    <string name="virtual_channel_title">虛擬屏通道</string>
+    <string name="virtual_channel_auto">自動 · 優先 Root，其次 Shizuku</string>
+    <string name="virtual_channel_root">僅 Root</string>
+    <string name="virtual_channel_shizuku">僅 Shizuku</string>
+    <string name="virtual_shizuku_permission">需要已確認的 Root 或已授權的 Shizuku。請停止當前虛擬屏後切換通道。</string>
+    <string name="virtual_restricted">此係統限制免 Root shell 虛擬屏。建議改用 Root，或關閉背景控屏後使用主屏模式。</string>
+    <string name="virtual_preview_label">背景虛擬屏</string>
+    <string name="virtual_preview_loading">正在等待預覽…</string>
+    <string name="virtual_preview_failed">預覽暫不可用，可停止或切回主屏接管。</string>
+    <string name="virtual_preview_secure">當前頁面受系統安全保護，建議切回主屏手動操作。</string>
+    <string name="virtual_takeover">切回主屏接管</string>
+    <string name="virtual_preview_stop">停止</string>
+    <string name="virtual_takeover_failed">背景控屏已停止，請在主屏開啟目標應用繼續操作。</string>
+    <string name="virtual_main_switch_approval">允許本次任務從背景虛擬屏切換至主屏繼續操作？</string>
+    <string name="virtual_preview_expand">預覽</string>
+    <string name="virtual_preview_collapse">收起</string>
+    <string name="virtual_preview_touch_hint">可直接在預覽畫面點按或滑動操控</string>
+    <string name="virtual_preview_wait_app">虛擬屏已就緒，等待應用啟動</string>
+    <string name="virtual_preview_stale">上次畫面 · 預覽恢復前已暫停觸控</string>
+    <string name="virtual_preview_refresh">重新整理預覽</string>
+    <string name="virtual_preview_reconnect">重新連線預覽</string>
+</resources>

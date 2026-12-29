@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plugin_keepalive_channel">外掛背景執行</string>
+    <string name="plugin_keepalive_title">Theta 外掛</string>
+    <string name="plugin_keepalive_restoring">正在恢復外掛背景執行</string>
+    <plurals name="plugin_keepalive_connections">
+        <item quantity="other">%d 個背景租約生效中</item>
+    </plurals>
+</resources>

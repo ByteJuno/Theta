@@ -1,0 +1,14 @@
+<resources>
+    <string name="reading_default_assistant">預設助手</string>
+    <string name="reading_welcome">想做什麼，交給 Theta。</string>
+    <string name="reading_welcome_detail">聊一聊，分享一份資料，或讓我幫你完成一件事。</string>
+    <string name="reading_welcome_setup">連線一個模型，就可以開始對話和處理任務。</string>
+    <string name="reading_early">早上好，新的一天開始了</string>
+    <string name="reading_morning">上午好</string>
+    <string name="reading_noon">中午好，歇一會兒吧</string>
+    <string name="reading_afternoon">下午好</string>
+    <string name="reading_evening">晚上好</string>
+    <string name="reading_night">夜深了，還沒睡嗎？</string>
+    <string name="reading_prompts">快捷提問</string>
+    <string name="reading_input_hint">交給 Theta 來完成</string>
+</resources>

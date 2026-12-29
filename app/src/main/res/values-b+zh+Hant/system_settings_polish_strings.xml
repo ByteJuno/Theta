@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="system_settings_external">前往 Android 系統設定</string>
+    <string name="system_settings_ready">已就緒</string>
+    <string name="system_settings_not_ready">未就緒</string>
+    <string name="system_settings_granted">已授權</string>
+    <string name="system_settings_not_granted">未授權</string>
+    <string name="system_settings_on">已開啟</string>
+    <string name="system_settings_off">已關閉</string>
+    <string name="system_settings_accessibility_enhancement">無障礙增強</string>
+    <string name="system_settings_language_name">繁體中文</string>
+    <string name="system_settings_active_language">當前生效：%1$s</string>
+    <string name="system_settings_search_endpoint_help">請使用已開啟 JSON 搜尋的公網 HTTPS 地址。</string>
+    <string name="system_settings_search_endpoint_example">示例：https://search.example.org/search</string>
+    <string name="system_settings_voice_rate">朗讀語速</string>
+    <string name="system_settings_voice_multiplier">%1$s×</string>
+    <string name="system_settings_voice_slow">慢</string>
+    <string name="system_settings_voice_standard">標準</string>
+    <string name="system_settings_voice_fast">快</string>
+    <string name="system_settings_voice_preview">試聽語速</string>
+    <string name="system_settings_voice_sample">你好，這是 Theta 按你選擇的語速朗讀的示例。</string>
+    <string name="system_settings_voice_unavailable">暫時無法試聽。請在 Android 系統設定中確認已安裝文字轉語音引擎和語音資料，然後重試。</string>
+    <string name="system_settings_overlay_feature">懸浮進度條功能</string>
+    <string name="system_settings_overlay_permission">懸浮窗系統權限</string>
+    <string name="system_settings_overlay_when">何時顯示</string>
+    <string name="system_settings_overlay_when_detail">操控主屏、虛擬屏或 Theta 時，懸浮條會標明操控目標。截圖和模擬手勢期間自動隱藏。普通背景任務優先使用流體雲。</string>
+    <string name="system_settings_overlay_return">如何返回</string>
+    <string name="system_settings_overlay_return_detail">輕點懸浮條展開控制，點斜箭頭返回 Theta。等待審批或恢復時，輕點標題即可處理。</string>
+    <string name="system_settings_overlay_stop">如何停止</string>
+    <string name="system_settings_overlay_stop_detail">展開懸浮條，點紅色叉號即可停止任務。也可以在普通通知中點「停止」。</string>
+    <string name="system_settings_background_exempt">已獲電池最佳化豁免</string>
+    <string name="system_settings_background_restricted">受電池最佳化限制</string>
+    <string name="system_settings_background_help">背景中斷怎麼辦？</string>
+    <string name="system_settings_expanded">已展開</string>
+    <string name="system_settings_collapsed">已收起</string>
+</resources>

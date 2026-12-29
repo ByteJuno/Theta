@@ -151,7 +151,8 @@ internal fun settingsSummaries(host: ThetaApplication): Map<SettingsDestination,
             strings.get(R.string.settings_language_follow_resolved, strings.get(R.string.system_settings_language_name))
         } else {
             val chosen = locales[0]
-            if (chosen.language == java.util.Locale.CHINESE.language) strings.get(R.string.language_zh)
+            if (hostLanguageTag(chosen) == TRADITIONAL_CHINESE) strings.get(R.string.language_zh_hant)
+            else if (chosen.language == java.util.Locale.CHINESE.language) strings.get(R.string.language_zh)
             else chosen.getDisplayName(chosen)
         }
         put(SettingsDestination.LANGUAGE, languageSummary)

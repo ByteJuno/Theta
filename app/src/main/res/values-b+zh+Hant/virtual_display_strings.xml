@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="virtual_display_title">背景虛擬屏控屏（實驗性）</string>
+    <string name="virtual_display_prefer">優先使用背景虛擬屏控屏</string>
+    <string name="virtual_display_disabled">未啟用</string>
+    <string name="virtual_display_ready">就緒，等待控屏操作</string>
+    <string name="virtual_display_permission">請先在上方確認 Root 權限。免 Root 的 Shizuku 通道將在後續階段接入。</string>
+    <string name="virtual_display_running">正在背景執行：螢幕 %1$d</string>
+    <string name="virtual_display_closing">正在回收背景虛擬屏…</string>
+    <string name="virtual_display_secure">受系統保護的頁面可能呈現黑屏。請停止操作，切回主屏手動完成這些步驟。</string>
+    <string name="virtual_display_failed">背景控屏暫不可用。請檢查 Root 權限，或關閉此選項後使用主屏。</string>
+    <string name="virtual_display_save_failed">偏好儲存失敗，請重試。</string>
+    <string name="virtual_display_stop">停止背景虛擬屏</string>
+</resources>

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="providers_title">服務商與模型</string>
+    <string name="providers_recovered">原有配置已恢復可讀。請重新載入後儲存，已有配置未被覆蓋。</string>
+    <string name="providers_replace_warning">此操作將覆蓋全部無法讀取的服務商配置及已儲存憑據。請確認能夠重新填寫後再繼續。</string>
+    <string name="providers_replace_confirm">重新填寫並替換</string>
+    <string name="providers_bindings">當前模型繫結</string>
+    <string name="providers_saved">已配置服務商</string>
+    <string name="providers_empty">尚未配置服務商</string>
+    <string name="providers_add">新增服務商</string>
+    <string name="providers_custom">自定義服務商</string>
+    <string name="providers_connection">連線設定</string>
+    <string name="providers_name">服務商名稱</string>
+    <string name="providers_protocol">協議：OpenAI Chat</string>
+    <string name="providers_key_reuse">留空可保留此端點已儲存的金鑰。</string>
+    <string name="providers_defaults">服務商預設相容選項</string>
+    <string name="providers_models">已啟用模型</string>
+    <string name="providers_add_model">新增模型 ID</string>
+    <string name="providers_chat_use">用於對話</string>
+    <string name="providers_image_use">用於生圖</string>
+    <string name="providers_alias">顯示別名（可選）</string>
+    <string name="providers_override">覆蓋服務商相容設定</string>
+    <string name="providers_remove_model">移除模型</string>
+    <string name="providers_delete">刪除服務商及其模型</string>
+    <string name="providers_schema">工具 Schema 相容等級</string>
+    <string name="providers_schema_full">完整支援</string>
+    <string name="providers_schema_no_combinators">不使用頂層組合規則</string>
+    <string name="providers_schema_basic">基礎支援</string>
+    <string name="providers_chat_binding">預設對話模型</string>
+    <string name="providers_image_binding">預設生圖模型</string>
+    <string name="providers_image_none">不配置生圖模型</string>
+    <string name="providers_switch_failed">切換模型失敗，仍使用原模型。請再次選擇模型重試。</string>
+    <string name="providers_switching">正在儲存模型選擇…</string>
+    <string name="providers_count">%1$s · %2$d 個模型</string>
+    <string name="providers_advanced">高階</string>
+    <string name="providers_search">搜尋模型或服務商</string>
+    <string name="providers_no_matches">沒有匹配的模型</string>
+    <string name="providers_connect">連線服務商</string>
+    <string name="chat_message_actions">訊息操作</string>
+    <string name="providers_model_source">%1$s · %2$s</string>
+</resources>

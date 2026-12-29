@@ -1,0 +1,28 @@
+<resources>
+    <string name="remote_ctrl_title">外部控制與遠端互聯</string>
+    <string name="remote_ctrl_summary_on">HTTP/MCP 執行中（埠 %1$d）</string>
+    <string name="remote_ctrl_summary_off">Intent、HTTP+SSE 與內建 MCP Server</string>
+    <string name="remote_ctrl_recovery_paused">當前處於故障恢復模式，外部控制監聽介面已自動暫停。</string>
+    <string name="remote_ctrl_http_title">HTTP + SSE API 與宿主內建 MCP Server</string>
+    <string name="remote_ctrl_status_running">執行中</string>
+    <string name="remote_ctrl_status_stopped">已停止</string>
+    <string name="remote_ctrl_http_desc">提供 REST + SSE 與 /mcp 服務，供電腦端 IDE 或 Agent 遠端呼叫。</string>
+    <string name="remote_ctrl_http_enable">啟用 HTTP 與 MCP 服務</string>
+    <string name="remote_ctrl_bind_lan_label">允許區域網 / Tailscale 直連（0.0.0.0）</string>
+    <string name="remote_ctrl_bind_lan_on">監聽全部網絡卡（0.0.0.0）</string>
+    <string name="remote_ctrl_bind_lan_off">僅本機訪問（127.0.0.1）</string>
+    <string name="remote_ctrl_lan_ip">當前區域網 IP：%1$s</string>
+    <string name="remote_ctrl_mcp_url">MCP 連線地址：%1$s</string>
+    <string name="remote_ctrl_copy_mcp">一鍵複製 /mcp 地址</string>
+    <string name="remote_ctrl_mcp_copied">已複製 /mcp 地址</string>
+    <string name="remote_ctrl_port_label">監聽埠（1024-65535）</string>
+    <string name="remote_ctrl_token_label">可選 Bearer Token</string>
+    <string name="remote_ctrl_token_placeholder">留空則預設免密直連</string>
+    <string name="remote_ctrl_save_http">應用 HTTP 與 MCP 配置</string>
+    <string name="remote_ctrl_intent_title">Android Intent / 廣播直通控制</string>
+    <string name="remote_ctrl_intent_desc">允許 Tasker、ADB 廣播與 Hook 外掛觸發指令、工具或停止任務。</string>
+    <string name="remote_ctrl_intent_enable">允許 Intent / 廣播觸發</string>
+    <string name="remote_ctrl_passphrase_label">可選 Intent 口令</string>
+    <string name="remote_ctrl_passphrase_placeholder">留空則預設免鑑權直通執行</string>
+    <string name="remote_ctrl_save_intent">儲存 Intent 配置</string>
+</resources>

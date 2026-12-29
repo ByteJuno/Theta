@@ -1,0 +1,11 @@
+<resources>
+    <string name="goal_interrupted">目標待恢復</string>
+    <string name="goal_checkpoint_time">上輪開始於 %1$s</string>
+    <string name="goal_checkpoint_ready">已儲存上輪迴答。請核對對話後再繼續，續接不會重置輪次額度。</string>
+    <string name="goal_checkpoint_uncertain">未確認上輪交接。請先在聊天中核對結果並處理待恢復操作，這裡不會重放上一條命令。</string>
+    <string name="goal_next_round">從第 %1$d 輪繼續</string>
+    <string name="goal_continue_checkpoint">繼續目標</string>
+    <string name="goal_resume_cost">最多還可執行 %1$d 輪，可能呼叫付費模型和當前規則允許的工具。確認上輪結果明確後再繼續。</string>
+    <string name="goal_dismiss_checkpoint">結束本次目標執行</string>
+    <string name="goal_dismiss_warning">僅放棄本次續接進度？目標、對話和待核實操作將保留，不會撤銷已執行的操作。</string>
+</resources>

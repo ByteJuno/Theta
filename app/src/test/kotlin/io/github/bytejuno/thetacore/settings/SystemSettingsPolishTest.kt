@@ -72,6 +72,9 @@ class SystemSettingsPolishTest {
     @Test fun followingSystemShowsResolvedEnglish() = language("English", false)
     @Test @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
     fun followingSystemShowsResolvedChineseAtLargeFont() = language("简体中文", true)
+    @Test @Config(qualifiers = "zh-rTW-w360dp-h640dp-mdpi")
+    fun followsTraditionalChineseInTaiwan() = language("繁體中文", false)
+
     @Test @Config(qualifiers = "fr-w360dp-h640dp-mdpi")
     fun unsupportedSystemLanguageReportsActualEnglishFallback() = language("English", false)
 

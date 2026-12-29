@@ -1,0 +1,12 @@
+<resources>
+    <string name="language_zh_hant">繁體中文</string>
+    <string name="host_release_check">Check for updates</string>
+    <string name="host_release_checking">Checking GitHub…</string>
+    <string name="host_release_hint">Check stable releases on GitHub. Nothing is installed automatically.</string>
+    <string name="host_release_empty">No stable release is available yet.</string>
+    <string name="host_release_limited">GitHub restricted the request. Try again later.</string>
+    <string name="host_release_failed">Could not check releases. Try again later.</string>
+    <string name="host_release_found">New version available · %1$s</string>
+    <string name="host_release_current">No newer version found. Latest stable release · %1$s</string>
+    <string name="host_release_open">View release on GitHub</string>
+</resources>

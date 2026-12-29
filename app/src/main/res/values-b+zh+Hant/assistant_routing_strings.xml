@@ -1,0 +1,24 @@
+<resources>
+    <string name="assistant_settings_section">智慧助理</string>
+    <string name="assistant_smart_routing_title">智慧助理與外掛路由</string>
+    <string name="assistant_smart_routing_desc">注入助理指令與已啟用外掛、MCP、指令碼的能力地圖，優先選對工具。</string>
+    <string name="assistant_default_prompt_label">全域性預設助手提示詞</string>
+    <string name="assistant_default_prompt_placeholder">可選的全域性指令，切換任意模型自動生效（例如回覆風格、外掛偏好、日常辦事習慣）…</string>
+    <string name="assistant_default_prompt_count">%1$d / %2$d</string>
+    <string name="assistant_default_prompt_save">儲存提示詞</string>
+    <string name="assistant_default_prompt_clear">清空</string>
+    <string name="assistant_default_prompt_saved">已儲存，下一輪對話在所有模型生效。</string>
+    <string name="assistant_default_prompt_save_failed">儲存助手設定失敗。</string>
+    <string name="assistant_persona_packages_section">人設資料包</string>
+    <string name="assistant_persona_packages_empty">暫未安裝人設包，可使用上方全域性提示詞或在擴充套件中安裝。</string>
+
+    <string name="assistant_routing_hint_section">助理呼叫備註</string>
+    <string name="assistant_routing_hint_desc">一句話告訴助理何時優先呼叫此擴充套件。</string>
+    <string name="assistant_routing_hint_label">告訴助理何時優先呼叫</string>
+    <string name="assistant_routing_hint_plugin_placeholder">例如：查快遞、控制智慧家居時優先呼叫這個外掛</string>
+    <string name="assistant_routing_hint_mcp_placeholder">例如：查 GitHub PR、Issue 或文件時優先呼叫此服務</string>
+    <string name="assistant_routing_hint_save">儲存備註</string>
+    <string name="assistant_routing_hint_clear">清空</string>
+    <string name="assistant_routing_hint_saved">呼叫備註已儲存。</string>
+    <string name="assistant_routing_hint_preview">助理備註：%1$s</string>
+</resources>

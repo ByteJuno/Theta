@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="anthropic_protocol">Anthropic Messages 協議</string>
+    <string name="anthropic_hint">支援 Claude 對話、圖片輸入與思考塊回放。請填寫 API 金鑰及以 /v1 結尾的服務地址。不支援生成圖片。</string>
+    <string name="anthropic_max_tokens">最大輸出 Token 數</string>
+    <string name="anthropic_tokens_hint">留空使用 4096 Token。輸入無效時保留上次有效值。</string>
+    <string name="anthropic_tokens_invalid">請輸入正整數。當前保留上次有效值。</string>
+    <string name="anthropic_effort">思考強度</string>
+    <string name="anthropic_effort_default">模型預設</string>
+    <string name="anthropic_effort_low">低</string>
+    <string name="anthropic_effort_medium">中</string>
+    <string name="anthropic_effort_high">高</string>
+    <string name="anthropic_effort_max">最高</string>
+    <string name="anthropic_effort_hint">選擇強度後啟用自適應思考。可用檔位取決於模型。</string>
+</resources>
