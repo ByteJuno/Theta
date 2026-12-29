@@ -136,6 +136,47 @@ class ConversationHistoryToolsTest {
         }
     }
 
+    @Test fun queryWindowCountsReadableMessagesAndBoundsTrimmedMultipartText() = runBlocking {
+        val dir = Files.createTempDirectory("conv-history-window").toFile()
+        try {
+            openTestStore(dir).use { store ->
+                val prefix = "x".repeat(491)
+                store.createHistory("window").use { h ->
+                    h.append(0, listOf(
+                        message(Role.USER, textPart("old")),
+                        message(Role.ASSISTANT, textPart(" before ")),
+                        message(Role.USER, textPart(" \t\n")),
+                        message(Role.ASSISTANT, reasoningPart("private", null), textPart("  Hit  "),
+                            textPart("\u2003"), textPart("\t$prefix🙂" + "z".repeat(80_000))),
+                        message(Role.USER, textPart("after")),
+                    ))
+                }
+                val read = ConversationReadTool(store)
+                suspend fun window(chars: Int) = read.call(buildJsonObject {
+                    put("session_id", "window")
+                    put("query", "hit")
+                    put("limit", 3)
+                    put("max_chars", chars)
+                }, env()).structured!!.jsonObject
+                val result = window(503)
+                assertEquals(3L, result.getValue("matched_index").jsonPrimitive.long)
+                assertTrue(result.getValue("truncated").jsonPrimitive.boolean)
+                val messages = result.getValue("messages").jsonArray.map { it.jsonObject }
+                assertEquals(listOf(1, 3, 4), messages.map { it.getValue("index").jsonPrimitive.int })
+                // One unit remains after the emoji-safe cut: only the ellipsis fits.
+                assertEquals(listOf("before", "Hit\n$prefix…", "…"),
+                    messages.map { it.getValue("text").jsonPrimitive.content })
+                assertEquals(503, messages.sumOf { it.getValue("text").jsonPrimitive.content.length })
+                val large = window(12_000).getValue("messages").jsonArray
+                assertEquals("Hit\n$prefix🙂" + "z".repeat(3502) + "…",
+                    large[1].jsonObject.getValue("text").jsonPrimitive.content)
+                assertEquals("after", large[2].jsonObject.getValue("text").jsonPrimitive.content)
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     @Test fun storyModeHidesConversationHistoryAndTaskScopeMapsToMemoryRead() = runBlocking {
         val dir = Files.createTempDirectory("conv-history-scope").toFile()
         val budget = PluginExecutionBudget()

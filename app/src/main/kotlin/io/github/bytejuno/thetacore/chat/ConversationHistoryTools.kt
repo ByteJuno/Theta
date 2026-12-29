@@ -239,18 +239,16 @@ internal class ConversationReadTool(
 
             val groupName = preview.groupId?.let { gid -> metadata.listGroups().firstOrNull { it.id == gid }?.name }
             val title = preview.customTitle?.takeIf { it.isNotBlank() }
-                ?: preview.text?.takeIf { it.isNotBlank() }?.take(80)
+                ?: preview.text?.takeIf { it.isNotBlank() }?.take(80)?.dropLastWhile { it.isHighSurrogate() }
                 ?: ""
 
-            val readable = slice.messages.mapIndexedNotNull { offset, message ->
-                val text = formatTranscriptMessage(message) ?: return@mapIndexedNotNull null
-                Triple(slice.startIndex + offset, message.role.name.lowercase(), text)
-            }
+            // Select on raw offsets before formatting: the slice can be four times the window.
+            val readable = slice.messages.indices.filter { slice.messages[it].isTranscriptReadable() }
             val matchedIndex = slice.matchedIndex
             val selected = when {
                 readable.size <= limit -> readable
                 matchedIndex != null -> {
-                    val pivot = readable.indexOfFirst { it.first >= matchedIndex }.let {
+                    val pivot = readable.indexOfFirst { slice.startIndex + it >= matchedIndex }.let {
                         if (it < 0) readable.lastIndex else it
                     }
                     val start = (pivot - limit / 2).coerceIn(0, (readable.size - limit).coerceAtLeast(0))
@@ -263,20 +261,22 @@ internal class ConversationReadTool(
             var remainingChars = maxChars
             var truncated = slice.totalMessages > slice.messages.size || readable.size > selected.size
             val encodedMessages = mutableListOf<JsonObject>()
-            for ((index, role, body) in selected) {
+            for (offset in selected) {
                 if (remainingChars <= 0) {
                     truncated = true
                     break
                 }
                 val allowance = minOf(remainingChars, MAX_SINGLE_MESSAGE_CHARS)
+                val message = slice.messages[offset]
+                val body = formatTranscriptMessage(message, allowance)
                 val bounded = if (body.length > allowance) {
                     truncated = true
                     body.boundedChars(allowance)
                 } else body
                 remainingChars -= bounded.length
                 encodedMessages += buildJsonObject {
-                    put("index", index)
-                    put("role", role)
+                    put("index", slice.startIndex + offset)
+                    put("role", message.role.name.lowercase())
                     put("text", bounded)
                 }
             }
@@ -310,28 +310,43 @@ internal class ConversationReadTool(
     }
 }
 
-private fun formatTranscriptMessage(message: Message): String? {
-    if (message.taskEventId != null) return null
-    if (message.role != Role.USER && message.role != Role.ASSISTANT) return null
-    val chunks = mutableListOf<String>()
-    val toolCalls = mutableListOf<String>()
+private fun Message.isTranscriptReadable(): Boolean = taskEventId == null &&
+    (role == Role.USER || role == Role.ASSISTANT) && parts.any {
+        it is ContentPart.Media || it is ContentPart.ToolCall || (it is ContentPart.Text && it.text.isNotBlank())
+    }
+
+// Keep one extra UTF-16 unit to distinguish exact fits from overflow before boundedChars.
+private fun formatTranscriptMessage(message: Message, allowance: Int): String = buildString {
+    val cap = allowance + 1
     for (part in message.parts) {
-        when (part) {
-            is ContentPart.Text -> part.text.trim().takeIf { it.isNotEmpty() }?.let { chunks += it }
-            is ContentPart.Media -> chunks += "[${part.kind.name.lowercase()}]"
-            is ContentPart.ToolCall -> toolCalls += part.name
-            else -> Unit
+        val chunk = when (part) {
+            is ContentPart.Text -> part.text
+            is ContentPart.Media -> "[${part.kind.name.lowercase()}]"
+            else -> continue
         }
+        val start = chunk.indexOfFirst { !it.isWhitespace() }
+        if (start < 0) continue
+        val end = chunk.indexOfLast { !it.isWhitespace() } + 1
+        if (isNotEmpty()) append('\n')
+        append(chunk, start, start + minOf(end - start, cap - length))
+        if (length == cap) return@buildString
     }
-    if (chunks.isEmpty() && toolCalls.isNotEmpty()) {
-        chunks += "[tool_calls: ${toolCalls.distinct().joinToString(", ")}]"
+    if (isEmpty()) {
+        append("[tool_calls: ".take(cap))
+        val seen = mutableSetOf<String>()
+        for (part in message.parts) {
+            if (length >= cap) break
+            if (part !is ContentPart.ToolCall || !seen.add(part.name)) continue
+            if (seen.size > 1) append(", ".take(cap - length))
+            append(part.name, 0, minOf(part.name.length, cap - length))
+        }
+        if (length < cap) append(']')
     }
-    return chunks.joinToString("\n").trim().takeIf { it.isNotEmpty() }
 }
 
 private fun String.boundedChars(limit: Int): String {
     if (length <= limit) return this
-    val cut = (limit - 1).coerceAtLeast(1)
+    val cut = (limit - 1).coerceAtLeast(0)
     val safe = take(cut).dropLastWhile { it.isHighSurrogate() }
     return "$safe…"
 }
