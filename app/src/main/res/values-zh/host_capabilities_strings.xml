@@ -40,7 +40,7 @@
     <string name="host_cap_linux_ubuntu_license">GPL / MIT 等软件包许可 · 按需独立下载</string>
     <string name="host_cap_linux_custom_url_toggle">自定义 Rootfs 地址</string>
     <string name="host_cap_linux_tools">已检测到工具：%1$s</string>
-    <string name="host_cap_linux_url_label">Rootfs 归档地址（.tar.gz / .tar）</string>
+    <string name="host_cap_linux_url_label">Rootfs 归档地址（.tar.xz / .tar.gz / .tar）</string>
     <string name="host_cap_linux_install">安装 Linux</string>
     <string name="host_cap_linux_reinstall">重新安装</string>
     <string name="host_cap_linux_remove">移除环境</string>

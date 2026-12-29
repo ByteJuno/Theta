@@ -18,8 +18,8 @@ class LinuxEnvironmentFeaturesTest {
         return LinuxEnvironmentManager(temp.root, ArchiveDownloader { _, file -> file.writeText("wrong") }, unmount)
     }
 
-    @Test fun bothPresetsHavePinnedChecksums() {
-        assertEquals(2, DEFAULT_LINUX_PROFILES.map { it.defaultSha256 }.distinct().size)
+    @Test fun allPresetsHaveDistinctPinnedChecksums() {
+        assertEquals(3, DEFAULT_LINUX_PROFILES.map { it.defaultSha256 }.distinct().size)
         DEFAULT_LINUX_PROFILES.forEach { assertTrue(isValidProotSha256(it.defaultSha256.orEmpty())) }
     }
 
