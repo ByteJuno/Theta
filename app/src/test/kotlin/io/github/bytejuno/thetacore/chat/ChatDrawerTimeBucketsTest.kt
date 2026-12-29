@@ -13,15 +13,6 @@ class ChatDrawerTimeBucketsTest {
     private fun time(days: Long) = today.minusDays(days).atStartOfDay(zone).toInstant().toEpochMilli()
     private fun row(id: String, millis: Long) = SessionPreview(id, id, updatedAtMillis = millis)
 
-    @Test fun subtitlesOnlyShowFolderAndDisambiguatingText() {
-        val entry = row("chat", time(0)).copy(text = "Preview")
-        assertNull(sessionDisambiguationSubtitle(entry, "Title", null, false))
-        assertNull(sessionDisambiguationSubtitle(SessionPreview("1234567890000-old", "Title"), "Title", null, false))
-        assertEquals("Work", sessionDisambiguationSubtitle(entry, "Title", "Work", false))
-        assertEquals("Preview", sessionDisambiguationSubtitle(entry, "Title", null, true))
-        assertEquals("Preview", sessionDisambiguationSubtitle(entry.copy(customTitle = "Title"), "Title", null, false))
-    }
-
     @Test fun calendarBoundariesIncludeMidnightAndSixDaysButExcludeSevenDays() {
         val rows = listOf(row("today", time(0)), row("yesterday", time(1)), row("six", time(6)),
             row("seven", time(7)), row("thirty", time(30)))

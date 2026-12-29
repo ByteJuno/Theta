@@ -645,6 +645,13 @@ class ChatDualShellTest {
         failure.assertDoesNotExist()
     }
 
+    private fun assertTextColor(label: String, expected: Color) {
+        val layouts = mutableListOf<TextLayoutResult>()
+        rule.onNodeWithText(label, useUnmergedTree = true).assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
+        assertEquals(expected, layouts.single().layoutInput.style.color)
+    }
+
     @Test fun answerFoldsMixedResultsIntoNeutralSummaryAfterManualLiveExpansion() = withActivity { activity, view ->
         val bad = callBinding("one", "r1", "res1", 0, "w1")
         val good = callBinding("one", "r2", "res2", 0, "w2")
@@ -671,15 +678,16 @@ class ChatDualShellTest {
             messages = state.messages + message(Role.ASSISTANT, textPart("Final answer"))) }
         failure.assertDoesNotExist()
         rule.onNodeWithText("Tool output", substring = true).assertDoesNotExist()
-        val layouts = mutableListOf<TextLayoutResult>()
-        rule.onNodeWithText(title, useUnmergedTree = true).assertIsDisplayed()
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
-        assertEquals(neutral, layouts.single().layoutInput.style.color)
+        assertTextColor(title, neutral)
         summary.performClick()
         failure.assertIsDisplayed()
+        assertTextColor(activity.getString(R.string.chat_tool_failed), neutral)
         rule.onNodeWithText("Tool output").assertDoesNotExist()
         rule.onNodeWithText("Read").performClick()
         rule.onNodeWithText("Tool output").assertIsDisplayed()
+        rule.onNodeWithText(activity.getString(R.string.chat_tool_details)).performClick()
+        assertTextColor(activity.getString(R.string.chat_tool_failed), neutral)
+        rule.onNodeWithText(activity.getString(R.string.chat_arguments)).assertIsDisplayed()
         summary.performClick()
         failure.assertDoesNotExist()
     }
@@ -688,8 +696,12 @@ class ChatDualShellTest {
         val binding = callBinding("one", "request", "response", 0, "wire")
         val failed = record(binding, Status.FAILED)
         var current by mutableStateOf(failed)
+        var neutral = Color.Unspecified
+        var warning = Color.Unspecified
         val messages = listOf(message(Role.ASSISTANT, toolCallPart(binding, "Read", "{}")))
         view.setContent { ThetaTheme {
+            neutral = MaterialTheme.colorScheme.onSurfaceVariant
+            warning = MaterialTheme.colorScheme.error
             val state = ChatState(messages = messages, records = mapOf(binding.callId to current))
             ChatCompactThinkingCard(listOf(0), snapshot(state), actions(), hasAnswer = true)
         } }
@@ -698,11 +710,14 @@ class ChatDualShellTest {
         failure.assertDoesNotExist()
         summary.assertIsDisplayed().performClick()
         failure.assertIsDisplayed()
+        assertTextColor(activity.getString(R.string.chat_tool_failed), neutral)
+        rule.onNodeWithText(activity.getString(R.string.chat_tool_details)).performClick()
+        assertTextColor(activity.getString(R.string.chat_tool_failed), neutral)
         summary.performClick()
         failure.assertDoesNotExist()
         rule.runOnIdle { current = failed.copy(effectiveRisk = Risk.WRITE,
             result = failed.result!!.copy(effect = Effect.UNKNOWN)) }
-        rule.onNodeWithText(activity.getString(R.string.chat_tool_unknown)).assertIsDisplayed()
+        assertTextColor(activity.getString(R.string.chat_tool_unknown), warning)
     }
 
     @Test fun finishedFailureReopensEvenIfLiveSummaryWasClosed() = withActivity { activity, view ->

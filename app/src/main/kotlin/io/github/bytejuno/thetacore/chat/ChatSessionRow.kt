@@ -63,15 +63,11 @@ private fun SessionActivityMark(activity: SessionActivity) {
 @Composable
 internal fun ChatSessionRow(entry: SessionPreview, title: String, selected: Boolean, enabled: Boolean,
     actions: ChatUiActions, select: () -> Unit, delete: () -> Unit, groups: List<SessionGroup>,
-    showGroupName: Boolean, duplicateTitle: Boolean = false, status: SessionActivity? = null,
+    status: SessionActivity? = null,
     canExport: Boolean = enabled, canDelete: Boolean = enabled,
     selecting: Boolean, toggleSelection: () -> Unit) {
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
-    val groupName = if (showGroupName) groups.find { it.id == entry.groupId }?.name else null
-    val subtitle = remember(entry, title, groupName, duplicateTitle) {
-        sessionDisambiguationSubtitle(entry, title, groupName, duplicateTitle)
-    }
     val statusLabel = status?.let { uiStrings().get(it.label) }
     val source = remember { MutableInteractionSource() }
     val indication = if (tokens.hyper) null else ripple()
@@ -86,16 +82,20 @@ internal fun ChatSessionRow(entry: SessionPreview, title: String, selected: Bool
         )
     }
     val content: @Composable RowScope.() -> Unit = {
-        Column(Modifier.weight(1f).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (status != null) SessionActivityMark(status)
-                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 21.sp, letterSpacing = 0.sp),
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = colors.onSurface)
-            }
-            if (subtitle != null) Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        Row(
+            Modifier.weight(1f).padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (status != null) SessionActivityMark(status)
+            Text(
+                title,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 21.sp, letterSpacing = 0.sp),
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = colors.onSurface,
+            )
         }
         if (selecting) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
             ThetaCheckbox(selected, onCheckedChange = null, enabled = enabled)
