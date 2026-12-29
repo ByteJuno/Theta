@@ -1,6 +1,7 @@
 package io.github.bytejuno.thetacore.memory
 
 import android.app.Application
+import io.github.bytejuno.thetacore.chat.references
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.*
@@ -15,7 +16,7 @@ import org.robolectric.annotation.Config
 private val now = Instant.parse("2026-12-29T10:00:00Z").toEpochMilli()
 private const val hour = 3_600_000L
 private val zone = ZoneId.of("UTC")
-private val policy = BriefPolicy(true, BriefSource.entries.toSet(), listOf("release", "Trip"))
+private val policy = BriefPolicy(true, BriefSource.entries.toSet() - BriefSource.WEB, listOf("release", "Trip"))
 private val chat = BriefSignal(BriefSource.CHAT, now, "Plan a trip")
 private val schedule = BriefSignal(BriefSource.CALENDAR, now + hour, "Trip briefing")
 private val notification = BriefSignal(BriefSource.NOTIFICATION, now - hour, "Release complete")
@@ -128,6 +129,61 @@ class BriefStoreTest {
         store.forget(note.id)
         assertTrue(store.read().notes.isEmpty())
         assertEquals(1, store.read().used)
+    }
+
+    @Test fun researchUsesOnlyTypedTopicsReservesFirstDeduplicatesAndRotatesAcrossRestarts() = runBlocking {
+        val store = BriefStore(dir.root)
+        store.configure(policy.copy(sources = setOf(BriefSource.WEB), budget = 4, preference = "stay private"))
+        val source = BriefSignal(BriefSource.WEB, now, "Public result", "https://example.org/news")
+        val queries = mutableListOf<String>()
+        suspend fun check(hourOffset: Int) = BriefStore(dir.root).generate(now + hourOffset * hour, zone,
+            { sample }, research = {
+                queries.add(it)
+                assertEquals(queries.size, BriefStore(dir.root).read().used)
+                listOf(source, source, source.copy(url = "file:///private"), chat)
+            }) { error("no model") }
+        val note = requireNotNull(check(0))
+        assertEquals(listOf(source), note.signals)
+        assertTrue(note.reference().contains(source.url))
+        assertNull(check(1))
+        assertNull(check(3))
+        assertEquals(listOf("release", "Trip"), queries)
+        val active = BriefStore(dir.root)
+        val choice = active.references("PUBLIC").single()
+        assertEquals(note.reference(), choice.load())
+        active.configure(BriefPolicy())
+        assertTrue(active.references("").isEmpty())
+        try { choice.load(); fail() } catch (_: IllegalStateException) { }
+    }
+
+    @Test fun noSearchWithoutExplicitTopicAndNoModelAfterRevocation() = runBlocking {
+        val store = BriefStore(dir.root)
+        store.configure(policy.copy(topics = emptyList(), sources = setOf(BriefSource.WEB)))
+        assertNull(store.generate(now, zone, { sample }, research = { throw AssertionError() }) { error("no model") })
+        store.configure(policy.copy(model = true, sources = policy.sources + BriefSource.WEB))
+        var allowed = true
+        val result = store.generate(now, zone, { sample }, research = {
+            assertEquals("Trip", it)
+            allowed = false
+            emptyList()
+        }, allowed = { it != BriefSource.CALENDAR || allowed }) { throw AssertionError() }
+        assertNull(result)
+        assertEquals(1, store.read().used)
+    }
+
+    @Test fun ignoredSignalsNeverReturnAlongsideNewInformation() {
+        val old = requireNotNull(BriefBook(policy).candidate(listOf(chat), now))
+        val book = BriefBook(policy, listOf(old.copy(status = BriefStatus.IGNORED)))
+        assertEquals(listOf(schedule), book.candidate(listOf(chat, schedule), now)?.signals)
+    }
+
+    @Test fun failedSearchConsumesBudgetAndPreservesLocalEvidence() = runBlocking {
+        val store = BriefStore(dir.root)
+        store.configure(policy.copy(sources = policy.sources + BriefSource.WEB))
+        val note = store.generate(now, zone, { sample }, research = { error("offline") }) { throw AssertionError() }
+        assertEquals(listOf(chat, schedule), note?.signals)
+        assertEquals(1, BriefStore(dir.root).read().used)
+        assertNull(store.check(now + 4 * hour))
     }
 
     @Test fun cancellationDoesNotRefundAnAlreadyAttemptedRequest() = runBlocking {

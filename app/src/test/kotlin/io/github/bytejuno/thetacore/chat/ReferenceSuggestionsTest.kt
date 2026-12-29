@@ -42,6 +42,28 @@ class ReferenceSuggestionsTest {
         } finally { controller.pause().stop().destroy() }
     }
 
+    @Test fun selectBriefingRequiresExplicitAttachment() {
+        val lookup = object : ReferenceLookup {
+            override val kinds = ReferenceKind.entries
+            override suspend fun search(kind: ReferenceKind, query: String, folder: String): List<ReferenceChoice> =
+                if (kind == ReferenceKind.BRIEF && query == "行程") listOf(ReferenceChoice("行程 · 今天") { "明早出发" })
+                else emptyList()
+        }
+        var attached: String? = null
+        screen(content = {
+            ReferenceSuggestions(ChatDraftSnapshot("@行程", emptyList(), null), lookup) { _, doc -> attached = doc.text }
+        }) {
+            rule.onNodeWithText("简报").performScrollTo().performClick()
+            rule.waitUntil(6_000) { rule.onAllNodesWithText("行程 · 今天").fetchSemanticsNodes().isNotEmpty() }
+            rule.onNodeWithText("行程 · 今天").performClick()
+            rule.waitUntil(6_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNode(hasSetTextAction()).assertTextContains("明早出发")
+            assertNull(attached)
+            rule.onNodeWithText("引用摘录").performClick()
+            assertEquals("明早出发", attached)
+        }
+    }
+
     @Test fun chooseFileThenPreviewAndEditBeforeAttaching() {
         val lookup = object : ReferenceLookup {
             override val kinds = ReferenceKind.entries

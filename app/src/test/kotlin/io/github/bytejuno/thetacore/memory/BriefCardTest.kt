@@ -35,7 +35,7 @@ class BriefCardTest {
         val note = runBlocking {
             store.configure(BriefPolicy(true, setOf(BriefSource.CHAT), listOf("Trip"),
                 start = (now.hour + 23) % 24, stop = (now.hour + 2) % 24))
-            requireNotNull(store.generate(time, now.zone, { listOf(BriefSignal(BriefSource.CHAT, time, "Trip plans")) }, { error("offline") }))
+            requireNotNull(store.generate(time, now.zone, { listOf(BriefSignal(BriefSource.CHAT, time, "Trip plans")) }, complete = { error("offline") }))
         }
         val drafts = mutableListOf<String>()
         try {
