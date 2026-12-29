@@ -44,7 +44,7 @@ internal class SubagentMonitor {
         val rows = tasks.map { Subtask(it.prompt.take(2048), it.modelId, limit = it.maxSteps) }
         active.update { it + (key to rows) }
         return rows.mapIndexed { index, initial ->
-            TaskProgress(initial) { row ->
+            TaskProgress(initial, index) { row ->
                 active.update { all ->
                     val batch = all[key] ?: return@update all
                     all + (key to batch.toMutableList().apply { set(index, row) })
@@ -60,7 +60,7 @@ internal fun Map<Pair<String, String>, List<Subtask>>.forSession(session: String
     filterKeys { it.first == session }.mapKeys { it.key.second }
 
 /** Receives only counters, public model/tool names and the final reply. No reasoning or tool arguments. */
-internal class TaskProgress(private var state: Subtask, private val publish: (Subtask) -> Unit) {
+internal class TaskProgress(private var state: Subtask, val taskIndex: Int = 0, private val publish: (Subtask) -> Unit) {
     private val created = System.nanoTime()
     @Volatile var lastActivity = created
         private set

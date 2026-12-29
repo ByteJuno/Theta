@@ -476,10 +476,19 @@ internal fun ChatComposerContent(
                     }
                 }
             }
+            if (edit && !draft.importing && actions.referenceSource != null && actions.addReference != null) {
+                key(state.sessionId, state.currentGroup?.workingDirectory, state.character != null) {
+                    if (referenceToken(draft.text) != null) {
+                        Box(Modifier.weight(1f, fill = false)) {
+                            ReferenceSuggestions(draft, actions.referenceSource, compact, actions.addReference)
+                        }
+                    }
+                }
+            }
             val slashSuggestions = remember(draft.text, snapshot.slashCommands) {
                 matchSlashSuggestions(draft.text, snapshot.slashCommands)
             }
-            if (edit && slashSuggestions.isNotEmpty()) {
+            if (edit && slashSuggestions.isNotEmpty() && referenceToken(draft.text) == null) {
                 ComposerPanel(
                     corner = 16.dp,
                     color = colors.surfaceContainerHigh,
