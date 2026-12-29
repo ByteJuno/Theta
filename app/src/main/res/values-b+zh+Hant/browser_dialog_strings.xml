@@ -1,0 +1,9 @@
+<resources>
+    <string name="browser_dialog_alert">網頁訊息</string>
+    <string name="browser_dialog_confirm">網站請求確認</string>
+    <string name="browser_dialog_prompt">網站請求輸入</string>
+    <string name="browser_dialog_site">來自 %1$s</string>
+    <string name="browser_dialog_unknown">未知網站</string>
+    <string name="browser_dialog_confirm_action">確認</string>
+    <string name="browser_dialog_warning">內容會發給網頁，請勿填寫密碼或驗證碼。</string>
+</resources>

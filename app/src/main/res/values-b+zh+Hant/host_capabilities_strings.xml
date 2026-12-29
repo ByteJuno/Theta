@@ -9,7 +9,7 @@
     <string name="host_cap_workspace_title">共享工作區與檔案直通</string>
     <string name="host_cap_workspace_desc">相對路徑預設指向 files/workspace，絕對路徑直通裝置檔案。</string>
     <string name="host_cap_workspace_active_path">當前根目錄：%1$s</string>
-    <string name="host_cap_workspace_custom_label">自定義工作區目錄（可選）</string>
+    <string name="host_cap_workspace_custom_label">自訂工作區目錄（可選）</string>
     <string name="host_cap_workspace_save">儲存路徑</string>
     <string name="host_cap_workspace_reset">恢復預設</string>
     <string name="host_cap_linux_title">本地終端與按需 Linux 環境</string>
@@ -38,7 +38,7 @@
     <string name="host_cap_linux_profile_title">Linux 發行版</string>
     <string name="host_cap_linux_alpine_license">MIT / GPLv2+ 套件 · 按需獨立下載</string>
     <string name="host_cap_linux_ubuntu_license">GPL / MIT 等套件許可 · 按需獨立下載</string>
-    <string name="host_cap_linux_custom_url_toggle">自定義 Rootfs 地址</string>
+    <string name="host_cap_linux_custom_url_toggle">自訂 Rootfs 地址</string>
     <string name="host_cap_linux_tools">已檢測到工具：%1$s</string>
     <string name="host_cap_linux_url_label">Rootfs 歸檔地址（.tar.gz / .tar）</string>
     <string name="host_cap_linux_install">安裝 Linux</string>

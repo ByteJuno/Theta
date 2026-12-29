@@ -8,7 +8,7 @@
     <string name="providers_saved">已配置服務商</string>
     <string name="providers_empty">尚未配置服務商</string>
     <string name="providers_add">新增服務商</string>
-    <string name="providers_custom">自定義服務商</string>
+    <string name="providers_custom">自訂服務商</string>
     <string name="providers_connection">連線設定</string>
     <string name="providers_name">服務商名稱</string>
     <string name="providers_protocol">協議：OpenAI Chat</string>

@@ -1,0 +1,5 @@
+<resources>
+    <string name="reading_deepseek">DeepSeek 朗讀</string>
+    <string name="reading_doubao">豆包 2.0</string>
+    <string name="reading_doubao3">豆包 3.0</string>
+</resources>

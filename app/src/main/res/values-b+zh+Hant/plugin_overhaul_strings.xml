@@ -43,7 +43,7 @@
     <string name="plugin_detail_tools">工具</string>
     <string name="plugin_detail_agent_hooks">Agent 攔截器</string>
     <string name="plugin_detail_slash_commands">斜槓命令</string>
-    <string name="plugin_detail_chat_surfaces">自定義聊天介面</string>
+    <string name="plugin_detail_chat_surfaces">自訂聊天介面</string>
     <string name="plugin_detail_other_capabilities">其他已註冊擴充套件</string>
     <string name="plugin_detail_no_capabilities">暫未註冊執行時擴充套件。</string>
     <string name="plugin_detail_test_tool">測試</string>

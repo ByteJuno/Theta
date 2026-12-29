@@ -2,7 +2,7 @@
     <string name="settings_back">返回</string>
     <string name="settings_models_agent">模型與代理程式</string>
     <string name="settings_safety">安全與權限</string>
-    <string name="settings_customization">介面與自定義</string>
+    <string name="settings_customization">介面與自訂</string>
     <string name="settings_system">系統與診斷</string>
     <string name="settings_appearance">外觀與主題</string>
     <string name="settings_theme_mode">深淺色模式</string>
@@ -15,7 +15,7 @@
     <string name="settings_future_themes">主題皮膚包</string>
     <string name="settings_future_themes_detail">可選擇經典配色、系統動態色或已安裝的外掛主題。</string>
     <string name="settings_future_chat">聊天介面外掛</string>
-    <string name="settings_future_chat_detail">自定義聊天介面外掛將在後續版本支援。</string>
+    <string name="settings_future_chat_detail">自訂聊天介面外掛將在後續版本支援。</string>
     <string name="settings_persona_busy">請先完成或停止當前任務，再更改人設。</string>
     <string name="settings_skills">可用技能</string>
     <string name="settings_skills_detail">技能來自已啟用外掛，可在「擴充套件與外掛」管理。</string>

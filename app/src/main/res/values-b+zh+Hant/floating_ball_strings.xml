@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="ball_options">懸浮球外觀與操作</string>
-    <string name="ball_customize">自定義懸浮球</string>
+    <string name="ball_customize">自訂懸浮球</string>
     <string name="ball_tap">單擊操作</string>
     <string name="ball_long">長按滑動選擇，原地鬆手保留輪盤。</string>
     <string name="ball_menu">展開選單</string>

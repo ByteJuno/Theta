@@ -4,6 +4,6 @@
     <string name="sdk_v2_slash_command_prefix">/%1$s</string>
     <string name="sdk_v2_slash_command_usage">/%1$s %2$s</string>
     <string name="sdk_v2_composer_actions_cd">外掛快捷操作</string>
-    <string name="sdk_v2_custom_surface_recovery_notice">已進入故障恢復模式：已自動停用自定義聊天介面與鉤子。</string>
+    <string name="sdk_v2_custom_surface_recovery_notice">已進入故障恢復模式：已自動停用自訂聊天介面與鉤子。</string>
     <string name="sdk_v2_subagent_tool_title">子 Agent 排程</string>
 </resources>

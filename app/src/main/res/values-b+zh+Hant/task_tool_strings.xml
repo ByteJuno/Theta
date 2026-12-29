@@ -4,11 +4,11 @@
     <string name="task_tools_inherit">跟隨應用</string>
     <string name="task_tools_none">關閉通用工具</string>
     <string name="task_tools_only">僅聯網檢索</string>
-    <string name="task_tools_custom">自定義</string>
+    <string name="task_tools_custom">自訂</string>
     <string name="task_tools_count">已選 %1$d 類工具</string>
     <string name="task_tools_confirm">完成</string>
     <string name="task_tools_hint">試跑和定時執行使用相同範圍。任務記事本和變化報告由各自的設定控制。</string>
-    <string name="task_tools_legacy">使用應用當前可用的工具。選擇自定義可限制這項任務。</string>
+    <string name="task_tools_legacy">使用應用當前可用的工具。選擇自訂可限制這項任務。</string>
     <string name="task_tools_group_data">資訊與檔案</string>
     <string name="task_tools_group_more">生成與協作</string>
     <string name="task_tools_group_device">裝置與系統</string>

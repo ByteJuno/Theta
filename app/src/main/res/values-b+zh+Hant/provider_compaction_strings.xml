@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="provider_extra_body_title">自定義請求體（JSON）</string>
+    <string name="provider_extra_body_title">自訂請求本文（JSON）</string>
     <string name="provider_extra_body_hint">服務商級預設欄位，會遞迴合併到該服務商下所有模型請求；模型級同名欄位優先。</string>
     <string name="provider_extra_body_count">已配置 %1$d 個頂層欄位</string>
     <string name="provider_extra_body_format">格式化 JSON</string>
-    <string name="provider_extra_body_too_large">自定義請求體超過 16 KB（UTF-8）上限。</string>
-    <string name="provider_extra_body_not_object">自定義請求體必須是 JSON 物件（{...}）。</string>
+    <string name="provider_extra_body_too_large">自訂請求本文超過 16 KB（UTF-8）上限。</string>
+    <string name="provider_extra_body_not_object">自訂請求本文必須是 JSON 物件（{...}）。</string>
     <string name="provider_extra_body_blank_key">JSON 物件鍵名不能為空。</string>
     <string name="provider_extra_body_reserved_key">欄位 “%1$s” 由協議核心接管，不可在此覆蓋。</string>
     <string name="provider_extra_body_thinking_warning">檢測到思考/推理相關欄位；關閉推理時將自動剝離。</string>
     <string name="model_max_output_override_hint">可選覆寫；留空使用目錄預設值（%1$d）。</string>
     <string name="model_max_output_override_blank_hint">可選覆寫；留空使用自動安全上限。</string>
-    <string name="model_extra_body_merge_hint">會與服務商級自定義請求體遞迴合併，衝突時以模型級為準。</string>
+    <string name="model_extra_body_merge_hint">會與服務商級自訂請求本文遞迴合併，衝突時以模型級為準。</string>
     <string name="compaction_status_running">正在壓縮上下文…</string>
     <string name="compaction_status_succeeded">上次壓縮成功</string>
     <string name="compaction_status_failed">上次壓縮失敗</string>

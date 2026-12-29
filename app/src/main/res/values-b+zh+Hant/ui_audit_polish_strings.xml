@@ -44,7 +44,7 @@
     <string name="providers_badge_default_chat">當前預設對話</string>
     <string name="providers_badge_default_image">當前預設生圖</string>
     <string name="providers_chat_protocol_hint">通用 OpenAI 相容介面（/chat/completions），適用於大多數對話與生圖服務。</string>
-    <string name="providers_url_invalid_inline">請輸入有效的 HTTPS 地址（本地/區域網允許 HTTP，不可包含查詢引數）。</string>
+    <string name="providers_url_invalid_inline">請輸入有效的 HTTPS 地址（本地/區域網允許 HTTP，不可包含查詢參數）。</string>
     <string name="providers_key_initial_hint">在本機加密儲存，僅傳送到上方配置的介面地址。</string>
 
     <!-- P2: 人设与技能 -->
@@ -69,7 +69,7 @@
     <string name="automation_pick_date">選擇日期</string>
     <string name="automation_pick_zone">選擇時區</string>
     <string name="automation_zone_device">跟隨裝置時區（%1$s）</string>
-    <string name="automation_zone_custom">自定義 IANA 時區</string>
+    <string name="automation_zone_custom">自訂 IANA 時區</string>
     <string name="automation_next_preview">下次執行預覽：%1$s</string>
     <string name="automation_next_preview_invalid">請先選擇有效的未來日期、時間和時區以預覽下次執行時間。</string>
     <string name="automation_delay_short">Android 可能因省電策略延遲背景任務的實際觸發時間。</string>
@@ -78,15 +78,15 @@
     <!-- P2: MCP 连接 -->
     <string name="mcp_create_title">新增連線</string>
     <string name="mcp_auth_section">認證方式</string>
-    <string name="mcp_auth_bearer">Bearer 令牌（Authorization 請求頭）</string>
-    <string name="mcp_auth_api_key">API 金鑰（X-API-Key 請求頭）</string>
+    <string name="mcp_auth_bearer">Bearer 令牌（Authorization 請求標頭）</string>
+    <string name="mcp_auth_api_key">API 金鑰（X-API-Key 請求標頭）</string>
     <string name="mcp_empty_hint_no_presets">新增一個 MCP 伺服器連線即可接入其工具。</string>
 
     <!-- P2: 工具授权与规则 -->
     <string name="tool_rules_search">搜尋工具名稱或 ID</string>
     <string name="tool_rules_filter_all">全部工具</string>
     <string name="tool_rules_filter_grants">生效授權</string>
-    <string name="tool_rules_filter_custom">自定義規則</string>
+    <string name="tool_rules_filter_custom">自訂規則</string>
     <string name="tool_rules_effective_deny">已禁止 · 單工具拒絕規則</string>
     <string name="tool_rules_effective_ask_rule">執行前詢問 · 單工具規則</string>
     <string name="tool_rules_effective_auto_full">直接執行</string>
