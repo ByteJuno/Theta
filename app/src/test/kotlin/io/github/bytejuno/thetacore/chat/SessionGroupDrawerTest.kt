@@ -201,6 +201,10 @@ class SessionGroupDrawerTest {
             }
             icon(R.string.chat_open_drawer).performClick()
             capture("groups-drawer", rule.onRoot())
+            val all = rule.onNodeWithText(activity.getString(R.string.session_group_all)).assertIsSelected()
+            val picker = rule.onNodeWithText(activity.getString(R.string.chat_drawer_groups)).assertIsDisplayed()
+            assertEquals(all.fetchSemanticsNode().boundsInRoot.center.y, picker.fetchSemanticsNode().boundsInRoot.center.y, 2f)
+            icon(R.string.session_group_manage).assertDoesNotExist()
             icon(R.string.group_switch).performClick()
             capture("groups-list", rule.onNode(isDialog()))
             input().performTextReplacement("不存在")
@@ -221,7 +225,8 @@ class SessionGroupDrawerTest {
             input().performTextReplacement("50")
             result().assertIsDisplayed().performClick()
             rule.runOnIdle { assertEquals("id49", moved) }
-            icon(R.string.session_group_manage).performClick()
+            icon(R.string.group_switch).performClick()
+            rule.onNodeWithText(activity.getString(R.string.drawer_manage_groups)).performClick()
             input().performTextReplacement("50")
             result().assertIsDisplayed().performClick()
             input().performTextReplacement("新名称")
@@ -276,12 +281,16 @@ class SessionGroupDrawerTest {
                 text(R.string.session_group_move).performClick()
             }
             icon(R.string.chat_open_drawer).performClick()
-            text(R.string.session_group_all).assertDoesNotExist()
+            text(R.string.session_group_all).assertIsSelected()
             move()
             text(R.string.session_group_create_move).performClick()
             rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement("Work")
             text(R.string.session_save).performClick()
             rule.runOnIdle { assertEquals("folder", rows.single().groupId) }
+            val allBounds = text(R.string.session_group_all).assertIsSelected().fetchSemanticsNode().boundsInRoot
+            val groupBounds = text(R.string.chat_drawer_groups).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertEquals(allBounds.center.y, groupBounds.center.y, 2f)
+            assertTrue(allBounds.right <= groupBounds.left)
             choose(activity.getString(R.string.session_group_ungrouped))
             rule.onNodeWithText("History").assertDoesNotExist()
             choose("Work")
@@ -301,12 +310,13 @@ class SessionGroupDrawerTest {
             rule.onNode(hasText("Work") and hasAnyAncestor(isDialog())).performClick()
             rule.runOnIdle { assertEquals("folder", rows.single().groupId) }
             choose("Work")
-            icon(R.string.session_group_manage).performClick()
+            icon(R.string.group_switch).performClick()
+            text(R.string.drawer_manage_groups).performClick()
             rule.onNodeWithContentDescription(activity.getString(R.string.session_group_delete_named, "Work")).performClick()
             rule.onNodeWithText(activity.getString(R.string.session_group_delete_message, "Work")).assertIsDisplayed()
             rule.onNode(hasText(activity.getString(R.string.session_group_delete)) and hasClickAction()).performClick()
             rule.onNodeWithText("History").assertIsDisplayed()
-            text(R.string.session_group_all).assertDoesNotExist()
+            text(R.string.session_group_all).assertIsSelected()
         } finally { controller.pause().stop().destroy() }
     }
 

@@ -76,7 +76,12 @@ class ChatSessionDrawerTest {
                 }
             }
             val folder = rule.onNode(hasText("Theta") and hasStateDescription(activity.getString(R.string.drawer_group_running_state, 1)))
-            val filter = rule.onNodeWithText(activity.getString(R.string.drawer_active_section, 2))
+            val filter = rule.onNodeWithText(activity.getString(R.string.drawer_running_short, 2))
+            val all = rule.onNodeWithText(activity.getString(R.string.session_group_all))
+            val groups = rule.onNodeWithText(activity.getString(R.string.chat_drawer_groups))
+            val center = filter.fetchSemanticsNode().boundsInRoot.center.y
+            assertEquals(center, all.assertIsSelected().fetchSemanticsNode().boundsInRoot.center.y, 2f)
+            assertEquals(center, groups.fetchSemanticsNode().boundsInRoot.center.y, 2f)
             val monitor = rule.onNodeWithText("跟进 Android 构建")
             monitor.assertIsDisplayed()
             monitor.assert(hasStateDescription(activity.getString(R.string.drawer_monitoring)))
@@ -94,12 +99,13 @@ class ChatSessionDrawerTest {
             rule.onNodeWithText("整理会议纪要").assertDoesNotExist()
             monitor.assertIsDisplayed().performClick()
             rule.runOnIdle { assertEquals("ci", selected) }
-            filter.performClick()
+            all.assertIsNotSelected().performClick()
+            all.assertIsSelected()
             monitor.assertDoesNotExist()
             rule.onNodeWithText("整理会议纪要").assertIsDisplayed()
             folder.performClick()
             rule.runOnIdle { state = state.withSessionWatches(emptyMap()) }
-            rule.onNodeWithText(activity.getString(R.string.drawer_active_section, 1)).assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.drawer_running_short, 1)).assertIsDisplayed()
             rule.onNode(hasStateDescription(activity.getString(R.string.drawer_monitoring))).assertDoesNotExist()
         } finally { controller.pause().stop().destroy() }
     }
@@ -227,7 +233,8 @@ class ChatSessionDrawerTest {
             text(R.string.cancel).performClick()
             text(R.string.chat_plugins).performClick()
             rule.runOnIdle { assertEquals(1, plugins) }
-            icon(R.string.session_group_manage).performClick()
+            icon(R.string.group_switch).performClick()
+            text(R.string.drawer_my_groups).assertIsDisplayed()
             text(R.string.session_group_create).performClick()
             rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement("Folder")
             text(R.string.session_save).performClick()
