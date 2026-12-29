@@ -244,11 +244,27 @@ class MemoryStoreTest {
         val block = MemoryBlock("preferences", "prefs", source, 10)
         val snapshot = MemoryPrompt.tieredSnapshot(listOf(block), emptyList(), 480)
         val visible = snapshot.blocks.single().content
+        assertEquals(setOf(block.key), snapshot.shortenedBlockKeys)
+        assertTrue(MemoryPrompt.tieredSnapshot(snapshot.blocks, emptyList(), 480).shortenedBlockKeys.isEmpty())
         assertTrue(source.startsWith(visible) && visible.length < source.length)
         assertTrue(io.github.bytejuno.thetacore.agent.run.HistoryCodec.isUtf8(visible))
         assertEquals(snapshot.section, MemoryPrompt.tieredSection(snapshot.blocks, emptyList()))
         val longer = source.substring(0, source.offsetByCodePoints(visible.length, 1))
         assertTrue(MemoryPrompt.tieredSection(listOf(block.copy(content = longer)), emptyList()).length > 480)
+    }
+
+    @Test fun previewCountsOnlyUniqueBudgetMissesAndKeepsLaterShortFacts() {
+        val large = MemoryEntry("big", "work", "hidden".repeat(100), true, 0, 0, null)
+        val short = large.copy(id = "small", content = "kept", pinned = false)
+        val entries = listOf(large, short, large, short)
+        val snapshot = MemoryPrompt.tieredSnapshot(emptyList(), entries, 240)
+        assertEquals(1, snapshot.skippedEntryCount)
+        assertEquals(listOf(short.id), snapshot.entryIds)
+        assertEquals(listOf(short), snapshot.entries)
+        assertEquals(MemoryPrompt.tieredSection(emptyList(), listOf(short)), snapshot.section)
+        assertFalse(snapshot.toString().contains("hidden"))
+        assertEquals(2, MemoryPrompt.tieredSnapshot(emptyList(), entries, 0).skippedEntryCount)
+        assertEquals(0, MemoryPrompt.tieredSnapshot(emptyList(), entries).skippedEntryCount)
     }
 
     @Test fun recentExtractionSessionsUseActivityAcrossEntireIndexAndSkipDeleted() = database().use { db ->

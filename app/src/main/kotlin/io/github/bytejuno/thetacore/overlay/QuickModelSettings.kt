@@ -12,7 +12,7 @@ import kotlinx.coroutines.*
 
 @Composable
 internal fun QuickModelSettings(store: QuickChatModels, catalog: ProviderCatalog?, failed: Boolean,
-    retry: () -> Unit, manage: () -> Unit) {
+    retry: () -> Unit, manage: () -> Unit, screenTask: Boolean = false) {
     val strings = uiStrings()
     val choice = store.choice.collectAsState().value
     val scope = rememberCoroutineScope()
@@ -29,7 +29,7 @@ internal fun QuickModelSettings(store: QuickChatModels, catalog: ProviderCatalog
             finally { saving = false }
         }
     }
-    TaskModelCard(strings.get(R.string.quick_model_title), catalog, failed, saving, choice.model, choice.effort,
+    TaskModelCard(strings.get(if (screenTask) R.string.screen_fast_model else R.string.quick_model_title), catalog, failed, saving, choice.model, choice.effort,
         manage, retry, automatic = QuickModelChoice.CONFIGURED, automaticLabel = R.string.quick_model_configured,
         onModel = { ref, base -> save { it.select(ref, base) } },
         onReasoning = { level -> save { current ->
@@ -37,5 +37,5 @@ internal fun QuickModelSettings(store: QuickChatModels, catalog: ProviderCatalog
             current.copy(effort = level)
         } })
     if (error) Text(strings.get(R.string.subagents_failed), color = MaterialTheme.colorScheme.error)
-    SettingsHintText(strings.get(R.string.quick_model_hint))
+    SettingsHintText(strings.get(if (screenTask) R.string.screen_fast_model_hint else R.string.quick_model_hint))
 }

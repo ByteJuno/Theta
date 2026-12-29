@@ -14,6 +14,7 @@
     <string name="chat_builtin_screen_scroll">Scroll screen</string>
     <string name="chat_builtin_screen_input_text">Enter text</string>
     <string name="chat_builtin_screen_key">Press key</string>
+    <string name="chat_builtin_screen_actions">Run screen actions</string>
     <string name="chat_builtin_app_list">List apps</string>
     <string name="chat_builtin_app_search">Search apps</string>
     <string name="chat_builtin_app_launch">Launch app</string>

@@ -81,6 +81,25 @@ class MemoryDocumentsTest {
         text("优先使用中文，先给结论。").assertDoesNotExist()
     }
 
+    @Test fun previewExplainsBudgetCutsWithoutShowingOmittedContentOrRecordingAccess() = screen(seed = { store ->
+        store.saveBlock("preferences", "\"".repeat(1000) + "原文结尾")
+        store.save("keep " + "a".repeat(1700), pinned = true)
+        store.save("未选正文" + "b".repeat(1700))
+    }) { store ->
+        val skipped = "受字数限制，另有 1 条候选记忆未带入。已保存的记忆不变。"
+        val shortened = "受字数限制，只带入开头部分。原文未修改。"
+        text("聊天记忆预览").performScrollTo().performClick()
+        waitFor(skipped)
+        text(shortened).assertExists()
+        rule.onNodeWithText("原文结尾", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("未选正文", substring = true).assertDoesNotExist()
+        field(MemoryUiKeys.PREVIEW_QUERY).performTextInput("keep")
+        rule.waitUntil(10000) { rule.onAllNodesWithText(skipped).fetchSemanticsNodes().isEmpty() &&
+            rule.onAllNodesWithText(shortened).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(store.getBlock("preferences")!!.content.endsWith("原文结尾"))
+        assertTrue(store.search().all { it.accessCount == 0L })
+    }
+
     @Test fun disablingMemoryPausesExtractionAndRestoresThePriorChoice() = screen(seed = {}) { store ->
         text("智能维护").performScrollTo().performClick()
         val extraction = text("对话后自动提炼记忆")

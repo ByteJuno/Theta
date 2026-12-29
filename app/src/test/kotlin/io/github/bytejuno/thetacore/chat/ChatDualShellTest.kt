@@ -685,7 +685,7 @@ class ChatDualShellTest {
         rule.onNodeWithText("Tool output").assertDoesNotExist()
         rule.onNodeWithText("Read").performClick()
         rule.onNodeWithText("Tool output").assertIsDisplayed()
-        rule.onNodeWithText(activity.getString(R.string.chat_tool_details)).performClick()
+        rule.onNodeWithText(activity.getString(R.string.chat_tool_details)).assertDoesNotExist()
         assertTextColor(activity.getString(R.string.chat_tool_failed), neutral)
         rule.onNodeWithText(activity.getString(R.string.chat_arguments)).assertIsDisplayed()
         summary.performClick()

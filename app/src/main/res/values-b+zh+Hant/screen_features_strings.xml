@@ -1,0 +1,12 @@
+<resources>
+    <string name="screen_local_text">本機文字辨識</string>
+    <string name="screen_local_text_hint">頁面文字較少時，在本機截圖辨識中英文。辨識出的文字會傳給聊天模型。</string>
+    <string name="screen_recipes">螢幕操作技能回放</string>
+    <string name="screen_recipes_hint">可在同一對話中要求儲存和回放短流程。套件名稱和介面標籤儲存在本機。關閉將清除全部螢幕操作技能。</string>
+    <string name="screen_fast_model">快速螢幕操作模型</string>
+    <string name="screen_fast_model_hint">在主對話中輸入 /screen 加空格和任務，僅本次使用所選模型。該模型會收到對話記錄和工具結果，包括可能附帶的截圖。</string>
+    <string name="screen_fast_model_missing">所選螢幕操作模型無法使用，請到螢幕控制設定中重新選擇。</string>
+    <string name="screen_skill_save">在本對話儲存已驗證的螢幕操作技能「%1$s」</string>
+    <string name="screen_skill_play">在 %2$s 回放螢幕操作技能「%1$s」</string>
+    <string name="screen_skill_forget">刪除本對話的螢幕操作技能「%1$s」</string>
+</resources>

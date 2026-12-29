@@ -66,13 +66,14 @@ class ScreenUpgradeTest {
         assertEquals(1, root.actions.size)
     }
 
-    @Test fun observeScreenIssuesObservationIdPassesSomMarksAndAvoidsRootUiAutomator() = runBlocking {
-        val root = RecordingBackend { action ->
+    @Test fun observeScreenIssuesObservationIdPassesSomMarksAndPrefersFastAccessibilityCapture() = runBlocking {
+        val root = RecordingBackend { action -> error("Unexpected root call when Accessibility succeeds: ${action.name}") }
+        val access = RecordingBackend { action ->
             if (action.name == "screen_capture") {
                 ScreenReply(
                     ToolResult(
                         structured = buildJsonObject {
-                            put("width", 734); put("height", 1600)
+                            put("width", 540); put("height", 1200)
                             put("originalWidth", 1080); put("originalHeight", 2400)
                             put("annotated", action.annotateNodes.isNotEmpty())
                         },
@@ -80,10 +81,9 @@ class ScreenUpgradeTest {
                     ).withContent(listOf(ToolContent.Media(ToolMediaKind.IMAGE, "image/jpeg", byteArrayOf(1, 2, 3)))),
                 )
             } else {
-                error("Unexpected root call: ${action.name}")
+                error("Unexpected accessibility call: ${action.name}")
             }
         }
-        val access = RecordingBackend()
         val tree = compactScreenTreeWithNodes(sampleNodes())
         val control = ScreenController(
             root = root,
@@ -105,9 +105,10 @@ class ScreenUpgradeTest {
         assertEquals(3, obj["nodes"]!!.jsonArray.size)
         assertTrue(obj["annotated"]!!.jsonPrimitive.boolean)
         assertEquals(1, result.content.size)
-        // Root was only called for screen_capture (with SoM marks), never for uiautomator dump!
-        assertEquals(listOf("screen_capture"), root.actions.map { it.name })
-        assertEquals(3, root.actions.single().annotateNodes.size)
+        // Accessibility handled the in-memory screenshot (with SoM marks); Root was never forked!
+        assertEquals(listOf("screen_capture"), access.actions.map { it.name })
+        assertEquals(3, access.actions.single().annotateNodes.size)
+        assertTrue(root.actions.isEmpty())
     }
 
     @Test fun elementTapValidatesObservationIdPrefersRootAndAttachesAccessibilityAfterActionDiffAndReflection() = runBlocking {
@@ -175,7 +176,10 @@ class ScreenUpgradeTest {
 
         // Now UI changes to a new package -> screenChanged=true, packageChanged=true, stagnantCount cleared.
         currentPkg = "com.example.results"
-        currentNodes = sampleNodes("Results", currentPkg)
+        root.handler = {
+            currentNodes = sampleNodes("Results", currentPkg)
+            ScreenReply(ToolResult("ok", effect = ToolEffect.APPLIED))
+        }
         val tap3 = ScreenTool("screen_tap_element", control).call(
             buildJsonObject { put("index", 1); put("observationId", obsId3) },
             env,
@@ -188,7 +192,7 @@ class ScreenUpgradeTest {
         assertTrue(access.actions.isEmpty())
     }
 
-    @Test fun elementActionsAndScrollUseRootWhenReadyFallbackToAccessibilityAndPopulateBoundary() = runBlocking {
+    @Test fun elementActionsAndScrollUseRootWhenReadyFallbackToAccessibilityAndReportEvidence() = runBlocking {
         val root = RecordingBackend(ready = true)
         val access = RecordingBackend(ready = true)
         var currentNodes = sampleNodes("Page1")
@@ -207,7 +211,7 @@ class ScreenUpgradeTest {
         val obs = ScreenTool("screen_observe", control).call(buildJsonObject {}, env)
         val obsId = obs.structured!!.jsonObject["observationId"]!!.jsonPrimitive.content
 
-        // Root scroll populates moved=false and atBoundary=true from Accessibility after-action diff.
+        // A stationary screen alone cannot establish that a list reached its boundary.
         val boundaryScroll = ScreenTool("screen_scroll", control).call(
             buildJsonObject { put("direction", "down"); put("index", 2); put("observationId", obsId) },
             env,
@@ -219,7 +223,8 @@ class ScreenUpgradeTest {
         assertEquals("down", boundaryObj["direction"]!!.jsonPrimitive.content)
         assertEquals("page", boundaryObj["amount"]!!.jsonPrimitive.content)
         assertFalse(boundaryObj["moved"]!!.jsonPrimitive.boolean)
-        assertTrue(boundaryObj["atBoundary"]!!.jsonPrimitive.boolean)
+        assertFalse("atBoundary" in boundaryObj)
+        assertEquals("unchanged", boundaryObj.getValue("scrollEvidence").jsonPrimitive.content)
 
         // When Root returns UNKNOWN, never retry on Accessibility.
         root.handler = { ScreenReply(ToolResult("unknown", isError = true, effect = ToolEffect.UNKNOWN)) }
@@ -266,7 +271,7 @@ class ScreenUpgradeTest {
             unavailableMessage = { "missing" },
             displaySizeProvider = { 1080 to 2400 },
             afterActionPolicy = zeroSettle,
-            treeCollector = { compactScreenTreeWithNodes(sampleNodes("Search")) },
+            treeCollector = { compactScreenTreeWithNodes(sampleNodes("Search").map { it.copy(focused = it.editable) }) },
         )
 
         // Append without index prefers Accessibility first, then falls back to Root when Accessibility cannot edit.
@@ -339,7 +344,7 @@ class ScreenUpgradeTest {
 
     @Test fun screenWaitMatchesTextAndZoomConvertsNormalizedRegion() = runBlocking {
         var polls = 0
-        val root = RecordingBackend { action ->
+        val zoomHandler: (ScreenAction) -> ScreenReply = { action ->
             if (action.name == "screen_zoom") {
                 ScreenReply(
                     ToolResult(
@@ -356,7 +361,8 @@ class ScreenUpgradeTest {
                 ScreenReply(ToolResult("ok", effect = ToolEffect.APPLIED))
             }
         }
-        val access = RecordingBackend()
+        val root = RecordingBackend(handler = zoomHandler)
+        val access = RecordingBackend(handler = zoomHandler)
         val control = ScreenController(
             root = root,
             accessibility = access,
@@ -381,11 +387,142 @@ class ScreenUpgradeTest {
             env,
         )
         assertFalse(zoomed.isError)
-        val zoomAction = root.actions.single { it.name == "screen_zoom" }
+        val zoomAction = access.actions.single { it.name == "screen_zoom" }
         assertTrue(zoomAction.number("x1") in 248..252)
         assertTrue(zoomAction.number("y1") in 998..1002)
         assertTrue(zoomAction.number("x2") in 748..752)
         assertTrue(zoomAction.number("y2") in 1798..1802)
+        assertTrue(root.actions.isEmpty())
+    }
+
+    @Test fun screenActionsBatchesDeterministicStepsStopsOnErrorAndValidatesUpfront() = runBlocking {
+        val root = RecordingBackend(ready = true)
+        val access = RecordingBackend(ready = true)
+        var currentNodes = sampleNodes("Before")
+        val zeroSettle = object : ScreenAfterActionPolicy {
+            override fun settleDelayMs(actionName: String) = 0L
+        }
+        val control = ScreenController(
+            root = root,
+            accessibility = access,
+            unavailableMessage = { "missing" },
+            displaySizeProvider = { 1080 to 2400 },
+            afterActionPolicy = zeroSettle,
+            treeCollector = { compactScreenTreeWithNodes(currentNodes) },
+        )
+        val batchTool = ScreenTool("screen_actions", control)
+
+        // Malformed step #1 is rejected upfront BEFORE step #0 executes!
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking {
+                batchTool.call(
+                    buildJsonObject {
+                        putJsonArray("steps") {
+                            add(buildJsonObject { put("action", "screen_tap"); put("x", 10); put("y", 20) })
+                            add(buildJsonObject { put("action", "screen_key"); put("key", "invalid_key") })
+                        }
+                    },
+                    env,
+                )
+            }
+        }
+        assertTrue(root.actions.isEmpty())
+
+        // Valid 2-step batch: tap search box (via obsId) -> type & submit on focused editor -> single fresh after snapshot.
+        val obs = ScreenTool("screen_observe", control).call(buildJsonObject {}, env)
+        val obsId = obs.structured!!.jsonObject["observationId"]!!.jsonPrimitive.content
+        root.handler = {
+            currentNodes = sampleNodes("Results").map { it.copy(focused = it.editable) }
+            ScreenReply(ToolResult("ok", effect = ToolEffect.APPLIED))
+        }
+        val okBatch = batchTool.call(
+            buildJsonObject {
+                putJsonArray("steps") {
+                    add(buildJsonObject {
+                        put("action", "screen_tap_element")
+                        put("index", 0)
+                        put("observationId", obsId)
+                    })
+                    add(buildJsonObject {
+                        put("action", "screen_input_text")
+                        put("text", "weather")
+                        put("submit", true)
+                    })
+                }
+            },
+            env,
+        )
+        assertFalse(okBatch.isError)
+        assertEquals(ToolEffect.APPLIED, okBatch.effect)
+        assertEquals(listOf("screen_tap_element", "screen_input_text"), root.actions.map { it.name })
+        val okObj = okBatch.structured!!.jsonObject
+        assertEquals(2, okObj["completedSteps"]!!.jsonPrimitive.int)
+        assertEquals(2, okObj["totalSteps"]!!.jsonPrimitive.int)
+        assertNotNull(okObj["after"]?.jsonObject?.get("observationId"))
+
+        // Error on step #1 stops immediately without executing step #2 and preserves UNKNOWN / APPLIED effect.
+        root.actions.clear()
+        var calls = 0
+        root.handler = {
+            if (++calls == 2) ScreenReply(ToolResult("unknown", isError = true, effect = ToolEffect.UNKNOWN))
+            else ScreenReply(ToolResult("ok", effect = ToolEffect.APPLIED))
+        }
+        val stoppedBatch = batchTool.call(
+            buildJsonObject {
+                putJsonArray("steps") {
+                    add(buildJsonObject { put("action", "screen_scroll"); put("direction", "down") })
+                    add(buildJsonObject { put("action", "screen_scroll"); put("direction", "down") })
+                    add(buildJsonObject { put("action", "screen_key"); put("key", "back") })
+                }
+            },
+            env,
+        )
+        assertTrue(stoppedBatch.isError)
+        assertEquals(ToolEffect.UNKNOWN, stoppedBatch.effect)
+        assertEquals(2, root.actions.size)
+        assertEquals(1, stoppedBatch.structured!!.jsonObject["completedSteps"]!!.jsonPrimitive.int)
+        assertEquals(1, stoppedBatch.structured!!.jsonObject["failedStep"]!!.jsonPrimitive.int)
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test fun adaptiveSettleReturnsEarlyWhenUiTreeChanges() = kotlinx.coroutines.test.runTest {
+        val root = RecordingBackend(ready = true)
+        val access = RecordingBackend(ready = true)
+        var currentPkg = "com.example.before"
+        var polls = 0
+        val policy = object : ScreenAfterActionPolicy {
+            override fun settleDelayMs(actionName: String) = 500L
+            override fun initialDelayMs(actionName: String) = 60L
+            override fun pollIntervalMs(actionName: String) = 50L
+        }
+        val control = ScreenController(
+            root = root,
+            accessibility = access,
+            unavailableMessage = { "missing" },
+            displaySizeProvider = { 1080 to 2400 },
+            afterActionPolicy = policy,
+            treeCollector = {
+                polls++
+                compactScreenTreeWithNodes(sampleNodes("Search", pkg = currentPkg))
+            },
+        )
+        val obs = ScreenTool("screen_observe", control).call(buildJsonObject {}, env)
+        val obsId = obs.structured!!.jsonObject["observationId"]!!.jsonPrimitive.content
+
+        // Simulate UI changing immediately after tap: adaptive settle finishes at 60ms + 70ms breath = 130ms (<< 500ms).
+        val beforeTime = testScheduler.currentTime
+        root.handler = {
+            currentPkg = "com.example.after"
+            ScreenReply(ToolResult("ok", effect = ToolEffect.APPLIED))
+        }
+        val res = ScreenTool("screen_tap_element", control).call(
+            buildJsonObject { put("index", 1); put("observationId", obsId) },
+            env,
+        )
+        val elapsed = testScheduler.currentTime - beforeTime
+        assertFalse(res.isError)
+        assertTrue("Expected early return (<250ms), got ${elapsed}ms", elapsed < 250L)
+        assertTrue(res.structured!!.jsonObject["after"]!!.jsonObject["screenChanged"]!!.jsonPrimitive.boolean)
     }
 
     @Test fun screenPromptAppendsOnlyWhenScreenControlToolsArePresent() {

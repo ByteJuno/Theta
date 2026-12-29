@@ -14,6 +14,7 @@
     <string name="chat_builtin_screen_scroll">滾動螢幕</string>
     <string name="chat_builtin_screen_input_text">輸入文字</string>
     <string name="chat_builtin_screen_key">按下按鍵</string>
+    <string name="chat_builtin_screen_actions">連續控屏操作</string>
     <string name="chat_builtin_app_list">查看應用列表</string>
     <string name="chat_builtin_app_search">搜尋應用</string>
     <string name="chat_builtin_app_launch">啟動應用</string>

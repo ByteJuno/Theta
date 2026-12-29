@@ -33,7 +33,7 @@ internal class RootMainScreenClient(
     private val appMissingText: () -> String,
     private val actionUnknownText: () -> String,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
-    private val idleMs: Long = 60_000L,
+    private val idleMs: Long = 180_000L,
 ) {
     private val gate = Mutex()
     private var connection: VirtualDisplayConnection? = null
@@ -223,7 +223,7 @@ internal class RootMainScreenClient(
                 )
                 val amount = action.optionalText("amount") ?: "page"
                 val swipe = computeScrollSwipe(area, action.text("direction"), amount)
-                val duration = if (amount == "small") 320 else 480
+                val duration = if (amount == "small") 160 else 240
                 PreparedCommand.Send(
                     VirtualDisplayCommand(
                         "swipe",

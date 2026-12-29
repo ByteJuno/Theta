@@ -201,6 +201,7 @@ internal class QuickFloatingBall(
     internal var wheel: QuickBallWheel? = null
         private set
     private var wheelManager: WindowManager? = null
+    val hasVisibleOverlay: Boolean get() = view != null || wheel != null
     private var dropTarget: ImageView? = null
     private var pressed = false
     private var lastTap: Runnable? = null

@@ -161,9 +161,9 @@ class VirtualDisplayTest {
     }
 
     @Test fun targetedInputKeepsFocusEffectOnStopRejectionAndLostReply() = runTest {
-        for (mode in listOf("stop", "reject", "lost", "invalid")) {
+        for (mode in listOf("stop", "reject", "lost", "invalid", "unfocused")) {
             val fake = Fake(); val session = VirtualDisplaySession(fake, scope = backgroundScope)
-            val node = ScreenNode("test.app", "EditText", "", "", 10, 20, 100, 80, true, true, true, false)
+            val node = ScreenNode("test.app", "EditText", "", "", 10, 20, 100, 80, true, true, true, false, focused = mode != "unfocused")
             val route = VirtualDisplayRoute({ true }, session,
                 { _, n -> compactScreenTreeWithNodes(listOf(node), false, n) }, { null })
             val observation = route.execute(ScreenAction("screen_observe", buildJsonObject {}), null)!!
@@ -181,7 +181,7 @@ class VirtualDisplayTest {
             assertEquals(mode, when (mode) { "lost" -> ToolEffect.UNKNOWN; "invalid" -> ToolEffect.NONE; else -> ToolEffect.APPLIED }, result.effect)
             assertEquals(mode != "invalid", result.structured!!.jsonObject.getValue("priorWriteApplied").jsonPrimitive.boolean)
             assertFalse(result.toString().contains("sensitive text"))
-            assertEquals(if (mode == "invalid") listOf("create") else if (mode == "stop") listOf("create", "tap")
+            assertEquals(if (mode == "invalid") listOf("create") else if (mode == "stop" || mode == "unfocused") listOf("create", "tap")
                 else listOf("create", "tap", "input_text"), fake.commands)
             session.stop()
         }
@@ -263,7 +263,7 @@ class VirtualDisplayTest {
             override suspend fun close() { closes++ }
         }
         val session = VirtualDisplaySession(transport, scope = backgroundScope)
-        val node = ScreenNode("test.app", "EditText", "", "", 10, 20, 100, 80, true, true, true, false)
+        val node = ScreenNode("test.app", "EditText", "", "", 10, 20, 100, 80, true, true, true, false, focused = true)
         val route = VirtualDisplayRoute({ true }, session, { _, n -> compactScreenTreeWithNodes(listOf(node), false, n) }, { null })
         val observation = route.execute(ScreenAction("screen_observe", buildJsonObject {}), null)!!
         val result = route.execute(ScreenAction("screen_input_text", buildJsonObject {
@@ -290,7 +290,7 @@ class VirtualDisplayTest {
 
     @Test fun publicEmptyTextSupportsReplaceAppendAndSubmitWithoutUnintendedFocus() = runTest {
         val fake = Fake(); val session = VirtualDisplaySession(fake, scope = backgroundScope)
-        val node = ScreenNode("test.app", "EditText", "", "", 10, 20, 100, 80, true, true, true, false)
+        val node = ScreenNode("test.app", "EditText", "", "", 10, 20, 100, 80, true, true, true, false, focused = true)
         val route = VirtualDisplayRoute({ true }, session, { _, n -> compactScreenTreeWithNodes(listOf(node), false, n) }, { null })
         val main = object : ScreenControlBackend {
             override val ready = true
@@ -347,7 +347,7 @@ class VirtualDisplayTest {
         for (focusApplied in listOf(false, true)) {
             val fake = Fake()
             val session = VirtualDisplaySession(fake, scope = backgroundScope)
-            val node = ScreenNode("test.app", "EditText", "Old screen", "", 10, 20, 100, 80, true, true, true, false)
+            val node = ScreenNode("test.app", "EditText", "Old screen", "", 10, 20, 100, 80, true, true, true, false, focused = true)
             val route = VirtualDisplayRoute({ true }, session,
                 { _, n -> compactScreenTreeWithNodes(listOf(node), false, n) }, { null })
             try {
