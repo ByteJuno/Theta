@@ -62,6 +62,7 @@ internal data class ChatState(
     val activeSessionIds: Set<String> = emptySet(),
     // Display only. Observers do not own a model execution or block sending another message.
     val monitoringSessionIds: Set<String> = emptySet(),
+    val monitorSessions: Map<String, String> = emptyMap(),
     val activeExecutionIds: Map<String, String> = emptyMap(),
     val timelineTiming: TimelineTiming? = null,
     val failureDetail: ChatFailureDetail? = null,

@@ -176,6 +176,7 @@ internal class FloatingProgressRuntime(private val host: Application,
     fun liveUpdate(taskId: String?) {
         if (state.liveUpdateTaskId == taskId) return
         state.liveUpdate(taskId)
+        if (state.task?.monitoring == true) refreshTask(chat().state.value)
         onOverlayActiveChanged?.invoke(isOverlayActive)
     }
 
@@ -317,7 +318,7 @@ internal class FloatingProgressRuntime(private val host: Application,
     fun present(task: TaskProgress?) {
         sessionId = chat().state.value.sessionId
         progress = task
-        if (task?.phase == TaskPhase.TOOL) {
+        if (task?.phase == TaskPhase.TOOL && task.taskId !in chat().state.value.monitorSessions) {
             toolExecutionIds += task.taskId
             while (toolExecutionIds.size > 32) toolExecutionIds.remove(toolExecutionIds.first())
         }
@@ -327,7 +328,7 @@ internal class FloatingProgressRuntime(private val host: Application,
 
     fun presentResult(sessionId: String, executionId: String, chatState: ChatState, notice: Int, attention: Boolean) {
         val usedTool = toolExecutionIds.remove(executionId)
-        if (attention || !enabled.value || !permission.value || state.isForeground) return
+        if (attention || !enabled.value || !permission.value || state.isForeground || state.task?.monitoring == true) return
         if (!usedTool) return
         if (notice != R.string.chat_complete && notice != R.string.chat_model_failed) return
         val failed = notice == R.string.chat_model_failed || chatState.error != null
@@ -352,7 +353,7 @@ internal class FloatingProgressRuntime(private val host: Application,
         val display = VirtualDisplayRuntime.get(host).session.state.value
         // Another conversation can keep the service running while a screen task awaits approval.
         val control = activeControl(activeExecutions, VirtualDisplayRuntime.controlRoutes.active.value, display, waitingForUser)
-        if (chat.active || activeExecutions.isNotEmpty()) resultCard.dismiss()
+        if (chat.active || activeExecutions.isNotEmpty() || chat.monitorSessions.isNotEmpty()) resultCard.dismiss()
         // Runtime events describe an admitted execution. Saved approvals and late exits
         // are durable chat state and can arrive without any runtime event at all.
         val attention = if (chat.active) null else floatingAttention(chat)
@@ -365,11 +366,13 @@ internal class FloatingProgressRuntime(private val host: Application,
                 ?: chat.executionId?.let { OutputTaskProgress(it, TaskPhase.MODEL, null) }
             else -> if (activeExecutions.isNotEmpty()) {
                 progress ?: chat.activeExecutionIds.values.lastOrNull()?.let { OutputTaskProgress(it, TaskPhase.MODEL, null) }
-            } else null
+            } else chat.monitorProgress(state.liveUpdateTaskId)
         }
-        sessionId = chat.activeExecutionIds.entries.firstOrNull { it.value == displayedTask?.taskId }?.key
+        val monitorSession = displayedTask?.taskId?.let(chat.monitorSessions::get)
+        sessionId = monitorSession ?: chat.activeExecutionIds.entries.firstOrNull { it.value == displayedTask?.taskId }?.key
             ?: chat.sessionId
-        state.present(displayedTask, control?.second, canSupplement = displayedTask?.taskId == chat.executionId)
+        state.present(displayedTask, control?.second, canSupplement = displayedTask?.taskId == chat.executionId,
+            monitoring = monitorSession != null)
         refreshSubtitle(chat)
     }
 
@@ -400,7 +403,7 @@ internal class FloatingProgressRuntime(private val host: Application,
 
     private fun stop(task: FloatingTask) {
         refreshTask(chat().state.value)
-        if (task.taskId != state.task?.taskId || task.needsAttention != state.task?.needsAttention) return
+        if (task.monitoring || task.taskId != state.task?.taskId || task.needsAttention != state.task?.needsAttention) return
         val virtual = VirtualDisplayRuntime.get(host).session
         virtual.state.value.takeIf { it.executionId == task.taskId }?.let { virtual.stopFromUser(it) }
         stopFloatingTask(task, sessionId, chat().state.value) { execution, pendingSession, request ->

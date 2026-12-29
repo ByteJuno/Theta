@@ -64,8 +64,7 @@ internal class SessionWakeupCoordinator(
         val futureTimers = mutableListOf<SessionWakeupWatch>()
         val sessionsToDrain = mutableSetOf<String>()
         val lostPresenceIds = mutableListOf<String>()
-        val activePresence = mutableListOf<Pair<String, String>>()
-        val activeWatchPresence = mutableListOf<Pair<String, String>>()
+        val activePresence = mutableSetOf<String>()
         val watchesToStart = mutableListOf<SessionWakeupWatch>()
         val toReobserve = mutableListOf<String>()
         val toCancel = mutableListOf<String>()
@@ -108,9 +107,9 @@ internal class SessionWakeupCoordinator(
                             }
                         } else {
                             survivingWatches += watch
+                            activePresence += processPresenceId(tid)
                             if (watch.kind == SessionWakeupKind.PROCESS_EXIT) {
                                 toReobserve += tid
-                                activePresence += tid to watch.label
                             } else {
                                 val triggerAt = watch.triggerAtMs ?: currentTime
                                 if (triggerAt <= currentTime) overdueTimers += watch.id
@@ -144,7 +143,7 @@ internal class SessionWakeupCoordinator(
                         } else {
                             survivingWatches += watch
                             futureTimers += watch
-                            activeWatchPresence += watch.id to watch.label
+                            activePresence += watchPresenceId(watch.id)
                             watchesToStart += watch
                         }
                     }
@@ -159,12 +158,11 @@ internal class SessionWakeupCoordinator(
         }
 
         toCancel.forEach { runCatching { scheduler.cancel(it) } }
-        lostPresenceIds.distinct().forEach { releaseProcessPresence(it) }
+        lostPresenceIds.distinct().forEach { syncMonitor(processPresenceId(it)) }
         toReobserve.distinct().forEach { tid ->
             observeProcessExit?.invoke(tid) { exit -> scope.launch { onProcessExited(exit) } }
         }
-        activePresence.forEach { (tid, label) -> updateProcessPresence(tid, label) }
-        activeWatchPresence.forEach { (watchId, label) -> updateWatchPresence(watchId, label) }
+        activePresence.forEach { syncMonitor(it) }
         futureTimers.forEach { runCatching { scheduler.schedule(it) } }
         watchesToStart.forEach { launchConditionWatchLoop(it) }
         overdueTimers.forEach { onTimerFired(it) }
@@ -243,8 +241,8 @@ internal class SessionWakeupCoordinator(
         }
 
         heartbeatWatch?.let { runCatching { scheduler.schedule(it) } }
+        syncMonitor(processPresenceId(terminalSessionId))
         if (exitWatch != null) {
-            updateProcessPresence(terminalSessionId, cleanLabel)
             observeProcessExit?.invoke(terminalSessionId) { exit ->
                 scope.launch { onProcessExited(exit) }
             }
@@ -355,7 +353,7 @@ internal class SessionWakeupCoordinator(
             persistAndPublishLocked()
         }
         runCatching { scheduler.schedule(watch) }
-        updateWatchPresence(watch.id, watch.label)
+        syncMonitor(watchPresenceId(watch.id))
         launchConditionWatchLoop(watch)
         return watch
     }
@@ -371,7 +369,7 @@ internal class SessionWakeupCoordinator(
         val cancelIds = mutableListOf<String>()
         val shouldDrain = mutableSetOf<String>()
         val droppedJobs = mutableListOf<Job>()
-        val releaseWatchIds = mutableListOf<String>()
+        val changedMonitors = mutableSetOf<String>()
 
         gate.withLock {
             val matching = book.watches.filter { it.terminalSessionId == exit.sessionId }
@@ -395,7 +393,7 @@ internal class SessionWakeupCoordinator(
                 fallback.forEach { dropped ->
                     watchJobs.remove(dropped.id)?.let(droppedJobs::add)
                     watchTelemetry.remove(dropped.id)
-                    if (dropped.kind == SessionWakeupKind.CONDITION_WATCH) releaseWatchIds += dropped.id
+                    dropped.monitorId()?.let { changedMonitors += it }
                 }
                 val primary = watches.firstOrNull { it.kind == SessionWakeupKind.PROCESS_EXIT } ?: continue
                 newEvents += SessionWakeupEvent(
@@ -424,8 +422,8 @@ internal class SessionWakeupCoordinator(
 
         droppedJobs.forEach { it.cancel() }
         unobserveProcessExit?.invoke(exit.sessionId)
-        releaseProcessPresence(exit.sessionId)
-        releaseWatchIds.distinct().forEach { releaseWatchPresence(it) }
+        changedMonitors += processPresenceId(exit.sessionId)
+        changedMonitors.forEach { syncMonitor(it) }
         cancelIds.distinct().forEach { runCatching { scheduler.cancel(it) } }
         shouldDrain.forEach { drainSession(it) }
     }
@@ -436,7 +434,7 @@ internal class SessionWakeupCoordinator(
         var drainTarget: String? = null
         val cancelIds = mutableListOf<String>()
         val droppedJobs = mutableListOf<Job>()
-        val releaseWatchIds = mutableListOf<String>()
+        val changedMonitors = mutableSetOf<String>()
 
         gate.withLock {
             val watch = book.watches.firstOrNull { it.id == watchId } ?: return
@@ -445,10 +443,11 @@ internal class SessionWakeupCoordinator(
                 SessionWakeupKind.PROCESS_HEARTBEAT -> {
                     val remainingWatches = book.watches.filterNot { it.id == watch.id }
                     val tid = watch.terminalSessionId
+                    watch.monitorId()?.let { changedMonitors += it }
                     if (tid == null || isProcessRunning?.invoke(tid) != true) {
                         book = book.copy(watches = remainingWatches)
                         persistAndPublishLocked()
-                        return
+                        return@withLock
                     }
                     val tail = readProcessTail?.invoke(tid)
                     val event = SessionWakeupEvent(
@@ -504,7 +503,7 @@ internal class SessionWakeupCoordinator(
                     toDrop.forEach { dropped ->
                         watchJobs.remove(dropped.id)?.let(droppedJobs::add)
                         watchTelemetry.remove(dropped.id)
-                        if (dropped.kind == SessionWakeupKind.CONDITION_WATCH) releaseWatchIds += dropped.id
+                        dropped.monitorId()?.let { changedMonitors += it }
                     }
                     val dropIds = toDrop.mapTo(mutableSetOf()) { it.id }
                     book = book.copy(
@@ -522,7 +521,7 @@ internal class SessionWakeupCoordinator(
                     droppedJobs += jobs
                     drainTarget = watch.sessionId
                     cancelIds += watch.id
-                    releaseWatchIds += watch.id
+                    changedMonitors += watchPresenceId(watch.id)
                 }
                 SessionWakeupKind.PROCESS_EXIT -> return
             }
@@ -530,7 +529,7 @@ internal class SessionWakeupCoordinator(
 
         droppedJobs.forEach { it.cancel() }
         cancelIds.distinct().forEach { id -> runCatching { scheduler.cancel(id) } }
-        releaseWatchIds.distinct().forEach { id -> releaseWatchPresence(id) }
+        changedMonitors.forEach { syncMonitor(it) }
         reschedule?.let { runCatching { scheduler.schedule(it) } }
         drainTarget?.let { drainSession(it) }
     }
@@ -1048,10 +1047,10 @@ internal class SessionWakeupCoordinator(
         val delivering = currentCoroutineContext()[Job]
         jobsToCancel.filterNot { it === delivering }.forEach { it.cancel() }
         runCatching { scheduler.cancel(watchId) }
-        releaseWatchPresence(watchId)
+        syncMonitor(watchPresenceId(watchId))
         cancelledWatches.forEach { dropped ->
             if (dropped.triggerAtMs != null) runCatching { scheduler.cancel(dropped.id) }
-            if (dropped.kind == SessionWakeupKind.CONDITION_WATCH) releaseWatchPresence(dropped.id)
+            dropped.monitorId()?.let { syncMonitor(it) }
         }
         drainSession(sessionToDrain)
     }
@@ -1106,40 +1105,40 @@ internal class SessionWakeupCoordinator(
                 watchTelemetry.remove(watch.id)
                 watchJobs.remove(watch.id)
             }
-            book.watches.mapNotNull { it.terminalSessionId }.toSet() to jobs
+            book.watches.filter { it.kind == SessionWakeupKind.PROCESS_EXIT }.mapNotNull { it.terminalSessionId }.toSet() to jobs
         }
         jobsToCancel.forEach { it.cancel() }
         removed.forEach { watch ->
             if (watch.triggerAtMs != null) {
                 runCatching { scheduler.cancel(watch.id) }
             }
-            if (watch.kind == SessionWakeupKind.CONDITION_WATCH) {
-                releaseWatchPresence(watch.id)
-            }
             val tid = watch.terminalSessionId
             if (tid != null && tid !in remainingTerminals && watch.kind == SessionWakeupKind.PROCESS_EXIT) {
                 unobserveProcessExit?.invoke(tid)
-                releaseProcessPresence(tid)
             }
         }
+        removed.mapNotNull { it.monitorId() }.distinct().forEach { syncMonitor(it) }
     }
 
-    private suspend fun updateProcessPresence(terminalSessionId: String, label: String) {
-        runCatching { presence.update(presenceToken(terminalSessionId), ChatTaskProgress.BackgroundWait(label)) }
+    private fun SessionWakeupWatch.monitorId(): String? = when (kind) {
+        SessionWakeupKind.TIMER -> null
+        SessionWakeupKind.CONDITION_WATCH -> watchPresenceId(id)
+        else -> terminalSessionId?.let(::processPresenceId)
     }
 
-    private suspend fun releaseProcessPresence(terminalSessionId: String) {
-        runCatching { presence.finish(presenceToken(terminalSessionId), null) }
+    // Registration, cancellation and exit can race. Resolve the current owner when the
+    // presentation slot is acquired, and never hold the coordinator gate across Android IO.
+    private val monitorGate = Mutex()
+    private suspend fun syncMonitor(token: String) = monitorGate.withLock {
+        val watch = gate.withLock {
+            val matching = book.watches.filter { it.monitorId() == token }
+            matching.lastOrNull { it.kind != SessionWakeupKind.PROCESS_HEARTBEAT } ?: matching.lastOrNull()
+        }
+        runCatching {
+            if (watch == null) presence.finish(token, null)
+            else presence.update(token, ChatTaskProgress.BackgroundWait(watch.label,
+                alarmOnly = watch.kind == SessionWakeupKind.PROCESS_HEARTBEAT), ChatTaskRunMeta(watch.sessionId))
+        }
+        Unit
     }
-
-    private suspend fun updateWatchPresence(watchId: String, label: String) {
-        runCatching { presence.update(watchPresenceToken(watchId), ChatTaskProgress.BackgroundWait(label)) }
-    }
-
-    private suspend fun releaseWatchPresence(watchId: String) {
-        runCatching { presence.finish(watchPresenceToken(watchId), null) }
-    }
-
-    private fun presenceToken(terminalSessionId: String) = "wakeup-bg:$terminalSessionId"
-    private fun watchPresenceToken(watchId: String) = "wakeup-watch:$watchId"
 }

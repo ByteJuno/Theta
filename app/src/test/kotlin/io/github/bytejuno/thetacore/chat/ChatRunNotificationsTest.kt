@@ -133,7 +133,43 @@ class ChatRunNotificationsTest {
         assertNull(presence.notification("exec", ChatTaskProgress.Model, true).shortCriticalText)
         presence.setSuppressLiveUpdate(false)
         assertNotNull(presence.notification("exec", ChatTaskProgress.Model, true).shortCriticalText)
-        assertNull(presence.notification("exec", ChatTaskProgress.BackgroundWait("wait"), true).shortCriticalText)
+    }
+
+    @Test @Config(sdk = [36]) fun monitorCanPromotePrivatelyAndOpensOnlyItsOwningSession() {
+        val presence = AndroidChatTaskPresence(app) {}
+        val wait = ChatTaskProgress.BackgroundWait("private watch label")
+        val meta = ChatTaskRunMeta("watch-session")
+        val live = presence.notification("watch", wait, true, meta = meta)
+        assertTrue(live.extras.getBoolean("android.requestPromotedOngoing"))
+        assertTrue(live.hasPromotableCharacteristics())
+        assertEquals(app.getString(R.string.chat_capsule_monitor), live.shortCriticalText)
+        assertEquals(app.getString(R.string.chat_wakeup_codex_watching), live.extras.getString(Notification.EXTRA_TITLE))
+        assertFalse(live.extras.getString(Notification.EXTRA_TEXT).orEmpty().contains(wait.label))
+        assertTrue(live.actions.isNullOrEmpty())
+        assertEquals("watch-session", shadowOf(live.contentIntent).savedIntent.getStringExtra(AUTOMATION_SESSION))
+        presence.setSuppressLiveUpdate(true)
+        val plain = presence.notification("watch", wait, true, meta = meta)
+        assertNull(plain.shortCriticalText)
+        assertEquals(app.getString(R.string.chat_task_action_open), plain.actions.single().title.toString())
+        assertEquals(live.contentIntent, plain.contentIntent)
+    }
+
+    @Test fun monitorsYieldToRunsAndReturnWhenTheLastExecutionEnds() {
+        val tasks = linkedMapOf<String, ChatTaskProgress>("run" to ChatTaskProgress.Model,
+            "watch" to ChatTaskProgress.BackgroundWait("one"), "second" to ChatTaskProgress.BackgroundWait("two"))
+        fun pick(control: String? = null) = selectPresenceId(tasks, control, "second", "watch") {
+            it is ChatTaskProgress.BackgroundWait
+        }
+        assertEquals("run", pick())
+        tasks["tool"] = ChatTaskProgress.Tool("read")
+        assertEquals("run", pick("run"))
+        assertEquals("tool", pick())
+        tasks.remove("run"); tasks.remove("tool")
+        assertEquals("second", pick())
+        tasks.remove("second")
+        assertEquals("watch", pick())
+        tasks.clear()
+        assertNull(pick())
     }
 
     @Test fun supplementTargetsOnlyItsOriginalActiveExecution() {

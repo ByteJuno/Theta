@@ -21,6 +21,24 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], application = Application::class)
 class FloatingProgressViewTest {
+    @Test fun monitoringShowsOpenAndDockButNoExecutionActions() {
+        val app = RuntimeEnvironment.getApplication()
+        val manager = Shadows.shadowOf(app.getSystemService(WindowManager::class.java)) as org.robolectric.shadows.ShadowWindowManagerImpl
+        val window = FloatingProgressWindow(app, { fail("no stop") }, {}, { fail("no supplement") })
+        try {
+            window.render(FloatingTask("watch", TaskPhase.TOOL, null, monitoring = true, canSupplement = false))
+            val view = manager.views.filterIsInstance<FloatingProgressView>().single()
+            view.setExpanded(true)
+            assertEquals(app.getString(io.github.bytejuno.thetacore.R.string.chat_wakeup_codex_watching), view.status.text.toString())
+            assertEquals(View.GONE, view.stopButton.visibility)
+            assertEquals(View.GONE, view.supplementButton.visibility)
+            assertEquals(View.VISIBLE, view.openButton.visibility)
+            assertEquals(View.VISIBLE, view.dockButton.visibility)
+            window.render(FloatingTask("run", TaskPhase.MODEL, null))
+            assertEquals(View.VISIBLE, view.stopButton.visibility)
+        } finally { window.render(null) }
+    }
+
     @Test fun captureKeepsAnUnsentDraftOnlyForItsOwnTask() {
         val app = RuntimeEnvironment.getApplication()
         val manager = Shadows.shadowOf(app.getSystemService(WindowManager::class.java)) as org.robolectric.shadows.ShadowWindowManagerImpl
