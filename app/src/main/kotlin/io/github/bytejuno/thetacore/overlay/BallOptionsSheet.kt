@@ -1,11 +1,10 @@
 package io.github.bytejuno.thetacore.overlay
 
-import androidx.compose.foundation.Image
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -16,6 +15,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.ThetaApplication
 import io.github.bytejuno.thetacore.entry.QuickWorkflowPreset
 import io.github.bytejuno.thetacore.entry.QuickWorkflowPresets
 import io.github.bytejuno.thetacore.settings.*
@@ -33,25 +33,83 @@ internal fun BallOptionsLink(ball: QuickFloatingBall, store: QuickWorkflowPreset
     val title = when (current.tap) {
         BallOptions.MENU -> strings.get(R.string.ball_menu)
         BallOptions.ASK -> strings.get(R.string.quick_widget_ask)
+        BallOptions.CAPTURE -> strings.get(R.string.quick_widget_capture)
         else -> strings.get(R.string.ball_workflow)
     }
     SettingsLink(strings.get(R.string.ball_options), strings.get(R.string.ball_prefs_summary, title,
         strings.get(sizes.first { it.first == current.diameter }.second), current.opacity)) { items = store.read() }
-    items?.let { list ->
-        DisposableEffect(ball) {
-            ball.editingOptions(true)
-            onDispose { ball.editingOptions(false) }
-        }
-        BallOptionsSheet(current.checked(list), list, dismiss = { items = null }) { options, reset ->
-            val latest = store.read()
-            if (options.checked(latest) != options || options.workflow(latest) != options.workflow(list)) {
-                items = latest
-                false
-            } else {
-                ball.applyOptions(options, reset)
-                items = null
-                true
+    val hidden by ball.hidden.collectAsState()
+    if (hidden) {
+        SettingsLink(strings.get(R.string.ball_resume), strings.get(R.string.ball_asleep)) { ball.setEnabled(true) }
+    }
+    items?.let { list -> EditBallOptions(ball, store, list) { items = null } }
+}
+
+@Composable
+internal fun BallShortcutPanel(host: ThetaApplication, resumed: Boolean) {
+    val ball = host.quickFloatingBall
+    val command by ball.panel.collectAsState()
+    if (!resumed || command == null) return
+    val strings = uiStrings()
+    when (command) {
+        BallCommand.NEW -> {
+            val chat by host.chat.state.collectAsState()
+            LaunchedEffect(chat.loading) {
+                if (!chat.loading && ball.panel.value == BallCommand.NEW) {
+                    ball.dismissPanel()
+                    host.chat.newSession()
+                }
             }
+        }
+        BallCommand.SETTINGS -> {
+            val store = remember(host) { QuickWorkflowPresets(host) }
+            EditBallOptions(ball, store, remember(store) { store.read() }, ball::dismissPanel)
+        }
+        BallCommand.SWITCH -> {
+            val chat by host.chat.state.collectAsState()
+            ThetaBottomSheet(onDismissRequest = ball::dismissPanel, skipPartiallyExpanded = true) {
+                Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState())) {
+                    Text(strings.get(R.string.ball_switch), style = MaterialTheme.typography.titleLarge)
+                    chat.sessions.forEach { session ->
+                        val selected = chat.sessionId == session.sessionId
+                        Row(Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton) {
+                            ball.dismissPanel()
+                            if (!selected) host.chat.select(session.sessionId)
+                        }.heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            ThetaChoiceIndicator(selected, enabled = true)
+                            Text(session.title?.takeIf { it.isNotBlank() } ?: strings.get(R.string.ball_untitled),
+                                Modifier.weight(1f), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
+                    }
+                    if (chat.moreSessionsAvailable) ThetaTextButton(onClick = { host.chat.moreSessions() }) {
+                        Text(strings.get(R.string.ball_more))
+                    }
+                }
+            }
+        }
+        else -> Unit
+    }
+}
+
+@Composable
+private fun EditBallOptions(ball: QuickFloatingBall, store: QuickWorkflowPresets,
+    initial: List<QuickWorkflowPreset>, close: () -> Unit) {
+    val current by ball.options.collectAsState()
+    var list by remember { mutableStateOf(initial) }
+    DisposableEffect(ball) {
+        ball.editingOptions(true)
+        onDispose { ball.editingOptions(false) }
+    }
+    BallOptionsSheet(current.checked(list), list, dismiss = close) { options, reset ->
+        val latest = store.read()
+        if (options.checked(latest) != options || options.workflow(latest) != options.workflow(list)) {
+            list = latest
+            false
+        } else {
+            ball.applyOptions(options, reset)
+            close()
+            true
         }
     }
 }
@@ -76,10 +134,9 @@ internal fun BallOptionsSheet(initial: BallOptions, items: List<QuickWorkflowPre
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.fillMaxWidth().height(88.dp).background(colors.surfaceContainerHighest, MaterialTheme.shapes.large),
                     contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(draft.diameter.dp).alpha(draft.alpha).background(colors.surface, CircleShape),
-                        contentAlignment = Alignment.Center) {
-                        ThetaMascot(Modifier.fillMaxSize(.75f))
-                    }
+                    AndroidView(factory = { QuickBallFace(it) },
+                        modifier = Modifier.size(draft.targetSize.dp).alpha(draft.alpha).clearAndSetSemantics {},
+                        update = { it.bind(draft, resolveOverlayThemePalette(it.context)) })
                 }
                 Text(strings.get(R.string.ball_diameter), style = MaterialTheme.typography.titleMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -99,6 +156,9 @@ internal fun BallOptionsSheet(initial: BallOptions, items: List<QuickWorkflowPre
                     ThetaFilterChip(!choosing && draft.tap == BallOptions.ASK, {
                         missing = false; choosing = false; draft = draft.copy(tap = BallOptions.ASK)
                     }, strings.get(R.string.quick_widget_ask))
+                    ThetaFilterChip(!choosing && draft.tap == BallOptions.CAPTURE, {
+                        missing = false; choosing = false; draft = draft.copy(tap = BallOptions.CAPTURE)
+                    }, strings.get(R.string.quick_widget_capture))
                     ThetaFilterChip(choosing, { choosing = true }, strings.get(R.string.ball_workflow), enabled = items.isNotEmpty())
                 }
                 if (missing) Text(strings.get(R.string.ball_workflow_missing), color = colors.error)
@@ -120,6 +180,19 @@ internal fun BallOptionsSheet(initial: BallOptions, items: List<QuickWorkflowPre
                     }
                 }
                 SettingsHintText(strings.get(R.string.ball_long))
+                SettingsHintText(strings.get(R.string.ball_double))
+                HorizontalDivider(color = colors.outlineVariant)
+                val idle = strings.get(R.string.ball_idle, draft.idleOpacity)
+                Text(idle, style = MaterialTheme.typography.titleMedium)
+                ThetaSlider(draft.idleOpacity.toFloat(), { draft = draft.copy(idleOpacity = it.roundToInt()) },
+                    Modifier.fillMaxWidth().semantics { contentDescription = idle }, valueRange = 30f..100f, steps = 13)
+                SettingsHintText(strings.get(R.string.ball_idle_hint))
+                val tuck = strings.get(R.string.ball_tuck)
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(tuck, Modifier.weight(1f))
+                    ThetaSwitch(draft.tuck, { draft = draft.copy(tuck = it) },
+                        modifier = Modifier.semantics { contentDescription = tuck })
+                }
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(strings.get(R.string.ball_reset))
