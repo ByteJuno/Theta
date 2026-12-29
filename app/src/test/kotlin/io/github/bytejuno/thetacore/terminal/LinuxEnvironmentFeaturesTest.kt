@@ -142,5 +142,28 @@ class LinuxEnvironmentFeaturesTest {
         assertTrue(LinuxPackage.PYTHON.command(setOf("apt-get"))!!.contains("venv /opt/theta-uv"))
         assertEquals(listOf("uv"), LinuxPackage.PYTHON.missing(setOf("python3")))
         assertFalse(LinuxPackage.SSH.command(setOf("apt-get"))!!.contains("server"))
+        assertFalse(LinuxPackage.SSH.command(setOf("apk"))!!.contains("server"))
+    }
+
+    @Test fun sshServerUsesPackageManagerAndRepresentsInstalledToolsSeparately() {
+        val apk = LinuxPackage.SSH_SERVER.command(setOf("apk"))!!
+        val apt = LinuxPackage.SSH_SERVER.command(setOf("apt-get"))!!
+        assertTrue(apk.contains("apk add --no-cache openssh-server openssh-sftp-server && ssh-keygen -A"))
+        assertTrue(apt.contains("ln -T --"))
+        assertTrue(apt.contains("exit 101"))
+        assertTrue(apt.contains("SYSTEMD_OFFLINE=1 DEBIAN_FRONTEND=noninteractive apt-get install -y openssh-server"))
+        assertTrue(apt.indexOf("ln -T --") < apt.indexOf("apt-get install"))
+        for (command in listOf(apt, apk)) {
+            assertFalse(command.contains("systemctl start"))
+            assertFalse(command.contains("rc-service"))
+        }
+        val manager = makeManager()
+        val bin = temp.newFolder("rootfs", "usr", "sbin")
+        val clientBin = temp.newFolder("rootfs", "bin")
+        clientBin.resolve("ssh").createNewFile()
+        clientBin.resolve("ssh-keygen").createNewFile()
+        assertEquals(listOf("sshd"), LinuxPackage.SSH_SERVER.missing(manager.refresh().availableTools))
+        bin.resolve("sshd").createNewFile()
+        assertTrue(LinuxPackage.SSH_SERVER.missing(manager.refresh().availableTools).isEmpty())
     }
 }

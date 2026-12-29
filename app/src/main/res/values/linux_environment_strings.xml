@@ -7,6 +7,8 @@
     <string name="linux_python">Python and uv</string>
     <string name="linux_node">Node.js and npm</string>
     <string name="linux_ssh">SSH client</string>
+    <string name="linux_ssh_server">SSH server</string>
+    <string name="linux_ssh_server_hint">Installs OpenSSH and prepares host keys. To listen for connections, start and configure the server yourself. A custom Debian service policy requires manual installation.</string>
     <string name="linux_present">All tool files found</string>
     <string name="linux_missing">Missing tools · %1$s</string>
     <string name="linux_unsupported_manager">No unique apk or apt-get installation found. Use the terminal.</string>
