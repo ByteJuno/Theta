@@ -398,7 +398,8 @@ internal class FloatingProgressView(
         }
         if (switched || !virtual) microThumb.setImageDrawable(null)
         val text = value.control?.let { context.getString(it.label) } ?: when (value.phase) {
-            TaskPhase.TOOL -> localizedToolTitle(context, value.toolName, value.builtinToolKey)
+            TaskPhase.TOOL -> if (value.monitoring) context.getString(R.string.chat_wakeup_codex_watching)
+                else localizedToolTitle(context, value.toolName, value.builtinToolKey)
                 .ifBlank { context.getString(R.string.floating_progress_model) }
             TaskPhase.APPROVAL -> context.getString(R.string.floating_progress_approval)
             TaskPhase.RECOVERY -> context.getString(R.string.floating_progress_recovery)
@@ -432,7 +433,7 @@ internal class FloatingProgressView(
         if (previous?.needsAttention != attention) updateAccent()
         if (switched || previous.virtualDisplay != virtual || previous.needsAttention != attention) {
             transition(animate = !switched)
-        } else if (previous.canSupplement != value.canSupplement) {
+        } else if (previous.canSupplement != value.canSupplement || previous.monitoring != value.monitoring) {
             updateButtons()
         }
     }
@@ -465,6 +466,7 @@ internal class FloatingProgressView(
     }
 
     private fun updateButtons() {
+        stopButton.visibility = if (task?.monitoring == true) GONE else VISIBLE
         supplementButton.visibility = if (supplement != null && !attention && task?.canSupplement == true) VISIBLE else GONE
         openButton.visibility = if (attention) GONE else VISIBLE
         dockButton.visibility = openButton.visibility

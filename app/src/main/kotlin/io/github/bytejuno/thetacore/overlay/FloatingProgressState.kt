@@ -12,6 +12,7 @@ internal data class FloatingTask(
     val subtitle: String = "",
     val control: ControlTarget? = null,
     val canSupplement: Boolean = true,
+    val monitoring: Boolean = false,
 ) {
     val virtualDisplay get() = control == ControlTarget.VIRTUAL
     val needsAttention get() = phase == TaskPhase.APPROVAL || phase == TaskPhase.RECOVERY
@@ -42,13 +43,14 @@ internal class FloatingProgressState(private val render: (FloatingTask?) -> Bool
     private var subtitle = ""
     var onPresentationChanged: (ControlNotice?, ControlTarget?) -> Unit = { _, _ -> }
 
-    fun present(progress: TaskProgress?, control: ControlTarget? = null, canSupplement: Boolean = true) {
+    fun present(progress: TaskProgress?, control: ControlTarget? = null, canSupplement: Boolean = true,
+        monitoring: Boolean = false) {
         if (task?.taskId != progress?.taskId) subtitle = ""
         task = progress?.takeUnless { it.phase == TaskPhase.COMPLETED }
             ?.let { progress ->
                 val target = if (progress.waitingUser) null else control?.forForeground(foreground)
                 FloatingTask(progress.taskId, progress.phase, progress.toolName, (progress as? OutputTaskProgress)?.builtinToolKey,
-                    if (target != null || task?.control != null) "" else subtitle, target, canSupplement)
+                    if (target != null || task?.control != null) "" else subtitle, target, canSupplement && !monitoring, monitoring)
             }
         if (task?.control != null) subtitle = ""
         refresh()

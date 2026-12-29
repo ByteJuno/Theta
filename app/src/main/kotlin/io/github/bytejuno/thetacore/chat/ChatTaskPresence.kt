@@ -6,12 +6,19 @@ import io.github.bytejuno.thetacore.agent.ledger.Status
 internal sealed interface ChatTaskProgress {
     data object Model : ChatTaskProgress
     data class Tool(val name: String, val builtinToolKey: String? = null) : ChatTaskProgress
-    data class BackgroundWait(val label: String) : ChatTaskProgress
+    data class BackgroundWait(val label: String, val alarmOnly: Boolean = false) : ChatTaskProgress
     data object Approval : ChatTaskProgress
     data object Recovery : ChatTaskProgress
 }
 
 internal fun InvocationRecord.toolProgress() = ChatTaskProgress.Tool(input.modelName, input.definition?.builtinToolKey)
+
+internal fun <T : Any> selectPresenceId(tasks: Map<String, T>, control: String?, preferred: String?,
+    current: String?, monitor: (T) -> Boolean): String? {
+    if (control != null && control in tasks) return control
+    for (id in listOfNotNull(preferred, current)) if (tasks[id]?.let(monitor) == false) return id
+    return tasks.entries.lastOrNull { !monitor(it.value) }?.key ?: tasks.keys.lastOrNull()
+}
 
 internal fun taskProgress(records: Collection<InvocationRecord>): ChatTaskProgress = when {
     records.any { it.state == Status.RUNNING && it.pending == null } ->

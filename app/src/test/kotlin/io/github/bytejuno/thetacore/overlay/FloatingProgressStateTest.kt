@@ -2,6 +2,9 @@ package io.github.bytejuno.thetacore.overlay
 
 import io.github.bytejuno.thetacore.chat.ChatState
 import io.github.bytejuno.thetacore.chat.OutputTaskProgress
+import io.github.bytejuno.thetacore.chat.SessionWakeupKind
+import io.github.bytejuno.thetacore.chat.SessionWakeupSummary
+import io.github.bytejuno.thetacore.chat.withSessionWatches
 import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.agent.protocol.callBinding
 import io.github.bytejuno.thetacore.screen.*
@@ -15,6 +18,32 @@ class FloatingProgressStateTest {
     private var visible: FloatingTask? = null
     private fun state() = FloatingProgressState { visible = it; it != null }.apply { enabled(true); permission(true) }
     private fun task(phase: TaskPhase = TaskPhase.MODEL, tool: String? = null, id: String = "run") = OutputTaskProgress(id, phase, tool)
+
+    @Test fun monitorsFallbackWithoutExecutionAndClearWhenDeliveryIsPending() {
+        val watch = SessionWakeupSummary("ci", SessionWakeupKind.CONDITION_WATCH, "private", null, null, 1)
+        val exit = watch.copy(kind = SessionWakeupKind.PROCESS_EXIT, terminalSessionId = "term")
+        val chat = ChatState(sessionId = "other").withSessionWatches(mapOf(
+            "first" to listOf(watch.copy(held = true)), "second" to listOf(exit, exit.copy(kind = SessionWakeupKind.PROCESS_HEARTBEAT))))
+        assertEquals(mapOf("wakeup-watch:ci" to "first", "wakeup-bg:term" to "second"), chat.monitorSessions)
+        assertTrue(chat.activeExecutionIds.isEmpty())
+        val s = state()
+        s.foreground(true)
+        s.present(chat.monitorProgress("wakeup-watch:ci"), monitoring = true)
+        assertNull(visible)
+        s.foreground(false)
+        assertEquals("wakeup-watch:ci", visible?.taskId)
+        assertFalse(visible!!.canSupplement)
+        assertFalse(s.glowVisible)
+        stopFloatingTask(visible!!, "first", chat) { _, _, _ -> fail("not an execution") }
+        s.liveUpdate("wakeup-watch:ci"); assertNull(visible)
+        s.liveUpdate(null); assertNotNull(visible)
+        s.permission(false); assertNull(visible)
+        s.permission(true); assertNotNull(visible)
+        val done = chat.withSessionWatches(mapOf("first" to listOf(watch.copy(awaitingDelivery = true),
+            watch.copy(blocked = true), watch.copy(kind = SessionWakeupKind.TIMER))))
+        s.present(done.monitorProgress(null), monitoring = true)
+        assertNull(visible)
+    }
 
     @Test fun foregroundHidesOrdinaryPhasesAndUnroutedToolNames() {
         val s = state(); assertNull(visible)

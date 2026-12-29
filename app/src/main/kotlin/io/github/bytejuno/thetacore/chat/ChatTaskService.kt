@@ -83,7 +83,7 @@ internal class AndroidChatTaskPresence(
     fun isWaitingForUser(token: String) = token in liveWaiting
 
     private fun canPromote(token: String, phase: ChatTaskProgress): Boolean =
-        !suppressLiveUpdate && phase !is ChatTaskProgress.BackgroundWait &&
+        !suppressLiveUpdate && phase != ChatTaskProgress.Approval && phase != ChatTaskProgress.Recovery &&
             control?.takeIf { it.executionId == token }?.overlayOwned != true
 
     /** Main-thread callback. A real screen route takes precedence over unrelated model updates. */
@@ -122,8 +122,9 @@ internal class AndroidChatTaskPresence(
             if (!wasRunning && previousWaiting == progress) return@withLock
             liveWaiting[executionId] = progress
         } else {
-            val hadWaiting = liveWaiting.remove(executionId) != null || finishedWaiting != null
-            finishedWaiting = null
+            val clearFinished = progress !is ChatTaskProgress.BackgroundWait && finishedWaiting != null
+            val hadWaiting = liveWaiting.remove(executionId) != null || clearFinished
+            if (clearFinished) finishedWaiting = null
             val existing = runningTasks[executionId]
             val mergedMeta = meta ?: existing?.meta
             if (!hadWaiting && existing?.progress == progress && existing.meta == mergedMeta && service != null) {
@@ -179,12 +180,12 @@ internal class AndroidChatTaskPresence(
         if (waitingEntry != null) attention(waitingEntry.second)
         else notifications.cancel(WAITING_NOTIFICATION)
 
-        val activeEntry = control?.executionId?.let { id -> runningTasks[id]?.let { id to it } }
-            ?: preferredExecutionId?.let { id -> runningTasks[id]?.let { id to it } }
-            ?: this.executionId?.let { id -> runningTasks[id]?.let { id to it } }
-            ?: runningTasks.entries.lastOrNull()?.let { it.key to it.value }
+        // A monitor keeps the slot alive after execution, never steals it from a real run.
+        val activeId = selectPresenceId(runningTasks, control?.executionId, preferredExecutionId, executionId) {
+            it.progress is ChatTaskProgress.BackgroundWait
+        }
 
-        if (activeEntry == null) {
+        if (activeId == null) {
             this.executionId = null
             this.progress = null
             this.activeMeta = null
@@ -196,7 +197,7 @@ internal class AndroidChatTaskPresence(
             output(waitingEntry?.let { it.second.outputTask(it.first) })
             return
         }
-        val (activeId, activeTask) = activeEntry
+        val activeTask = runningTasks.getValue(activeId)
         selectTask(activeId, activeTask)
         val current = service
         if (current != null) {
@@ -247,7 +248,7 @@ internal class AndroidChatTaskPresence(
         activeMeta = null
         lastNotificationSignature = null
         startedAtEpochMs = 0L
-        val activeIds = (runningTasks.keys + listOfNotNull(executionId)).distinct()
+        val activeIds = runningTasks.filterValues { it.progress !is ChatTaskProgress.BackgroundWait }.keys.toList()
         runningTasks.clear()
         executionId = null
         activeIds.forEach { (context as ThetaApplication).chat.stop(it, userAction = false) }
@@ -287,9 +288,12 @@ internal class AndroidChatTaskPresence(
         .setOnlyAlertOnce(true)
 
     private fun showActive(service: ChatTaskService, token: String, progress: ChatTaskProgress) {
+        // Heartbeat-only observers already have an alarm. Visibility must not keep the CPU awake.
+        service.keepAwake = runningTasks.values.any { (it.progress as? ChatTaskProgress.BackgroundWait)?.alarmOnly != true }
+        if (!service.keepAwake) service.releaseWakeLock()
         val promote = canPromote(token, progress) && fallbackToken != token && Build.VERSION.SDK_INT >= 36
         val target = control?.takeIf { it.executionId == token }?.target
-        val signature = "${token}|${promote}|${runningTasks.size}|${activeMeta?.sessionId}|${activeMeta?.title}|${progress}|$target"
+        val signature = "${token}|${promote}|${runningTasks.size}|${activeMeta?.sessionId}|${activeMeta?.title}|${progress}|$target|${service.keepAwake}"
         if (signature == lastNotificationSignature && (promotedToken == token) == promote) return
         if (promote) {
             val allowed = runCatching {
@@ -310,7 +314,7 @@ internal class AndroidChatTaskPresence(
             }
             fallbackToken = token
         }
-        val fallbackSig = "${token}|false|${runningTasks.size}|${activeMeta?.sessionId}|${activeMeta?.title}|${progress}|$target"
+        val fallbackSig = "${token}|false|${runningTasks.size}|${activeMeta?.sessionId}|${activeMeta?.title}|${progress}|$target|${service.keepAwake}"
         service.show(notification(token, progress, promote = false))
         lastNotificationSignature = fallbackSig
         releasePromotion()
@@ -357,13 +361,14 @@ internal class AndroidChatTaskPresence(
         val isBgWait = progress is ChatTaskProgress.BackgroundWait
         val headline = when {
             target != null -> context.getString(target.label)
-            progress is ChatTaskProgress.BackgroundWait -> context.getString(R.string.chat_task_waiting_background, progress.label)
+            isBgWait -> context.getString(R.string.chat_wakeup_codex_watching)
             progress is ChatTaskProgress.Tool && toolTitle.isNotBlank() -> toolTitle
             progress is ChatTaskProgress.Tool -> context.getString(R.string.chat_capsule_tool)
             else -> context.getString(R.string.chat_task_title_model)
         }
         val body = when (progress) {
-            is ChatTaskProgress.BackgroundWait -> headline
+            is ChatTaskProgress.BackgroundWait -> if (promote) headline else
+                context.getString(R.string.chat_task_waiting_background, progress.label)
             is ChatTaskProgress.Tool -> context.getString(R.string.chat_task_tool, toolTitle.ifBlank { progress.name.take(80) })
             else -> context.getString(R.string.chat_task_model)
         }
@@ -397,12 +402,15 @@ internal class AndroidChatTaskPresence(
                 .setSmallIcon(phaseIcon)
                 .setColor(brandColor)
                 .setContentTitle(context.getString(R.string.app_name))
-                .setContentText(context.getString(R.string.chat_task_title_model))
+                .setContentText(context.getString(if (isBgWait) R.string.chat_wakeup_codex_watching else R.string.chat_task_title_model))
                 .build()
             builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
                 .setShowWhen(false)
-                .setShortCriticalText(context.getString(target?.shortLabel ?: if (progress is ChatTaskProgress.Tool)
-                    R.string.chat_capsule_tool else R.string.chat_capsule_model))
+                .setShortCriticalText(context.getString(target?.shortLabel ?: when {
+                    isBgWait -> R.string.chat_capsule_monitor
+                    progress is ChatTaskProgress.Tool -> R.string.chat_capsule_tool
+                    else -> R.string.chat_capsule_model
+                }))
                 .setPublicVersion(publicNotification)
             // Call the official API 36+ setter when available at runtime; keep the extra for Robolectric SDK 36 stubs.
             runCatching {
@@ -444,6 +452,7 @@ internal class AndroidChatTaskPresence(
 }
 
 class ChatTaskService : Service() {
+    internal var keepAwake = true
     private val presence get() = (application as ThetaApplication).chatTaskPresence
     private var latestStartId = 0
     private var wakeScope: CoroutineScope? = null
@@ -465,7 +474,7 @@ class ChatTaskService : Service() {
     internal fun show(notification: Notification) {
         if (Build.VERSION.SDK_INT >= 34) startForeground(TASK_NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         else startForeground(TASK_NOTIFICATION, notification)
-        if (wakeScope == null) {
+        if (keepAwake && wakeScope == null) {
             val lock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Theta:chat-task")
             lock.setReferenceCounted(false)
             wakeLock = lock
@@ -488,7 +497,7 @@ class ChatTaskService : Service() {
         super.onDestroy()
     }
 
-    private fun releaseWakeLock() {
+    internal fun releaseWakeLock() {
         wakeScope?.cancel()
         wakeScope = null
         wakeLock?.let { if (it.isHeld) it.release() }

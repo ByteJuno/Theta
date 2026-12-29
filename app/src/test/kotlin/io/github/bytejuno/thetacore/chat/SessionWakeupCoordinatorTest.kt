@@ -34,6 +34,11 @@ class SessionWakeupCoordinatorTest {
     }
 
     private class RecordingPresence : ChatTaskPresence {
+        val owners = CopyOnWriteArrayList<Pair<String, String?>>()
+        override suspend fun update(executionId: String, progress: ChatTaskProgress, meta: ChatTaskRunMeta?) {
+            owners += executionId to meta?.sessionId
+            update(executionId, progress)
+        }
         val updates = CopyOnWriteArrayList<Pair<String, ChatTaskProgress>>()
         val finishes = CopyOnWriteArrayList<Pair<String, ChatTaskProgress?>>()
         override suspend fun update(executionId: String, progress: ChatTaskProgress) {
@@ -299,6 +304,31 @@ class SessionWakeupCoordinatorTest {
             scope.cancel()
             dir.deleteRecursively()
         }
+    }
+
+    @Test fun heartbeatOnlyAndExitShareOneSlotUntilLastMonitorLeaves() = runBlocking<Unit> {
+        val dir = Files.createTempDirectory("monitor-slot").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val presence = RecordingPresence()
+        try {
+            val coordinator = SessionWakeupCoordinator(SessionWakeupStore(dir), FakeScheduler(), scope,
+                presence = presence, isProcessRunning = { false }) { _, _ -> error("no delivery") }
+            coordinator.registerTimerWatch("s", 60, "later")
+            assertTrue(presence.updates.isEmpty())
+            coordinator.registerProcessWatch("s", "term", "job", true, 60, null)
+            assertEquals("wakeup-bg:term" to "s", presence.owners.single())
+            val exit = coordinator.listWatches("s").single { it.kind == SessionWakeupKind.PROCESS_EXIT }
+            val heartbeat = coordinator.listWatches("s").single { it.kind == SessionWakeupKind.PROCESS_HEARTBEAT }
+            assertTrue(coordinator.cancelWatch("s", exit.id))
+            assertTrue(presence.finishes.isEmpty())
+            assertEquals(ChatTaskProgress.BackgroundWait("job", alarmOnly = true), presence.updates.last().second)
+            coordinator.onTimerFired(heartbeat.id)
+            assertEquals("wakeup-bg:term", presence.finishes.single().first)
+            coordinator.registerProcessWatch("s", "other", "other job", false, 60, null)
+            assertEquals("wakeup-bg:other" to "s", presence.owners.last())
+            coordinator.onUserMessageSent("s")
+            assertEquals("wakeup-bg:other", presence.finishes.last().first)
+        } finally { scope.cancel(); dir.deleteRecursively() }
     }
 
     @Test
