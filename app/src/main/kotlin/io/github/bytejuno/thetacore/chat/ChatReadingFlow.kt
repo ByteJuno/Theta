@@ -153,6 +153,7 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
     val stream = snapshot.stream
     val liveReasoning = snapshot.liveReasoning
     val listState = rememberLazyListState()
+    val timeSelection = remember(state.sessionId) { mutableStateOf<Long?>(null) }
     val answerPositions = remember(timelineEntries, state.messages, state.active, state.showingOlder) {
         buildSet {
             var lastAnswer: Int? = null
@@ -450,6 +451,7 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                                 !state.interruptedTurn,
                             revealText = isHighlighted,
                             messageIndex = entry.messageIndex,
+                            timeSelection = timeSelection,
                             activeAssistant = position == activeAssistantTurnStart,
                         )
                     }

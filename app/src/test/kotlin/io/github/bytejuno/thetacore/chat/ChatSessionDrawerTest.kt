@@ -79,7 +79,10 @@ class ChatSessionDrawerTest {
             val filter = rule.onNodeWithText(activity.getString(R.string.drawer_active_section, 2))
             val monitor = rule.onNodeWithText("跟进 Android 构建")
             monitor.assertIsDisplayed()
-            rule.onNodeWithText(activity.getString(R.string.drawer_monitoring), substring = true).assertIsDisplayed()
+            monitor.assert(hasStateDescription(activity.getString(R.string.drawer_monitoring)))
+            rule.onNodeWithText("检查版本变更").assert(hasStateDescription(activity.getString(R.string.drawer_running)))
+            rule.onNodeWithText(activity.getString(R.string.drawer_monitoring)).assertDoesNotExist()
+            rule.onNodeWithText(activity.getString(R.string.drawer_running)).assertDoesNotExist()
             System.getenv("THETA_UI_EVIDENCE")?.let { directory ->
                 java.io.File(directory, "drawer-monitor.png").outputStream().use {
                     check(rule.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
@@ -97,7 +100,7 @@ class ChatSessionDrawerTest {
             folder.performClick()
             rule.runOnIdle { state = state.withSessionWatches(emptyMap()) }
             rule.onNodeWithText(activity.getString(R.string.drawer_active_section, 1)).assertIsDisplayed()
-            rule.onNodeWithText(activity.getString(R.string.drawer_monitoring), substring = true).assertDoesNotExist()
+            rule.onNode(hasStateDescription(activity.getString(R.string.drawer_monitoring))).assertDoesNotExist()
         } finally { controller.pause().stop().destroy() }
     }
 
@@ -275,7 +278,7 @@ class ChatSessionDrawerTest {
                 .assertIsEnabled()
                 .performClick()
             rule.runOnIdle { assertEquals(1, created) }
-            rule.onNodeWithText(activity.getString(R.string.drawer_running), substring = true).assertIsDisplayed()
+            rule.onNode(hasStateDescription(activity.getString(R.string.drawer_running))).assertIsDisplayed()
             rule.onNodeWithText("Busy").assertIsDisplayed().performClick()
             rule.runOnIdle { assertEquals("running", selected) }
             val menus = rule.onAllNodesWithContentDescription(activity.getString(R.string.session_more))

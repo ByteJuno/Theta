@@ -164,7 +164,7 @@ class ChatControlSurfacesTest {
             node(R.string.chat_image_take_photo).assertIsDisplayed()
             click(node(R.string.document_choose))
             rule.runOnIdle { assertTrue(pickedFile) }
-            click(rule.onNodeWithText("typo").performScrollTo())
+            rule.onNodeWithText("typo").performScrollTo().performTouchInput { longClick() }
             click(node(R.string.chat_controls_edit_resend))
             val editor = rule.onNode(hasSetTextAction() and hasText("typo")).performScrollTo()
             editor.assertIsDisplayed()
@@ -352,6 +352,93 @@ class ChatControlSurfacesTest {
         } finally { controller.pause().stop().destroy() }
     }
 
+    @Test fun tapShowsOneTimestampWithoutReflowAndLongPressOffersCompactActionsOnEitherSide() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val chat = ChatState(loading = false, sessionId = "s", historyRevision = 2,
+                messages = listOf(message(Role.USER, textPart("Send this")), message(Role.ASSISTANT, textPart("Received"))),
+                messageOffset = 17L, messageTimes = mapOf(17L to 1700000000000L, 18L to 1700000060000L))
+            val snapshot = ChatUiSnapshot(chat, ModelSelectionState(), ChatApprovalSettings(), ChatPersonaState(busy = false),
+                "", ChatDraftSnapshot("", emptyList(), null), 0)
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                MaterialTheme { Column { ChatReadingFlow(snapshot, actions()) } }
+            } })
+            val strings = io.github.bytejuno.thetacore.UiStrings(activity.resources)
+            fun time(index: Long) = rule.onNodeWithText(strings.dateTime(chat.messageTimes.getValue(index)))
+            val copy = rule.onNodeWithText(strings.get(R.string.chat_controls_copy))
+            val user = rule.onNodeWithText("Send this")
+            val answer = rule.onNodeWithText("Received")
+            val before = answer.fetchSemanticsNode().boundsInRoot
+            user.performTouchInput { click() }
+            time(17).assertIsDisplayed()
+            copy.assertDoesNotExist()
+            assertEquals(before, answer.fetchSemanticsNode().boundsInRoot)
+            answer.performTouchInput { click() }
+            time(17).assertDoesNotExist()
+            time(18).assertIsDisplayed()
+            answer.performTouchInput { click() }
+            time(18).assertDoesNotExist()
+            user.performTouchInput { click() }
+            rule.mainClock.advanceTimeBy(3200)
+            time(17).assertDoesNotExist()
+            for ((target, label) in listOf(user to R.string.chat_controls_edit_resend, answer to R.string.chat_controls_regenerate)) {
+                target.performTouchInput { longClick() }
+                val item = rule.onNodeWithText(strings.get(label)).assertIsDisplayed()
+                assertEquals(copy.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top, item.fetchSemanticsNode().boundsInRoot.top, 1f)
+                assertTrue(rule.onNode(isPopup()).fetchSemanticsNode().boundsInRoot.height <= 72f)
+                copy.performTouchInput { click() }
+                copy.assertDoesNotExist()
+                val clipboard = activity.getSystemService(android.content.ClipboardManager::class.java)
+                assertEquals(if (target === user) "Send this" else "Received", clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+            }
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
+    fun chineseMessageMenuFitsNarrowScreensWithLargeTypeAndExplainsRunningLock() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val prompt = message(Role.USER, textPart("总结一下今天的会议"))
+            val chat = ChatState(loading = false, sessionId = "s", active = true, messages = listOf(prompt),
+                messageTimes = mapOf(0L to 1700000000000L))
+            val snapshot = ChatUiSnapshot(chat, ModelSelectionState(), ChatApprovalSettings(), ChatPersonaState(busy = false),
+                "", ChatDraftSnapshot("", emptyList(), null), 0)
+            var scale by mutableFloatStateOf(1f)
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
+                    io.github.bytejuno.thetacore.ui.theme.ThetaTheme {
+                        Box(Modifier.fillMaxSize().padding(top = 140.dp)) {
+                            ChatMessage(prompt, snapshot.copy(chat = chat.copy(active = scale > 1f)), actions(), messageIndex = 0)
+                        }
+                    }
+                }
+            } })
+            fun popup(name: String) {
+                val window = rule.onNode(isPopup()).assertIsDisplayed()
+                assertTrue(window.fetchSemanticsNode().boundsInRoot.width <= 320f)
+                System.getenv("THETA_UI_EVIDENCE")?.let { dir ->
+                    java.io.File(dir, "message-$name.png").outputStream().use {
+                        check(window.captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                    }
+                }
+            }
+            val bubble = rule.onNodeWithText("总结一下今天的会议")
+            bubble.performTouchInput { click() }
+            popup("time")
+            bubble.performTouchInput { longClick() }
+            popup("actions")
+            val edit = rule.onNodeWithText(activity.getString(R.string.chat_controls_edit_resend))
+            edit.assertIsDisplayed().assertIsEnabled()
+            rule.runOnIdle { scale = 1.6f }
+            edit.assertIsDisplayed().assertIsNotEnabled()
+            rule.onNodeWithText(activity.getString(R.string.chat_controls_wait_for_run)).assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.chat_controls_select_text)).assertIsDisplayed()
+            popup("actions-large")
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun narrowResendEditorUsesItsOwnRowBelowThePrompt() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {
@@ -366,6 +453,10 @@ class ChatControlSurfacesTest {
                 MaterialTheme { Box { Column(Modifier.width(264.dp)) { ChatMessage(prompt, snapshot, actions()) } } }
             }
             rule.onNodeWithText("Original question").performTouchInput { click() }
+            rule.onNodeWithText(activity.getString(R.string.chat_controls_no_time)).assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.chat_controls_edit_resend)).assertDoesNotExist()
+            rule.onNodeWithText("Original question").performTouchInput { longClick() }
+            rule.onNodeWithText(activity.getString(R.string.chat_controls_no_time)).assertDoesNotExist()
             rule.onNodeWithText(activity.getString(R.string.chat_controls_copy)).assertIsDisplayed()
             rule.onNodeWithText(activity.getString(R.string.chat_controls_edit_resend)).performClick()
             val original = rule.onNode(hasText("Original question") and !hasSetTextAction()).fetchSemanticsNode().boundsInRoot

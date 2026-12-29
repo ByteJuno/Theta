@@ -8,6 +8,9 @@
     <string name="chat_controls_cancel_queue">Cancel queue</string>
     <string name="chat_controls_edit_queue">Edit draft</string>
     <string name="chat_controls_send_held">Send when safe</string>
+    <string name="chat_controls_show_time">Show sent time</string>
+    <string name="chat_controls_no_time">Time not recorded</string>
+    <string name="chat_controls_select_text">Select text</string>
     <string name="chat_controls_copy">Copy</string>
     <string name="chat_controls_copied">Copied</string>
     <string name="chat_controls_regenerate">Regenerate in new chat</string>
