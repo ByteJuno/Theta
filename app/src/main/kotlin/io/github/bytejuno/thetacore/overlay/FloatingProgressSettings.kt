@@ -41,6 +41,12 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.entry.QuickWorkflowPreset
 import io.github.bytejuno.thetacore.entry.QuickEntryContract
+import io.github.bytejuno.thetacore.entry.WakeupPreferences
+import io.github.bytejuno.thetacore.entry.WakeupDestination
+import io.github.bytejuno.thetacore.settings.WakeupDestinationRows
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import io.github.bytejuno.thetacore.entry.QuickSystemShortcuts
 import io.github.bytejuno.thetacore.entry.QuickWorkflowPresets
 
@@ -184,7 +190,21 @@ private fun QuickBallSettings(host: ThetaApplication) {
     val ball = host.quickFloatingBall
     val enabled by ball.enabled.collectAsState()
     var failed by remember { mutableStateOf(false) }
-    AssistantWakeSettings {
+    val preferences = remember(host) { WakeupPreferences.inDirectory(host.noBackupFilesDir) }
+    val preference by preferences.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    var saving by remember { mutableStateOf(false) }
+    AssistantWakeSettings(preference.destination, { destination ->
+        if (!saving && destination != preference.destination) scope.launch {
+            saving = true
+            try {
+                withContext(Dispatchers.IO) { preferences.update { it.copy(destination = destination) } }
+                failed = false
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (_: Exception) { failed = true }
+            finally { saving = false }
+        }
+    }) {
         failed = runCatching { host.startActivity(QuickEntryContract.shortcutIntent(host)) }.isFailure
     }
     if (failed) Text(strings.get(R.string.chat_operation_failed), color = MaterialTheme.colorScheme.error)
@@ -198,10 +218,12 @@ private fun QuickBallSettings(host: ThetaApplication) {
 }
 
 @Composable
-internal fun AssistantWakeSettings(open: () -> Unit) {
+internal fun AssistantWakeSettings(destination: WakeupDestination, select: (WakeupDestination) -> Unit, open: () -> Unit) {
     val strings = uiStrings()
     SettingsSectionTitle(strings.get(R.string.quick_assistant_entry))
     SettingsCard {
+        WakeupDestinationRows(destination, select)
+        SettingsCardDivider()
         SettingsLink(strings.get(R.string.quick_open), strings.get(R.string.quick_open_hint), onClick = open)
     }
     SettingsHintText(strings.get(R.string.quick_open_permission))

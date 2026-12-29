@@ -27,14 +27,12 @@ import androidx.compose.ui.unit.dp
 import androidx.datastore.core.DataStore
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.bytejuno.thetacore.R
-import io.github.bytejuno.thetacore.entry.WakeupDestination
 import io.github.bytejuno.thetacore.entry.WakeupPreference
 import io.github.bytejuno.thetacore.entry.WakeupPreferences
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsHintText
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsPage
-import io.github.bytejuno.thetacore.settings.SettingsRadioRow
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
 import io.github.bytejuno.thetacore.settings.SettingsLink
@@ -104,7 +102,7 @@ internal fun VoiceSettings(back: () -> Unit) {
     fun updateWakeup(next: WakeupPreference) {
         scope.launch {
             try {
-                withContext(Dispatchers.IO) { wakeupStore.save(next) }
+                withContext(Dispatchers.IO) { wakeupStore.update { it.copy(autoStartVoice = next.autoStartVoice) } }
                 failed = false
             } catch (_: IOException) {
                 failed = true
@@ -294,26 +292,6 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
                         Modifier.fillMaxWidth().padding(horizontal = tokens.pageInset, vertical = 10.dp),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
-                SettingsCardDivider()
-                Text(
-                    strings.get(R.string.wakeup_destination_title),
-                    Modifier.fillMaxWidth().padding(start = tokens.pageInset, end = tokens.pageInset, top = 12.dp, bottom = 4.dp),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                SettingsRadioRow(
-                    label = strings.get(R.string.wakeup_destination_quick_ask),
-                    subtitle = strings.get(R.string.wakeup_destination_quick_ask_desc),
-                    selected = wakeupPreference.destination == WakeupDestination.QUICK_ASK,
-                    onClick = { onWakeupChange(wakeupPreference.copy(destination = WakeupDestination.QUICK_ASK)) },
-                )
-                SettingsCardDivider()
-                SettingsRadioRow(
-                    label = strings.get(R.string.wakeup_destination_full_chat),
-                    subtitle = strings.get(R.string.wakeup_destination_full_chat_desc),
-                    selected = wakeupPreference.destination == WakeupDestination.FULL_CHAT,
-                    onClick = { onWakeupChange(wakeupPreference.copy(destination = WakeupDestination.FULL_CHAT)) },
-                )
                 SettingsCardDivider()
                 SettingsSwitchRow(
                     title = strings.get(R.string.wakeup_auto_voice_title),

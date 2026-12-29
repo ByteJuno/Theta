@@ -19,12 +19,12 @@
     <string name="quick_model_hint">Choosing a model here leaves the full chat model unchanged.</string>
     <string name="quick_model_queued">Assistant · %1$s</string>
     <string name="quick_assistant_entry">Assistant shortcuts</string>
-    <string name="quick_open">Open assistant screen</string>
-    <string name="quick_open_hint">Ask over the current app. Screen suggestions attach a screenshot for review before sending.</string>
-    <string name="quick_open_permission">The assistant screen works without the floating ball or overlay permission.</string>
+    <string name="quick_open">Try current setting</string>
+    <string name="quick_open_hint">Used by the system assistant, the floating ball’s Wake assistant action, the tile and the widget.</string>
+    <string name="quick_open_permission">No overlay permission is needed. Screen suggestions attach a screenshot for review before sending.</string>
     <string name="quick_system_title">System shortcuts</string>
     <string name="quick_tile_add">Add Quick Settings tile</string>
-    <string name="quick_tile_hint">Open the assistant screen from Quick Settings.</string>
+    <string name="quick_tile_hint">Wake the assistant from Quick Settings.</string>
     <string name="quick_tile_manual">Tap to retry or add Theta from the Quick Settings editor.</string>
     <string name="quick_tile_waiting">Waiting for the system</string>
     <string name="quick_tile_added">Added to Quick Settings</string>

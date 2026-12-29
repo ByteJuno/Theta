@@ -53,6 +53,7 @@ internal data class QuickEntryControls(
     val retry: (() -> Unit)? = null,
     val receiving: Boolean = false,
     val requestKeyboard: Boolean = true,
+    val assistantId: String? = null,
 )
 
 internal fun ChatState.hasAssistantWork() = active || pending || recovery != null || error != null ||
@@ -91,14 +92,14 @@ internal fun QuickEntrySurface(
         !listening && draft.images.size < MAX_USER_IMAGES_PER_MESSAGE
     val attached = draft.images.isNotEmpty() || draft.documents.isNotEmpty()
     val working = state.hasAssistantWork() || snapshot.stream.isNotEmpty() || snapshot.liveReasoning.isNotEmpty()
-    // A restored session can already have a long transcript. Only reveal turns joined on this visit.
+    // A share can target a long-running chat. The assistant owns its entire conversation.
     val initialCount = rememberSaveable(state.sessionId) { state.acceptedMessages }
     var joinedExistingTurn by rememberSaveable(state.sessionId) { mutableStateOf(false) }
     LaunchedEffect(state.active, state.pending, state.acceptedMessages) {
         if ((state.active || state.pending) && state.acceptedMessages == initialCount) joinedExistingTurn = true
     }
     val turns = state.acceptedMessages - initialCount + if (joinedExistingTurn) 1L else 0L
-    val showTurn = working || turns > 0
+    val showTurn = working || turns > 0 || (controls.assistantId != null && state.messages.isNotEmpty())
     val reply = showTurn || draft.error != null
     val suggest = !reply && !listening && draft.text.isEmpty() && !attached && controls.message == null &&
         controls.retry == null && !controls.receiving && !controls.capturing
@@ -151,7 +152,8 @@ internal fun QuickEntrySurface(
                 }, verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom)) {
                 if (reply) {
                     val page = remember(state, turns, showTurn) {
-                        if (showTurn) state.assistantTurns(turns)
+                        if (showTurn && controls.assistantId != null) state
+                        else if (showTurn) state.assistantTurns(turns)
                         else state.copy(messages = emptyList(), older = null, loadingOlder = false)
                     }
                     var drag by remember { mutableFloatStateOf(0f) }

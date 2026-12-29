@@ -14,19 +14,28 @@ the current app visible. The bottom composer sits above the keyboard. With a bla
 draft, tap the three dots for the model and full chat controls.
 Choosing a suggestion prepares a prompt and one screenshot for review before sending.
 
-An idle launch keeps previous messages out of view. A running task or a new turn opens
-a separate scrollable reply card, capped at 56% of the screen. Drag its header down or
-tap the backdrop to dismiss the assistant. Open full chat to see the earlier history.
-Both surfaces use the same chat owner and draft.
+Choose **Open on wakeup** in the floating assistant settings. **Main page** resumes
+the current conversation. **Transparent assistant screen** starts an independent
+conversation over the current app. The voice settings control automatic dictation.
+
+The transparent assistant keeps a separate unsent draft, including attachments.
+Opening, dismissing or expanding it leaves the history list unchanged. A single
+private draft slot is reused until the first message commits. That transaction
+publishes the conversation in history. Follow-ups stay in that conversation until
+the assistant is dismissed. Rotation restores the same conversation. Android shares
+and selected text keep their original receipt-bound destination.
+
+Replies appear in a separate scrollable card capped at 56% of the screen. Drag its
+header down or tap the backdrop to dismiss. Open full chat to continue there.
 
 ## Assistant and shortcut behavior
 
 | Entry | Behavior |
 |---|---|
-| Quick Settings tile | Opens the assistant screen. The tile requests an unlock on the lock screen. |
-| Android assistant (`ACTION_ASSIST`) | Follows the user's assistant-screen or full-chat preference. The launch can carry initial text or a voice-start request. |
-| Floating ball and widget shortcuts | A private shortcut may prefill a prompt or request a screenshot. The shortcut path clears auto-send and automatic voice start. |
-| Vendor assistant (`QUICK_ASK`) | Opens the visible UI after caller checks. The assistant-specific wakeup extras below do not apply. |
+| Quick Settings tile | Follows the wakeup preference. The tile requests an unlock on the lock screen. |
+| Android assistant (`ACTION_ASSIST`) | Follows the wakeup preference. The launch can carry initial text or a voice-start request. |
+| Floating ball and widget shortcuts | Plain wakeups honor the preference. Preset prompts and screenshots open the review screen. The shortcut path clears auto-send and automatic voice start. |
+| Vendor assistant (`QUICK_ASK`) | Opens the selected destination after caller checks. The assistant-specific wakeup extras below do not apply. |
 
 For `ACTION_ASSIST`, [QuickEntryContract](../app/src/main/kotlin/io/github/bytejuno/thetacore/entry/QuickEntryContract.kt)
 reads `EXTRA_INITIAL_TEXT` with Android `Intent.EXTRA_TEXT` as a fallback.

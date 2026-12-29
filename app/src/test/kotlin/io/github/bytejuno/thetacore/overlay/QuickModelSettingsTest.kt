@@ -156,10 +156,15 @@ class QuickModelSettingsTest {
         try {
             val activity = controller.get()
             var launches = 0
+            val store = WakeupPreferencesStore(activity.noBackupFilesDir)
+            store.save(WakeupPreference(autoStartVoice = true))
             activity.setContentView(ComposeView(activity).apply { setContent {
                 ThetaTheme(systemDark = false) {
                     SettingsPage(activity.getString(R.string.floating_progress_title), {}) {
-                        AssistantWakeSettings { launches++ }
+                        val current by store.state.collectAsState()
+                        AssistantWakeSettings(current.destination, { choice ->
+                            store.update { it.copy(destination = choice) }
+                        }) { launches++ }
                     }
                 }
             } })
@@ -169,7 +174,12 @@ class QuickModelSettingsTest {
             text(activity.getString(R.string.quick_open_permission)).assertIsDisplayed()
             capture("wake-settings")
             assertEquals(0, launches)
-            text("打开助手唤醒页").performClick()
+            text("透明助手页").assertIsSelected()
+            text("主页面").performClick()
+            text("主页面").assertIsSelected()
+            assertEquals(WakeupPreference(WakeupDestination.FULL_CHAT, true), WakeupPreferencesStore(activity.noBackupFilesDir).read())
+            assertEquals(0, launches)
+            text("试用当前设置").performClick()
             assertEquals(1, launches)
         } finally { controller.pause().stop().destroy() }
     }

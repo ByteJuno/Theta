@@ -16,8 +16,8 @@
     <string name="quick_ball_collapse">收起快捷操作</string>
     <string name="quick_ball_hide">隐藏悬浮球</string>
     <string name="quick_ball_permission">请允许 Theta 显示在其他应用上层以启用悬浮球。仅开启无障碍服务不会启用此功能。</string>
-    <string name="quick_ball_recovery">截屏、进入恢复模式或显示助手唤醒页和任务进度悬浮窗时，悬浮球会自动隐藏。</string>
-    <string name="quick_ball_launch_failed">无法打开助手唤醒页，请打开 Theta 后重试。</string>
+    <string name="quick_ball_recovery">截屏、进入恢复模式或显示透明助手页或任务进度悬浮窗时，悬浮球会自动隐藏。</string>
+    <string name="quick_ball_launch_failed">无法唤醒助手，请打开 Theta 后重试。</string>
     <string name="quick_workflow_title">常用快捷工作流</string>
     <string name="quick_workflow_hint">最多保存 8 个工作流。置顶项显示在桌面小组件和悬浮球里。点工作流右侧菜单，可为大号组件再选一项。</string>
     <string name="quick_workflow_add">添加工作流</string>

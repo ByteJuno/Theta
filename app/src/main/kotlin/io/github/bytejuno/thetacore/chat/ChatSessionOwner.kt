@@ -168,7 +168,7 @@ internal class ChatSessionOwner(
         ::launchOperation,
         { requireNotNull(history) },
         { requireNotNull(tools) },
-        ::sendOnHistory,
+        { disk, text, images, draft, docs, route -> sendOnHistory(disk, text, images, draft, docs, route) },
         { sid -> activeRuns[sid]?.job?.cancel() },
         { id -> selectInternal(id) },
         { disk, snapshot, identity, draft -> startAccepted(disk, snapshot, identity, draft) },
@@ -326,6 +326,25 @@ internal class ChatSessionOwner(
         // Publish the selected conversation before building the drawer page in sessions.reload().
         selectInternal(store.initialChatId())
     }
+    // Preparing the assistant must not open the default chat or interrupt a running selection.
+    suspend fun assistantSession(restored: String? = null): String = withContext(Dispatchers.IO) {
+        gate.withLock {
+            val host = tools ?: service().also { tools = it }
+            val store = requireNotNull(host.sessionStore)
+            if (restored != null && store.sessionMetadata.isVisibleChat(restored)) {
+                selectInternal(restored)
+                restored
+            } else {
+                val id = store.assistantDraftId()
+                // A standalone capture interrupted by process death may require a recovery decision.
+                if (io.github.bytejuno.thetacore.entry.quickCaptureRecoveryRecords(host.ledger, id).isNotEmpty()) {
+                    selectInternal(id, rememberSelection = false)
+                }
+                id
+            }
+        }
+    }
+
     fun newSession() = launchOperation {
         selectInternal(null, admit = sessions::admitNewSession)
     }
@@ -1026,6 +1045,40 @@ internal class ChatSessionOwner(
             withDraftSubmission(draft, text) { sendOnHistory(requireNotNull(history), text, images, draft, documents, modelRoute) }
         }
 
+    /** Only the first submission uses this path. Acquire the conversation for display after
+     * admission so validation errors and dismissals leave the main chat and its draft alone. */
+    fun sendAssistant(id: String, text: String, images: List<PendingUserImage> = emptyList(),
+        draft: ChatDraftReceipt? = null, documents: List<ComposerDocument> = emptyList(),
+        modelRoute: ChatModelRoute? = null, beforeSend: (() -> Unit)? = null,
+        rejected: (Int) -> Unit) = scope.launch(Dispatchers.IO) {
+        gate.withLock {
+            try {
+                val store = requireNotNull(tools?.sessionStore)
+                check(store.sessionMetadata.assistantDraft() == id)
+                beforeSend?.invoke()
+                withDraftSubmission(draft, text) {
+                    val selected = history?.sessionId == id
+                    val disk = if (selected) requireNotNull(history) else store.openHistory(id)
+                    try {
+                        if (!sendOnHistory(disk, text, images, draft, documents, modelRoute, rejected)) return@withDraftSubmission
+                        if (!selected) {
+                            // startAccepted transferred this handle to activeRuns under the same gate.
+                            selectInternal(id)
+                            mutable.update { it.copy(acceptedMessages = it.acceptedMessages + 1,
+                                acceptedDraft = draft ?: it.acceptedDraft) }
+                        }
+                    } finally {
+                        if (!selected && id !in activeRuns && history !== disk) disk.close()
+                    }
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                recordDiagnostic(error)
+                rejected(errorLabel(error))
+            }
+        }
+    }
+
     // A queued shortcut, suggestion or plugin callback cannot follow a session switch.
     fun sendDirectText(sessionId: String, text: String, modelRoute: ChatModelRoute? = null) = launchOperation {
         val disk = history?.takeIf { it.sessionId == sessionId } ?: return@launchOperation
@@ -1196,7 +1249,8 @@ internal class ChatSessionOwner(
     }
 
     private suspend fun sendOnHistory(disk: SqliteRunHistory, text: String, images: List<PendingUserImage>,
-        draft: ChatDraftReceipt? = null, documents: List<ComposerDocument> = emptyList(), modelRoute: ChatModelRoute? = null): Boolean {
+        draft: ChatDraftReceipt? = null, documents: List<ComposerDocument> = emptyList(), modelRoute: ChatModelRoute? = null,
+        rejected: ((Int) -> Unit)? = null): Boolean {
         check(disk.sessionId !in activeRuns && (text.isNotBlank() || images.isNotEmpty() || documents.isNotEmpty()) && text.length <= 32_000)
         require(images.size <= MAX_USER_IMAGES_PER_MESSAGE) { "Too many attached images" }
         check(draft == null || draft.sessionId == disk.sessionId)
@@ -1220,12 +1274,14 @@ internal class ChatSessionOwner(
         }
         val snapshot = resolveConfiguration(disk.sessionId, modelRoute) // validate before acknowledging the draft
         if (images.isNotEmpty() && !snapshot.settings.compat.supportsImageInput) {
+            rejected?.invoke(R.string.chat_image_input_disabled)
             if (isDisplayed) mutable.update { it.copy(loading = false, error = R.string.chat_image_input_disabled) }
             return false
         }
         val validatedImages = if (images.isEmpty()) emptyList() else try {
             images.map { userImageValidator(it.bytes) }
         } catch (_: Exception) {
+            rejected?.invoke(R.string.chat_image_invalid)
             if (isDisplayed) mutable.update { it.copy(loading = false, error = R.string.chat_image_invalid) }
             return false
         }
@@ -1239,9 +1295,11 @@ internal class ChatSessionOwner(
             it.enabled && documents.isEmpty() && images.isEmpty() && text.isNotBlank() && disk.revision() == 0L
         }
         val messageText = documentMessage(text, documents, store.documentBlobs, disk.sessionId)
+        val expandedAssistant = isDisplayed && disk.revision() == 0L && store.sessionMetadata.assistantDraft() == disk.sessionId
         val identity = disk.appendUserInput(messageText, mediaParts, draft, hasTypedText = text.isNotBlank(), modelRoute = modelRoute)
         val appendedMessage = buildUserInputMessage(messageText, mediaParts)
-        if (store.sessionMetadata.promoteArchivedChat(disk.sessionId)) {
+        if (expandedAssistant || store.sessionMetadata.promoteArchivedChat(disk.sessionId)) {
+            if (expandedAssistant) store.sessionMetadata.selectChat(disk.sessionId)
             try { sessions.reload() } catch (error: Exception) { recordDiagnostic(error) }
         }
         sessionWakeups?.onUserMessageSent(disk.sessionId)

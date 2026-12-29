@@ -395,6 +395,88 @@ class ChatSessionOwnerTest {
         } } finally { root.deleteRecursively() }
     }
 
+    @Test fun assistantDraftSurvivesColdStartAndOnlyPublishesAfterAcceptedInput() = runBlocking {
+        val root = Files.createTempDirectory("assistant-draft").toFile()
+        var f = fixture(root, AtomicInteger(), provider(false))
+        try {
+            val id = f.owner.assistantSession()
+            assertNull(f.owner.state.value.sessionId)
+            assertNull(f.store.initialChatId())
+            assertTrue(f.store.sessionIds().isEmpty())
+            assertTrue(f.store.recentSessionPreviews().isEmpty())
+            assertTrue(f.store.sessionMetadata.page().sessions.isEmpty())
+            val draft = f.owner.composerDrafts[id]
+            draft.edit("unrelated question")
+            draft.images = listOf(PendingUserImage("scratch-image", "image/png", byteArrayOf(1, 2)))
+            draft.documents = listOf(ComposerDocument("scratch-doc", "notes.txt", "text/plain", 5, "notes"))
+            f.owner.composerDrafts.checkpoint()
+            f.close()
+            f = fixture(root, AtomicInteger(), provider(false))
+            assertEquals(id, f.owner.assistantSession())
+            val drafts = f.owner.composerDrafts
+            val restored = drafts[id]
+            assertEquals("unrelated question", restored.input)
+            assertEquals("scratch-image", restored.images.single().localId)
+            assertEquals("scratch-doc", restored.documents.single().id)
+            f.owner.open().join()
+            val main = requireNotNull(f.owner.state.value.sessionId)
+            assertNotEquals(main, id)
+            drafts[main].edit("main draft")
+            drafts.checkpoint()
+            var failure: Int? = null
+            f.owner.sendAssistant(id, restored.input, restored.images, rejected = { failure = it }).join()
+            assertNotNull(failure)
+            assertEquals(main, f.store.initialChatId())
+            assertEquals(main, f.owner.state.value.sessionId)
+            assertEquals(id, f.owner.assistantSession())
+            assertEquals(listOf(main), f.store.sessionIds())
+            restored.images = emptyList()
+            restored.documents = emptyList()
+            drafts.checkpoint()
+            val receipt = drafts.receiptForSend(id).receipt
+            f.owner.sendAssistant(id, restored.input, draft = receipt, rejected = { fail("unexpected rejection") }).join()
+            await { !f.owner.state.value.active }
+            assertEquals(id, f.owner.state.value.sessionId)
+            assertSame(receipt, f.owner.state.value.acceptedDraft)
+            assertEquals("", f.store.composerDrafts.read(id).text)
+            assertEquals("main draft", f.store.composerDrafts.read(main).text)
+            assertEquals(setOf(main, id), f.store.sessionIds().toSet())
+            assertTrue(f.store.sessionMetadata.isVisibleChat(id))
+            assertEquals(1, f.owner.state.value.messages.count { it.role == Role.USER })
+            val next = f.owner.assistantSession()
+            assertNotEquals(id, next)
+            assertEquals(next, f.owner.assistantSession())
+            assertTrue(drafts[next].input.isEmpty())
+            assertTrue(f.owner.state.value.forAssistant(next).messages.isEmpty())
+            assertEquals(id, f.owner.assistantSession(id))
+            assertEquals(2, f.store.sessionMetadata.page().sessions.size)
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
+    @Test fun assistantDoesNotJoinAnActiveRunAndExpansionWaitsForInputToPublish() = runBlocking {
+        val root = Files.createTempDirectory("assistant-expand").toFile()
+        val release = CompletableDeferred<Unit>()
+        val f = fixture(root, AtomicInteger(), provider(false, release))
+        try {
+            f.owner.open().join()
+            val main = requireNotNull(f.owner.state.value.sessionId)
+            f.owner.send("keep running").join()
+            val id = f.owner.assistantSession()
+            assertTrue(f.owner.state.value.active)
+            assertFalse(f.owner.state.value.forAssistant(id).active)
+            f.owner.select(id).join()
+            assertEquals(listOf(main), f.store.sessionIds())
+            assertEquals(main, f.store.initialChatId())
+            f.owner.send("new topic").join()
+            assertTrue(main in f.owner.state.value.activeSessionIds)
+            assertEquals(setOf(main, id), f.owner.state.value.sessions.map { it.sessionId }.toSet())
+            assertEquals(id, f.store.initialChatId())
+            release.complete(Unit)
+            await { f.owner.state.value.activeSessionIds.isEmpty() }
+            assertEquals(1, f.owner.state.value.messages.count { it.role == Role.USER })
+        } finally { release.complete(Unit); f.close(); root.deleteRecursively() }
+    }
+
     @Test fun directTextPreservesUnsentComposerAcrossReopenAndDoesNotFollowSessionSwitches() = runBlocking {
         val root = Files.createTempDirectory("chat-plugin-draft").toFile()
         val f = fixture(root, AtomicInteger(), provider(false))

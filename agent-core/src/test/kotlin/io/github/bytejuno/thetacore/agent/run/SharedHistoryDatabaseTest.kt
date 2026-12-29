@@ -10,6 +10,42 @@ import java.util.concurrent.TimeUnit
 import kotlin.test.*
 
 class SharedHistoryDatabaseTest {
+    @Test fun assistantSlotUpgradesWithoutHidingExistingBlankChatsAndPublishesOnlyOnCommit() {
+        val file = Files.createTempDirectory("assistant-upgrade").resolve(AgentDatabase.FILE_NAME)
+        AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            SqliteRunHistory.create(db, "existing").close()
+            SessionMetadataStore(db).selectChat("existing")
+            db.connection.execute("DROP TABLE assistant_draft")
+            db.connection.execute("PRAGMA user_version=24")
+        }
+        val id = AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            val metadata = SessionMetadataStore(db)
+            val draft = SqliteRunHistory.assistantDraftId(db)
+            repeat(4) { assertEquals(draft, SqliteRunHistory.assistantDraftId(db)) }
+            assertEquals(2, db.connection.longValue("SELECT count(*) FROM sessions"))
+            assertEquals(listOf("existing"), db.sessionIds())
+            assertEquals("existing", metadata.selectedChat())
+            assertFalse(metadata.isVisibleChat(draft))
+            SqliteRunHistory.open(db, draft) {
+                if (it.file == "append" && it.stage == HistoryWriteStage.BEFORE_COMMIT) error("abort")
+            }.use { history ->
+                assertFails { history.append(0, listOf(message(Role.USER, textPart("rollback")))) }
+            }
+            draft
+        }
+        AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            val metadata = SessionMetadataStore(db)
+            assertEquals(id, metadata.assistantDraft())
+            assertNull(metadata.sessionPreviewIfVisible(id))
+            assertEquals(listOf("existing"), metadata.page().sessions.map { it.sessionId })
+            SqliteRunHistory.open(db, id).use { it.append(0, listOf(message(Role.USER, textPart("visible")))) }
+            assertNull(metadata.assistantDraft())
+            assertEquals(id, metadata.page(query = "visible").sessions.single().sessionId)
+            assertNotEquals(id, SqliteRunHistory.assistantDraftId(db))
+            assertEquals(2, db.recentSessionPreviews().size)
+        }
+    }
+
     @Test fun realRevisionIsRejectedBeforeHistoryAdmission() = corruptRevision("0.5")
     @Test fun oversizedTextRevisionIsRejectedBeforeHistoryAdmission() = corruptRevision("'0.' || printf('%.*c', 3000000, 'x')")
     @Test fun oversizedBlobRevisionIsRejectedBeforeHistoryAdmission() = corruptRevision("zeroblob(3000000)")

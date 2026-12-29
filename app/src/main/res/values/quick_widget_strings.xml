@@ -17,7 +17,7 @@
     <string name="quick_ball_hide">Hide floating ball</string>
     <string name="quick_ball_permission">Allow Theta to display over other apps to show the floating ball. Accessibility access alone does not enable it.</string>
     <string name="quick_ball_recovery">The ball hides during recovery and screenshots, and while the assistant screen or floating task progress is visible.</string>
-    <string name="quick_ball_launch_failed">Could not open the assistant screen. Please open Theta and try again.</string>
+    <string name="quick_ball_launch_failed">Could not wake the assistant. Please open Theta and try again.</string>
     <string name="quick_workflow_title">Favorite workflows</string>
     <string name="quick_workflow_hint">Save up to 8 workflows. The pinned one appears in the widget and floating ball. Choose another from its menu to show it on taller widgets.</string>
     <string name="quick_workflow_add">Add workflow</string>
