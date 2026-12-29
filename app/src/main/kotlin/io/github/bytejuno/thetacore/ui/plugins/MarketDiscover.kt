@@ -119,8 +119,9 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
         }
     }
     val entries = remember(displayIndex, query, filter, stats, sortOrder) {
+        val needle = query.trim()
         val filtered = displayIndex?.entries.orEmpty().filter { item ->
-            (filter == null || item.type == filter) && listOf(item.name, item.id, item.author, item.summary).any { it.contains(query.trim(), true) }
+            (filter == null || item.type == filter) && item.searchableTexts(stats[item.id]).any { it.contains(needle, true) }
         }
         sortMarketEntries(filtered, stats, sortOrder)
     }
@@ -301,11 +302,14 @@ private fun MarketListing(entry: MarketPluginEntry, model: MarketReviewModel, in
         else -> R.string.market_update
     }
     var linkFailed by remember(entry) { mutableStateOf(false) }
+    val strings = uiStrings()
+    val displayName = remember(entry, pluginStats, strings.locale) { entry.localizedName(pluginStats, strings.locale) }
+    val displaySummary = remember(entry, pluginStats, strings.locale) { entry.localizedSummary(pluginStats, strings.locale) }
     val actionable = available && action in listOf(R.string.install, R.string.market_update)
     val actionPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
     PluginCard {
         PluginPackageHeading(
-            title = entry.name,
+            title = displayName,
             subtitle = stringResource(R.string.market_by, entry.author),
             icon = PluginIconSpec(entry.id, entry.type, preview = pluginStats?.iconBase64),
             trailing = {
@@ -341,7 +345,7 @@ private fun MarketListing(entry: MarketPluginEntry, model: MarketReviewModel, in
             },
         )
         Text(
-            entry.summary,
+            displaySummary,
             style = MaterialTheme.typography.bodySmall.copy(lineHeightStyle = EditorialLineHeightStyle),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 3,

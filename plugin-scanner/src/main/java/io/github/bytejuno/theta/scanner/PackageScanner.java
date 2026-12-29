@@ -317,9 +317,10 @@ public final class PackageScanner {
         }
         Set<String> allowedFields = f.type.equals("script")
                 ? Set.of("schema", "type", "id", "name", "version", "versionCode", "apiLevel",
-                        "entry", "provides", "declares", "requires", "hooks", "tools", "scripts", "description")
+                        "entry", "provides", "declares", "requires", "hooks", "tools", "scripts", "description",
+                        "summary", "locales")
                 : Set.of("schema", "type", "id", "name", "version", "versionCode", "apiLevel",
-                        "entry", "provides", "declares", "requires", "hooks");
+                        "entry", "provides", "declares", "requires", "hooks", "summary", "locales");
         fields(m, allowedFields);
         require(string(m, "type").equals(f.type), "MANIFEST_TYPE_MISMATCH");
         string(m, "name"); string(m, "version");
@@ -340,6 +341,12 @@ public final class PackageScanner {
             if (m.has("scripts")) require(m.get("scripts").isArray(), "INVALID_FIELD_scripts");
             if (m.has("description")) string(m, "description");
         }
+        if (m.has("summary")) {
+            validateLocaleString(m.get("summary"), 2048, "INVALID_SUMMARY");
+        }
+        if (m.has("locales")) {
+            validateLocales(m.get("locales"));
+        }
         if (m.has("requires")) {
             JsonNode r = m.get("requires");
             fields(r, Set.of("root", "lsposed", "accessibility", "shizuku"));
@@ -352,6 +359,30 @@ public final class PackageScanner {
                 require(!entry.startsWith("/") && !entry.contains("..") && entry.indexOf('\\') < 0, "INVALID_ENTRY");
             }
         } else require(string(m, "entry").matches("[A-Za-z_$][A-Za-z0-9_$.]+"), "INVALID_ENTRY");
+    }
+
+    private static void validateLocaleString(JsonNode node, int maxLen, String code) throws Rejected {
+        require(node != null && node.isTextual(), code);
+        String value = node.textValue();
+        require(!value.isBlank() && value.length() <= maxLen
+                && value.chars().noneMatch(c -> c < 32), code);
+    }
+
+    private static void validateLocales(JsonNode locales) throws Rejected {
+        require(locales != null && locales.isObject() && locales.size() >= 1 && locales.size() <= 16, "INVALID_LOCALES");
+        var seen = new TreeSet<String>();
+        var iter = locales.fields();
+        while (iter.hasNext()) {
+            var entry = iter.next();
+            String rawTag = entry.getKey();
+            String normalized = rawTag.trim().replace('_', '-').toLowerCase(Locale.ROOT);
+            require(normalized.matches("[a-z]{2,3}(?:-[a-z0-9]{2,8})*") && seen.add(normalized), "INVALID_LOCALES");
+            JsonNode item = entry.getValue();
+            require(item != null && item.isObject() && item.size() >= 1, "INVALID_LOCALES");
+            fields(item, Set.of("name", "summary"));
+            if (item.has("name")) validateLocaleString(item.get("name"), 200, "INVALID_LOCALES");
+            if (item.has("summary")) validateLocaleString(item.get("summary"), 2048, "INVALID_LOCALES");
+        }
     }
 
     // Inspect only the container header. Never run an image decoder in the package scanner.
