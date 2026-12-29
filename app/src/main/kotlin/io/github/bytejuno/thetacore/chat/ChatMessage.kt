@@ -55,6 +55,7 @@ internal fun ChatMessage(
     messageIndex: Int = -1,
     revealText: Boolean = false,
     activeAssistant: Boolean = false,
+    timeSelection: MutableState<Long?> = remember(snapshot.chat.sessionId) { mutableStateOf(null) },
 ) {
     val tokens = LocalThetaThemeTokens.current
     val strings = uiStrings()
@@ -79,8 +80,9 @@ internal fun ChatMessage(
         else emptyList()
     }
 
-    val renderParts: @Composable (List<ContentPart>) -> Unit = { parts ->
-        Column(verticalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
+    val showActions = showReplyActions && message.hasAnswerBody()
+    val renderParts: @Composable (List<ContentPart>, Modifier) -> Unit = { parts, modifier ->
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
             parts.forEachIndexed { index, part ->
                 if (!part.isTimelineContent() || (hideIntermediateReasoning && part is ContentPart.Reasoning)) return@forEachIndexed
                 val partRecord = (part as? ContentPart.ToolCall)?.let { state.records[it.binding.callId] }
@@ -93,7 +95,7 @@ internal fun ChatMessage(
                 } else when (part) {
                     is ContentPart.Text -> if (message.role == Role.USER) {
                         SentDocumentText(prompts.getValue(part), collapsed = !userExpanded)
-                    } else if (isAnswer) MarkdownText(part.text) { parsedParts[index] = it }
+                    } else if (isAnswer) MarkdownText(part.text, selectable = !showActions) { parsedParts[index] = it }
                     else MarkdownText(part.text)
                     is ContentPart.Media -> UserChatImage(part.blob, state.sessionId, actions.attachFromHistory, actions.userImage)
                     is ContentPart.Reasoning -> part.summary?.let { ChatReasoning(it) }
@@ -126,11 +128,10 @@ internal fun ChatMessage(
             }
         }
     }
-    val showActions = showReplyActions && message.hasAnswerBody()
+    val absoluteIndex = state.messageOffset + messageIndex
     if (message.role == Role.USER) {
         var editing by remember(state.sessionId, message) { mutableStateOf(false) }
         val you = strings.get(R.string.chat_you)
-        val menuLabel = strings.get(R.string.chat_message_actions)
         val promptWidth = Modifier.fillMaxWidth(.82f).wrapContentWidth(Alignment.End).widthIn(max = 560.dp)
         Column(
             Modifier.fillMaxWidth(),
@@ -143,7 +144,8 @@ internal fun ChatMessage(
                 verticalAlignment = Alignment.Bottom,
             ) {
                 // A photo's own tap target opens its preview. Keep a menu for photo-only messages.
-                if (userNonMediaParts.isEmpty()) ChatMessageActions(message, snapshot, actions, onEdit = { editing = true })
+                if (userNonMediaParts.isEmpty()) ChatMessageActions(message, snapshot, actions,
+                    absoluteIndex, timeSelection, onEdit = { editing = true })
                 Column(promptWidth, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     userMediaParts.forEach { media ->
                         UserChatImage(media.blob, state.sessionId, actions.attachFromHistory, actions.userImage)
@@ -151,23 +153,20 @@ internal fun ChatMessage(
                 }
             }
             if (userNonMediaParts.isNotEmpty()) Box(promptWidth) {
-                ChatMessageActions(message, snapshot, actions, onEdit = { editing = true }, prompt = { openMenu ->
-                    // A tap opens actions. Text selection still owns a long press inside the prompt.
-                    val source = remember { MutableInteractionSource() }
+                ChatMessageActions(message, snapshot, actions, absoluteIndex, timeSelection,
+                    onEdit = { editing = true }) { gesture ->
                     Box(
-                        Modifier.hyperPressScale(true, source)
-                            .clip(tokens.bubbleShape)
+                        Modifier.clip(tokens.bubbleShape)
                             .background(tokens.userBubbleContainer)
                             .semantics { stateDescription = you }
-                            .clickable(onClickLabel = menuLabel, interactionSource = source,
-                                indication = if (tokens.hyper) null else ripple(), onClick = openMenu)
+                            .then(gesture)
                             .heightIn(min = 40.dp)
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                         contentAlignment = Alignment.CenterStart,
                     ) {
-                        CompositionLocalProvider(LocalContentColor provides tokens.onUserBubble) { renderParts(userNonMediaParts) }
+                        CompositionLocalProvider(LocalContentColor provides tokens.onUserBubble) { renderParts(userNonMediaParts, Modifier) }
                     }
-                })
+                }
             }
             if (editing) ChatResendEditor(message, snapshot, actions) { editing = false }
         }
@@ -177,21 +176,21 @@ internal fun ChatMessage(
                 snapshot.historicalModel(messageIndex),
                 active = activeAssistant,
             )
-            renderParts(message.parts)
-            if (isAnswer && showActions) key(state.sessionId, message) {
-                val web = remember(state.messages, state.records, state.sessionId, messageIndex) {
-                    webRecordsForAnswer(state, messageIndex)
-                }
-                val documents = parsedParts.toMap()
-                ReplySources(state.sessionId, documents, web, actions.readWebResult)
-                if (isLatestAssistant && actions.saveGoal != null && documents.isNotEmpty() &&
-                    message.parts.withIndex().all { (index, part) ->
-                        part !is ContentPart.Text || part.text.isBlank() || documents[index]?.source == part.text
-                    }) {
-                    ReplyChecklist(state, documents, actions.saveGoal)
-                }
-            }
-            if (showActions) ChatMessageActions(message, snapshot, actions, showTurnStats = isLatestAssistant)
+            if (!showActions) renderParts(message.parts, Modifier)
+            else ChatMessageActions(message, snapshot, actions, absoluteIndex, timeSelection,
+                showTurnStats = isLatestAssistant, extras = { key(state.sessionId, message) {
+                    val web = remember(state.messages, state.records, state.sessionId, messageIndex) {
+                        webRecordsForAnswer(state, messageIndex)
+                    }
+                    val documents = parsedParts.toMap()
+                    ReplySources(state.sessionId, documents, web, actions.readWebResult)
+                    if (isLatestAssistant && actions.saveGoal != null && documents.isNotEmpty() &&
+                        message.parts.withIndex().all { (index, part) ->
+                            part !is ContentPart.Text || part.text.isBlank() || documents[index]?.source == part.text
+                        }) {
+                        ReplyChecklist(state, documents, actions.saveGoal)
+                    }
+                } }) { gesture -> renderParts(message.parts, gesture) }
         }
     }
 }

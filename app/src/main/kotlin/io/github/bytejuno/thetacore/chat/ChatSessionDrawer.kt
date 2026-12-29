@@ -572,12 +572,11 @@ internal fun ColumnScope.ChatSessionDrawer(
                     showGroupName = section.title == null && state.selectedGroup == SessionGroupFilter.All,
                     duplicateTitle = duplicateTitle,
                     status = when {
-                        rowWaiting -> strings.get(R.string.drawer_waiting)
-                        executing -> strings.get(R.string.drawer_running)
-                        rowRunning -> strings.get(R.string.drawer_monitoring)
+                        rowWaiting -> SessionActivity.WAITING
+                        executing -> SessionActivity.RUNNING
+                        rowRunning -> SessionActivity.MONITORING
                         else -> null
                     },
-                    running = rowRunning && !rowWaiting,
                     canExport = enabled && !executing && !rowWaiting,
                     canDelete = enabled && !executing && !rowWaiting,
                 )

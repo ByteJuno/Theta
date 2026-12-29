@@ -141,10 +141,8 @@ internal fun SentDocumentText(presentation: DocumentMessagePresentation, collaps
         if (collapsed && needsUserPreview(presentation.text)) clipLongUserText(presentation.text) else presentation.text
     }
     val strings = uiStrings()
-    if (text.isNotEmpty()) androidx.compose.foundation.text.selection.SelectionContainer {
-        MessageTextSize {
-            Text(text, style = MaterialTheme.typography.bodyLarge.chatBodyStyle())
-        }
+    if (text.isNotEmpty()) MessageTextSize {
+        Text(text, style = MaterialTheme.typography.bodyLarge.chatBodyStyle())
     }
     for (document in presentation.documents) Column {
         Text(document.name, style = MaterialTheme.typography.bodyMedium)

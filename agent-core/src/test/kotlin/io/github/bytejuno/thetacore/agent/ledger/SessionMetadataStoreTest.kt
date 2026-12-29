@@ -124,6 +124,49 @@ class SessionMetadataStoreTest {
         }
     }
 
+    @Test fun messageTimesSurvivePagingAndForksWithoutInventingLegacyTimes() {
+        val path = file()
+        val input = message(Role.USER, textPart("same"))
+        val reply = message(Role.ASSISTANT, textPart("same"))
+        AgentDatabase.open(path, BundledSQLiteDriver()).use { db ->
+            SqliteRunHistory.create(db, "old").use { it.append(0, listOf(input, reply)) }
+            db.transaction {
+                db.connection.execute("DROP TABLE chat_message_times")
+                db.connection.execute("PRAGMA user_version=25")
+            }
+        }
+        val original = AgentDatabase.open(path, BundledSQLiteDriver()).use { db ->
+            SqliteRunHistory.open(db, "old").use { disk ->
+                assertTrue(disk.recent().messageTimes.isEmpty())
+                val before = System.currentTimeMillis()
+                disk.append(1, listOf(input))
+                val accepted = disk.latestAppendedTime()
+                assertTrue(accepted.getValue(2L) in before..System.currentTimeMillis())
+                disk.append(2, listOf(reply))
+                disk.append(3, listOf(input))
+                val page = disk.recent(1)
+                assertEquals(setOf(4L), page.messageTimes.keys)
+                assertEquals(setOf(2L, 3L), disk.page(page.older, 4).messageTimes.keys)
+                assertEquals(accepted.getValue(2L), disk.recent().messageTimes[2L])
+                db.transaction { db.connection.execute("UPDATE chat_message_times SET sent_at=1234 WHERE message_index=4") }
+                for (name in listOf("regen", "edit")) {
+                    SqliteRunHistory.create(db, name).use { target ->
+                        target.appendChatFork(disk.runSnapshot().messages, RunIdentity(name, name, "run"),
+                            ChatTaskContext(name, "same", 4), disk, editedInput = name == "edit")
+                    }
+                }
+                disk.recent().messageTimes
+            }
+        }
+        AgentDatabase.open(path, BundledSQLiteDriver()).use { db ->
+            for (id in listOf("old", "regen", "edit")) SqliteRunHistory.open(db, id).use { disk ->
+                val times = disk.recent().messageTimes
+                assertEquals(original - 4L, times - 4L)
+                if (id == "edit") assertTrue(times.getValue(4L) > 1234L) else assertEquals(1234L, times[4L])
+            }
+        }
+    }
+
     @Test fun replyModelsFollowMessagePositionsAcrossUpgradePagingForkAndReopen() {
         val path = file()
         val input = message(Role.USER, textPart("same"))

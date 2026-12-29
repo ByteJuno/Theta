@@ -101,7 +101,12 @@ class ChatPolishTest {
             rule.runOnIdle { state = state.copy(messages = emptyList(), records = emptyMap()) }
             rule.onNodeWithContentDescription(text(R.string.chat_open_drawer)).performClick()
             rule.onNodeWithText(text(R.string.chat_new_wait_for_run)).assertDoesNotExist()
-            rule.onNodeWithText(text(R.string.drawer_running), substring = true).assertIsDisplayed()
+            rule.onNode(hasStateDescription(text(R.string.drawer_running))).assertIsDisplayed()
+            val titles = mutableListOf<TextLayoutResult>()
+            rule.onNodeWithText("A long session title with details that remain searchable", useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(titles)) }
+            assertEquals(1, titles.single().lineCount)
+            assertTrue(titles.single().isLineEllipsized(0))
             rule.onNodeWithContentDescription(text(R.string.chat_drawer_new_chat)).assertIsEnabled()
             val labels = mutableListOf<TextLayoutResult>()
             rule.onNodeWithText(activity.getString(R.string.drawer_active_section, 1), useUnmergedTree = true)
@@ -119,7 +124,7 @@ class ChatPolishTest {
                     bounds.top >= -1f && bounds.bottom <= label.size.height + 1f)
             rule.runOnIdle { state = state.copy(active = false, pending = true) }
             rule.onNodeWithText(text(R.string.chat_new_wait_for_run)).assertDoesNotExist()
-            rule.onNodeWithText(text(R.string.drawer_waiting), substring = true).assertIsDisplayed()
+            rule.onNode(hasStateDescription(text(R.string.drawer_waiting))).assertIsDisplayed()
             rule.onNodeWithContentDescription(text(R.string.chat_drawer_new_chat)).assertIsEnabled()
             rule.runOnIdle { state = state.copy(pending = false) }
             rule.onNodeWithText(text(R.string.chat_new_wait_for_run)).assertDoesNotExist()

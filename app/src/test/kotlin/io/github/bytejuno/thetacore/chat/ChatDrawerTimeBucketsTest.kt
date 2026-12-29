@@ -13,17 +13,13 @@ class ChatDrawerTimeBucketsTest {
     private fun time(days: Long) = today.minusDays(days).atStartOfDay(zone).toInstant().toEpochMilli()
     private fun row(id: String, millis: Long) = SessionPreview(id, id, updatedAtMillis = millis)
 
-    @Test fun subtitleUsesTheSameUpdateTimeAsBucketsEvenForDistinctTitles() {
-        val entry = row("${time(7)}-chat", time(0))
-        assertEquals("03-09 00:00", sessionDisambiguationSubtitle(entry, "Title", null, false, zone))
-        assertEquals("Running · 03-09 00:00 · Work",
-            sessionDisambiguationSubtitle(entry, "Title", "Work", false, zone, "Running"))
-    }
-
-    @Test fun legacySubtitleFallsBackToCreationTimeButDoesNotInventDates() {
-        val legacy = SessionPreview("${time(1)}-old", "Title")
-        assertEquals("03-08 00:00", sessionDisambiguationSubtitle(legacy, "Title", null, false, zone))
-        assertNull(sessionDisambiguationSubtitle(legacy.copy(sessionId = "opaque"), "Title", null, false, zone))
+    @Test fun subtitlesOnlyShowFolderAndDisambiguatingText() {
+        val entry = row("chat", time(0)).copy(text = "Preview")
+        assertNull(sessionDisambiguationSubtitle(entry, "Title", null, false))
+        assertNull(sessionDisambiguationSubtitle(SessionPreview("1234567890000-old", "Title"), "Title", null, false))
+        assertEquals("Work", sessionDisambiguationSubtitle(entry, "Title", "Work", false))
+        assertEquals("Preview", sessionDisambiguationSubtitle(entry, "Title", null, true))
+        assertEquals("Preview", sessionDisambiguationSubtitle(entry.copy(customTitle = "Title"), "Title", null, false))
     }
 
     @Test fun calendarBoundariesIncludeMidnightAndSixDaysButExcludeSevenDays() {

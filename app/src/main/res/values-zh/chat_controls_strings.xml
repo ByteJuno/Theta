@@ -8,6 +8,9 @@
     <string name="chat_controls_cancel_queue">取消排队</string>
     <string name="chat_controls_edit_queue">编辑草稿</string>
     <string name="chat_controls_send_held">安全后发送</string>
+    <string name="chat_controls_show_time">查看发送时间</string>
+    <string name="chat_controls_no_time">未记录发送时间</string>
+    <string name="chat_controls_select_text">选取文字</string>
     <string name="chat_controls_copy">复制</string>
     <string name="chat_controls_copied">已复制</string>
     <string name="chat_controls_regenerate">在新会话重新生成</string>
