@@ -56,6 +56,35 @@ class PersonalAccessTest {
         assertFalse(review.contains("{"))
     }
 
+    @Test fun approvalNamesTimeRangeSortAndOffset() {
+        val review = personalReview("""{"source":"images","query":"cat","limit":4,"offset":9,
+            "start_time":"2026-12-01T01:00Z","end_time":"2026-12-02T01:00Z","sort":"oldest"}""", UiStrings(app.resources))
+        assertEquals(5, review.lines().size)
+        assertTrue(review.lines()[1].contains("2026-"))
+        assertTrue(review.lines()[2].contains("2026-"))
+        assertTrue(review.lines()[3].contains("9"))
+        assertTrue(review.lines().last().contains("Oldest"))
+    }
+
+    @Test fun mediaPageSkipsOnlyMatchingRowsInsideTimeWindow() {
+        shadowOf(app).grantPermissions(Manifest.permission.READ_MEDIA_IMAGES)
+        val store = AndroidPersonalStore(app)
+        store.toggle(PersonalSource.IMAGES, true)
+        SQLiteDatabase.create(null as SQLiteDatabase.CursorFactory?).use { db ->
+            db.execSQL("CREATE TABLE images (_id INTEGER PRIMARY KEY, _display_name TEXT, bucket_display_name TEXT, date_added INTEGER, owner_package_name TEXT)")
+            db.execSQL("INSERT INTO images VALUES(1,'abc','Test',1,'com.a'),(2,'abc','Test',2,'com.a')," +
+                "(3,'abc','Test',3,'com.a'),(4,'abc','Test',4,'com.b'),(5,'abc','Test',5,'com.a'),(6,'abc','Test',6,'com.a')")
+            for (ignore in listOf(false, true)) {
+                val provider = Provider(db, ignore)
+                provider.attachInfo(app, ProviderInfo().apply { authority = MediaStore.AUTHORITY; exported = true })
+                ShadowContentResolver.registerProviderInternal(MediaStore.AUTHORITY, provider)
+                val query = PersonalQuery(PersonalSource.IMAGES, "abc", 2, "com.a", PersonalTimeWindow(1001, 6000), 1)
+                assertEquals(listOf("3", "2"), store.find(query).map { it.record })
+                assertEquals(listOf("3", "5"), store.find(query.copy(oldestFirst = true)).map { it.record })
+            }
+        }
+    }
+
     private class Provider(val db: SQLiteDatabase, val ignoreSelection: Boolean = false) : ContentProvider() {
         override fun onCreate() = true
         override fun query(uri: Uri, fields: Array<out String>?, where: String?, args: Array<out String>?, order: String?) =
@@ -118,6 +147,27 @@ class PersonalAccessTest {
             }
             store.toggle(PersonalSource.DOWNLOADS, false)
             assertThrows(IllegalStateException::class.java) { store.find(query) }
+        }
+    }
+
+    @Test fun downloadsPageUsesModificationTimeAndSkipsOnlyEligibleRows() {
+        val store = AndroidPersonalStore(app)
+        store.toggle(PersonalSource.DOWNLOADS, true)
+        SQLiteDatabase.create(null as SQLiteDatabase.CursorFactory?).use { db ->
+            db.execSQL("CREATE TABLE images (_id INTEGER PRIMARY KEY, _display_name TEXT, " +
+                "date_modified INTEGER, is_download INTEGER, is_pending INTEGER, is_trashed INTEGER)")
+            db.execSQL("INSERT INTO images VALUES(1,'abc.txt',99,1,0,0),(2,'abc.png',100,1,0,0)," +
+                "(3,'abc.pdf',101,1,0,0),(4,'abc.zip',101,1,0,0),(5,'abc.bin',101,1,1,0)," +
+                "(6,'abc.csv',102,1,0,0),(7,'abc.wav',NULL,1,0,0),(8,'other',100,1,0,0)")
+            val query = PersonalQuery(PersonalSource.DOWNLOADS, "abc", 2, null,
+                window = PersonalTimeWindow(99_001, 102_000), oldestFirst = true, offset = 1)
+            for (ignore in listOf(false, true)) {
+                val provider = Provider(db, ignore)
+                provider.attachInfo(app, ProviderInfo().apply { authority = MediaStore.AUTHORITY; exported = true })
+                ShadowContentResolver.registerProviderInternal(MediaStore.AUTHORITY, provider)
+                assertEquals(listOf("3", "4"), store.find(query).map { it.record })
+                assertEquals(listOf("4", "2"), store.find(query.copy(oldestFirst = false)).map { it.record })
+            }
         }
     }
 

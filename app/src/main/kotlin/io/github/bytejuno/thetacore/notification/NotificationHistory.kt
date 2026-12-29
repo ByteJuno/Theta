@@ -115,11 +115,12 @@ internal class NotificationHistory(
     @Synchronized fun recent(
         limit: Int = 20, packageName: String? = null, query: String? = null,
         includeDismissed: Boolean = false, now: Long = System.currentTimeMillis(),
+        fromMs: Long? = null, untilMs: Long? = null, offset: Int = 0, oldestFirst: Boolean? = null,
     ): List<RecentNotification>? {
-        require(limit in 1..50)
+        require(limit in 1..50 && offset in 0..100)
         if (!refresh().readable) return null
         if (includeDismissed && !retainDismissed) return null
-        return entries.toList().asReversed().asSequence()
+        val candidates = entries.toList().asReversed().asSequence()
             .filter { (key, item) ->
                 if (includeDismissed) key in eligible && item.postedAtEpochMs in (now - 7L * 86_400_000)..now
                 else key !in dismissed
@@ -127,7 +128,14 @@ internal class NotificationHistory(
             .filter { packageName == null || it.packageName == packageName }
             .filter { query == null || it.title.contains(query, ignoreCase = true) ||
                 it.text.contains(query, ignoreCase = true) || it.appName.contains(query, ignoreCase = true) }
-            .take(limit).toList()
+            .filter { (fromMs == null || it.postedAtEpochMs >= fromMs) &&
+                (untilMs == null || it.postedAtEpochMs < untilMs) }
+        val sorted = when (oldestFirst) {
+            null -> candidates
+            true -> candidates.sortedBy { it.postedAtEpochMs }
+            false -> candidates.sortedByDescending { it.postedAtEpochMs }
+        }
+        return sorted.drop(offset).take(limit).toList()
     }
 }
 

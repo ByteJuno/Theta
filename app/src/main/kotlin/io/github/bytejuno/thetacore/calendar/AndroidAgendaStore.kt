@@ -58,27 +58,33 @@ internal class AndroidAgendaStore(private val app: Context) : AgendaStore {
         }
     }
 
-    override fun instances(start: Long, end: Long, limit: Int, filter: String): List<Appointment> {
+    override fun instances(start: Long, end: Long, limit: Int, filter: String): List<Appointment> = buildList {
+        if (limit <= 0) return@buildList
+        visitInstances(start, end, filter) {
+            add(it)
+            size < limit
+        }
+    }
+
+    internal fun visitInstances(start: Long, end: Long, filter: String, visit: (Appointment) -> Boolean) {
         check(permitted(false))
         // Instances expands recurring events. All-day values are UTC dates, even west of UTC.
         val zone = ZoneId.systemDefault()
         val uri = I.CONTENT_URI.buildUpon().appendPath((start - ONE_DAY_MS).toString())
             .appendPath((end + ONE_DAY_MS).toString()).build()
-        return checkNotNull(resolver.query(uri, basic + arrayOf(I.EVENT_ID, I.BEGIN, I.END),
+        checkNotNull(resolver.query(uri, basic + arrayOf(I.EVENT_ID, I.BEGIN, I.END),
             "(${I.STATUS} IS NULL OR ${I.STATUS} != ?) AND ${I.VISIBLE}=1",
             arrayOf(E.STATUS_CANCELED.toString()), "${I.BEGIN}, ${I.EVENT_ID}")).use { cursor ->
-            buildList {
-                while (size < limit && cursor.moveToNext()) {
-                    val allDay = cursor.long(I.ALL_DAY) != 0L
-                    val from = cursor.long(I.BEGIN)
-                    val until = cursor.long(I.END)
-                    if (displayInstant(from, allDay, zone) >= end || displayInstant(until, allDay, zone) <= start) continue
-                    val title = cursor.text(I.TITLE)
-                    val place = cursor.text(I.EVENT_LOCATION)
-                    if (!title.contains(filter, true) && !place.contains(filter, true)) continue
-                    add(Appointment(cursor.long(I.EVENT_ID), cursor.long(I.CALENDAR_ID), title.take(256),
-                        from, until, cursor.text(I.EVENT_TIMEZONE), allDay, place.take(256), editable = false))
-                }
+            while (cursor.moveToNext()) {
+                val allDay = cursor.long(I.ALL_DAY) != 0L
+                val from = cursor.long(I.BEGIN)
+                val until = cursor.long(I.END)
+                if (displayInstant(from, allDay, zone) >= end || displayInstant(until, allDay, zone) <= start) continue
+                val title = cursor.text(I.TITLE)
+                val place = cursor.text(I.EVENT_LOCATION)
+                if (!title.contains(filter, true) && !place.contains(filter, true)) continue
+                if (!visit(Appointment(cursor.long(I.EVENT_ID), cursor.long(I.CALENDAR_ID), title.take(256),
+                    from, until, cursor.text(I.EVENT_TIMEZONE), allDay, place.take(256), editable = false))) break
             }
         }
     }

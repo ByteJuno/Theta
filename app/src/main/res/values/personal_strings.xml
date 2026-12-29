@@ -25,4 +25,9 @@
     <string name="personal_files_help">Search the names of up to 2,000 direct entries. Subfolders and file contents stay private. Turn off to forget this folder.</string>
     <string name="personal_downloads">Downloads</string>
     <string name="personal_downloads_help">Only names and dates of completed downloads Android makes visible to Theta. Other apps’ downloads may be missing.</string>
+    <string name="personal_after">From %1$s (inclusive)</string>
+    <string name="personal_before">Before %1$s</string>
+    <string name="personal_offset">Skip %1$d matching results</string>
+    <string name="personal_oldest">Oldest first</string>
+    <string name="personal_newest">Newest first</string>
 </resources>
