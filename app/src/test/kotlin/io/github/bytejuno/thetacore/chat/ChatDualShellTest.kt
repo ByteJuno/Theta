@@ -9,13 +9,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.*
@@ -604,6 +608,7 @@ class ChatDualShellTest {
         assertEquals(3, (entries[1] as ReadingTimelineEntry.Single).messageIndex)
         val qa = buildTimelineEntries(messages.indices.toList(), state, qaOnly = true, compactThinking = true)
         assertEquals(listOf(2), (qa.first() as ReadingTimelineEntry.WorkGroup).messageIndices)
+        assertFalse((qa.first() as ReadingTimelineEntry.WorkGroup).keepOpen)
         assertEquals(3, (qa.last() as ReadingTimelineEntry.Single).messageIndex)
     }
 
@@ -638,6 +643,64 @@ class ChatDualShellTest {
         failure.assertIsDisplayed()
         summary.performClick()
         failure.assertDoesNotExist()
+    }
+
+    @Test fun answerFoldsMixedResultsIntoNeutralSummaryAfterManualLiveExpansion() = withActivity { activity, view ->
+        val bad = callBinding("one", "r1", "res1", 0, "w1")
+        val good = callBinding("one", "r2", "res2", 0, "w2")
+        var state by mutableStateOf(ChatState(sessionId = "s", active = true, loading = false, messages = listOf(
+            message(Role.ASSISTANT, toolCallPart(bad, "Read", "{}")),
+            message(Role.ASSISTANT, toolCallPart(good, "Check", "{}"))),
+            records = mapOf(bad.callId to record(bad, Status.FAILED), good.callId to record(good))))
+        var neutral = Color.Unspecified
+        view.setContent { ThetaTheme {
+            neutral = MaterialTheme.colorScheme.onSurfaceVariant
+            val group = buildTimelineEntries(state.messages.indices.toList(), state).first() as ReadingTimelineEntry.WorkGroup
+            ChatCompactThinkingCard(group.messageIndices, snapshot(state), actions(),
+                keepOpen = group.keepOpen, hasAnswer = group.hasAnswer)
+        } }
+        val title = activity.getString(R.string.timeline_issues, 1, 2)
+        val summary = rule.onNodeWithText(title)
+        val failure = rule.onNodeWithText(activity.getString(R.string.chat_tool_failed))
+        failure.assertIsDisplayed()
+        summary.performClick()
+        failure.assertDoesNotExist()
+        summary.performClick()
+        failure.assertIsDisplayed()
+        rule.runOnIdle { state = state.copy(active = false,
+            messages = state.messages + message(Role.ASSISTANT, textPart("Final answer"))) }
+        failure.assertDoesNotExist()
+        rule.onNodeWithText("Tool output", substring = true).assertDoesNotExist()
+        val layouts = mutableListOf<TextLayoutResult>()
+        rule.onNodeWithText(title, useUnmergedTree = true).assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
+        assertEquals(neutral, layouts.single().layoutInput.style.color)
+        summary.performClick()
+        failure.assertIsDisplayed()
+        rule.onNodeWithText("Tool output").assertIsDisplayed()
+        summary.performClick()
+        failure.assertDoesNotExist()
+    }
+
+    @Test fun answeredSingleFailureFoldsButUnknownEffectStillSurfaces() = withActivity(UiStyle.HYPER) { activity, view ->
+        val binding = callBinding("one", "request", "response", 0, "wire")
+        val failed = record(binding, Status.FAILED)
+        var current by mutableStateOf(failed)
+        val messages = listOf(message(Role.ASSISTANT, toolCallPart(binding, "Read", "{}")))
+        view.setContent { ThetaTheme {
+            val state = ChatState(messages = messages, records = mapOf(binding.callId to current))
+            ChatCompactThinkingCard(listOf(0), snapshot(state), actions(), hasAnswer = true)
+        } }
+        val summary = rule.onNodeWithText(activity.getString(R.string.timeline_issues, 1, 1))
+        val failure = rule.onNodeWithText(activity.getString(R.string.chat_tool_failed))
+        failure.assertDoesNotExist()
+        summary.assertIsDisplayed().performClick()
+        failure.assertIsDisplayed()
+        summary.performClick()
+        failure.assertDoesNotExist()
+        rule.runOnIdle { current = failed.copy(effectiveRisk = Risk.WRITE,
+            result = failed.result!!.copy(effect = Effect.UNKNOWN)) }
+        rule.onNodeWithText(activity.getString(R.string.chat_tool_unknown)).assertIsDisplayed()
     }
 
     @Test fun finishedFailureReopensEvenIfLiveSummaryWasClosed() = withActivity { activity, view ->
