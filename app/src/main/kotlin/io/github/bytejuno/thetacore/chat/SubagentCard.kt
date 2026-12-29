@@ -218,18 +218,9 @@ internal fun SubagentTaskRow(number: Int, row: Subtask, stop: (() -> Unit)?,
             if (row.problem && row.reason.isNotBlank()) SelectionContainer {
                 Text(row.reason, style = MaterialTheme.typography.bodyMedium, color = colors.error)
             }
-            if (row.output.isNotBlank()) {
-                var expanded by rememberSaveable { mutableStateOf(false) }
-                var clipped by remember(row.output) { mutableStateOf(false) }
+            if (row.outputTruncated || row.output.isNotBlank()) {
                 SettingsCardDivider(0.dp)
-                SelectionContainer {
-                    Text(row.output, style = MaterialTheme.typography.bodyMedium,
-                        maxLines = if (expanded) Int.MAX_VALUE else 5, overflow = TextOverflow.Ellipsis,
-                        onTextLayout = { if (!expanded) clipped = it.hasVisualOverflow })
-                }
-                if (clipped || expanded) ThetaTextButton({ expanded = !expanded }) {
-                    Text(strings.get(if (expanded) R.string.subagents_hide_result else R.string.subagents_expand_result))
-                }
+                SubagentResultBody(row.output, row.outputTruncated)
             }
             if (appendDraft != null && row.canDraftContinuation()) {
                 var failed by remember(row.childId) { mutableStateOf(false) }
