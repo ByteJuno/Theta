@@ -43,6 +43,11 @@ import kotlinx.coroutines.*
 
 @Composable
 internal fun MemoryScreen(host: ThetaApplication, back: () -> Unit) {
+    var showBriefs by rememberSaveable { mutableStateOf(false) }
+    if (showBriefs) {
+        BriefSettings(host) { showBriefs = false }
+        return
+    }
     var store by remember { mutableStateOf<MemoryStore?>(null) }
     var failed by remember { mutableStateOf(false) }
     LaunchedEffect(host) {
@@ -56,6 +61,7 @@ internal fun MemoryScreen(host: ThetaApplication, back: () -> Unit) {
         extractRecent = { host.memoriesExtractor().extractFromRecentSessions() },
         consolidate = { host.memoriesExtractor().consolidateMemories() },
         proposals = host.learningProposals,
+        openBriefs = { showBriefs = true },
         reflectToProposals = { host.memoriesExtractor().reviewRecentSessionsToProposals() })
     else SettingsPage(uiStrings().get(R.string.memory_title), back) {
         if (failed) SettingsCard {
@@ -86,6 +92,7 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
     extractRecent: (suspend () -> MemoryMaintenanceResult)? = null,
     consolidate: (suspend () -> MemoryMaintenanceResult)? = null,
     proposals: LearningProposalCoordinator? = null,
+    openBriefs: (() -> Unit)? = null,
     reflectToProposals: (suspend () -> MemoryMaintenanceResult)? = null) {
     val strings = uiStrings()
     val scope = rememberCoroutineScope()
@@ -260,6 +267,10 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
                 SettingsLink(strings.get(R.string.memory_preview_title),
                     strings.get(R.string.memory_preview_budget, MemoryPrompt.CORE_CHARS, MemoryPrompt.MAX_CHARS),
                     enabled = page != null && !busy) { preview = true }
+                if (openBriefs != null) {
+                    SettingsCardDivider()
+                    SettingsLink(strings.get(R.string.focus_title), strings.get(R.string.focus_hint), enabled = !busy) { openBriefs() }
+                }
             }
             (error ?: loadError)?.let {
                 SettingsCard {
