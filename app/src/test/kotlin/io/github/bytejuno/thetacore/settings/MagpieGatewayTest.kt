@@ -1,5 +1,7 @@
 package io.github.bytejuno.thetacore.settings
 
+import io.github.bytejuno.thetacore.plugin.MAGPIE_ID
+import io.github.bytejuno.thetacore.plugin.magpieSettingsPage
 import androidx.compose.runtime.Composable
 import io.github.bytejuno.thetacore.sdk.SettingsPage as PluginSettingsPage
 import org.junit.Assert.assertNull
