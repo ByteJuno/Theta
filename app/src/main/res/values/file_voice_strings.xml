@@ -4,7 +4,7 @@
     <string name="file_voice_review_hint">Edit or optionally proofread dictation before adding it to your draft.</string>
     <string name="file_voice_limit">Choose up to 15 minutes and 64 MB of audio.</string>
     <string name="file_voice_format">Cannot read this recording. Choose a mono or stereo audio file supported by Android.</string>
-    <string name="file_voice_setup">First save a file recognition profile in Voice settings. Choose OpenAI compatible, Qwen Flash, MiMo or DeepSeek.</string>
+    <string name="file_voice_setup">In Voice settings, configure a file recognition service or Recording storage · OSS.</string>
     <string name="file_voice_hint">Decoded on this device. Confirm to upload the audio to the service below in one-minute parts. Charges may apply. Cancel stops future uploads.</string>
     <string name="file_voice_parts">Audio parts to upload · %1$d</string>
     <string name="file_voice_upload">Upload and transcribe</string>

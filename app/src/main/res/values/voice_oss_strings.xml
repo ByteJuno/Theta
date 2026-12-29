@@ -1,0 +1,27 @@
+<resources>
+    <string name="oss_title">Recording storage · OSS</string>
+    <string name="oss_summary">Configure private storage for Qwen file transcription</string>
+    <string name="oss_notice">Optional. Choose Qwen File when importing audio. Use a private bucket without versioning and set a short lifecycle for the prefix. Grant only read, write and delete for this prefix.</string>
+    <string name="oss_bucket">Bucket name</string>
+    <string name="oss_region">OSS region, e.g. cn-hangzhou</string>
+    <string name="oss_prefix">Folder prefix</string>
+    <string name="oss_international">Use Singapore for DashScope</string>
+    <string name="oss_location">Off uses Beijing. Choose the region matching your API key.</string>
+    <string name="oss_id">OSS AccessKey ID</string>
+    <string name="oss_secret">OSS AccessKey Secret</string>
+    <string name="oss_sts">STS token for temporary credentials</string>
+    <string name="oss_dash">DashScope API key</string>
+    <string name="oss_kept">Credentials saved. Leave all four blank to keep them. Re-enter them together if changing the destination or replacing keys.</string>
+    <string name="oss_save">Save</string>
+    <string name="oss_remove">Remove configuration</string>
+    <string name="oss_remove_confirm">Remove the saved bucket and credentials from this device?</string>
+    <string name="oss_invalid">Check the bucket, region, folder and credentials.</string>
+    <string name="oss_saved">Saved on this device. The service has not been tested.</string>
+    <string name="oss_pending_error">Temporary audio may remain in OSS. Retry cleanup in recording storage settings before changing destinations or uploading again.</string>
+    <string name="oss_retry">Retry cleanup</string>
+    <string name="oss_timeout">Transcription timed out. The remote job may still be billed.</string>
+    <string name="oss_file">Qwen File · OSS</string>
+    <string name="oss_confirm">Upload one private WAV to %1$s and share a 15-minute link with %2$s for transcription. Charges may apply. Theta attempts deletion on completion or cancellation.</string>
+    <string name="oss_working">Uploading and transcribing the recording…</string>
+    <string name="oss_unavailable">Cannot read the stored configuration.</string>
+</resources>
