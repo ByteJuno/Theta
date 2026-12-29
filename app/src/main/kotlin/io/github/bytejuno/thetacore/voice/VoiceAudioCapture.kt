@@ -32,7 +32,11 @@ internal fun hasVoiceSamples(pcm: ByteArray): Boolean = pcm.indices.step(2).any 
     }
 }
 
+internal val assistantPauseOptions = listOf(0, 1000, 1500, 2000, 3000)
+
 internal interface AudioCaptureSession {
+    val endedOnPause: Boolean get() = false
+    fun useAssistantPause(ms: Int) = Unit
     /** Blocking, bounded capture on an IO worker; stop must also work before capture starts. */
     fun record(): ByteArray
     fun stop()
@@ -40,7 +44,9 @@ internal interface AudioCaptureSession {
 }
 
 /** Ignore leading silence and isolated taps. Only stop after sustained voice and a quiet tail. */
-internal class SpeechPauseDetector {
+internal class SpeechPauseDetector(silenceMs: Int = 1500) {
+    init { require(silenceMs > 0 && silenceMs in assistantPauseOptions) }
+    private val samplesUntilPause = VOICE_SAMPLE_RATE * silenceMs / 1000
     private var voiced = 0
     private var quiet = 0
     fun accept(samples: ShortArray, count: Int): Boolean {
@@ -54,7 +60,7 @@ internal class SpeechPauseDetector {
             quiet += count
             if (voiced < VOICE_SAMPLE_RATE / 5) voiced = 0
         }
-        return voiced >= VOICE_SAMPLE_RATE / 5 && quiet >= VOICE_SAMPLE_RATE * 3 / 2
+        return voiced >= VOICE_SAMPLE_RATE / 5 && quiet >= samplesUntilPause
     }
 }
 
@@ -65,6 +71,14 @@ internal class AndroidAudioCaptureSession(
     private val lock = Any()
     @Volatile private var stopped = false
     private var recorder: AudioRecord? = null
+    private var silenceMs = if (stopOnSilence) 1500 else 0
+    @Volatile override var endedOnPause = false
+        private set
+
+    override fun useAssistantPause(ms: Int) {
+        require(ms > 0 && ms in assistantPauseOptions)
+        silenceMs = ms
+    }
 
     @SuppressLint("MissingPermission") // Dictation checks RECORD_AUDIO; revocation is reported by the backend.
     override fun record(): ByteArray {
@@ -83,7 +97,7 @@ internal class AndroidAudioCaptureSession(
             } catch (failure: Exception) { close(); throw failure }
         }
         try {
-            val detector = if (stopOnSilence) SpeechPauseDetector() else null
+            val detector = if (silenceMs > 0) SpeechPauseDetector(silenceMs) else null
             val buffer = ShortArray(2048)
             val bytes = ByteArrayOutputStream()
             val deadline = System.nanoTime() + 60_000_000_000L
@@ -95,7 +109,10 @@ internal class AndroidAudioCaptureSession(
                 ByteBuffer.wrap(block).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(buffer, 0, count)
                 bytes.write(block)
                 frame?.invoke(block)
-                if (detector?.accept(buffer, count) == true) break
+                if (detector?.accept(buffer, count) == true) {
+                    endedOnPause = !stopped && bytes.size() < MAX_VOICE_PCM_BYTES && System.nanoTime() < deadline
+                    break
+                }
             }
             return bytes.toByteArray()
         } finally { close() }

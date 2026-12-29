@@ -198,6 +198,19 @@ class LiveSpeechProtocolTest {
         }
     }
 
+    @Test fun pauseDurationsUseAudioTimeAndNeverAcceptDisabledValues() {
+        for (ms in listOf(1000, 1500, 2000, 3000)) {
+            val pause = SpeechPauseDetector(ms)
+            assertFalse(pause.accept(ShortArray(3200) { 650 }, 3200))
+            val samples = ms * VOICE_SAMPLE_RATE / 1000
+            assertFalse(pause.accept(ShortArray(samples), samples - 1))
+            assertTrue(pause.accept(shortArrayOf(0), 1))
+        }
+        for (invalid in listOf(-1, 0, 500, 9999)) {
+            assertThrows(IllegalArgumentException::class.java) { SpeechPauseDetector(invalid) }
+        }
+    }
+
     @Test fun silenceEndsOnlyAfterSpeechAndResetsWhenVoiceResumes() {
         val pause = SpeechPauseDetector()
         fun push(level: Short) = pause.accept(ShortArray(1600) { level }, 1600)

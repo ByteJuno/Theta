@@ -7,4 +7,8 @@
     <string name="live_deepseek_hint">Language is detected automatically. The complete WAV is uploaded after recording.</string>
     <string name="live_silence">Stop after a pause</string>
     <string name="live_silence_hint">Finish after about 1.5 seconds of silence following speech. Text goes to the draft. When holding, slide up to discard.</string>
+    <string name="live_assistant_send">Send after a pause in Quick Ask</string>
+    <string name="live_assistant_send_hint">Tap the mic in an empty assistant window to send the final transcript to the selected chat model after a pause. This overrides the stop timer. Reviewing transcripts turns this off. Holding, automatic wakeup and regular chat only fill the draft.</string>
+    <string name="live_assistant_off">Off</string>
+    <string name="live_assistant_duration">%1$s s</string>
 </resources>
