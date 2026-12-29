@@ -191,7 +191,10 @@ internal fun DevicePermissionsContent(status: DevicePermissionsStatus, checkStat
             if (show(DeviceSection.ALARMS) || activeSection == DeviceSection.OPTIONAL)
                 io.github.bytejuno.thetacore.automation.TaskAlarmAccess()
             if (settingsFailed) Text(strings.get(R.string.device_settings_failed), color = MaterialTheme.colorScheme.error)
-            if (show(DeviceSection.CONTROL)) DeviceControlCards(status, checkState, checkRoot)
+            if (show(DeviceSection.CONTROL)) {
+                DeviceControlCards(status, checkState, checkRoot)
+                SystemWriteAccessCard()
+            }
             if (show(DeviceSection.ACCESSIBILITY)) {
                 PermissionCard(R.string.device_accessibility_title,
                     if (status.accessibility) R.string.system_settings_ready else R.string.system_settings_not_ready, status.accessibility) {

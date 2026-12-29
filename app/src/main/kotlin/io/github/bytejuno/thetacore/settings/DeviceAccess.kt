@@ -60,3 +60,9 @@ internal fun openDeviceAccess(context: Context, item: DeviceAccess, launch: (Int
         runCatching { launch(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
     }
 }
+
+internal fun openWriteAccess(context: android.content.Context) {
+    val settings = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.fromParts("package", context.packageName, null))
+    try { context.startActivity(settings.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    catch (_: RuntimeException) { openAppDetailsSettings(context) }
+}

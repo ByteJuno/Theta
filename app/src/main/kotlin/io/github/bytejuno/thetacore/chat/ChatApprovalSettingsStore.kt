@@ -36,6 +36,7 @@ internal val alwaysConfirmTools = setOf(
     STORY_WRITE,
     io.github.bytejuno.thetacore.calendar.CALENDAR_APPLY,
     io.github.bytejuno.thetacore.appfunctions.APP_FUNCTION_EXECUTE,
+    io.github.bytejuno.thetacore.utility.DEVICE_SETTINGS_KEY,
 )
 
 internal fun canGrantMultiCallApproval(
