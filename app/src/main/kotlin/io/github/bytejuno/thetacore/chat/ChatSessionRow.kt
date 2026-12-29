@@ -41,6 +41,7 @@ import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 internal enum class SessionActivity(val label: Int) {
     RUNNING(R.string.drawer_running),
+    DELEGATING(R.string.chat_background_delegation),
     MONITORING(R.string.drawer_monitoring),
     WAITING(R.string.drawer_waiting),
 }
@@ -51,6 +52,11 @@ private fun SessionActivityMark(activity: SessionActivity) {
     val mark = Modifier.size(8.dp)
     when (activity) {
         SessionActivity.RUNNING -> Box(mark.background(if (dark) Color(0xFF89B7FF) else Color(0xFF275DCE), CircleShape))
+        SessionActivity.DELEGATING -> Canvas(mark) {
+            val tint = if (dark) Color(0xFF89B7FF) else Color(0xFF275DCE)
+            drawCircle(tint, 2.dp.toPx(), Offset(2.dp.toPx(), 6.dp.toPx()))
+            drawCircle(tint, 2.dp.toPx(), Offset(6.dp.toPx(), 2.dp.toPx()))
+        }
         SessionActivity.MONITORING -> Box(mark.border(2.dp, if (dark) Color(0xFF60D7A4) else Color(0xFF078354), CircleShape))
         SessionActivity.WAITING -> Canvas(Modifier.size(8.dp, 12.dp)) {
             val tint = if (dark) Color(0xFFFFBE61) else Color(0xFFA65A00)
