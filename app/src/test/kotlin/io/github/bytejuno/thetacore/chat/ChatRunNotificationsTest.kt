@@ -154,6 +154,20 @@ class ChatRunNotificationsTest {
         assertEquals(live.contentIntent, plain.contentIntent)
     }
 
+    @Test @Config(sdk = [36]) fun backgroundBatchUsesPrivateStatusAndReturnsToParent() {
+        val presence = AndroidChatTaskPresence(app) {}
+        val token = delegationPresenceId()
+        for (promoted in listOf(true, false)) {
+            val notice = presence.notification(token, ChatTaskProgress.BackgroundWait("private prompt"), promoted,
+                meta = ChatTaskRunMeta("parent"))
+            assertEquals(app.getString(R.string.chat_background_delegation), notice.extras.getString(Notification.EXTRA_TITLE))
+            assertEquals(app.getString(R.string.chat_background_delegation), notice.extras.getString(Notification.EXTRA_TEXT))
+            assertEquals("parent", shadowOf(notice.contentIntent).savedIntent.getStringExtra(AUTOMATION_SESSION))
+            if (promoted) assertEquals(app.getString(R.string.chat_capsule_delegation), notice.shortCriticalText)
+            else assertEquals(app.getString(R.string.chat_task_action_open), notice.actions.single().title.toString())
+        }
+    }
+
     @Test fun monitorsYieldToRunsAndReturnWhenTheLastExecutionEnds() {
         val tasks = linkedMapOf<String, ChatTaskProgress>("run" to ChatTaskProgress.Model,
             "watch" to ChatTaskProgress.BackgroundWait("one"), "second" to ChatTaskProgress.BackgroundWait("two"))

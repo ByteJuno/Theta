@@ -25,7 +25,7 @@ internal class DelegationBackground(
         val wake = coordinator()
         val job = scope.launch(ancestry, start = CoroutineStart.LAZY) {
             try {
-                run()
+                wake.runWithDelegationPresence(session, run)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

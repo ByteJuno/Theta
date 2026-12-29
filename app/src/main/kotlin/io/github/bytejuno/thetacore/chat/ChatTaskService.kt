@@ -359,15 +359,17 @@ internal class AndroidChatTaskPresence(
         val target = control?.takeIf { it.executionId == token }?.target
         val toolTitle = (progress as? ChatTaskProgress.Tool)?.let { localizedToolTitle(context, it.name, it.builtinToolKey) }.orEmpty()
         val isBgWait = progress is ChatTaskProgress.BackgroundWait
+        val delegation = isBgWait && isDelegationPresence(token)
         val headline = when {
             target != null -> context.getString(target.label)
+            delegation -> context.getString(R.string.chat_background_delegation)
             isBgWait -> context.getString(R.string.chat_wakeup_codex_watching)
             progress is ChatTaskProgress.Tool && toolTitle.isNotBlank() -> toolTitle
             progress is ChatTaskProgress.Tool -> context.getString(R.string.chat_capsule_tool)
             else -> context.getString(R.string.chat_task_title_model)
         }
         val body = when (progress) {
-            is ChatTaskProgress.BackgroundWait -> if (promote) headline else
+            is ChatTaskProgress.BackgroundWait -> if (promote || delegation) headline else
                 context.getString(R.string.chat_task_waiting_background, progress.label)
             is ChatTaskProgress.Tool -> context.getString(R.string.chat_task_tool, toolTitle.ifBlank { progress.name.take(80) })
             else -> context.getString(R.string.chat_task_model)
@@ -402,11 +404,12 @@ internal class AndroidChatTaskPresence(
                 .setSmallIcon(phaseIcon)
                 .setColor(brandColor)
                 .setContentTitle(context.getString(R.string.app_name))
-                .setContentText(context.getString(if (isBgWait) R.string.chat_wakeup_codex_watching else R.string.chat_task_title_model))
+                .setContentText(if (isBgWait) headline else context.getString(R.string.chat_task_title_model))
                 .build()
             builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
                 .setShowWhen(false)
                 .setShortCriticalText(context.getString(target?.shortLabel ?: when {
+                    delegation -> R.string.chat_capsule_delegation
                     isBgWait -> R.string.chat_capsule_monitor
                     progress is ChatTaskProgress.Tool -> R.string.chat_capsule_tool
                     else -> R.string.chat_capsule_model

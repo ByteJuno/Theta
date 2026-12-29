@@ -19,6 +19,7 @@ import java.io.File
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -88,9 +89,10 @@ internal class ChatSessionOwner(
     init {
         sessionWakeups?.let { coordinator ->
             scope.launch {
-                coordinator.watchesBySession.collect { all ->
-                    mutable.update { it.withSessionWatches(all) }
-                }
+                combine(coordinator.watchesBySession, coordinator.liveDelegations) { watches, batches -> watches to batches }
+                    .collect { (all, batches) ->
+                        mutable.update { it.withSessionWatches(all, batches) }
+                    }
             }
             scope.launch {
                 coordinator.timeline.collect { all ->
@@ -698,7 +700,8 @@ internal class ChatSessionOwner(
         history = disk
         // Selection loads history asynchronously. Re-read watches at publication so a
         // registration or cancellation during that load cannot be lost.
-        mutable.update { next.withSessionWatches(sessionWakeups?.watchesBySession?.value.orEmpty()) }
+        mutable.update { next.withSessionWatches(sessionWakeups?.watchesBySession?.value.orEmpty(),
+            sessionWakeups?.liveDelegations?.value.orEmpty()) }
         liveThoughtState.value = running?.stream?.liveThought.orEmpty()
         this.sessions.reload()
         controls.selected()

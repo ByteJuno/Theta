@@ -1,3 +1,5 @@
 <resources>
     <string name="chat_capsule_monitor">监控中</string>
+    <string name="chat_capsule_delegation">子任务</string>
+    <string name="chat_background_delegation">子代理正在后台运行</string>
 </resources>
