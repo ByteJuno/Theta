@@ -280,7 +280,7 @@ internal fun ToolCard(
             }
             if (record != null && showApproval(record)) {
                 val approval = requireNotNull(record.pending)
-                val canGrantMultiCall = toolKey != io.github.bytejuno.thetacore.calendar.CALENDAR_APPLY && canGrantMultiCallApproval(approval, allowRootLongTerm)
+                val canGrantMultiCall = toolKey != io.github.bytejuno.thetacore.calendar.CALENDAR_APPLY && toolKey != io.github.bytejuno.thetacore.appfunctions.APP_FUNCTION_EXECUTE && canGrantMultiCallApproval(approval, allowRootLongTerm)
                 Text(strings.get(R.string.chat_approval_warning), style = MaterialTheme.typography.titleSmall)
                 val riskLabel = strings.get(when (approval.risk) {
                     Risk.READ -> R.string.chat_risk_read
@@ -304,6 +304,9 @@ internal fun ToolCard(
                 if (toolKey == io.github.bytejuno.thetacore.calendar.CALENDAR_APPLY) {
                     val review = remember(effectiveArgsJson, strings) { calendarReview(effectiveArgsJson, strings) }
                     SelectionContainer { Text(review ?: effectiveArgsJson) }
+                } else if (toolKey == io.github.bytejuno.thetacore.appfunctions.APP_FUNCTION_EXECUTE) {
+                    Text(strings.get(R.string.app_functions_review))
+                    SelectionContainer { Text(effectiveArgsJson) }
                 } else SelectionContainer { Text(approval.summary.ifBlank { effectiveArgsJson }) }
                 if (approval.unknownCalls.isNotEmpty()) Text(strings.get(R.string.chat_unknown_warning), color = MaterialTheme.colorScheme.error)
                 if (approval.risk == Risk.ROOT && !allowRootLongTerm) {

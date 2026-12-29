@@ -101,7 +101,7 @@ internal class ChatApprovalSettingsStore(noBackupDirectory: File) {
         mode = { current().mode },
         grantRevoked = { it.request.id in current().revokedReceipts },
         riskOverride = { current().riskOverrides[it] },
-        askTools = { current().askTools + io.github.bytejuno.thetacore.calendar.CALENDAR_APPLY },
+        askTools = { current().askTools + io.github.bytejuno.thetacore.calendar.CALENDAR_APPLY + io.github.bytejuno.thetacore.appfunctions.APP_FUNCTION_EXECUTE },
     )
 
     private fun updateLocked(next: ChatApprovalSettings): ChatApprovalSettings {
