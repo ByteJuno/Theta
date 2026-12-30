@@ -241,6 +241,7 @@ internal fun GeminiInlineVoiceBar(control: Dictation) {
             val cardBg = if (isDark) colors.surfaceContainerHighest.copy(alpha = 0.92f) else colors.surfaceContainerLowest.copy(alpha = 0.96f)
             val statusText = when {
                 cancel -> strings.get(R.string.voice_hold_cancel)
+                control.proofreading -> strings.get(R.string.dictation_proofreading)
                 control.processing -> strings.get(R.string.voice_processing)
                 control.preview.isNotBlank() -> control.preview.takeLast(140)
                 else -> strings.get(R.string.voice_listening)

@@ -137,6 +137,21 @@ class RecognitionProviderTest {
         assertNull(drafts.current.replacement())
     }
 
+    @Test fun autoProofreadingIsOptInAndStoredPerRemoteRecognitionProfile() {
+        assertFalse(qwen.autoProofread)
+        assertFalse(OpenAiVoiceConfig(autoProofread = true).normalized().autoProofread)
+        val dir = temp.newFolder()
+        val store = OpenAiVoiceConfigStore(dir, cipher).apply { refresh() }
+        store.save(input, qwen.copy(autoProofread = true, reviewTranscript = true), "key")
+        store.save(input, mimo, "other")
+        val profiles = OpenAiVoiceConfigStore(dir, cipher).apply { refresh() }.state.value
+        assertFalse(profiles.input.config.autoProofread)
+        assertFalse(profiles.reading.config.autoProofread)
+        val saved = requireNotNull(profiles.inputProfiles[VoiceEngineMode.QWEN_FLASH]).config
+        assertTrue(saved.autoProofread)
+        assertTrue(saved.reviewTranscript)
+    }
+
     @Test fun assistantPauseIsOptInScopedToLiveRecognitionAndDisabledByReview() {
         val live = defaultInputConfig(VoiceEngineMode.QWEN_REALTIME)
         assertEquals(0, live.pauseSendMs)

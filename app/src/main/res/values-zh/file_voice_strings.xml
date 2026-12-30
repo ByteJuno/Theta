@@ -17,4 +17,7 @@
     <string name="file_voice_correction_failed">无法确认校对结果，已保留当前文字。</string>
     <string name="file_voice_insert">放入草稿</string>
     <string name="file_voice_restore">还原原文</string>
+    <string name="dictation_proofread">听写后自动校对</string>
+    <string name="dictation_proofread_hint">将最终文字发给默认对话模型，可能产生费用。超过 8 秒或校对失败时保留原文。停顿发送会使用校对结果，如需先核对，请开启插入前预览。</string>
+    <string name="dictation_proofreading">正在校对…</string>
 </resources>
