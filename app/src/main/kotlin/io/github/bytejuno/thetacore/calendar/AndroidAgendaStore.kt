@@ -52,7 +52,7 @@ internal class AndroidAgendaStore(private val app: Context) : AgendaStore {
         return checkNotNull(resolver.query(C.CONTENT_URI, arrayOf(C._ID, C.CALENDAR_DISPLAY_NAME, C.CALENDAR_ACCESS_LEVEL),
             C.CALENDAR_ACCESS_LEVEL + ">=?", arrayOf(C.CAL_ACCESS_READ.toString()), C._ID)).use { cursor ->
             buildList {
-                while (cursor.moveToNext() && size < 100) add(Agenda(cursor.long(C._ID),
+                while (cursor.moveToNext() && size < MAX_LISTED_CALENDARS) add(Agenda(cursor.long(C._ID),
                     cursor.text(C.CALENDAR_DISPLAY_NAME).take(150), cursor.long(C.CALENDAR_ACCESS_LEVEL) >= C.CAL_ACCESS_CONTRIBUTOR))
             }
         }

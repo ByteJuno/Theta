@@ -25,6 +25,20 @@ class CalendarAccessTest {
         assertNull(io.github.bytejuno.thetacore.chat.calendarReview("{}", strings))
     }
 
+    @Test fun approvalShowsAllThirtyRowsForCreationAndUndo() {
+        val strings = io.github.bytejuno.thetacore.UiStrings(RuntimeEnvironment.getApplication().resources)
+        for (undo in listOf(false, true)) {
+            val changes = (1..30).joinToString { i ->
+                val event = Appointment(if (undo) i.toLong() else 0L, 3, "Row [$i]", 3600000, 5400000, "UTC")
+                (if (undo) Change(event, null) else Change(null, event)).json().toString()
+            }
+            val review = requireNotNull(io.github.bytejuno.thetacore.chat.calendarReview(
+                """{"ticket":"private-ticket","changes":[$changes],"undo":$undo}""", strings))
+            for (i in 1..30) assertTrue(review.contains("Row [$i]"))
+            assertFalse(review.contains("private-ticket"))
+        }
+    }
+
     @Test fun androidGrantAloneIsInsufficientAndRevocationTakesEffectImmediately() {
         val app = RuntimeEnvironment.getApplication()
         val shadow = shadowOf(app)

@@ -77,6 +77,20 @@ class CalendarProviderTest {
 
     private val sample = Appointment(0, 5, "Discussion", 36_000_000, 40_000_000, "Asia/Shanghai", reminders = listOf(5, 15))
 
+    @Test fun thirtyEventsRetainSeparateReminderBackReferencesThroughUndo() = exercise { store, _ ->
+        val events = List(30) { i ->
+            sample.copy(title = "Row $i", reminders = List(5) { i * 5 + it })
+        }
+        val created = store.apply(events.map { Change(null, it) }).mapIndexed { index, id ->
+            val row = requireNotNull(store.event(requireNotNull(id)))
+            assertEquals(events[index].copy(id = id), row)
+            row
+        }
+        assertEquals(30, created.map { it.id }.distinct().size)
+        store.apply(created.map { Change(it, null) })
+        created.forEach { assertNull(store.event(it.id)) }
+    }
+
     @Test fun remindersAreBoundToTheirOwnInsertAndCanBeReplaced() = exercise { store, db ->
         val other = sample.copy(title = "Other", reminders = listOf(7))
         val (a, b) = store.apply(listOf(Change(null, sample), Change(null, other))).map { requireNotNull(it) }
