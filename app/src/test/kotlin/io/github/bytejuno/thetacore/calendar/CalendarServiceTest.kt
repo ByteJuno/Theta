@@ -15,7 +15,8 @@ class CalendarServiceTest {
         private var nextId = 100L
         val rows = mutableMapOf<Long, Appointment>()
         override fun permitted(write: Boolean) = read && (!write || this.write)
-        override fun calendars() = listOf(Agenda(1, "Local", true), Agenda(2, "Shared", false))
+        var sources = listOf(Agenda(1, "Local", true), Agenda(2, "Shared", false))
+        override fun calendars() = sources
         override fun event(id: Long) = rows[id]
         override fun instances(start: Long, end: Long, limit: Int, filter: String) =
             rows.values.filter { it.start < end && it.end > start && it.title.contains(filter) }.take(limit)
@@ -152,6 +153,79 @@ class CalendarServiceTest {
         store.fail = true
         assertEquals(ToolEffect.UNKNOWN, writer.call(request, env).effect)
         assertEquals(ToolEffect.NONE, writer.call(request, env).effect)
+    }
+
+    private fun batch(count: Int, calendar: Long? = null) = buildJsonObject {
+        put("action", "batch_create")
+        calendar?.let { put("calendar_id", it) }
+        putJsonArray("events") {
+            repeat(count) { i ->
+                addJsonObject {
+                    put("title", "Event $i")
+                    put("start_ms", 1000L + 4000 * i)
+                    put("end_ms", 3000L + 4000 * i)
+                    putJsonArray("reminders") { add(i) }
+                }
+            }
+        }
+    }
+
+    @Test fun thirtyCreatesArePreviewedAndUndoneTogetherWithoutWeakeningApproval() = runBlocking {
+        val (reader, writer) = calendarTools(service)
+        val env = ToolEnv("run", "A", "call", false, { _, _ -> })
+        val preview = reader.call(batch(30), env)
+        assertEquals(ToolEffect.NONE, preview.effect)
+        val ticket = requireNotNull(preview.structured).jsonObject
+        val changes = ticket.getValue("changes").jsonArray
+        assertEquals(30, changes.size)
+        assertEquals("Event 29", changes.last().jsonObject.getValue("after").jsonObject.getValue("title").jsonPrimitive.content)
+        val request = accept(ticket)
+        rejected { service.commit("B", request) }
+        rejected { service.commit("A", JsonObject(request + ("changes" to JsonArray(changes.dropLast(1))))) }
+        assertTrue(writer.call(request, ToolEnv("run", "A", "call", true, { _, _ -> })).isError)
+        assertTrue(store.rows.isEmpty())
+        val done = writer.call(request, env)
+        assertEquals(ToolEffect.APPLIED, done.effect)
+        assertEquals(30, store.rows.size)
+        assertTrue(store.rows.values.all { it.calendar == 1L })
+        assertEquals(listOf(29), store.rows.getValue(129).reminders)
+        val undo = requireNotNull(done.structured).jsonObject.getValue("undo_preview").jsonObject
+        assertEquals(30, undo.getValue("changes").jsonArray.size)
+        assertEquals(ToolEffect.APPLIED, writer.call(accept(undo), env).effect)
+        assertTrue(store.rows.isEmpty())
+        rejected { service.commit("A", request) }
+    }
+
+    @Test fun batchCreationRequiresAnUnambiguousWritableCalendarAndValidatesEveryRow() {
+        rejected { service.query("A", batch(0)) }
+        rejected { service.query("A", batch(31)) }
+        rejected { service.query("A", batch(1, 2)) }
+        val base = batch(3, 1)
+        for (extra in listOf("""{"operation":"delete","id":100}""", """{"operation":"update","id":101}""",
+            create.replace(":1,", ":2,"), create.replace("3000", "10"), create.replace("1000", "null"))) {
+            val items = JsonArray(base.getValue("events").jsonArray + json(extra))
+            rejected { service.query("A", JsonObject(base + ("events" to items))) }
+        }
+        store.sources = store.sources + Agenda(3, "Also writable", true)
+        rejected { service.query("A", batch(1)) }
+        val selected = service.query("A", batch(1, 3))
+        store.sources = store.sources.dropLast(1)
+        rejected { service.commit("A", accept(selected)) }
+        store.sources = List(100) { Agenda(it.toLong() + 1, "Calendar", it == 0) }
+        rejected { service.query("A", batch(1)) }
+        assertTrue(store.rows.isEmpty())
+    }
+
+    @Test fun finalEventInLargeBatchParticipatesInConflictAndStalePreviewChecks() {
+        val stale = service.query("A", batch(30))
+        store.rows[1] = Appointment(1, 1, "Conflict", 117000L, 119000L, "UTC")
+        rejected { service.commit("A", accept(stale, true)) }
+        val fresh = service.query("A", batch(30))
+        assertEquals(1, fresh.getValue("conflict_count").jsonPrimitive.int)
+        rejected { service.commit("A", accept(fresh)) }
+        assertEquals(1, store.rows.size)
+        assertEquals(ToolEffect.APPLIED, service.commit("A", accept(fresh, true)).effect)
+        assertEquals(31, store.rows.size)
     }
 
     @Test fun listsReadsAndSearchesWithExplicitLimits() {

@@ -2,6 +2,7 @@ package io.github.bytejuno.thetacore.chat
 
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.UiStrings
+import io.github.bytejuno.thetacore.calendar.MAX_CALENDAR_CREATES
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -11,7 +12,7 @@ import kotlinx.serialization.json.*
 internal fun calendarReview(raw: String, strings: UiStrings): String? = runCatching {
     val request = Json.parseToJsonElement(raw).jsonObject
     val changes = request.getValue("changes").jsonArray
-    require(changes.size in 1..10)
+    require(changes.size in 1..MAX_CALENDAR_CREATES)
     fun describe(event: JsonObject): String {
         val zone = ZoneId.of(event.getValue("timezone").jsonPrimitive.content)
         val format = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm").withZone(zone)
