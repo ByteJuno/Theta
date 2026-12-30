@@ -86,27 +86,31 @@ internal class LearningProposalCoordinator(
         val memories = memoryStore()
         return when (proposal.kind) {
             LearningProposalKind.MEMORY_ADD -> {
-                val saved = memories.save(
-                    content = proposal.content,
-                    category = proposal.category,
-                    pinned = proposal.pinned,
-                    sourceSessionId = proposal.sourceSessionId,
-                    requireEnabled = true,
-                    importance = proposal.importance,
-                )
+                val saved = memories.writeExtracted(proposal.content) {
+                    memories.save(
+                        content = proposal.content,
+                        category = proposal.category,
+                        pinned = proposal.pinned,
+                        sourceSessionId = proposal.sourceSessionId,
+                        requireEnabled = true,
+                        importance = proposal.importance,
+                    )
+                } ?: error("This content was recently forgotten")
                 proposal.sourceSessionId?.let { notices?.entry(it, null, saved) }
                 saved.id
             }
             LearningProposalKind.MEMORY_UPDATE -> {
                 val targetId = requireNotNull(proposal.targetMemoryId)
                 val old = memories.get(targetId)
-                val updated = memories.update(
-                    id = targetId,
-                    content = proposal.content,
-                    category = proposal.category,
-                    importance = proposal.importance,
-                    requireEnabled = true,
-                )
+                val updated = memories.writeExtracted(proposal.content) {
+                    memories.update(
+                        id = targetId,
+                        content = proposal.content,
+                        category = proposal.category,
+                        importance = proposal.importance,
+                        requireEnabled = true,
+                    )
+                } ?: error("This content was recently forgotten")
                 proposal.sourceSessionId?.let { notices?.entry(it, old, updated) }
                 updated.id
             }
@@ -123,7 +127,9 @@ internal class LearningProposalCoordinator(
                 if (proposal.content.isBlank()) {
                     memories.clearBlock(key, requireEnabled = true)
                 } else {
-                    memories.saveBlock(key, proposal.content, sourceSessionId = proposal.sourceSessionId, requireEnabled = true)
+                    memories.writeExtracted(proposal.content) {
+                        memories.saveBlock(key, proposal.content, sourceSessionId = proposal.sourceSessionId, requireEnabled = true)
+                    } ?: error("This content was recently forgotten")
                 }
                 proposal.sourceSessionId?.let { notices?.block(it, key, old, memories.getBlock(key)) }
                 key

@@ -25,6 +25,12 @@ internal class MemoryNotices {
             blockKey = key, beforeBlock = before, afterBlock = after))
     }
     private fun publish(notice: MemoryNotice) { mutable.value = (mutable.value + notice).takeLast(20) }
+    @Synchronized fun dropForgotten(store: MemoryStore) {
+        mutable.value = mutable.value.filterNot { notice ->
+            listOfNotNull(notice.before?.content, notice.after?.content, notice.beforeBlock?.content, notice.afterBlock?.content)
+                .any(store::suppresses)
+        }
+    }
     @Synchronized fun dismiss(id: String) { mutable.value = mutable.value.filterNot { it.id == id } }
     @Synchronized fun undo(id: String, store: MemoryStore): Boolean {
         val notice = mutable.value.firstOrNull { it.id == id } ?: return false

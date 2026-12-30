@@ -154,6 +154,47 @@ class BriefStoreTest {
         assertEquals(listOf("release"), store.read().policy.topics)
     }
 
+    @Test fun relatedForgetMatchesBriefExcerptsAndDoesNotApplyStalePreview() = runBlocking {
+        val store = BriefStore(dir.root)
+        store.configure(policy.copy(budget = 4, preference = "Trip summaries in Chinese"))
+        val note = requireNotNull(store.check(now))
+        val beforeArchive = store.read().previewForget("briefing", false)
+        assertEquals(listOf(note), beforeArchive.notes)
+        store.mark(note.id, BriefStatus.ARCHIVED, now)
+        assertFalse(store.forgetMatches(beforeArchive) { error("No writes on a stale preview") })
+        val plan = store.read().previewForget("Trip", false)
+        assertEquals(listOf("Trip"), plan.topics)
+        assertNull(plan.preference)
+        assertFalse(store.forgetMatches(plan) { false })
+        assertEquals(1, store.read().notes.size)
+        assertTrue(store.forgetMatches(plan) { true })
+        assertTrue(store.read().notes.isEmpty())
+        assertEquals(listOf("release"), store.read().policy.topics)
+        assertEquals("Trip summaries in Chinese", store.read().policy.preference)
+        val prefs = store.read().previewForget("trip", true)
+        assertTrue(store.forgetMatches(prefs) { true })
+        assertEquals("", BriefStore(dir.root).read().policy.preference)
+    }
+
+    @Test fun relatedForgetInvalidatesInflightWorkAndEnforcesSuppressionForAllTopics() = runBlocking {
+        val store = BriefStore(dir.root)
+        store.configure(policy.copy(topics = emptyList(), model = true))
+        val result = store.generate(now, zone, { sample }) {
+            val plan = store.read().previewForget("Trip", false)
+            assertTrue(plan.notes.isEmpty())
+            assertTrue(store.forgetMatches(plan) { true })
+            "Old trip"
+        }
+        assertNull(result)
+        assertTrue(store.read().notes.isEmpty())
+        store.configure(policy.copy(topics = emptyList()))
+        val time = now + 24 * hour
+        assertNull(store.generate(time, zone, { listOf(chat.copy(time = time)) }, suppresses = { it == chat.text }) {
+            error("No model call")
+        })
+        assertEquals(1, store.read().used)
+    }
+
     @Test fun policyChangeDuringCollectionPreventsModelCall() = runBlocking {
         val store = BriefStore(dir.root)
         store.configure(policy.copy(model = true))

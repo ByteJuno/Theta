@@ -83,7 +83,7 @@ internal class MemoryExtractor(
         val end = minOf(messages.size, cursor + 40)
         val fresh = messages.subList(cursor, end).mapNotNull { msg ->
             val text = msg.parts.filterIsInstance<ContentPart.Text>().joinToString("\n") { it.text }
-            if (text.isBlank() || containsSecret(text)) null else buildJsonObject {
+            if (text.isBlank() || containsSecret(text) || store.suppresses(text)) null else buildJsonObject {
                 put("role", msg.role.name); put("content", safePrefix(text, 2000))
             }
         }
@@ -293,7 +293,7 @@ internal class MemoryExtractor(
                 }
                 else -> null
             }
-            if (proposal != null) {
+            if (proposal != null && !store.suppresses(proposal.content)) {
                 target.enqueue(proposal)
                 count++
             }
@@ -310,7 +310,9 @@ internal class MemoryExtractor(
                     val content = requireNotNull(action.content); val category = action.category ?: "general"
                     val old = store.findDuplicate(content, category)
                     if (old == null) {
-                        val saved = store.save(content, category, sourceSessionId = session, importance = action.importance, requireEnabled = true)
+                        val saved = store.writeExtracted(content) {
+                            store.save(content, category, sourceSessionId = session, importance = action.importance, requireEnabled = true)
+                        } ?: continue
                         notices?.entry(session, null, saved); changes++
                     }
                 }
@@ -319,14 +321,18 @@ internal class MemoryExtractor(
                     val current = store.get(old.id)
                     if (current?.copy(accessCount = old.accessCount, lastAccessedAt = old.lastAccessedAt) != old) continue
                     val updated = if (action.kind == "DELETE") { store.delete(old.id, requireEnabled = true); null }
-                    else store.update(old.id, action.content, action.category, importance = action.importance, requireEnabled = true)
+                    else store.writeExtracted(requireNotNull(action.content)) {
+                        store.update(old.id, action.content, action.category, importance = action.importance, requireEnabled = true)
+                    } ?: continue
                     notices?.entry(session, old, updated); changes++
                 }
                 "UPSERT_BLOCK" -> {
                     val key = requireNotNull(action.blockKey); val old = blocks.firstOrNull { it.key == key }
                     if (store.getBlock(key) != old) continue
                     if (action.content.isNullOrEmpty()) store.clearBlock(key, requireEnabled = true)
-                    else store.saveBlock(key, action.content, sourceSessionId = session, requireEnabled = true)
+                    else store.writeExtracted(action.content) {
+                        store.saveBlock(key, action.content, sourceSessionId = session, requireEnabled = true)
+                    } ?: continue
                     notices?.block(session, key, old, store.getBlock(key)); changes++
                 }
             }
