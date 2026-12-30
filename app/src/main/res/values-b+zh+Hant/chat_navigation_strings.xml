@@ -22,7 +22,6 @@
     <string name="chat_nav_search_assistant">助手 · 第 %1$d 條</string>
     <string name="chat_nav_search_opening">正在定位訊息…</string>
     <string name="chat_nav_latest">回到最新</string>
-    <string name="chat_nav_turn_tools">%1$d 步工具</string>
     <string name="chat_nav_turn_images">圖片</string>
     <string name="chat_nav_expand_message">展開全文</string>
     <string name="chat_nav_collapse_message">收起</string>

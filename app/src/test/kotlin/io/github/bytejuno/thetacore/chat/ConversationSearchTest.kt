@@ -206,8 +206,18 @@ class ConversationSearchTest {
             rule.onNodeWithText(label(R.string.chat_nav_outline)).assertIsDisplayed()
             rule.onNodeWithContentDescription(label(R.string.inspector_terminal)).assertIsDisplayed()
             rule.onNodeWithText(activity.getString(R.string.chat_nav_outline_progress, 36, 36)).assertIsDisplayed()
+            val sampleReply = if (hyper) "早上去博物馆，下午去公园散步。" else "Visit the museum and take a walk."
+            rule.onNodeWithText(answer).assertDoesNotExist()
+            rule.onNodeWithText(sampleReply).assertDoesNotExist()
             if (hyper) capture("trail-zh")
             rule.onNode(hasScrollToIndexAction()).performScrollToIndex(2)
+            val questionLayouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            rule.onNodeWithText(question).assertIsDisplayed()
+                .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) {
+                    assertTrue(it(questionLayouts))
+                }
+            assertEquals(1, questionLayouts.single().lineCount)
+            rule.onNodeWithText(answer).assertDoesNotExist()
             rule.onNodeWithText(question).performClick()
             settle()
             rule.onNodeWithText(label(R.string.chat_nav_outline)).assertDoesNotExist()

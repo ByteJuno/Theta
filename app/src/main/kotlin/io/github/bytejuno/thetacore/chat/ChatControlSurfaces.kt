@@ -31,7 +31,6 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
-import io.github.bytejuno.thetacore.ui.theme.ThetaDropdownMenu
 import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
@@ -44,8 +43,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.luminance
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Copy
+import top.yukonga.miuix.kmp.icon.symbol.File
 import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.NewMessage
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -319,30 +321,92 @@ internal fun ChatMessageActions(
             style = MaterialTheme.typography.bodyLarge.chatBodyStyle())
     }
     val menuContent: @Composable ColumnScope.() -> Unit = {
-        FlowRow(Modifier.widthIn(max = 320.dp).padding(horizontal = 6.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
             if (text.isNotEmpty()) {
-                MessageMenuAction(copyLabel) { menu = null; copyText() }
-                MessageMenuAction(selectLabel) { menu = null; selecting = true }
+                val copyIcon = if (hyper && !copied) rememberSymbolPainter(MiuixIcons.Symbol.Copy)
+                    else painterResource(if (copied) R.drawable.ic_chat_copied else R.drawable.ic_chat_copy)
+                MessageMenuAction(
+                    label = copyLabel,
+                    icon = copyIcon,
+                    iconTint = if (copied) colors.primary else colors.onSurface,
+                ) { menu = null; copyText() }
+                val selectIcon = if (hyper) rememberSymbolPainter(MiuixIcons.Symbol.File)
+                    else painterResource(R.drawable.ic_chat_file)
+                MessageMenuAction(label = selectLabel, icon = selectIcon) { menu = null; selecting = true }
             }
-            MessageMenuAction(strings.get(if (isAssistant) R.string.chat_controls_regenerate else R.string.chat_controls_edit_resend),
-                enabled = enabled) {
+            val forkIcon = if (isAssistant) {
+                if (hyper) rememberSymbolPainter(MiuixIcons.Symbol.Refresh)
+                else painterResource(R.drawable.ic_chat_refresh)
+            } else {
+                if (hyper) rememberSymbolPainter(MiuixIcons.Symbol.NewMessage)
+                else painterResource(R.drawable.ic_chat_edit)
+            }
+            MessageMenuAction(
+                label = strings.get(if (isAssistant) R.string.chat_controls_regenerate else R.string.chat_controls_edit_resend),
+                icon = forkIcon,
+                enabled = enabled,
+            ) {
                 menu = null
                 if (isAssistant) actions.fork(requireNotNull(point), null) else onEdit?.invoke()
             }
-            if (project != null) MessageMenuAction(strings.get(R.string.lesson_add)) { menu = null; lesson = true }
-            if (canAddNote) MessageMenuAction(strings.get(R.string.character_story_add)) { menu = null; addingNote = true }
+            if (project != null) MessageMenuAction(
+                label = strings.get(R.string.lesson_add),
+                icon = painterResource(R.drawable.ic_chat_task),
+            ) { menu = null; lesson = true }
+            if (canAddNote) {
+                val addNoteIcon = if (hyper) rememberSymbolPainter(MiuixIcons.Symbol.Add)
+                    else painterResource(R.drawable.ic_chat_new)
+                MessageMenuAction(
+                    label = strings.get(R.string.character_story_add),
+                    icon = addNoteIcon,
+                ) { menu = null; addingNote = true }
+            }
         }
         if (!enabled && (snapshot.chat.active || snapshot.chat.forkBlocked || snapshot.chat.pending)) {
-            Text(strings.get(if (snapshot.chat.active) R.string.chat_controls_wait_for_run else R.string.chat_controls_recovery_required),
-                Modifier.widthIn(max = 320.dp).padding(horizontal = 16.dp, vertical = 4.dp),
-                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            HorizontalDivider(
+                Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                thickness = 0.5.dp,
+                color = colors.outlineVariant.copy(alpha = 0.35f),
+            )
+            Text(
+                strings.get(if (snapshot.chat.active) R.string.chat_controls_wait_for_run else R.string.chat_controls_recovery_required),
+                Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.onSurfaceVariant,
+            )
         }
     }
     if (body != null) {
-        MessageGestureTarget(absoluteIndex, snapshot.chat.messageTimes[absoluteIndex], timeSelection,
-            menu == MessageMenuAnchor.BODY, { menu = if (it) MessageMenuAnchor.BODY else null },
-            menuContent, body)
-        if (!isAssistant) return
+        if (!isAssistant) {
+            Column(horizontalAlignment = Alignment.End) {
+                MessageGestureTarget(
+                    absoluteIndex,
+                    timeSelection,
+                    menu == MessageMenuAnchor.BODY,
+                    { menu = if (it) MessageMenuAnchor.BODY else null },
+                    menuContent,
+                    body,
+                )
+                MessageSentTimeFooter(
+                    absoluteIndex,
+                    snapshot.chat.messageTimes[absoluteIndex],
+                    timeSelection,
+                    Modifier.padding(top = 4.dp, end = 6.dp),
+                )
+            }
+            return
+        }
+        MessageGestureTarget(
+            absoluteIndex,
+            timeSelection,
+            menu == MessageMenuAnchor.BODY,
+            { menu = if (it) MessageMenuAnchor.BODY else null },
+            menuContent,
+            body,
+        )
         extras?.invoke()
     }
     Row(
@@ -418,13 +482,21 @@ internal fun ChatMessageActions(
                     )
                 }
             }
-            ThetaDropdownMenu(expanded = menu == MessageMenuAnchor.BUTTON, onDismissRequest = { menu = null }, content = menuContent)
+            MessageActionPopup(expanded = menu == MessageMenuAnchor.BUTTON, onDismissRequest = { menu = null }, content = menuContent)
         }
         if (message.role == Role.ASSISTANT && showTurnStats && !snapshot.chat.active && snapshot.chat.usageStats.hasPerformanceStats) {
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                 ChatTurnStatsPill(stats = snapshot.chat.usageStats)
             }
         }
+    }
+    if (body != null && isAssistant) {
+        MessageSentTimeFooter(
+            absoluteIndex,
+            snapshot.chat.messageTimes[absoluteIndex],
+            timeSelection,
+            Modifier.padding(start = 10.dp, top = 2.dp),
+        )
     }
 }
 

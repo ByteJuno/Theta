@@ -24,7 +24,6 @@
     <string name="chat_nav_search_assistant">Assistant · Message %1$d</string>
     <string name="chat_nav_search_opening">Opening message…</string>
     <string name="chat_nav_latest">Latest</string>
-    <string name="chat_nav_turn_tools">%1$d tool steps</string>
     <string name="chat_nav_turn_images">Image</string>
     <string name="chat_nav_expand_message">Show more</string>
     <string name="chat_nav_collapse_message">Show less</string>
