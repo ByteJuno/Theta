@@ -48,6 +48,35 @@ class BriefCardTest {
         } finally { controller.pause().stop().destroy() }
     }
 
+    @Test fun timeOverlapIsVisibleEvenWhenThereIsAModelSummary() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        val store = BriefStore(Files.createTempDirectory("brief-times").toFile())
+        val now = ZonedDateTime.now()
+        val time = now.toInstant().toEpochMilli()
+        val range = BriefWindow(time + 3_600_000, time + 7_200_000)
+        val policy = BriefPolicy(true, setOf(BriefSource.NOTIFICATION, BriefSource.CALENDAR), model = true,
+            start = (now.hour + 23) % 24, stop = (now.hour + 2) % 24, compareTimes = true)
+        runBlocking {
+            store.configure(policy)
+            requireNotNull(store.generate(time, now.zone, { listOf(
+                BriefSignal(BriefSource.CALENDAR, range.start, "Appointment", window = range),
+                BriefSignal(BriefSource.NOTIFICATION, time, "Calendar reminder", window = range),
+            ) }) { "Review the schedule" })
+        }
+        try {
+            val activity = controller.get()
+            activity.setContentView(ComposeView(activity).apply {
+                setContent { MaterialTheme { HomeBriefingCard(store) { error("unexpected draft") } } }
+            })
+            rule.onNodeWithText(activity.getString(R.string.focus_overlap)).assertIsDisplayed()
+            rule.onNodeWithText("Review the schedule").assertIsDisplayed()
+            for (label in listOf(R.string.focus_calendar, R.string.focus_notification)) {
+                rule.onNodeWithText(activity.getString(R.string.focus_time_range,
+                    activity.getString(label), stamp(range.start), stamp(range.end))).assertIsDisplayed()
+            }
+        } finally { controller.pause().stop().destroy() }
+    }
+
     private fun respond(open: Boolean) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         val dir = Files.createTempDirectory("brief-card").toFile()

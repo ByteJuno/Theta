@@ -98,6 +98,14 @@ private fun BriefCard(note: Brief, compact: Boolean, actions: @Composable Column
             }
             Text(strings.get(R.string.focus_timestamp, strings.get(label), stamp(note.time)), color = colors.primary, style = MaterialTheme.typography.labelMedium)
             Text(note.topic.ifBlank { strings.get(R.string.focus_title) }, style = MaterialTheme.typography.titleMedium)
+            if (note.hasTimeMatch) {
+                Text(strings.get(R.string.focus_overlap), color = colors.primary, style = MaterialTheme.typography.labelLarge)
+                note.signals.take(2).forEach { signal ->
+                    val range = requireNotNull(signal.window)
+                    Text(strings.get(R.string.focus_time_range, strings.get(signal.source.label),
+                        stamp(range.start), stamp(range.end)), style = MaterialTheme.typography.bodySmall)
+                }
+            }
             val preview = note.summary.ifBlank { note.signals.joinToString(BRIEF_LINE) { it.text } }
             Text(preview, maxLines = if (details) Int.MAX_VALUE else if (compact) 3 else 6,
                 overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
@@ -169,6 +177,7 @@ internal fun BriefSettings(host: ThetaApplication, back: () -> Unit) {
         val policy = book.policy
         var enabled by remember(policy) { mutableStateOf(policy.enabled) }
         var model by remember(policy) { mutableStateOf(policy.model) }
+        var compareTimes by remember(policy) { mutableStateOf(policy.compareTimes) }
         var showOnHome by remember(policy) { mutableStateOf(policy.showOnHome) }
         var sources by remember(policy) { mutableStateOf(policy.sources) }
         var topics by remember(policy) { mutableStateOf(policy.topics.joinToString(BRIEF_LINE)) }
@@ -178,7 +187,8 @@ internal fun BriefSettings(host: ThetaApplication, back: () -> Unit) {
         var budget by remember(policy) { mutableStateOf(policy.budget.toString()) }
         val candidate = runCatching {
             BriefPolicy(enabled, sources, topics.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
-                preference, model, budget.toInt(), start.toInt(), stop.toInt(), showOnHome = showOnHome)
+                preference, model, budget.toInt(), start.toInt(), stop.toInt(), showOnHome = showOnHome,
+                compareTimes = compareTimes && sources.canCompareTimes())
         }.getOrNull()
         SettingsCard {
             SettingsSwitchRow(strings.get(R.string.focus_enabled), enabled, { enabled = it }, strings.get(R.string.focus_help), !busy)
@@ -195,8 +205,14 @@ internal fun BriefSettings(host: ThetaApplication, back: () -> Unit) {
             BriefSource.entries.filter { it != BriefSource.COLOROS || showColorMemory }.forEachIndexed { i, source ->
                 if (i > 0) SettingsCardDivider()
                 SettingsSwitchRow(strings.get(source.label), source in sources,
-                    { on -> sources = if (on) sources + source else sources - source }, strings.get(source.hint), !busy)
+                    { on ->
+                        sources = if (on) sources + source else sources - source
+                        if (!sources.canCompareTimes()) compareTimes = false
+                    }, strings.get(source.hint), !busy)
             }
+            SettingsCardDivider()
+            SettingsSwitchRow(strings.get(R.string.focus_compare_times), compareTimes, { compareTimes = it },
+                strings.get(R.string.focus_compare_times_hint), !busy && sources.canCompareTimes())
         }
         SettingsCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
