@@ -35,4 +35,11 @@
     <string name="web_sample_json">Sample JSON (kept in memory only)</string>
     <string name="web_sample_result">Preview mapped result offline</string>
     <string name="web_sample_error">No matching result. Check the sample JSON and field paths.</string>
+    <string name="web_reader_format">Reader response format</string>
+    <string name="web_reader_json">JSON fields</string>
+    <string name="web_reader_text">Markdown or plain text</string>
+    <string name="web_reader_html">HTML page</string>
+    <string name="web_reader_type_hint">The service must return one of these content types · %1$s</string>
+    <string name="web_sample_body">Sample response (kept in memory only)</string>
+    <string name="web_sample_body_error">No readable text found. Check the sample and response format.</string>
 </resources>
