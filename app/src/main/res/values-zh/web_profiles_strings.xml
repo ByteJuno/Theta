@@ -35,4 +35,11 @@
     <string name="web_sample_json">样例 JSON（仅保留在内存中）</string>
     <string name="web_sample_result">离线预览映射结果</string>
     <string name="web_sample_error">没有匹配结果，请检查样例 JSON 与字段路径。</string>
+    <string name="web_reader_format">读取服务的返回格式</string>
+    <string name="web_reader_json">JSON 字段</string>
+    <string name="web_reader_text">Markdown 或纯文本</string>
+    <string name="web_reader_html">HTML 网页</string>
+    <string name="web_reader_type_hint">服务返回的内容类型须为 %1$s</string>
+    <string name="web_sample_body">样例正文（仅保留在内存中）</string>
+    <string name="web_sample_body_error">未找到可读正文，请检查样例和返回格式。</string>
 </resources>
