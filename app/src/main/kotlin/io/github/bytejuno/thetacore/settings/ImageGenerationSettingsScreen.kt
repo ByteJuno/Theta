@@ -123,7 +123,7 @@ internal fun ImageGenerationSettingsContent(
                 provider.models.filter { it.image }.map { model -> Triple(provider.connection, model, ModelRef(provider.connection.providerId, model.modelId)) }
             }.orEmpty()
         val active = imageEntries.firstOrNull { it.third == activeRef }?.let { (connection, model) ->
-            imageCapabilities(connection.baseUrl, connection.protocol, model.modelId)
+            imageCapabilities(model.endpointFor(connection), model.protocolFor(connection), model.modelId)
         }
         val aspects = active?.aspects ?: IMAGE_ASPECT_RATIOS
         val resolutions = active?.resolutions ?: IMAGE_RESOLUTIONS
@@ -139,7 +139,7 @@ internal fun ImageGenerationSettingsContent(
                 )
             } else {
                 val (connection, model, ref) = imageEntries[index - 1]
-                val capabilities = imageCapabilities(connection.baseUrl, connection.protocol, model.modelId)
+                val capabilities = imageCapabilities(model.endpointFor(connection), model.protocolFor(connection), model.modelId)
                 val action = if (capabilities.maxReferences == 0) strings.get(R.string.image_generate_only)
                     else strings.get(R.string.image_can_edit, capabilities.maxReferences)
                 val tiers = capabilities.resolutions.joinToString(strings.get(R.string.image_tier_separator))

@@ -38,4 +38,11 @@
     <string name="providers_connect">连接服务商</string>
     <string name="chat_message_actions">消息操作</string>
     <string name="providers_model_source">%1$s · %2$s</string>
+    <string name="model_route_override">单独设置此模型的协议和地址</string>
+    <string name="model_route_url">模型基础地址</string>
+    <string name="model_route_help">留空沿用连接地址。只允许修改同一站点的路径。</string>
+    <string name="model_route_invalid">请核对模型协议和地址。网址的协议、主机和端口须与连接一致，原生接口需要认证。</string>
+    <string name="model_route_chat_only">Anthropic Messages 仅支持聊天，保存后将关闭此模型的图片生成。</string>
+    <string name="model_route_key">模型地址已更改，请在连接页重新输入 API 密钥后再测试或保存。</string>
+    <string name="model_route_label">%1$s · %2$s</string>
 </resources>

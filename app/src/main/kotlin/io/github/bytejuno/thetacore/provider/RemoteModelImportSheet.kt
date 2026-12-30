@@ -59,8 +59,15 @@ internal fun RemoteModelImportSheet(
     var selected by remember(candidates) { mutableStateOf(emptySet<String>()) }
     var reasoningExpanded by remember { mutableStateOf(false) }
     var selectedReasoningLevels by remember(protocol) { mutableStateOf<List<String>>(emptyList()) }
-    val protocolLevels = remember(protocol) { protocolReasoningLevelOptions(protocol) }
     val chosen = remember(candidates, selected) { candidates.chosen(selected) }
+    val protocolLevels = remember(protocol, chosen, community, appending) {
+        val protocols = if (community == null || appending || chosen.isEmpty()) listOf(protocol)
+            else chosen.map { community.details[it]?.protocolOverride ?: protocol }.distinct()
+        protocols.map(::protocolReasoningLevelOptions).reduce { options, allowed -> options.filter { it in allowed } }
+    }
+    LaunchedEffect(protocolLevels) {
+        selectedReasoningLevels = selectedReasoningLevels.filter { it in protocolLevels }
+    }
     val results = remember(candidates, query, hideAdded, hideNonChat) { candidates.results(query, hideAdded, hideNonChat) }
     val visible = if (reviewing) chosen else results
     val selectable = remember(visible, added) { visible.filterNotTo(linkedSetOf()) { it in added } }
@@ -108,7 +115,10 @@ internal fun RemoteModelImportSheet(
                         .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ThetaCheckbox(checked, null, enabled = canToggle)
-                        LlmBrandBadge(resolveModelBrand(id, providerName = providerName, baseUrl = endpoint, protocol = protocol), size = 24.dp)
+                        val route = community?.details?.get(id)?.takeUnless { appending }
+                        val effective = route?.protocolOverride ?: protocol
+                        val target = route?.baseUrlOverride ?: endpoint
+                        LlmBrandBadge(resolveModelBrand(id, providerName = providerName, baseUrl = target, protocol = effective), size = 24.dp)
                         Column(Modifier.weight(1f)) {
                             val name = discovered[id]?.displayName?.takeIf { it != id && validProfileDisplayName(it) }
                             Text(name ?: id, style = MaterialTheme.typography.bodyMedium)
@@ -116,9 +126,9 @@ internal fun RemoteModelImportSheet(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                             val details = community?.details?.get(id)
                             val autoWindow = remember(id, discovered) { resolveAutoContextWindow(id, discovered[id]) }
-                            val hasReasoning = details?.reasoning ?: remember(id, discovered, protocol) {
+                            val hasReasoning = details?.reasoning ?: remember(id, discovered, effective) {
                                 !discovered[id]?.reasoningLevels.isNullOrEmpty() ||
-                                    io.github.bytejuno.thetacore.chat.defaultReasoningLevelsForProtocol(protocol, id, null).isNotEmpty()
+                                    io.github.bytejuno.thetacore.chat.defaultReasoningLevelsForProtocol(effective, id, null).isNotEmpty()
                             }
                             val metaLabel = when {
                                 id in added && autoWindow != null -> strings.get(R.string.model_directory_added_context, formatContextWindowShort(autoWindow))
@@ -147,6 +157,9 @@ internal fun RemoteModelImportSheet(
                                 }
                             }
                             if (details != null) CatalogModelReview(details, discovered.getValue(id))
+                            if (route?.protocolOverride != null || route?.baseUrlOverride != null) {
+                                ModelRouteLabel(effective, target)
+                            }
                         }
                     }
                 }
@@ -200,7 +213,7 @@ internal fun RemoteModelImportSheet(
             ThetaPrimaryButton(
                 enabled = enabled && chosen.isNotEmpty(),
                 onClick = {
-                    val levels = selectedReasoningLevels.takeIf { it.isNotEmpty() }
+                    val levels = selectedReasoningLevels.filter { it in protocolLevels }.takeIf { it.isNotEmpty() }
                     if (onAddWithReasoning != null) onAddWithReasoning(chosen, levels) else add(chosen)
                 },
                 modifier = Modifier.fillMaxWidth(),

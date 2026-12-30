@@ -54,8 +54,8 @@ internal fun CommunityModelPicker(existing: List<EnabledModel>?, close: () -> Un
             providerName = provider.name, endpoint = provider.endpoint, enabled = true,
             close = { selected = null }, discovered = provider.models,
             community = provider, appending = existing != null,
-            add = { apply(provider, provider.addTo(current, it, null)) },
-            onAddWithReasoning = { ids, levels -> apply(provider, provider.addTo(current, ids, levels)) },
+            add = { apply(provider, provider.addTo(current, it, null, newConnection = existing == null)) },
+            onAddWithReasoning = { ids, levels -> apply(provider, provider.addTo(current, ids, levels, newConnection = existing == null)) },
         )
         return
     }
@@ -102,6 +102,12 @@ internal fun CommunityModelPicker(existing: List<EnabledModel>?, close: () -> Un
             }
         }
     }
+}
+
+@Composable
+internal fun ModelRouteLabel(protocol: String, endpoint: String) {
+    Text(uiStrings().get(R.string.model_route_label, catalogProtocol(protocol), endpoint),
+        color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable

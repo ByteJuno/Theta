@@ -21,7 +21,7 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ModelEditSheet(original: EnabledModel, protocol: String, providerName: String, endpoint: String,
+internal fun ModelEditSheet(original: EnabledModel, providerProtocol: String, providerName: String, endpoint: String,
     defaults: OpenAiChatConfig.Compat, enabled: Boolean, canProbe: Boolean,
     probe: suspend (EnabledModel) -> ModelProbeResult, close: () -> Unit, save: (EnabledModel) -> Unit, remove: () -> Unit,
     suggestedContextWindow: Int? = null,
@@ -29,7 +29,8 @@ internal fun ModelEditSheet(original: EnabledModel, protocol: String, providerNa
     hasCustomPrice: Boolean = false,
     referencePrices: List<io.github.bytejuno.thetacore.usage.ReferencePriceCandidate> = emptyList(),
     onSavePrice: ((io.github.bytejuno.thetacore.usage.ModelPrice) -> Unit)? = null,
-    onClearPrice: (() -> Unit)? = null) {
+    onClearPrice: (() -> Unit)? = null,
+    noAuth: Boolean = false, allowOverrides: Boolean = true, saved: EnabledModel? = null, reuseKey: Boolean = false) {
     val strings = uiStrings()
     val hyper = LocalThetaThemeTokens.current.hyper
     val scope = rememberCoroutineScope()
@@ -39,24 +40,35 @@ internal fun ModelEditSheet(original: EnabledModel, protocol: String, providerNa
     var output by remember { mutableStateOf(original.parameters.maxOutputTokens?.toString().orEmpty()) }
     var generation by remember { mutableStateOf(ModelGenerationDraft.from(original)) }
     var expanded by remember { mutableStateOf(false) }
-    var nativeValid by remember { mutableStateOf(true) }
+    var useRoute by remember(original.modelId) {
+        mutableStateOf(original.protocolOverride != null || original.baseUrlOverride != null)
+    }
+    var url by remember(original.modelId) { mutableStateOf(original.baseUrlOverride.orEmpty()) }
+    val overrideUrl = url.trim().takeIf { useRoute && it.isNotEmpty() && it != endpoint.trim() }
+    val protocol = model.protocolOverride ?: providerProtocol
+    // Keep the image selection in the draft if the user switches back before saving.
+    val chatOnly = protocol == ProviderTemplateProtocol.ANTHROPIC.wire
+    val effective = model.copy(baseUrlOverride = overrideUrl, chat = model.chat || chatOnly, image = model.image && !chatOnly)
+    val routeValid = effective.routeAllowed(providerProtocol, endpoint.trim(), noAuth)
+    val needsKey = reuseKey && effective.needsNewKey(endpoint.trim(), saved)
+    var nativeValid by remember(protocol) { mutableStateOf(true) }
     var probing by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<ModelProbeResult?>(null) }
     var editingPrice by remember { mutableStateOf(false) }
     val aliasValid = alias.isBlank() || validProfileDisplayName(alias)
     val contextValid = validContextDraft(context)
     val outputValid = isNativeProtocol(protocol) || validOutputDraft(output)
-    val candidate = if (aliasValid && contextValid && outputValid && nativeValid) generation.resolved(model, protocol, defaults.reasoningField)?.copy(
+    val candidate = if (aliasValid && contextValid && outputValid && nativeValid && routeValid) generation.resolved(effective, protocol, defaults.reasoningField)?.copy(
         alias = alias.takeIf { it.isNotBlank() }, contextWindow = context.toIntOrNull(),
     ) else null
     val editable = enabled && !probing
-    LaunchedEffect(model, alias, context, output, generation) { result = null }
+    LaunchedEffect(model, alias, context, output, generation, url, useRoute) { result = null }
     ThetaBottomSheet(onDismissRequest = close, skipPartiallyExpanded = true) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1f, fill = false).then(if (hyper) Modifier.overScrollVertical() else Modifier)
                 .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    LlmBrandBadge(resolveModelBrand(model.modelId, model.label, providerName, endpoint, protocol), size = 32.dp)
+                    LlmBrandBadge(resolveModelBrand(model.modelId, model.label, providerName, overrideUrl ?: endpoint, protocol), size = 32.dp)
                     Column(Modifier.weight(1f)) {
                         Text(strings.get(R.string.model_edit_title), style = MaterialTheme.typography.titleLarge)
                         Text(model.modelId, style = MaterialTheme.typography.bodySmall)
@@ -65,7 +77,40 @@ internal fun ModelEditSheet(original: EnabledModel, protocol: String, providerNa
                 }
                 ThetaTextField(alias, { alias = it }, enabled = editable, isError = !aliasValid, modifier = Modifier.fillMaxWidth(),
                     label = { Text(strings.get(R.string.providers_alias)) })
-                if (protocol != ProviderTemplateProtocol.ANTHROPIC.wire) {
+                if (allowOverrides || useRoute) {
+                    fun selectProtocol(value: String?) {
+                        val next = value ?: providerProtocol
+                        model = model.copy(protocolOverride = value)
+                        if (next != protocol) {
+                            output = model.parameters.maxOutputTokens?.toString().orEmpty()
+                            if (isNativeProtocol(next)) {
+                                val levels = if (generation.levels == levelsDraft(model.reasoningLevels)) model.reasoningLevels
+                                    else parseLevels(generation.levels)
+                                model = model.forProtocolChange(next, levels)
+                                generation = generation.copy(levels = levelsDraft(model.reasoningLevels))
+                            }
+                        }
+                    }
+                    ProviderCheck(strings.get(R.string.model_route_override), useRoute, editable) {
+                        useRoute = it
+                        if (!it) {
+                            selectProtocol(null)
+                            url = ""
+                        }
+                    }
+                    if (useRoute) {
+                        ProviderProtocolChoice(protocol, editable) { selectProtocol(it.takeUnless { p -> p == providerProtocol }) }
+                        ThetaTextField(url, { url = it }, modifier = Modifier.fillMaxWidth(), enabled = editable,
+                            singleLine = true, isError = !routeValid, label = { Text(strings.get(R.string.model_route_url)) },
+                            placeholder = { Text(endpoint) },
+                            supportingText = { Text(strings.get(if (routeValid) R.string.model_route_help else R.string.model_route_invalid)) })
+                        if (needsKey) Text(strings.get(R.string.model_route_key), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                if (chatOnly && model.image) {
+                    Text(strings.get(R.string.model_route_chat_only), style = MaterialTheme.typography.bodySmall)
+                }
+                if (!chatOnly) {
                     ProviderCheck(strings.get(R.string.providers_chat_use), model.chat, editable && (model.image || !model.chat)) { model = model.copy(chat = it) }
                     ProviderCheck(strings.get(R.string.providers_image_use), model.image, editable && (model.chat || !model.image)) { model = model.copy(image = it) }
                 }
@@ -232,7 +277,7 @@ internal fun ModelEditSheet(original: EnabledModel, protocol: String, providerNa
                         )
                     }
                 }
-                ThetaSecondaryButton(modifier = Modifier.fillMaxWidth(), enabled = editable && canProbe && candidate != null, onClick = {
+                ThetaSecondaryButton(modifier = Modifier.fillMaxWidth(), enabled = editable && canProbe && !needsKey && candidate != null, onClick = {
                     val draft = candidate ?: return@ThetaSecondaryButton
                     probing = true; result = null
                     scope.launch {

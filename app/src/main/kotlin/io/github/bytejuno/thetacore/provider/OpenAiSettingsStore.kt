@@ -136,7 +136,8 @@ class OpenAiSettingsStore internal constructor(
         val provider = current.providers.firstOrNull { it.connection.providerId == ref.providerId } ?: return@synchronized
         val liveModel = provider.models.firstOrNull { it.modelId == ref.modelId } ?: return@synchronized
         // Never attach an observation to a concurrently edited endpoint, protocol or model.
-        if (provider.connection.baseUrl != old.connection.baseUrl || provider.connection.protocol != old.connection.protocol ||
+        if (liveModel.endpointFor(provider.connection) != model.endpointFor(old.connection) ||
+            liveModel.protocolFor(provider.connection) != model.protocolFor(old.connection) ||
             liveModel.parameters.reasoningLevel != model.parameters.reasoningLevel || liveModel.reasoningLevels != model.reasoningLevels) return@synchronized
         val updated = ConnectionRecord(provider.connection, provider.models.map {
             if (it.modelId == ref.modelId) it.copy(reasoningLevels = emptyList()) else it
@@ -178,7 +179,7 @@ class OpenAiSettingsStore internal constructor(
     fun updateSettings(settings: OpenAiProviderSettings) = synchronized(lock) {
         val c = readConnections()
         val (p, model) = c.resolve(requireNotNull(c.bindings.activeChatModelRef))
-        checkSavedEndpoint(settings.baseUrl, p.connection.baseUrl)
+        checkSavedEndpoint(settings.baseUrl, model.endpointFor(p.connection))
         val updatedModel = model.copy(modelId = settings.model, parameters = settings.parameters,
             compat = settings.compat, systemPrompt = settings.systemPrompt)
         val updated = ConnectionRecord(p.connection, p.models.map { if (it === model) updatedModel else it }, p.key)
@@ -213,6 +214,7 @@ class OpenAiSettingsStore internal constructor(
                 val prior = saved ?: throw ProviderSettingsException(ProviderSettingsException.Failure.NOT_CONFIGURED)
                 require(!prior.connection.noAuth) { "API key required" }
                 checkSavedEndpoint(connection.baseUrl, prior.connection.baseUrl)
+                checkModelEndpoints(connection, models, prior)
                 prior.key
             }
         }
@@ -283,12 +285,12 @@ class OpenAiSettingsStore internal constructor(
     private fun recordDetectedContextWindow(admitted: ConnectionsRecord, ref: ModelRef, tokens: Int) = synchronized(lock) {
         if (tokens !in MIN_CONTEXT_WINDOW..MAX_CONTEXT_WINDOW) return@synchronized
         val current = readConnections()
-        val (old, _) = admitted.resolve(ref)
+        val (old, model) = admitted.resolve(ref)
         val provider = current.providers.firstOrNull { it.connection.providerId == ref.providerId } ?: return@synchronized
         val liveModel = provider.models.firstOrNull { it.modelId == ref.modelId } ?: return@synchronized
         // Only backfill blank slots; never overwrite an explicit user-configured limit or changed endpoint.
-        if (provider.connection.baseUrl != old.connection.baseUrl ||
-            provider.connection.protocol != old.connection.protocol ||
+        if (liveModel.endpointFor(provider.connection) != model.endpointFor(old.connection) ||
+            liveModel.protocolFor(provider.connection) != model.protocolFor(old.connection) ||
             liveModel.contextWindow != null
         ) return@synchronized
         val updated = ConnectionRecord(provider.connection, provider.models.map {
@@ -375,6 +377,7 @@ class OpenAiSettingsStore internal constructor(
                     ?: throw ProviderSettingsException(ProviderSettingsException.Failure.NOT_CONFIGURED)
                 if (saved.connection.noAuth) throw ProviderSettingsException(ProviderSettingsException.Failure.INVALID_DATA)
                 checkSavedEndpoint(connection.baseUrl, saved.connection.baseUrl)
+                checkModelEndpoints(connection, listOf(model), saved)
                 saved.key
             }
         }
@@ -426,6 +429,13 @@ class OpenAiSettingsStore internal constructor(
         }
         currentCoroutineContext().ensureActive()
         fetch(endpoint.trim(), credentials)
+    }
+
+    private fun checkModelEndpoints(connection: ProviderConnection, models: List<EnabledModel>, saved: ConnectionRecord) {
+        val prior = saved.models.associateBy { it.modelId }
+        if (models.any { it.needsNewKey(connection.baseUrl, prior[it.modelId]) }) {
+            throw ProviderSettingsException(ProviderSettingsException.Failure.ENDPOINT_CHANGED)
+        }
     }
 
     private fun checkSavedEndpoint(endpoint: String, savedEndpoint: String) {

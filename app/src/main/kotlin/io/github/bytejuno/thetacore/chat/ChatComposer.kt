@@ -651,12 +651,12 @@ internal fun ComposerReasoningControl(snapshot: ChatUiSnapshot, actions: ChatUiA
     val activeRef = snapshot.models.catalog.bindings.activeChatModelRef
     val activeProvider = snapshot.models.catalog.providers.firstOrNull { it.connection.providerId == activeRef?.providerId }
     val activeModel = snapshot.models.catalog.availableChatModel()
-    val reasoningChoices = remember(activeProvider?.connection?.protocol, activeModel?.modelId, activeModel?.reasoningLevels, activeModel?.parameters?.reasoningLevel) {
+    val reasoningChoices = remember(activeProvider?.connection?.protocol, activeModel?.protocolOverride, activeModel?.modelId, activeModel?.reasoningLevels, activeModel?.parameters?.reasoningLevel) {
         if (activeProvider == null || activeModel == null) {
             emptyList()
         } else {
             availableReasoningChoices(
-                protocol = activeProvider.connection.protocol,
+                protocol = activeModel.protocolFor(activeProvider.connection),
                 modelId = activeModel.modelId,
                 configured = activeModel.reasoningLevels,
                 currentLevel = activeModel.parameters.reasoningLevel,

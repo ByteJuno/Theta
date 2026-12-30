@@ -54,11 +54,14 @@ data class EnabledModel(
     val contextWindow: Int? = null,
     val extraBodyJson: String? = null,
     val catalogMaxOutputTokens: Int? = null,
+    val protocolOverride: String? = null,
+    val baseUrlOverride: String? = null,
 ) {
     init {
         require(modelId.isNotBlank() && modelId.length <= 256)
         require(alias == null || validProfileDisplayName(alias))
         require(chat || image)
+        require(protocolOverride == null || protocolOverride in modelProtocols)
         require(systemPrompt == null || systemPrompt.length <= MAX_SYSTEM_PROMPT_CHARS)
         require(contextWindow == null || contextWindow in 1_024..10_000_000)
         require(catalogMaxOutputTokens == null || catalogMaxOutputTokens > 0)
@@ -73,6 +76,8 @@ data class EnabledModel(
             ?: throw IllegalArgumentException()
         } catch (_: IllegalArgumentException) { throw IllegalArgumentException("Extra body must be a JSON object") }
     }
+    fun protocolFor(connection: ProviderConnection) = protocolOverride ?: connection.protocol
+    fun endpointFor(connection: ProviderConnection) = baseUrlOverride ?: connection.baseUrl
     val effectiveMaxOutputTokens: Int? get() = parameters.maxOutputTokens ?: catalogMaxOutputTokens
     val label: String get() = alias ?: modelId
 }
@@ -90,8 +95,11 @@ internal class ConnectionRecord(val connection: ProviderConnection, val models: 
         require(connection.protocol != "plugin") { "Plugin providers are not stored as static connections" }
         require(models.size in 1..PROVIDER_MODEL_LIMIT && models.map { it.modelId }.distinct().size == models.size)
         require(if (connection.noAuth) key.isEmpty() else validApiKey(key))
-        require(connection.protocol != "anthropic" || models.none { it.image }) { "Native protocol does not generate images" }
-        models.forEach { rawSettings(it); settings(it) }
+        models.forEach {
+            require(it.routeAllowed(connection.protocol, connection.baseUrl, connection.noAuth)) { "Invalid model endpoint or protocol" }
+            rawSettings(it)
+            settings(it)
+        }
     }
     /** Unmerged model-only settings used for v3 persistence so overrides stay separate from defaults. */
     fun rawSettings(model: EnabledModel) = OpenAiProviderSettings(
@@ -119,21 +127,22 @@ internal class ConnectionRecord(val connection: ProviderConnection, val models: 
             model.parameters
         }
         return OpenAiProviderSettings(
-            model.runtimeProviderId ?: connection.providerId, connection.baseUrl, model.modelId,
+            model.runtimeProviderId ?: connection.providerId, model.endpointFor(connection), model.modelId,
             effectiveParams, model.compat ?: connection.compat, model.systemPrompt, model.reasoningLevels,
             extraBody = effectiveExtra,
         )
     }
     fun snapshot(model: EnabledModel, image: Boolean = false): OpenAiRunSnapshot {
+        val protocol = model.protocolFor(connection)
         val imageSettings = model.legacyImageSettings?.takeIf { image }
         val resolved = if (imageSettings == null) settings(model) else OpenAiProviderSettings(
-            imageSettings.providerId, connection.baseUrl, model.modelId, imageSettings.parameters,
+            imageSettings.providerId, model.endpointFor(connection), model.modelId, imageSettings.parameters,
             imageSettings.compat, imageSettings.systemPrompt, imageSettings.reasoningLevels, imageSettings.extraBody)
-        val effective = if (connection.protocol in setOf("openai-chat", "openai-responses")) resolved else OpenAiProviderSettings(
+        val effective = if (protocol in setOf("openai-chat", "openai-responses")) resolved else OpenAiProviderSettings(
             resolved.providerId, resolved.baseUrl, resolved.model, resolved.parameters, systemPrompt = resolved.systemPrompt,
             reasoningLevels = resolved.reasoningLevels, extraBody = resolved.extraBody)
         return OpenAiRunSnapshot(effective,
-        if (connection.noAuth) NoAuthCredentials else ApiKeyCredentials(key), protocol = connection.protocol,
+        if (connection.noAuth) NoAuthCredentials else ApiKeyCredentials(key), protocol = protocol,
             customHeaders = validateCustomHeaders(connection.customHeaders),
             anthropicVersion = validateAnthropicVersion(connection.anthropicVersion),
             contextWindowTokens = (model.contextWindow ?: inferKnownContextWindow(model.modelId))?.toLong(),
@@ -196,6 +205,8 @@ internal object ProviderConnectionsCodec {
                 putJsonArray("models") { p.models.forEach { m -> addJsonObject {
                     put("id", m.modelId); m.alias?.let { put("alias", it) }
                     m.contextWindow?.let { put("contextWindow", it) }
+                    m.protocolOverride?.let { put("protocolOverride", it) }
+                    m.baseUrlOverride?.let { put("baseUrlOverride", it) }
                     m.catalogMaxOutputTokens?.let { put("catalogMaxOutputTokens", it) }
                     m.extraBodyJson?.let { put("extraBody", it) }
                     put("chat", m.chat); put("image", m.image); put("overrideCompat", m.compat != null)
@@ -246,7 +257,9 @@ internal object ProviderConnectionsCodec {
                     m["legacyImage"]?.jsonObject?.let { ProviderSettingsCodec.decodeSettings(it, m["imageSystem"]?.jsonPrimitive?.content) },
                     settings.reasoningLevels, contextWindow = m["contextWindow"]?.jsonPrimitive?.int,
                     extraBodyJson = m["extraBody"]?.jsonPrimitive?.also { require(it.isString) }?.content,
-                    catalogMaxOutputTokens = m["catalogMaxOutputTokens"]?.jsonPrimitive?.int)
+                    catalogMaxOutputTokens = m["catalogMaxOutputTokens"]?.jsonPrimitive?.int,
+                    protocolOverride = m["protocolOverride"]?.jsonPrimitive?.also { require(it.isString) }?.content,
+                    baseUrlOverride = m["baseUrlOverride"]?.jsonPrimitive?.also { require(it.isString) }?.content)
             }
             if (c.noAuth) require(p["key"] == null || p["key"]?.jsonPrimitive?.content == "")
             ConnectionRecord(c, models, if (c.noAuth) "" else p.getValue("key").jsonPrimitive.content)
