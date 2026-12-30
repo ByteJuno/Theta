@@ -1,0 +1,4 @@
+<resources>
+    <string name="fork_selected_only">Show selected only</string>
+    <string name="fork_show_history">Show all turns</string>
+</resources>
