@@ -58,7 +58,11 @@
     <string name="focus_filter">Filter by topic</string>
     <string name="focus_today">Used today · %1$d of %2$d</string>
     <string name="focus_timestamp">%1$s · %2$s</string>
-    <string name="focus_manage_topics">Remove a topic</string>
+    <string name="focus_manage_topics">Topics</string>
+    <string name="focus_topic_history">Topic history</string>
+    <string name="focus_topic_empty">No briefings or research notes yet.</string>
+    <string name="focus_note_expand">Read note</string>
+    <string name="focus_note_collapse">Collapse note</string>
     <string name="focus_reduced">%1$s · Ignored twice. Automatic updates pause until you mention this topic in a new chat message. You can still check manually.</string>
     <string name="focus_topic_note_count">Briefings %1$d · Notes %2$d</string>
     <string name="focus_remove_topic">Remove topic</string>

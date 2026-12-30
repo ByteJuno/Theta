@@ -169,6 +169,18 @@ internal fun BriefBook.topicRemoval(title: String): BriefTopicRemoval? {
         pausesUpdates = policy.enabled && topics.isNotEmpty() && topics.size == policy.topics.size)
 }
 
+internal sealed class TopicEntry(val time: Long, val key: String) {
+    class Automatic(val brief: Brief) : TopicEntry(brief.time, "brief-" + brief.id)
+    class Research(val note: ResearchNote) : TopicEntry(note.time, "note-" + note.slug) {
+        fun partKey(index: Int) = "part-" + note.slug + "-" + index
+    }
+}
+
+// Settings history includes archived and ignored records. Never use it for chat references or the home card.
+internal fun BriefBook.topicHistory(topic: BriefTopicRemoval): List<TopicEntry> =
+    (notes.filter { it.id in topic.briefingIds }.map { TopicEntry.Automatic(it) } +
+        topic.research.map { TopicEntry.Research(it) }).sortedByDescending { it.time }
+
 internal data class BriefForgetPlan(
     val query: String,
     val includePreferences: Boolean,

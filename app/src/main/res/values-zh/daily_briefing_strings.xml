@@ -58,7 +58,11 @@
     <string name="focus_filter">按主题筛选</string>
     <string name="focus_today">今日已用 %1$d / %2$d 份</string>
     <string name="focus_timestamp">%1$s · %2$s</string>
-    <string name="focus_manage_topics">移除主题</string>
+    <string name="focus_manage_topics">按主题查看</string>
+    <string name="focus_topic_history">主题记录</string>
+    <string name="focus_topic_empty">这个主题还没有简报或研究笔记。</string>
+    <string name="focus_note_expand">查看笔记</string>
+    <string name="focus_note_collapse">收起笔记</string>
     <string name="focus_reduced">%1$s · 已连续忽略两次。自动检查会跳过此主题，直到你在聊天中再次提起。也可手动检查。</string>
     <string name="focus_topic_note_count">简报 %1$d 份 · 笔记 %2$d 篇</string>
     <string name="focus_remove_topic">移除主题</string>
