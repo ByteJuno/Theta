@@ -182,7 +182,7 @@ internal class SkillSourceImporter(
     }
 
     // Chat selections stay within the user-selected directory and immutable commit.
-    suspend fun fetchSelectedSkill(choice: GitHubSkillChoice): ImportedSkillPreview = withContext(Dispatchers.IO) {
+    suspend fun fetchSelectedSkill(choice: GitHubSkillChoice, version: Long = 1L): ImportedSkillPreview = withContext(Dispatchers.IO) {
         val remote = "${githubRawBase.trimEnd('/')}/${choice.relativeUrl}"
         val documents = selectedSkillDocuments(choice, ::fetchSkillTreeJson)
         val text = dataUtf8(downloadBounded(remote, 96 * 1024, redirects = false))
@@ -190,11 +190,8 @@ internal class SkillSourceImporter(
             dataUtf8(downloadBounded(remote.substringBeforeLast('/') + "/$path", 96 * 1024, redirects = false))
         }
         val folder = choice.label.substringAfterLast('/')
-        val identity = java.security.MessageDigest.getInstance("SHA-256")
-            .digest(choice.label.toByteArray()).take(16).joinToString("") { "%02x".format(it) }
-        val pluginId = SkillDataZipBuilder.normalizePluginId("skill.github", "selected_$identity")
         val markdown = SkillDataZipBuilder.ensureFrontmatterFromMarkdown(text, folder)
-        packageBundles(pluginId, folder, 1L, choice.label + " @ " + choice.commit,
+        packageBundles(choice.pluginId, folder, version, choice.label + " @ " + choice.commit,
             listOf(SkillBundleEntry(folder, markdown, extras)), includeReview = true)
     }
 
