@@ -442,7 +442,11 @@ internal class ChatSessionOwner(
             if (history?.sessionId != session || current.sessionId != session || session in activeRuns ||
                 current.lessonTarget() != expected) return@withLock false
             val metadata = requireNotNull(tools?.sessionStore).sessionMetadata
-            if (metadata.groupForSession(session) != expected) return@withLock false
+            if (metadata.groupForSession(session) != expected) {
+                // Publish the actual destination for review, never retry the rejected append.
+                sessions.reload()
+                return@withLock false
+            }
             val saved = metadata.updateProject(expected, updated, expected.workingDirectory)
             sessions.reload()
             saved

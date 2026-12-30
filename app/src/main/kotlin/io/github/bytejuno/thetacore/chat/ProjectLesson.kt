@@ -7,6 +7,10 @@ import io.github.bytejuno.thetacore.agent.ledger.normalizedProjectInstructions
 internal const val LESSON_LIMIT = 500
 internal typealias SaveLesson = suspend (String, SessionGroup, String) -> Boolean
 
+// A refreshed snapshot may change settings, but never the destination of an open draft.
+internal fun SessionGroup.sameLessonProject(other: SessionGroup): Boolean =
+    id == other.id && createdAt == other.createdAt
+
 internal fun lessonLength(raw: String): Int {
     val text = raw.replace("\r\n", "\n").trim()
     return text.codePointCount(0, text.length)

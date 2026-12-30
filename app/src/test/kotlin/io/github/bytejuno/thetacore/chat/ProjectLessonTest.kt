@@ -61,6 +61,89 @@ class ProjectLessonTest {
         } finally { controller.pause().stop().destroy() }
     }
 
+    @Test fun rejectedSaveNeedsANewSnapshotThenExplicitReviewAndSave() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val target = mutableStateOf(group)
+            val attempts = mutableListOf<Pair<SessionGroup, String>>()
+            val open = mutableStateOf(true)
+            controller.get().setContent { ThetaTheme {
+                if (open.value) ProjectLessonSheet("s", target.value, "原文", { session, expected, note ->
+                    assertEquals("s", session)
+                    attempts.add(expected to note)
+                    attempts.size > 1
+                }) { open.value = false }
+            } }
+            val save = rule.onNodeWithText("追加到项目指令")
+            val review = rule.onNodeWithText("按「示例」的最新指令重新核对草稿")
+            val editor = rule.onNode(hasSetTextAction())
+            editor.performTextReplacement("手动摘录")
+            save.performClick()
+            save.assertIsNotEnabled()
+            review.assertDoesNotExist()
+            editor.performTextReplacement("新草稿")
+            save.assertIsNotEnabled()
+            val latest = group.copy(instructions = "其他指令")
+            rule.runOnIdle { target.value = latest }
+            save.assertIsNotEnabled()
+            review.performScrollTo().performClick()
+            editor.assertTextContains("新草稿")
+            rule.runOnIdle { assertEquals(listOf(group to "手动摘录"), attempts) }
+            save.assertIsEnabled().performClick()
+            rule.runOnIdle {
+                assertEquals(listOf(group to "手动摘录", latest to "新草稿"), attempts)
+                assertFalse(open.value)
+            }
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun reviewRevalidatesExcerptWithoutReplacingItEvenWhenFull() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val target = mutableStateOf(group.copy(instructions = "x".repeat(3995)))
+            controller.get().setContent { ThetaTheme {
+                ProjectLessonSheet("s", target.value, "超过三字", { _, _, _ -> fail("automatic save"); false }) {}
+            } }
+            val editor = rule.onNode(hasSetTextAction())
+            val save = rule.onNodeWithText("追加到项目指令")
+            editor.performScrollTo().performTextReplacement("新草稿")
+            fun review(instructions: String) {
+                rule.runOnIdle { target.value = group.copy(instructions = instructions) }
+                save.assertIsNotEnabled()
+                rule.onNodeWithText("按「示例」的最新指令重新核对草稿").performScrollTo().performClick()
+                rule.onNodeWithText("新草稿").assertExists()
+            }
+            review("新草稿")
+            rule.onNodeWithText("3 / 500").assertExists()
+            save.assertIsNotEnabled()
+            review("x".repeat(3996))
+            rule.onNodeWithText("3 / 2").assertExists()
+            save.assertIsNotEnabled()
+            review("x".repeat(4000))
+            rule.onNodeWithText("3 / 0").assertExists()
+            save.assertIsNotEnabled()
+            review("其他指令")
+            save.assertIsEnabled()
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun changingSessionOrProjectCannotRetargetAnOpenDraft() {
+        assertFalse(group.sameLessonProject(group.copy(createdAt = 1L)))
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val session = mutableStateOf("s")
+            val target = mutableStateOf(group)
+            controller.get().setContent { ThetaTheme {
+                ProjectLessonSheet(session.value, target.value, "原文", { _, _, _ -> fail("automatic save"); false }) {}
+            } }
+            rule.onNode(hasSetTextAction()).performTextReplacement("私密草稿")
+            rule.runOnIdle { target.value = group.copy(id = "other") }
+            rule.onNodeWithText("追加到项目指令").assertDoesNotExist()
+            rule.runOnIdle { session.value = "other"; target.value = group }
+            rule.onNodeWithText("追加到项目指令").assertDoesNotExist()
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun longReplyRequiresAnExplicitExcerptAndSave() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {
