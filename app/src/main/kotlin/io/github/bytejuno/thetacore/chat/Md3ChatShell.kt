@@ -36,7 +36,7 @@ internal fun Md3ChatShell(
             .semantics { contentDescription = strings.get(R.string.chat_shell_md3) }) {
             ChatWindowLayout(horizontalPadding = false) { compact ->
                 Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    Column(Modifier.fillMaxWidth().statusBarsPadding()) {
+                    Column(Modifier.fillMaxWidth().chatHeaderInsets()) {
                         Md3ChatTopBar(snapshot, actions, openDrawer, openModel, sidebarDockedOpen = sidebarDockedOpen)
                     }
                 }
@@ -72,7 +72,7 @@ private fun Md3ChatTopBar(
     val model = snapshot.models.catalog.availableChatModel()
     val modelLabel = model?.label ?: strings.get(if (snapshot.models.loading) R.string.chat_models_loading else R.string.chat_profile_unconfigured)
     val roleTitle = chatTopBarRoleTitle(snapshot, strings.get(R.string.app_name))
-    Row(Modifier.fillMaxWidth().heightIn(min = ChatBarHeight).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.chatHeaderRow().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Box {
             FilledTonalIconButton(onClick = openDrawer) {
                 Icon(

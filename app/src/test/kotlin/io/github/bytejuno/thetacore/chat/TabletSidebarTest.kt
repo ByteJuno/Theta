@@ -2,10 +2,13 @@ package io.github.bytejuno.thetacore.chat
 
 import android.app.Application
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -113,15 +116,29 @@ class TabletSidebarTest {
     @Test @Config(qualifiers = "en-w1100dp-h700dp-mdpi")
     fun inspectorAndSessionsCanStayOpenTogether() = exerciseInspector(UiStyle.MATERIAL3, both = true)
 
-    private fun exerciseInspector(style: UiStyle, both: Boolean) = withActivity(style) { activity, view ->
+    @Test @Config(qualifiers = "en-w1100dp-h850dp-mdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun largeTextKeepsAllThreeHeadersAligned() = exerciseInspector(UiStyle.HYPER, both = true, fontScale = 1.6f)
+
+    private fun exerciseInspector(style: UiStyle, both: Boolean, fontScale: Float? = null) = withActivity(style) { activity, view ->
         var current by mutableStateOf(sampleSnapshot())
-        view.setContent { ThetaTheme { DefaultChatSurface(current, actions()) } }
+        view.setContent {
+            val density = LocalDensity.current
+            val scaled = if (fontScale != null) Density(density.density, fontScale) else density
+            CompositionLocalProvider(LocalDensity provides scaled) {
+                ThetaTheme { DefaultChatSurface(current, actions()) }
+            }
+        }
         val details = activity.getString(R.string.inspector_title)
         val collapse = activity.getString(R.string.chat_collapse_drawer)
         val menu = activity.getString(R.string.chat_open_drawer)
         rule.onNodeWithContentDescription(collapse).assertIsDisplayed()
+        fun center(label: String) = rule.onNodeWithContentDescription(label).fetchSemanticsNode().boundsInRoot.center.y
+        val toolbar = center(collapse)
+        assertEquals("Left pane header", toolbar, center(activity.getString(R.string.chat_drawer_new_chat)), 1f)
         rule.onNodeWithContentDescription(details).performClick()
         rule.onNodeWithText(details).assertIsDisplayed()
+        assertEquals("Right pane header", toolbar, center(activity.getString(R.string.chat_close)), 1f)
         rule.onNode(isDialog()).assertDoesNotExist()
         rule.onNodeWithContentDescription(if (both) collapse else menu).assertIsDisplayed()
         rule.onAllNodes(hasSetTextAction()).assertCountEquals(2)
@@ -184,6 +201,24 @@ class TabletSidebarTest {
         rule.waitForIdle()
         rule.onNodeWithText("Alpha Session").assertIsDisplayed()
         rule.onNodeWithContentDescription(collapseCd).assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = "en-w400dp-h800dp-mdpi")
+    fun phoneHeadersKeepTheSameCenterWhenSliding() = withActivity(UiStyle.HYPER) { activity, view ->
+        var token by mutableStateOf(0)
+        val snapshot = sampleSnapshot()
+        view.setContent { ThetaTheme { DefaultChatSurface(snapshot, actions(), drawerDismissToken = token) } }
+        fun icon(id: Int) = rule.onNodeWithContentDescription(activity.getString(id))
+        fun center(id: Int) = icon(id).assertIsDisplayed().fetchSemanticsNode().boundsInRoot.center.y
+        val y = center(R.string.chat_open_drawer)
+        icon(R.string.chat_open_drawer).performClick()
+        rule.mainClock.advanceTimeBy(1000)
+        assertEquals(y, center(R.string.chat_drawer_new_chat), 1f)
+        rule.runOnIdle { token++ }
+        rule.waitForIdle()
+        icon(R.string.inspector_title).performClick()
+        rule.mainClock.advanceTimeBy(1000)
+        assertEquals(y, center(R.string.chat_close), 1f)
     }
 
     @Test @Config(qualifiers = "en-w400dp-h800dp-mdpi")

@@ -2,19 +2,49 @@ package io.github.bytejuno.thetacore.chat
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.focusGroup
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.focus.onFocusChanged
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.uiStrings
 
 // Use the space remaining after IME/insets, not orientation: split windows need this too.
 internal fun compactChatWindow(availableHeightDp: Float, fontScale: Float): Boolean =
     availableHeightDp < 480f * fontScale.coerceAtLeast(1f)
 
-internal val ChatBarHeight = 60.dp
-internal val ChatDrawerHeaderHeight = 72.dp
+// The sliding and docked panes share a centerline, even when only one has a two-line title.
+@Composable
+internal fun Modifier.chatHeaderRow(): Modifier {
+    val type = MaterialTheme.typography
+    val measurer = rememberTextMeasurer()
+    val sample = uiStrings().get(R.string.app_name)
+    val density = LocalDensity.current
+    // Font metrics can exceed the nominal lineHeight. Use the same two-line budget in every
+    // pane, rounding each line and padding separately just as Row and Column do.
+    val height = remember(type, density, measurer, sample) {
+        with(density) {
+            fun line(style: TextStyle) = measurer.measure(sample, style, maxLines = 1).size.height
+            val inspector = line(type.titleMedium) + line(type.bodySmall)
+            val model = line(type.titleSmall.copy(fontWeight = FontWeight.SemiBold)) + 1.dp.roundToPx() +
+                maxOf(12.dp.roundToPx(), line(type.labelSmall.copy(fontSize = 11.sp))) + 2 * 6.dp.roundToPx()
+            maxOf(60.dp, maxOf(inspector, model).toDp() + 2.dp)
+        }
+    }
+    return fillMaxWidth().heightIn(min = height)
+}
+
+@Composable
+internal fun Modifier.chatHeaderInsets(): Modifier = windowInsetsPadding(
+    WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+
 internal val ChatReadingInset = 16.dp
 internal val ChatComposerInset = 12.dp
 internal val ChatChromeGap = 6.dp

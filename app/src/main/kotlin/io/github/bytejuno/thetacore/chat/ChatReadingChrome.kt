@@ -111,8 +111,7 @@ internal fun MiuixChatTopBar(
     val roleTitle = chatTopBarRoleTitle(snapshot, strings.get(R.string.app_name))
     Row(
         modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = ChatBarHeight)
+            .chatHeaderRow()
             .padding(horizontal = GlassTopAppBarDefaults.HorizontalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
