@@ -37,10 +37,10 @@ internal fun PluginDataCatalog.previousSkill(selected: SelectedPluginData): Prev
 
 /** One immutable comparison. Only the exact archive from this preview may be installed. */
 internal class GitHubSkillReview(
-    val choice: GitHubSkillChoice,
+    override val choice: GitHubSkillChoice,
     val previous: PreviousSkill?,
     val preview: ImportedSkillPreview,
-) {
+) : SkillInstallReview {
     val digest: String = MessageDigest.getInstance("SHA-256").digest(preview.zipBytes)
         .joinToString("") { "%02x".format(it) }
     val documents: Map<String, String>
@@ -67,10 +67,11 @@ internal class GitHubSkillReview(
         if (origin == choice && changes.isNotEmpty()) throw SkillUpdateConflict()
     }
 
-    fun checkTarget(stage: StagedPluginData, current: PluginDataState?) {
+    override fun checkTarget(stage: StagedPluginData, current: PluginDataState?): SelectedPluginData? {
         val installed = current?.takeIf { it.version > 0 }
         if (installed != previous?.selection?.state || unchanged || stage.sha256 != digest ||
             stage.manifest.id != choice.pluginId || stage.manifest.versionCode != preview.versionCode
         ) throw SkillUpdateConflict()
+        return previous?.selection
     }
 }

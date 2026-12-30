@@ -12,6 +12,12 @@ internal data class SelectedPluginData(val manifest: PluginDataManifest, val sta
 }
 internal data class PluginDataContent(val paths: List<String>, val text: String?)
 
+/** The host checks the comparison. Storage reopens the selected archive before publishing. */
+internal interface SkillInstallReview {
+    val choice: GitHubSkillChoice
+    fun checkTarget(stage: StagedPluginData, current: PluginDataState?): SelectedPluginData?
+}
+
 /** Filesystem-only lifecycle, called on IO under PluginManager's single-process operation mutex. */
 internal class PluginDataCatalog(
     filesDir: File,
@@ -44,7 +50,7 @@ internal class PluginDataCatalog(
         stage: StagedPluginData,
         digest: String,
         acknowledged: Boolean,
-        review: GitHubSkillReview? = null,
+        review: SkillInstallReview? = null,
     ): SelectedPluginData {
         val id = stage.manifest.id
         // Always consume a rejected stage too; callers must not clean a stage while install owns it.
@@ -53,11 +59,7 @@ internal class PluginDataCatalog(
             requireNoCodeOwnership(files, id)
             states.read(id).also { dataRequire(it?.pendingDelete != true, "Data deletion pending") }
                 .also { current ->
-                    if (review != null) {
-                        review.checkTarget(stage, current)
-                        // Re-validate the old archive as well as the selection just before publication.
-                        review.previous?.let { readEntries(it.selection) { false } }
-                    }
+                    review?.checkTarget(stage, current)?.let { readEntries(it) { false } }
                     states.claim(id)
                 }
         } catch (e: Exception) {

@@ -53,6 +53,17 @@ class GitHubSkillReviewTest {
         assertEquals(v2, cold.restore { fail(it) }.single())
     }
 
+    @Test fun persistedIdentityMatchesTheImporterForRootAndNestedSkills() {
+        for (choice in listOf(first, first.copy(path = ""), first.copy(path = "tools/.curated/code-helper"))) {
+            val key = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(choice.label.toByteArray()).take(16).joinToString("") { "%02x".format(it) }
+            assertEquals(SkillDataZipBuilder.normalizePluginId("skill.github", "selected_$key"), choice.pluginId)
+        }
+        assertThrows(IllegalArgumentException::class.java) { first.copy(path = "tools/../demo") }
+        assertThrows(IllegalArgumentException::class.java) { first.copy(repository = "../demo") }
+        assertThrows(IllegalArgumentException::class.java) { first.copy(commit = "HEAD") }
+    }
+
     @Test fun legacyAndNonChatInstallationsCannotBeClaimedByMatchingId() {
         val staged = catalog.stage(preview(1).zipBytes.inputStream())
         val legacy = catalog.install(staged, staged.sha256, true)

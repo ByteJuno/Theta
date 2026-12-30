@@ -6,6 +6,29 @@ import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.util.Properties
 
+private val gitName = Regex("[a-zA-Z0-9_.-]{1,100}")
+internal val skillCommitId = Regex("[a-f0-9]{40}")
+private fun validPart(part: String) = part != "." && part != ".." && gitName.matches(part)
+internal fun validSkillPath(path: String) = path.isEmpty() || path.length <= 350 && path.split('/').all(::validPart)
+internal fun validSkillRepository(repository: String) =
+    repository.split('/').let { it.size == 2 && it.all(::validPart) }
+
+/** A persisted chat skill origin. Also used by the standalone storage fixture, without the importer or SDK. */
+internal data class GitHubSkillChoice(val repository: String, val commit: String, val path: String) {
+    init {
+        require(skillCommitId.matches(commit))
+        require(validSkillRepository(repository) && validSkillPath(path))
+    }
+
+    val label: String get() = listOf(repository, path).filter { it.isNotEmpty() }.joinToString("/")
+    val pluginId: String get() {
+        val identity = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(label.toByteArray()).take(16).joinToString("") { "%02x".format(it) }
+        return "skill.github.selected_$identity".also(::checkId)
+    }
+    val relativeUrl: String get() = listOf(repository, commit, path, "SKILL.md").filter { it.isNotEmpty() }.joinToString("/")
+}
+
 /** Separate from code lifecycle/trust/private data. The directory itself reserves the ID forever. */
 internal data class PluginDataState(
     val version: Long = 0,
