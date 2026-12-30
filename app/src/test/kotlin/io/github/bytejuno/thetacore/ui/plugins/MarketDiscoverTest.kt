@@ -38,6 +38,61 @@ class MarketDiscoverTest {
     private val source = MarketSource.parse("https://example.org/index.json", Base64.getEncoder().encodeToString(fixture.key.public.encoded))!!
     private fun fixtureIndex(revoked: Boolean = false) = fixture.verified(fixture.json(expires = Long.MAX_VALUE, revoked = revoked)).index
 
+    private fun gatewayIndex(type: String = "code", id: String = MarketFocus.MAGPIE.pluginId) =
+        fixture.verified(fixture.json(type = type, expires = Long.MAX_VALUE)
+            .replace("test.market", id).replace("Test", "Magpie AI Gateway")).index
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "zh-w360dp-h640dp-mdpi")
+    fun focusedDiscoveryRequiresExplicitSelectionAndReturnsToOrdinarySearch() {
+        var focus by mutableStateOf<MarketFocus?>(MarketFocus.MAGPIE)
+        val gateway = gatewayIndex()
+        val stages = mutableListOf<Pair<String, Long>>()
+        render(content = {
+            MarketDiscoverContent(source, true, gateway, false, null, emptyList(), emptyList(), {},
+                false, false, null, { id, version -> stages.add(id to version) }, {}, {}, {},
+                focus = focus, clearFocus = { focus = null })
+        }) { activity ->
+            rule.onNodeWithText("Magpie AI Gateway").performScrollTo().assertIsDisplayed()
+            rule.onNode(hasSetTextAction()).assertDoesNotExist()
+            assertTrue(stages.isEmpty())
+            screenshot("zh-magpie-discover.png")
+            rule.onNodeWithText(activity.getString(R.string.install)).performScrollTo().assertIsEnabled().performClick()
+            assertEquals(listOf("io.github.bytejuno.theta.plugin.magpie" to 1L), stages)
+            rule.onNodeWithText(activity.getString(R.string.market_show_all)).performScrollTo().performClick()
+            rule.onNode(hasSetTextAction()).performTextInput("unrelated")
+            rule.onNodeWithText(activity.getString(R.string.market_no_matches)).assertExists()
+        }
+    }
+
+    @Test fun focusedDiscoveryIgnoresSimilarIdsAndNonCodeEntries() {
+        val other = gatewayIndex(id = MarketFocus.MAGPIE.pluginId + ".other")
+        val data = gatewayIndex(type = "data")
+        var index by mutableStateOf(other)
+        render(content = {
+            MarketDiscoverContent(source, true, index, false, null, emptyList(), emptyList(), {},
+                false, false, null, { _, _ -> error("unexpected selection") }, {}, {}, {}, focus = MarketFocus.MAGPIE)
+        }) { activity ->
+            for (candidate in listOf(other, data)) {
+                rule.runOnIdle { index = candidate }
+                rule.onNodeWithText(activity.getString(R.string.market_no_matches)).assertExists()
+                rule.onNodeWithText(activity.getString(R.string.install)).assertDoesNotExist()
+            }
+        }
+    }
+
+    @Test fun focusedCachedListingCannotStartAnInstall() {
+        val cached = gatewayIndex()
+        render(content = {
+            MarketDiscoverContent(source, true, null, false, null, emptyList(), emptyList(), {},
+                false, false, null, { _, _ -> error("cache cannot install") }, {}, {}, {},
+                cachedIndex = cached, focus = MarketFocus.MAGPIE)
+        }) { activity ->
+            rule.onNodeWithText("Magpie AI Gateway").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.install)).assertExists().assertIsNotEnabled()
+        }
+    }
+
     @Test fun scriptFilterOffersInstallAndInstalledZipOffersUpdate() {
         val index = fixture.verified(fixture.json(type = "script", expires = Long.MAX_VALUE)).index
         var installed by mutableStateOf(false)

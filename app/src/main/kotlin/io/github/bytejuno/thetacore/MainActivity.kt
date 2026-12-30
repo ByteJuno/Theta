@@ -176,7 +176,14 @@ private fun ThetaCoreApp(
     var pluginsInitialFilter by androidx.compose.runtime.saveable.rememberSaveable {
         mutableStateOf(io.github.bytejuno.thetacore.ui.plugins.PluginFilter.ALL)
     }
-    LaunchedEffect(incoming) { if (incoming != null) showPlugins = true }
+    // Each explicit discovery visit starts with a fresh filter, even after a saved plugin detail page.
+    var magpieVisit by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(incoming) {
+        if (incoming != null) {
+            magpieVisit = null
+            showPlugins = true
+        }
+    }
     val strings = uiStrings()
     val context = LocalContext.current
     val application = context.applicationContext as ThetaApplication
@@ -433,11 +440,18 @@ private fun ThetaCoreApp(
                                         else onWakeupConsumed()
                                     },
                                     onPlugins = {
+                                        magpieVisit = null
                                         pluginsInitialFilter = io.github.bytejuno.thetacore.ui.plugins.PluginFilter.ALL
                                         showPlugins = true
                                     },
                                     onPluginsData = {
+                                        magpieVisit = null
                                         pluginsInitialFilter = io.github.bytejuno.thetacore.ui.plugins.PluginFilter.DATA
+                                        showPlugins = true
+                                    },
+                                    onDiscoverMagpie = {
+                                        pluginsInitialFilter = io.github.bytejuno.thetacore.ui.plugins.PluginFilter.ALL
+                                        magpieVisit = java.util.UUID.randomUUID().toString()
                                         showPlugins = true
                                     },
                                     onOpenExternalSession = { group, sessionId ->
@@ -455,7 +469,7 @@ private fun ThetaCoreApp(
                                     },
                                 )
                             }
-                        } else {
+                        } else androidx.compose.runtime.key(magpieVisit) {
                             io.github.bytejuno.thetacore.ui.plugins.PluginsScreen(
                                 manager = manager, onMarketStage = { id, version -> stage { manager.market.stage(id, version, it) } },
                                 plugins = manager.plugins,
@@ -466,6 +480,8 @@ private fun ThetaCoreApp(
                                 resumeRequested = resumeRequested,
                                 onBack = { showPlugins = false },
                                 initialFilter = pluginsInitialFilter,
+                                initialFocus = if (magpieVisit != null && !recovery && incoming == null)
+                                    io.github.bytejuno.thetacore.ui.plugins.MarketFocus.MAGPIE else null,
                                 onResume = {
                                     if (crashRecovery.requestResumeNextColdStart()) resumeRequested = true
                                     else error = uiText(R.string.recovery_save_failed)
