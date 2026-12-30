@@ -65,7 +65,14 @@ internal fun BuiltinSubagents.manage(session: String, action: String, id: String
     if (action == "list") return ToolResult(text = "Active and recent batches", effect = ToolEffect.NONE,
         structured = buildJsonObject { putJsonArray("batches") {
             available.forEach { (key, rows) -> add(buildJsonObject {
-                put("batch_id", key); put("tasks", rows.size); put("active", rows.count { it.active })
+                val active = rows.count { it.active }
+                val completed = rows.count { it.stage == TaskStage.COMPLETED }
+                put("batch_id", key); put("tasks", rows.size); put("active", active)
+                put("completed", completed)
+                // Report only numbers: the parent can request details for one task at a time.
+                if (active + completed < rows.size) putJsonArray("issueTasks") {
+                    rows.forEachIndexed { index, row -> if (row.problem) add(index + 1) }
+                }
             }) }
         } })
     val call = requireNotNull(id) { "batch_id is required" }

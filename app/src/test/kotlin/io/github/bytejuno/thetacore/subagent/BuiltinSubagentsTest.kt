@@ -36,6 +36,46 @@ class BuiltinSubagentsTest {
     private val policy = SubagentPreferences(model = secondary, reasoning = "medium", parallel = 2, steps = 8)
     private fun runtime() = BuiltinSubagents(policy, {}) { sampleCatalog }
 
+    @Test fun batchListSeparatesActiveSuccessAndIssuesWithoutDisclosingText() = runBlocking<Unit> {
+        withTimeout(5000) {
+            val runtime = runtime()
+            val release = CompletableDeferred<Unit>()
+            fun batches(session: String) = requireNotNull(runtime.manage(session, "list", null, null).structured)
+                .jsonObject.getValue("batches").jsonArray
+            val batch = async {
+                runtime.runResumable("mixed", "home", List(6) { subagentTask("secret prompt $it") }, List(6) { null },
+                    dependencies = List(6) { if (it == 5) listOf(2) else emptyList() }) { _, _ ->
+                    when (taskIndex) {
+                        0 -> { release.await(); result("secret answer") }
+                        1 -> subagentRunResult("private", "run", SubagentStatus.PAUSED, "", "secret reason")
+                        2 -> subagentRunResult("private", "run", SubagentStatus.CANCELLED, "")
+                        3 -> subagentRunResult("private", "run", SubagentStatus.FAILED, "")
+                        4 -> result("secret answer")
+                        else -> error("Blocked child must not run")
+                    }
+                }
+            }
+            runtime.observe("home", "mixed").first { rows -> rows.size == 6 && rows.first().active && rows.drop(1).none { it.active } }
+            val live = batches("home").single().jsonObject
+            assertEquals(1, live.getValue("active").jsonPrimitive.int)
+            assertEquals(1, live.getValue("completed").jsonPrimitive.int)
+            assertEquals(listOf(2, 3, 4, 6), live.getValue("issueTasks").jsonArray.map { it.jsonPrimitive.int })
+            assertTrue(batches("other").isEmpty())
+            release.complete(Unit)
+            batch.await()
+            val done = batches("home").single().jsonObject
+            assertEquals(0, done.getValue("active").jsonPrimitive.int)
+            assertEquals(2, done.getValue("completed").jsonPrimitive.int)
+            assertEquals(live["issueTasks"], done["issueTasks"])
+            assertEquals(setOf("batch_id", "tasks", "active", "completed", "issueTasks"), done.keys)
+            assertFalse(done.toString().contains("secret"))
+            runtime.run("ok", "other", listOf(task)) { result("secret answer") }
+            val ok = batches("other").single().jsonObject
+            assertEquals(1, ok.getValue("completed").jsonPrimitive.int)
+            assertFalse("issueTasks" in ok)
+        }
+    }
+
     @Test fun managementFlagsIncompletePreviewsWithoutSplittingEmojiOrLeakingSiblingOutput() = runBlocking<Unit> {
         val runtime = runtime()
         val prefix = "a".repeat(4095)
