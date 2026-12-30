@@ -48,6 +48,51 @@ class PersonalSearchTest {
         assertFalse(invoke("""{"source":"qq_chat_images","query":"abc"}""").isError)
     }
 
+    @Test fun noKeywordRequiresExplicitModeAndBothBoundsWithinOneWeek() {
+        val range = """"start_time":"2026-12-01T00:00Z","end_time":"2026-12-08T00:00Z""""
+        val requests = listOf(
+            """{"source":"downloads",$range}""",
+            """{"source":"calls","time_only":true}""",
+            """{"source":"calls","time_only":"true",$range}""",
+            """{"source":"calls","time_only":false,$range}""",
+            """{"source":"calls","time_only":true,"query":"x",$range}""",
+            """{"source":"calls","time_only":true,"query":"",$range}""",
+            """{"source":"contacts","time_only":true,$range}""",
+            """{"source":"calls","time_only":true,"start_time":"2026-12-01T00:00Z"}""",
+            """{"source":"calls","time_only":true,"end_time":"2026-12-01T00:00Z"}""",
+            """{"source":"files","time_only":true,"start_time":"2026-12-01T00:00Z","end_time":"2026-12-08T00:00:00.001Z"}""",
+        )
+        for (request in requests) assertTrue(request, invoke(request).isError)
+        val valid = """{"source":"calls","time_only":true,$range}"""
+        assertTrue(invoke(valid, background = true).isError)
+        open = false
+        assertTrue(invoke(valid).isError)
+        assertEquals(0, reads)
+    }
+
+    @Test fun timeOnlyHonorsAttributionPaginationAndInclusiveExclusiveBounds() {
+        val raw = """{"source":"wechat_chat_images","time_only":true,"start_time":"2026-12-01T08:00+08:00",
+            "end_time":"2026-12-08T00:00Z","limit":2,"offset":3,"sort":"oldest"}"""
+        load = { q ->
+            assertTrue(q.timeOnly)
+            assertEquals("com.tencent.mm", q.owner)
+            assertEquals(3, q.offset)
+            assertTrue(q.oldestFirst)
+            val start = requireNotNull(q.window.start)
+            val end = requireNotNull(q.window.end)
+            listOf(null, start - 1, start, end - 1, end).mapIndexed { index, stamp ->
+                PersonalHit("$index", "picture", null, stamp, q.owner)
+            }
+        }
+        val result = invoke(raw)
+        assertEquals(ToolEffect.NONE, result.effect)
+        val doc = requireNotNull(result.structured).jsonObject
+        assertEquals(JsonPrimitive(true), doc["time_only"])
+        assertEquals(listOf("2", "3"), doc.getValue("records").jsonArray.map { it.jsonObject.getValue("record").jsonPrimitive.content })
+        load = { open = false; listOf(PersonalHit("1", "hidden", null, it.window.start)) }
+        assertNull(invoke(raw).structured)
+    }
+
     @Test fun invalidTimeAndPagingFailBeforeReading() {
         for (extra in listOf(
             """"start_time":"2026-12-01T00:00:00"""",

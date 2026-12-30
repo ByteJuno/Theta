@@ -11,6 +11,7 @@
     <string name="personal_notify_help">Requires Notification Access and in-app history.</string>
     <string name="personal_cal_help">Requires calendar reading. Searches the past 7 days, today and the next 30 days.</string>
     <string name="personal_denied">Permission unavailable. Check Android settings or device restrictions.</string>
+    <string name="personal_review_time_only">Search %1$s without a keyword in the time range below. Limit the results shared with this chat and its model to %2$d.</string>
     <string name="personal_review">Search %1$s for “%2$s” and send up to %3$d results to this chat and its model.</string>
     <string name="personal_owner">Only from %1$s</string>
     <string name="personal_recordings">Recordings</string>

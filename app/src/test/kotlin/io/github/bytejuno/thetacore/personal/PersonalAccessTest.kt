@@ -66,6 +66,16 @@ class PersonalAccessTest {
         assertTrue(review.lines().last().contains("Oldest"))
     }
 
+    @Test fun approvalStatesWhenThereIsNoKeywordAndShowsSourceRangeAndLimit() {
+        val review = personalReview("""{"source":"images","time_only":true,"package":"com.test","limit":7,
+            "start_time":"2026-12-01T12:00Z","end_time":"2026-12-02T12:00Z"}""", UiStrings(app.resources))
+        val lines = review.lines()
+        assertTrue(lines[0].contains("without a keyword") && lines[0].contains("7"))
+        assertTrue(lines[0].contains(UiStrings(app.resources).get(PersonalSource.IMAGES.titleId())))
+        assertTrue(lines[1].contains("com.test"))
+        assertTrue(lines[2].contains("2026-") && lines[3].contains("2026-"))
+    }
+
     @Test fun mediaPageSkipsOnlyMatchingRowsInsideTimeWindow() {
         shadowOf(app).grantPermissions(Manifest.permission.READ_MEDIA_IMAGES)
         val store = AndroidPersonalStore(app)
@@ -81,6 +91,8 @@ class PersonalAccessTest {
                 val query = PersonalQuery(PersonalSource.IMAGES, "abc", 2, "com.a", PersonalTimeWindow(1001, 6000), 1)
                 assertEquals(listOf("3", "2"), store.find(query).map { it.record })
                 assertEquals(listOf("3", "5"), store.find(query.copy(oldestFirst = true)).map { it.record })
+                val timed = query.copy(keyword = "", offset = 0, limit = 15)
+                assertEquals(listOf("5", "3", "2"), store.find(timed).map { it.record })
             }
         }
     }
@@ -167,6 +179,8 @@ class PersonalAccessTest {
                 ShadowContentResolver.registerProviderInternal(MediaStore.AUTHORITY, provider)
                 assertEquals(listOf("3", "4"), store.find(query).map { it.record })
                 assertEquals(listOf("4", "2"), store.find(query.copy(oldestFirst = false)).map { it.record })
+                val timed = query.copy(keyword = "", offset = 0, limit = 15)
+                assertEquals(listOf("2", "8", "3", "4"), store.find(timed).map { it.record })
             }
         }
     }
