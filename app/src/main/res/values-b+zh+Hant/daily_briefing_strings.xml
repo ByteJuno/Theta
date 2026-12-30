@@ -10,6 +10,8 @@
     <string name="focus_calendar_hint">未來 24 小時的日程標題，需在裝置權限中開啟日曆讀取。</string>
     <string name="focus_notification">通知標題</string>
     <string name="focus_notification_hint">需開啟通知讀取，僅取最近的應用名稱和通知標題。</string>
+    <string name="focus_coloros">小布記憶</string>
+    <string name="focus_coloros_hint">需要 Root、ColorOS 外掛程式 1.6.0 或更新版本，並開啟記憶搜尋工具和閃記記憶庫橋接。每 6 小時最多讀取 5 筆近期標題和摘要。開啟模型整理後，符合的摘錄會傳給目前的模型。</string>
     <string name="focus_memory">近期更新的記憶</string>
     <string name="focus_memory_hint">僅在個人記憶開啟時讀取。</string>
     <string name="focus_model">用當前模型整理簡報</string>

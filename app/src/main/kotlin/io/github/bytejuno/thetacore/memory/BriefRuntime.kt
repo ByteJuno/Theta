@@ -42,13 +42,16 @@ class BriefingWorker(context: Context, params: WorkerParameters) : CoroutineWork
 internal suspend fun ThetaApplication.checkBriefings(): Brief? = withContext(Dispatchers.IO) {
     val now = System.currentTimeMillis()
     val zone = ZoneId.systemDefault()
-    val memories = requireNotNull(hostTools().sessionStore).memories
+    val tools = hostTools()
+    val memories = requireNotNull(tools.sessionStore).memories
+    val colorMemory by lazy { ColorMemorySource(this@checkBriefings, tools.catalog) }
     briefings.generate(now, zone, collect = { policy ->
         val signals = mutableListOf<BriefSignal>()
         for (source in policy.sources) {
             try {
                 when (source) {
                     BriefSource.WEB -> Unit // Network work is deferred until the slot has been reserved.
+                    BriefSource.COLOROS -> signals.addAll(colorMemory.read(now))
                     BriefSource.CHAT -> {
                         val store = requireNotNull(hostTools().sessionStore)
                         for (preview in store.recentSessionPreviews(10)) {
@@ -96,6 +99,7 @@ internal suspend fun ThetaApplication.checkBriefings(): Brief? = withContext(Dis
         }
     }, allowed = { source ->
         when (source) {
+            BriefSource.COLOROS -> colorMemory.available()
             BriefSource.CALENDAR -> AndroidAgendaStore(this@checkBriefings).permitted(false)
             BriefSource.MEMORY -> hostTools().sessionStore?.memories?.enabled() == true
             BriefSource.NOTIFICATION -> NotificationRuntime.history(this@checkBriefings).recent(1) != null

@@ -21,7 +21,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 
-internal enum class BriefSource { CHAT, NOTIFICATION, CALENDAR, MEMORY, WEB }
+internal enum class BriefSource { CHAT, NOTIFICATION, CALENDAR, MEMORY, WEB, COLOROS }
 internal data class BriefSignal(val source: BriefSource, val time: Long, val text: String, val url: String = "") {
     fun json() = buildJsonObject {
         put("source", source.name); put("time", time); put("text", text)
@@ -78,6 +78,7 @@ internal data class BriefBook(
     val day: String = "", val used: Int = 0, val last: Long = 0, val mutedUntil: Long = 0,
     val revision: Long = 0, val cursor: Int = 0,
     val research: List<ResearchNote> = emptyList(),
+    val lastColorScan: Long = 0,
 ) {
     fun visible() = notes.filter { policy.enabled && it.status != BriefStatus.IGNORED &&
         it.signals.all { signal -> signal.source in policy.sources } }
@@ -88,6 +89,7 @@ internal data class BriefBook(
             if (export) note.json() else JsonObject(note.json() + ("digest" to JsonPrimitive(note.digest)))
         }))
         if (!export) {
+            put("lastColorScan", lastColorScan)
             put("day", day); put("used", used); put("last", last); put("mutedUntil", mutedUntil); put("revision", revision); put("cursor", cursor)
         }
     }.toString()
@@ -114,7 +116,8 @@ internal data class BriefBook(
             }
             return BriefBook(policy, notes, root.str("day"), root.str("used").toInt(), root.str("last").toLong(),
                 root.str("mutedUntil").toLong(), root.str("revision").toLong(), root["cursor"]?.jsonPrimitive?.int ?: 0,
-                root["research"]?.jsonArray.orEmpty().map { ResearchNote.decode(it.jsonObject) })
+                root["research"]?.jsonArray.orEmpty().map { ResearchNote.decode(it.jsonObject) },
+                root["lastColorScan"]?.jsonPrimitive?.long ?: 0L)
         }
     }
 }
@@ -337,10 +340,21 @@ internal class BriefStore(dir: File) {
         suppresses: (String) -> Boolean = { false },
         complete: suspend (String) -> String,
     ): Brief? = runLock.withLock {
-        val original = read()
-        if (!original.canRun(now, zone)) return@withLock null
-        val collected = collect(original.policy).filterNot { suppresses(it.text) || suppresses(it.text.clipped(280)) }
-        val permitted = original.policy.sources.filter { it != BriefSource.WEB && allowed(it) }.toSet()
+        val initial = read()
+        if (!initial.canRun(now, zone)) return@withLock null
+        // Reserve before entering the plugin, even for empty scans and bridge failures.
+        // An unavailable plugin must not delay other sources or consume a briefing slot.
+        val scan = BriefSource.COLOROS in initial.policy.sources &&
+            (initial.lastColorScan == 0L || now - initial.lastColorScan >= 6 * HOUR) &&
+            allowed(BriefSource.COLOROS)
+        val original = if (scan) {
+            val booked = update { if (it == initial) it.copy(lastColorScan = now) else it }
+            if (booked != initial.copy(lastColorScan = now, revision = initial.revision + 1)) return@withLock null
+            booked
+        } else initial
+        val inputs = if (scan) original.policy else original.policy.copy(sources = original.policy.sources - BriefSource.COLOROS)
+        val collected = collect(inputs).filterNot { suppresses(it.text) || suppresses(it.text.clipped(280)) }
+        val permitted = inputs.sources.filter { it != BriefSource.WEB && allowed(it) }.toSet()
         val allTopics = original.policy.topics
         val topics = allTopics.filterNot(suppresses)
         if (topics.isEmpty() && allTopics.isNotEmpty()) return@withLock null

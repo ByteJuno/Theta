@@ -651,7 +651,8 @@ internal class FrozenToolCatalog(
     fun registeredDefinitions(includeScheduled: Boolean = false): List<FrozenDefinition> = gate.withGate {
         entries.values.mapNotNull { entry -> entry.definition.takeIf { includeScheduled || !it.toolKey.isScheduledOnly() } }
     }
-    fun toolForKey(key: String): Tool? = gate.withGate { entries[key]?.tool }
+    fun registeredEntry(key: String): Entry? = gate.withGate { entries[key] }
+    fun toolForKey(key: String): Tool? = registeredEntry(key)?.tool
     /** Null means this run has no frozen catalog here, which says nothing about whether a name is unknown. */
     fun frozen(runId: String): Map<String, FrozenDefinition>? = gate.withGate { runs[runId]?.let { LinkedHashMap(it) } }
     val frozenRunCount: Int get() = gate.withGate { runs.size }
