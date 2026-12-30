@@ -1,7 +1,10 @@
 package io.github.bytejuno.thetacore.utility
 
+import android.app.AppOpsManager
 import android.app.Application
+import android.os.Process
 import android.provider.AlarmClock
+import android.provider.Settings
 import io.github.bytejuno.thetacore.UiStrings
 import io.github.bytejuno.thetacore.chat.deviceSettingsReview
 import org.junit.Assert.*
@@ -22,6 +25,34 @@ class DeviceSettingsReviewTest {
             deviceSettingsReview("""{"action":"hotspot_off"}""", ui))
         assertNull(deviceSettingsReview("""{"action":"hotspot_off","other":true}""", ui))
         assertNull(deviceSettingsReview("""{"action":"brightness","percent":0}""", ui))
+    }
+
+    @Test fun timeoutReviewUsesSameSecondBoundsAndKeysAsExecution() {
+        val ui = UiStrings(RuntimeEnvironment.getApplication().resources)
+        assertTrue("120" in requireNotNull(deviceSettingsReview("""{"action":"screen_timeout","seconds":120}""", ui)))
+        assertNull(deviceSettingsReview("""{"action":"screen_timeout","seconds":1801}""", ui))
+        assertNull(deviceSettingsReview("""{"action":"screen_timeout","seconds":"90"}""", ui))
+        assertNull(deviceSettingsReview("""{"action":"screen_timeout","seconds":120,"other":true}""", ui))
+    }
+
+    @Test fun systemTimeoutUsesMillisecondsAndRechecksPermission() {
+        val app = RuntimeEnvironment.getApplication()
+        val backend = AndroidDeviceSettings(app)
+        val ops = shadowOf(checkNotNull(app.getSystemService(AppOpsManager::class.java)))
+        fun setWriteMode(mode: Int) {
+            ops.setMode(AppOpsManager.OPSTR_WRITE_SETTINGS, Process.myUid(), app.packageName, mode)
+        }
+        setWriteMode(AppOpsManager.MODE_ALLOWED)
+        try {
+            backend.setScreenTimeout(120)
+            assertEquals(120_000L, Settings.System.getLong(app.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT))
+            assertEquals(120_000L, backend.screenTimeoutMs())
+            assertThrows(IllegalArgumentException::class.java) { backend.setScreenTimeout(0) }
+        } finally {
+            setWriteMode(AppOpsManager.MODE_IGNORED)
+        }
+        assertThrows(IllegalStateException::class.java) { backend.setScreenTimeout(60) }
+        assertEquals(120_000L, backend.screenTimeoutMs())
     }
 
     @Test fun preAndroid16UsesSystemPanelsOnlyForNetworkSettings() {
