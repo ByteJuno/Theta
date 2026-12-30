@@ -35,6 +35,10 @@ class CharacterStoreTest {
             assertEquals("First\nIsland", saved.edited("replace_range", "", 2, 2))
             assertEquals("First\nDock\nIsland\nGuide", saved.edited("append", "Guide"))
             assertEquals(listOf(2 to "Dock"), saved.linesMatching("dOCk"))
+            assertEquals("", saved.edited("clear", ""))
+            assertFails { saved.edited("clear", "ignored") }
+            assertFails { saved.edited("clear", "", 1, 3) }
+            assertFails { initial.edited("clear", "") }
             assertFails { saved.edited("replace_range", "bad", 2, 4) }
             assertFails { saved.edited("append", "a".repeat(8001)) }
             assertFails { saved.edited("append", "\na".repeat(300)) }

@@ -95,6 +95,10 @@ data class CharacterMemory(val characterId: String, val revision: Long = 0, val 
         require(enabled && !text.contains('\r'))
         val lines = content.lines()
         val result = when (mode) {
+            "clear" -> {
+                require(start == null && end == null && text.isEmpty())
+                ""
+            }
             "append" -> {
                 require(start == null && end == null && text.isNotBlank())
                 if (content.isBlank()) text else content + "\n" + text

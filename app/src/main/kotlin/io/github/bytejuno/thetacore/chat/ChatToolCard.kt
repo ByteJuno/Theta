@@ -316,7 +316,12 @@ internal fun ToolCard(
                             style = MaterialTheme.typography.labelMedium, color = colors.onErrorContainer)
                     }
                 }
-                if (toolKey == io.github.bytejuno.thetacore.utility.DEVICE_SETTINGS_KEY) {
+                if (toolKey == STORY_WRITE) {
+                    if (clearsStoryMemory(effectiveArgsJson)) {
+                        Text(strings.get(R.string.story_memory_clear_review), color = MaterialTheme.colorScheme.error)
+                    }
+                    SelectionContainer { Text(effectiveArgsJson) }
+                } else if (toolKey == io.github.bytejuno.thetacore.utility.DEVICE_SETTINGS_KEY) {
                     SelectionContainer { Text(deviceSettingsReview(effectiveArgsJson, strings) ?: effectiveArgsJson) }
                 } else if (toolKey == io.github.bytejuno.thetacore.personal.ACTIVITY_SUMMARY_KEY) {
                     SelectionContainer { Text(io.github.bytejuno.thetacore.personal.activityReview(effectiveArgsJson, strings)) }
