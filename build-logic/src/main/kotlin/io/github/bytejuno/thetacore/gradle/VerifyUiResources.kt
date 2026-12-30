@@ -82,36 +82,60 @@ object UiResourceCheck {
         return result.sorted()
     }
 
-    @JvmStatic
-    fun verify(root: File) {
-        val errors = mutableListOf<String>()
+    internal fun checkTranslations(root: File, errors: MutableList<String>): Int {
         fun strings(dir: String): Map<String, String> {
             val result = mutableMapOf<String, String>()
+            fun add(key: String, text: String) {
+                if (result.put(key, text) != null) errors += "Duplicate $dir key: $key"
+            }
+            val factory = DocumentBuilderFactory.newInstance()
+            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
             root.resolve("res/$dir").walkTopDown().filter { it.extension == "xml" }.forEach { file ->
-                val factory = DocumentBuilderFactory.newInstance()
-                factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-                val nodes = factory.newDocumentBuilder().parse(file).getElementsByTagName("string")
+                val doc = factory.newDocumentBuilder().parse(file)
+                val nodes = doc.getElementsByTagName("string")
                 for (i in 0 until nodes.length) {
                     val node = nodes.item(i)
-                    val key = node.attributes.getNamedItem("name").nodeValue
-                    if (result.put(key, node.textContent) != null) errors += "Duplicate $dir key: $key"
+                    add(node.attributes.getNamedItem("name").nodeValue, node.textContent)
+                }
+                // Chinese uses "other" for every count. Do not require English-only quantities.
+                val plurals = doc.getElementsByTagName("plurals")
+                for (i in 0 until plurals.length) {
+                    val group = plurals.item(i) as org.w3c.dom.Element
+                    val key = "plurals/" + group.getAttribute("name")
+                    val items = group.getElementsByTagName("item")
+                    val other = (0 until items.length).map { items.item(it) as org.w3c.dom.Element }
+                        .singleOrNull { it.getAttribute("quantity") == "other" }
+                    if (other == null) errors += "Expected one other quantity in $dir: $key"
+                    else add(key, other.textContent)
                 }
             }
             return result
         }
         val english = strings("values")
-        val chinese = strings("values-zh")
-        (english.keys - chinese.keys).forEach { errors += "Missing Chinese key: $it" }
-        (chinese.keys - english.keys).forEach { errors += "Missing English key: $it" }
-        (english.keys intersect chinese.keys).forEach { key ->
-            try {
-                if (formatArguments(english.getValue(key)) != formatArguments(chinese.getValue(key))) {
-                    errors += "Mismatched format arguments: $key"
+        for (dir in listOf("values-zh", "values-b+zh+Hant")) {
+            val translated = strings(dir)
+            (english.keys - translated.keys).forEach { errors += "Missing $dir key: $it" }
+            (translated.keys - english.keys).forEach { errors += "Missing English key for $dir: $it" }
+            (english.keys intersect translated.keys).forEach { key ->
+                val source = english.getValue(key)
+                val translation = translated.getValue(key)
+                if (source.isBlank() != translation.isBlank()) errors += "Inconsistent empty text in $dir: $key"
+                try {
+                    if (formatArguments(source) != formatArguments(translation)) {
+                        errors += "Mismatched format arguments in $dir: $key"
+                    }
+                } catch (invalid: IllegalArgumentException) {
+                    errors += "Invalid format arguments for values and $dir: $key: ${invalid.message}"
                 }
-            } catch (invalid: IllegalArgumentException) {
-                errors += "Invalid format arguments: $key: ${invalid.message}"
             }
         }
+        return english.size
+    }
+
+    @JvmStatic
+    fun verify(root: File) {
+        val errors = mutableListOf<String>()
+        val count = checkTranslations(root, errors)
         val disposable = Disposer.newDisposable()
         try {
             val environment = KotlinCoreEnvironment.createForProduction(disposable, CompilerConfiguration(), EnvironmentConfigFiles.JVM_CONFIG_FILES)
@@ -167,6 +191,6 @@ object UiResourceCheck {
             }
         } finally { Disposer.dispose(disposable) }
         check(errors.isEmpty()) { errors.joinToString("\n") }
-        println("UI resources verified: ${english.size} English/Chinese keys; Kotlin PSI + XML checks passed")
+        println("UI resources verified: $count English/Simplified Chinese/Traditional Chinese keys (strings and plurals); Kotlin PSI + XML checks passed")
     }
 }

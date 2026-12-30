@@ -19,7 +19,7 @@ Theta 默认采用 **Miuix 0.9.5 液态玻璃（HyperOS 风格）** 界面，完
    - **字体与数学公式排版**：内置无连字 **JetBrains Mono**（`ThetaMonospace`，OFL-1.1）用于代码块、表格与终端对齐；阅读正文采用 5 级墨色层级与 `EditorialLineHeightStyle`，支持纯 Compose **Markdown + 原生 LaTeX 数学公式**（行内与块级）流畅混排。
    - 界面大小为 90% 到 120%，消息字号为 85% 到 150%，两项默认为 100%。消息字号只调节内置提问和回复正文；编辑框、按钮继续使用界面大小与系统字号。
 3. **双语与工程红线**
-   - 所有宿主可见文案（含按钮标签、图标 `contentDescription`、错误与占位提示）必须成对落入 `app/src/main/res/values/` 与 `values-zh/` 的资源文件；新增文案按功能拆分，并通过 `:app:verifyUiResources`。
+   - 所有宿主可见文案（含按钮标签、图标 `contentDescription`、错误与占位提示）须同步写入 `app/src/main/res/` 下的 `values/`、`values-zh/` 和 `values-b+zh+Hant/`。新增文案按功能拆分，运行 `:app:verifyUiResources` 检查三种语言的资源键和格式参数。中文复数使用 `other`。
    - 业务 Composable **禁止硬编码 `Color(0xFF...)`**，全部颜色、圆角与间距通过 `ThetaThemeTokens` 统一读取。
 4. **两套风格，各自只有一种写法**
    - 每个控件只有一个 `Theta*` 原语，风格差异只写在原语里。页面不再直接使用 Material 或 Miuix 控件，也不为外观写 `if (hyper)`。

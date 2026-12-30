@@ -49,7 +49,7 @@
     <string name="file_access_failed">無法訪問所選檔案</string>
     <string name="files">檔案</string>
     <string name="hook_package_metadata">%1$s · %2$s\n目標：%3$s\n已驗證簽名 SHA-256：%4$s</string>
-    <string name="hook_publish_notice">確認後將請求框架作用域併發布此確切載荷。首次簽名會繫結，其他簽名將被拒絕。</string>
+    <string name="hook_publish_notice">確認後將請求框架作用域並發布此確切載荷。首次簽名會繫結，其他簽名將被拒絕。</string>
     <string name="hook_recovery_notice">如果 Theta 無法開啟：在框架管理器停用 Theta 或移除目標作用域，然後強制停止目標。最後手段：在 root 管理器停用框架，或用 adb 解除安裝 Theta。啟動隔離僅針對目標和版本；清除目標資料會重置隔離。</string>
     <string name="hook_title">S1 Modern Hook — 僅限專用普通目標</string>
     <string name="hook_trust_notice">完全信任的程式碼在目標程序中執行。實時停用依賴框架偏好設定傳遞；重啟目標才能退出 Hook 程式碼。不提供自訂目標到 Theta 的回撥端點。</string>
@@ -94,7 +94,7 @@
     <string name="plugin_page_journal_blocked">無法儲存外掛頁面恢復記錄；頁面執行已阻止。</string>
     <string name="plugin_page_paused">外掛頁面已暫停。</string>
     <string name="progress_percent">%1$s%%</string>
-    <string name="publish_hook_apk">請求作用域併發布已核對 APK</string>
+    <string name="publish_hook_apk">請求作用域並發布已核對 APK</string>
     <string name="recorded_digest">已記錄 SHA-256：%1$s</string>
     <string name="recorded_version">%1$s · 已記錄版本 %2$s</string>
     <string name="recovery_requested">已請求恢復。要跳過全部外掛，請強制停止應用後啟動恢復。</string>

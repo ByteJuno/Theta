@@ -27,7 +27,7 @@
     <string name="queue_next">傳送一條</string>
     <string name="queue_resume">全部繼續</string>
     <string name="queue_resolve">傳送前會重新檢查任務狀態。待發訊息已保留。</string>
-    <string name="queue_retry_next">檢查併傳送</string>
+    <string name="queue_retry_next">檢查並傳送</string>
     <string name="queue_block_step">上次操作尚未完成，請先處理工具確認或已儲存的步驟。</string>
     <string name="queue_block_unknown">上次操作結果不確定，請先核實，避免重複執行。</string>
     <string name="queue_block_run">上一輪未正常結束，請在待發列表中檢查恢復選項。</string>

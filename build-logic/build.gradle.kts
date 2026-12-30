@@ -17,6 +17,7 @@ kotlin {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     compileOnly(libs.android.gradle.api)
     // Reuse Kotlin's real PSI parser for the UI resource check, not a home-grown lexer.
     compileOnly("org.jetbrains.kotlin:kotlin-compiler-embeddable:2.2.21")
