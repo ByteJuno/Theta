@@ -85,7 +85,9 @@ internal fun HomeBriefingCard(store: BriefStore, edit: (String) -> Unit) {
 }
 
 @Composable
-private fun BriefCard(note: Brief, compact: Boolean, actions: @Composable ColumnScope.() -> Unit) {
+internal fun BriefCard(
+    note: Brief, compact: Boolean, showTopic: Boolean = true, actions: @Composable ColumnScope.() -> Unit = {},
+) {
     val strings = uiStrings()
     var details by remember(note.id) { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
@@ -97,7 +99,7 @@ private fun BriefCard(note: Brief, compact: Boolean, actions: @Composable Column
                 else -> if (note.summary.isBlank()) R.string.focus_local else R.string.focus_generated
             }
             Text(strings.get(R.string.focus_timestamp, strings.get(label), stamp(note.time)), color = colors.primary, style = MaterialTheme.typography.labelMedium)
-            Text(note.topic.ifBlank { strings.get(R.string.focus_title) }, style = MaterialTheme.typography.titleMedium)
+            if (showTopic) Text(note.topic.ifBlank { strings.get(R.string.focus_title) }, style = MaterialTheme.typography.titleMedium)
             if (note.hasTimeMatch) {
                 Text(strings.get(R.string.focus_overlap), color = colors.primary, style = MaterialTheme.typography.labelLarge)
                 note.signals.take(2).forEach { signal ->
@@ -253,20 +255,7 @@ internal fun BriefSettings(host: ThetaApplication, back: () -> Unit) {
             }
         }
         ResearchNotes(host, book.research, busy, ::runAction)
-        val removals = book.topicRemovals()
-        if (removals.isNotEmpty()) {
-            Text(strings.get(R.string.focus_manage_topics), style = MaterialTheme.typography.titleSmall)
-            if (candidate != policy) Text(strings.get(R.string.focus_topic_save_first), style = MaterialTheme.typography.bodySmall)
-            SettingsCard {
-                removals.forEachIndexed { index, plan ->
-                    if (index > 0) SettingsCardDivider()
-                    val count = strings.get(R.string.focus_topic_note_count, plan.briefingIds.size, plan.research.size)
-                    val reduced = plan.savedTopicNames.isNotEmpty() && book.repeatedlyIgnored(plan.title)
-                    SettingsLink(plan.title, if (reduced) strings.get(R.string.focus_reduced, count) else count,
-                        enabled = !busy && candidate == policy) { confirmTopic = plan }
-                }
-            }
-        }
+        BriefTopics(book, busy, saved = candidate == policy) { confirmTopic = it }
         Text(strings.get(R.string.focus_history), style = MaterialTheme.typography.titleSmall)
         if (book.notes.isNotEmpty()) {
             ThetaTextField(filter, { filter = it.take(60) }, Modifier.fillMaxWidth(), singleLine = true,
