@@ -64,6 +64,48 @@ class BuiltinSubagentsTest {
         assertTrue(runtime.manage("other", "result", "batch", 1).isError)
     }
 
+    @Test fun backgroundReceiptsOnlyDescribeAppliedContextAndNeverIncludeParentText() = runBlocking<Unit> {
+        withTimeout(5000) {
+            val runtime = runtime()
+            val ready = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val job = async {
+                runtime.run("receipt", "home", listOf(task, subagentTask("private second"), subagentTask("unknown"))) {
+                    when (taskIndex) {
+                        0 -> {
+                            contextApplied(true, 3)
+                            ready.complete(Unit)
+                            release.await()
+                        }
+                        1 -> contextApplied(false, 0)
+                    }
+                    result("child answer")
+                }
+            }
+            fun row(action: String, number: Int) = requireNotNull(runtime.manage("home", action, "receipt", number).structured)
+                .jsonObject.getValue("tasks").jsonArray.single().jsonObject
+            ready.await()
+            val live = row("status", 1)
+            assertTrue(live.getValue("readonly").jsonPrimitive.boolean)
+            assertEquals(3, live.getValue("inheritedTurns").jsonPrimitive.int)
+            assertFalse("outputPreview" in live || "prompt" in live)
+            assertTrue(runtime.manage("other", "status", "receipt", 1).isError)
+            release.complete(Unit)
+            job.await()
+            for (action in listOf("status", "result")) {
+                val first = row(action, 1)
+                assertEquals(live["readonly"], first["readonly"])
+                assertEquals(live["inheritedTurns"], first["inheritedTurns"])
+                val second = row(action, 2)
+                assertFalse(second.getValue("readonly").jsonPrimitive.boolean)
+                assertEquals(0, second.getValue("inheritedTurns").jsonPrimitive.int)
+                assertFalse(second.toString().contains("private second"))
+                val unknown = row(action, 3)
+                assertFalse("readonly" in unknown || "inheritedTurns" in unknown)
+            }
+        }
+    }
+
     @Test fun liveBoardNoteSurvivesPreparationButNotSubmissionAndNeverChangesScope() = runBlocking<Unit> {
         val runtime = runtime()
         val identity = RunIdentity("chain", "child", "run", unattended = true)
