@@ -203,7 +203,9 @@ internal fun SubagentTaskRow(number: Int, row: Subtask, stop: (() -> Unit)?,
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(strings.get(R.string.subagents_number, number), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
                 Surface(shape = CircleShape, color = tint.copy(alpha = 0.10f), contentColor = tint) {
-                    Text(strings.get(status), Modifier.padding(horizontal = 10.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium)
+                    val waiting = row.waitingForTask?.takeIf { row.stage == TaskStage.QUEUED }
+                    Text(if (waiting == null) strings.get(status) else strings.get(R.string.subagent_waiting_for_task, waiting),
+                        Modifier.padding(horizontal = 10.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium)
                 }
             }
             if (row.prompt.isNotBlank()) SelectionContainer {

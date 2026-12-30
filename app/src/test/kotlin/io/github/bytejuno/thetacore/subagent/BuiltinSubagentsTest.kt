@@ -302,6 +302,52 @@ class BuiltinSubagentsTest {
         assertTrue(runtime.batches("home").isEmpty())
     }
 
+    @Test fun dependencyLabelsDoNotRefreshActivityOrReappearAfterFailure() {
+        val published = mutableListOf<Int?>()
+        val tracker = TaskProgress(Subtask("review")) { published += it.waitingForTask }
+        val before = tracker.lastActivity
+        tracker.notifyParent = { fail("A queue label is not worker activity") }
+        tracker.awaitingTask(2)
+        tracker.awaitingTask(2)
+        tracker.awaitingTask(1)
+        assertEquals(before, tracker.lastActivity)
+        assertEquals(listOf(2, 1), published)
+        tracker.notifyParent = {}
+        tracker.interrupted("QUEUE_TIMEOUT", true)
+        tracker.awaitingTask(1)
+        assertNull(tracker.snapshot().waitingForTask)
+        assertEquals(TaskStage.FAILED, tracker.snapshot().stage)
+    }
+
+    @Test fun waitingShowsTheCurrentDirectReceiptAndClearsBeforeExecution() = runBlocking<Unit> {
+        withTimeout(5000) {
+            val runtime = runtime()
+            val gates = List(3) { CompletableDeferred<Unit>() }
+            val batch = async {
+                runtime.runResumable("handoff", "home", List(3) { subagentTask("private$it") },
+                    List(3) { null }, dependencies = listOf(emptyList(), emptyList(), listOf(2, 1))) { _, _ ->
+                    gates[taskIndex].await()
+                    result("evidence")
+                }
+            }
+            val rows = runtime.observe("home", "handoff")
+            fun status() = requireNotNull(runtime.manage("home", "status", "handoff", 3).structured)
+                .jsonObject.getValue("tasks").jsonArray.single().jsonObject
+            rows.first { it.getOrNull(2)?.waitingForTask == 2 }
+            assertEquals(2, status().getValue("waitingForTask").jsonPrimitive.int)
+            assertFalse(status().toString().contains("private"))
+            gates[1].complete(Unit)
+            rows.first { it.getOrNull(2)?.waitingForTask == 1 }
+            assertEquals(1, status().getValue("waitingForTask").jsonPrimitive.int)
+            gates[0].complete(Unit)
+            rows.first { it.getOrNull(2)?.stage == TaskStage.RUNNING }
+            assertFalse("waitingForTask" in status())
+            gates[2].complete(Unit)
+            batch.await()
+            assertFalse("waitingForTask" in status())
+        }
+    }
+
     @Test fun waitingForDependencyDoesNotTakeSlotAndCanBeStoppedIndividually() = runBlocking {
         withTimeout(5000) {
             val runtime = runtime()
@@ -316,10 +362,12 @@ class BuiltinSubagentsTest {
                 }
             }
             ready.await()
+            runtime.observe("home", "chain").first { it.getOrNull(1)?.waitingForTask == 1 }
             assertTrue(runtime.stop("home", "chain", 1))
             finish.complete(Unit)
             assertEquals(listOf(SubagentStatus.COMPLETED, SubagentStatus.CANCELLED, SubagentStatus.COMPLETED),
                 batch.await().map { it.status })
+            assertNull(runtime.batches("home").getValue("chain")[1].waitingForTask)
             assertEquals(SubagentActivity(), runtime.activity.value)
         }
     }
