@@ -67,7 +67,7 @@ internal fun MiuixChatShell(
                                 .onSizeChanged { topHeight = it.height }
                                 .semantics { contentDescription = strings.get(R.string.chat_shell_glass_top) },
                         ) {
-                            Column(Modifier.fillMaxWidth().background(tokens.canvas.copy(alpha = 0.96f)).statusBarsPadding()) {
+                            Column(Modifier.fillMaxWidth().background(tokens.canvas.copy(alpha = 0.96f)).chatHeaderInsets()) {
                                 MiuixChatTopBar(snapshot, actions, openDrawer, openModel, backdrop = stageBackdrop, sidebarDockedOpen = sidebarDockedOpen)
                                 LocalMemoryNoticeContent.current()
                             }

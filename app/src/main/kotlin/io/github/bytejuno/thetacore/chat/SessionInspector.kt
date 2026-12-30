@@ -92,7 +92,7 @@ internal fun SessionInspector(
     ChatDrawerSheet(docked = docked, end = true) {
         Column(Modifier.fillMaxSize().semantics { paneTitle = heading }.padding(horizontal = ChatReadingInset),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = ChatDrawerHeaderHeight), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.chatHeaderRow(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(heading, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (title != null) Text(title, style = MaterialTheme.typography.bodySmall,

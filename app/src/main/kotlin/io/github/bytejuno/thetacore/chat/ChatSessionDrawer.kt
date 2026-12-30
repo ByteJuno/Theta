@@ -210,14 +210,14 @@ internal fun ColumnScope.ChatSessionDrawer(
     BackHandler(open && runningOnly) { filterRunning = false }
     val drawerHeaderContent: @Composable () -> Unit = {
         if (selecting) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.chatHeaderRow().padding(horizontal = ChatReadingInset), verticalAlignment = Alignment.CenterVertically) {
                 Text(pluralStringResource(R.plurals.drawer_selection_count, selectedIds.size, selectedIds.size), Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium, color = colors.primary)
                 ThetaTextButton(onClick = ::cancelSelection) { Text(strings.get(R.string.cancel)) }
             }
         } else Column(Modifier.padding(horizontal = ChatReadingInset).padding(bottom = 8.dp)) {
             Row(
-                Modifier.fillMaxWidth().heightIn(min = ChatDrawerHeaderHeight),
+                Modifier.chatHeaderRow(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThetaMascot(Modifier.size(38.dp), active = open && runningIds.isNotEmpty())

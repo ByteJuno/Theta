@@ -38,6 +38,7 @@ internal data class BriefPolicy(
     val budget: Int = 1,
     val start: Int = 8,
     val stop: Int = 21,
+    val showOnHome: Boolean = true,
 ) {
     init {
         require(budget in 1..4 && start in 0..23 && stop in 0..23 && start != stop)
@@ -56,6 +57,7 @@ internal data class BriefPolicy(
         put("budget", budget)
         put("start", start)
         put("stop", stop)
+        put("showOnHome", showOnHome)
     }
 }
 
@@ -82,6 +84,11 @@ internal data class BriefBook(
 ) {
     fun visible() = notes.filter { policy.enabled && it.status != BriefStatus.IGNORED &&
         it.signals.all { signal -> signal.source in policy.sources } }
+    fun homeNote(now: Long, zone: ZoneId): Brief? {
+        if (!policy.showOnHome || now < mutedUntil || !policy.active(Instant.ofEpochMilli(now).atZone(zone).hour)) return null
+        return visible().firstOrNull { it.status == BriefStatus.NEW && now - it.time in 0..24 * HOUR }
+    }
+
     fun encode(export: Boolean = false) = buildJsonObject {
         put("policy", policy.json())
         put("research", JsonArray(research.map { it.json() }))
@@ -102,7 +109,8 @@ internal data class BriefBook(
             val policy = with(root.getValue("policy").jsonObject) {
                 BriefPolicy(str("enabled").toBooleanStrict(), list("sources").map { BriefSource.valueOf(it) }.toSet(),
                     list("topics"), str("preference"), str("model").toBooleanStrict(),
-                    str("budget").toInt(), str("start").toInt(), str("stop").toInt())
+                    str("budget").toInt(), str("start").toInt(), str("stop").toInt(),
+                    get("showOnHome")?.jsonPrimitive?.boolean ?: true)
             }
             val notes = root.getValue("briefings").jsonArray.map { entry ->
                 with(entry.jsonObject) {
@@ -326,8 +334,7 @@ internal class BriefStore(dir: File) {
         require(status == BriefStatus.OPENED || status == BriefStatus.IGNORED)
         var changed = false
         update { book ->
-            if (note.status != BriefStatus.NEW || note !in book.visible() || now < book.mutedUntil ||
-                now - note.time !in 0..24 * HOUR || !book.policy.active(Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).hour)) book
+            if (book.homeNote(now, ZoneId.systemDefault()) != note) book
             else book.marked(note.id, status, now).also { changed = true }
         }
         return changed
@@ -418,7 +425,8 @@ internal class BriefStore(dir: File) {
             proposed.copy(summary = summary)
         } else proposed
         if (proposed.signals.any { !allowed(it.source) }) return@withLock null
-        update { if (it != reserved) it else it.copy(notes = (listOf(note) + it.notes).take(30)) }
-            .notes.firstOrNull { it.id == note.id }
+        val saved = if (reserved.policy.showOnHome) note else note.copy(status = BriefStatus.ARCHIVED)
+        update { if (it != reserved) it else it.copy(notes = (listOf(saved) + it.notes).take(30)) }
+            .notes.firstOrNull { it.id == saved.id }
     }
 }
