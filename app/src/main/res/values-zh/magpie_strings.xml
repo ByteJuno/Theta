@@ -3,4 +3,6 @@
     <string name="magpie_open">打开插件设置，管理 Root、Linux 或远程网关。</string>
     <string name="magpie_manage">打开插件管理，检查 Magpie 是否已启用并正常加载。</string>
     <string name="magpie_discover">打开插件页，在「发现」中搜索并安装 Magpie。</string>
+    <string name="magpie_find">在当前插件源中查找 Magpie。安装前可核对来源和版本。</string>
+    <string name="market_show_all">查看全部插件</string>
 </resources>

@@ -73,6 +73,7 @@ internal fun filterHostPluginSettingsPages(
 internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestination,
     navigate: (SettingsDestination) -> Unit, back: () -> Unit, personaEnabled: Boolean, onPlugins: (() -> Unit)? = null,
     onPluginsAll: (() -> Unit)? = onPlugins,
+    onDiscoverMagpie: (() -> Unit)? = null,
     onOpenPluginPage: ((io.github.bytejuno.thetacore.sdk.SettingsPage) -> Unit)? = null,
     galleryActions: GalleryActions? = null, projectDirectory: String? = null, directTerminal: Boolean = false,
     search: MutableState<String> = rememberSaveable { mutableStateOf(String()) }, onCharacterStarted: () -> Unit = back) {
@@ -116,7 +117,7 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
             )
         }
         SettingsDestination.PROVIDERS -> ProviderScreen(host, back) {
-            MagpieGatewayLink(host, onPluginsAll, onOpenPluginPage)
+            MagpieGatewayLink(host, onPluginsAll, onOpenPluginPage, onDiscoverMagpie)
         }
         SettingsDestination.USAGE -> io.github.bytejuno.thetacore.usage.UsageSettingsScreen(host, back)
         SettingsDestination.CHAT_TITLES -> ChatTitleSettingsScreen(host, back) { navigate(SettingsDestination.PROVIDERS) }
