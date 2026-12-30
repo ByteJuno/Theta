@@ -539,7 +539,8 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
         })
     }
     if (community) {
-        CommunityModelPicker(if (page == ProviderPage.ADD) null else models, close = { community = false }) { provider, next ->
+        CommunityModelPicker(if (page == ProviderPage.ADD) null else models, close = { community = false },
+            targetProtocol = protocol.takeUnless { page == ProviderPage.ADD }) { provider, next ->
             if (page == ProviderPage.ADD) {
                 edit(null)
                 protocol = provider.protocol

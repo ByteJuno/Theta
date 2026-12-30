@@ -2,8 +2,17 @@
     <string name="community_title">Browse models.dev</string>
     <string name="community_hint">Choose a provider and review models. Verify its address before entering your key and saving.</string>
     <string name="community_append">Add model IDs only. Your connection and credentials stay unchanged.</string>
-    <string name="community_filter">Provider, address or model ID</string>
+    <string name="community_filter">Provider, address, model name or ID</string>
     <string name="community_count">%1$d providers</string>
     <string name="community_refresh">Refresh online</string>
     <string name="community_failure">Update failed. Available offline entries are still shown.</string>
+    <string name="community_bundled">Bundled catalog</string>
+    <string name="community_cached">Cached catalog</string>
+    <string name="community_online">Updated online</string>
+    <string name="community_review_new">Check the address before entering a key. Catalog prices are estimates.</string>
+    <string name="community_review_append">Keep the current connection (%1$s). Skip %2$d existing models. Prices refer to the catalog provider.</string>
+    <string name="community_output">Output up to %1$s tokens</string>
+    <string name="community_vision">Image input</string>
+    <string name="community_rates">USD per 1M tokens · In %1$s / Out %2$s</string>
+    <string name="community_separator">" · "</string>
 </resources>

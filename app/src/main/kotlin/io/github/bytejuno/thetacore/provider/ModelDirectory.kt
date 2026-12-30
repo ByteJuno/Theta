@@ -50,14 +50,16 @@ internal fun List<ConfiguredProvider>.providerResults(query: String): List<Confi
 }
 
 /** Keep the response order for imports even when the search order is different. */
-internal class RemoteCandidates(ids: List<String>, val added: Set<String>) {
+internal class RemoteCandidates(
+    ids: List<String>, val added: Set<String>, private val names: Map<String, String?> = emptyMap(),
+) {
     val models = ids.filter { it.isNotBlank() && it.length <= 256 }.distinct()
     val capacity = (PROVIDER_MODEL_LIMIT - added.size).coerceAtLeast(0)
     private val nonChat = models.filterTo(mutableSetOf(), ::isLikelyNonChatModelId)
 
     fun results(query: String, hideAdded: Boolean, hideNonChat: Boolean): List<String> =
         models.filter { (!hideAdded || it !in added) && (!hideNonChat || it !in nonChat) }
-            .modelResults(query) { rank(it) }
+            .modelResults(query) { rank(it, names[it]) }
 
     fun chosen(selection: Set<String>): List<String> = models.filter { it in selection && it !in added }
 }
