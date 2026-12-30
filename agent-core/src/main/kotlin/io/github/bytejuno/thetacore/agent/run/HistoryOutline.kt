@@ -27,16 +27,35 @@ class HistoryOutline(
 private const val OUTLINE_USER_PREVIEW_CHARS = 140
 private const val OUTLINE_ASSISTANT_PREVIEW_CHARS = 200
 private const val OUTLINE_CONTEXT_WINDOW_MARGIN = 12
-private val OUTLINE_WHITESPACE = Regex("\\s+")
 
-private fun clipPreview(raw: String, maxChars: Int): String {
-    val collapsed = raw.trim().replace(OUTLINE_WHITESPACE, " ")
-    if (collapsed.length <= maxChars) return collapsed
-    var end = maxChars
-    if (end > 0 && end < collapsed.length && collapsed[end].isLowSurrogate() && collapsed[end - 1].isHighSurrogate()) {
-        end -= 1
+// Android's \s uses Unicode White_Space (separators + NEL + ASCII whitespace),
+// unlike the default JVM regex. Part trimming uses Kotlin isWhitespace on both.
+private val outlineUnicodeWhitespace = Regex("\\s").matches("\u00a0")
+private fun Char.isOutlineSpace(): Boolean = this == ' ' || this in '\t'..'\r' ||
+    (outlineUnicodeWhitespace && (this == '\u0085' || Character.isSpaceChar(this)))
+
+internal fun outlinePreview(texts: Sequence<String>, maxChars: Int): String {
+    val out = StringBuilder(maxChars)
+    for (text in texts) {
+        var i = text.indexOfFirst { !it.isWhitespace() }
+        if (i < 0) continue
+        val last = text.indexOfLast { !it.isWhitespace() }
+        // The separator between nonblank parts participates in the same whitespace run.
+        if (out.isNotEmpty() && out.last() != ' ') out.append(' ')
+        while (i <= last && out.length < maxChars) {
+            val c = text[i++]
+            if (c.isOutlineSpace()) {
+                if (out.lastOrNull() != ' ') out.append(' ')
+            } else {
+                if (out.length == maxChars - 1 && c.isHighSurrogate() && i <= last && text[i].isLowSurrogate()) {
+                    return out.toString()
+                }
+                out.append(c)
+            }
+        }
+        if (out.length == maxChars) break
     }
-    return collapsed.substring(0, end)
+    return out.toString()
 }
 
 private class OutlineTurnDraft(
@@ -73,25 +92,18 @@ fun SqliteRunHistory.readOutline(checkCancelled: () -> Unit = {}): HistoryOutlin
                 Role.ASSISTANT -> {
                     pendingToolCount += message.parts.count { it is ContentPart.ToolCall }
                     if (pendingAssistantPreview.isEmpty()) {
-                        val lastText = message.parts
-                            .filterIsInstance<ContentPart.Text>()
-                            .map { it.text.trim() }
-                            .lastOrNull { it.isNotEmpty() }
-                        if (!lastText.isNullOrEmpty()) {
-                            pendingAssistantPreview = clipPreview(lastText, OUTLINE_ASSISTANT_PREVIEW_CHARS)
+                        val lastText = message.parts.lastOrNull { it is ContentPart.Text && it.text.isNotBlank() }
+                        if (lastText is ContentPart.Text) {
+                            pendingAssistantPreview = outlinePreview(sequenceOf(lastText.text), OUTLINE_ASSISTANT_PREVIEW_CHARS)
                         }
                     }
                 }
                 Role.USER -> {
-                    val userText = message.parts
-                        .filterIsInstance<ContentPart.Text>()
-                        .map { it.text.trim() }
-                        .filter { it.isNotEmpty() }
-                        .joinToString(" ")
+                    val userText = message.parts.asSequence().filterIsInstance<ContentPart.Text>().map { it.text }
                     val position = current.messageCount - page.messages.size + index
                     drafts += OutlineTurnDraft(
                         absoluteIndex = position,
-                        userPreview = clipPreview(userText, OUTLINE_USER_PREVIEW_CHARS),
+                        userPreview = outlinePreview(userText, OUTLINE_USER_PREVIEW_CHARS),
                         assistantPreview = pendingAssistantPreview,
                         toolCount = pendingToolCount,
                         hasImages = message.parts.any { it is ContentPart.Media },

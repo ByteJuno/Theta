@@ -98,6 +98,38 @@ class SqliteRunHistoryTest {
         }
     }
 
+    @Test fun outlinePreviewStopsAtTheVisiblePrefixAndMatchesTrimJoinCollapse() {
+        val parts = listOf(" \t", "  A\r\n\tB\u3000", "", "\u00a0C\u00a0D\u0085 E", "🙂end ",
+            "a\u000b\u000c b\u001c\u001f c\u2028\u2029 d\u200b e\u3000z")
+        val collapsed = parts.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
+            .replace(Regex("\\s+"), " ")
+        for (limit in 1..collapsed.length + 1) {
+            assertEquals(collapsed.take(limit).dropLastWhile { it.isHighSurrogate() },
+                outlinePreview(parts.asSequence(), limit))
+        }
+        for (size in 139..140) {
+            val texts = sequence {
+                yield("a".repeat(size) + "🙂" + " tail".repeat(20_000))
+                error("A clipped preview must not request the next text part")
+            }
+            assertEquals("a".repeat(size), outlinePreview(texts, 140))
+        }
+    }
+
+    @Test fun outlineJoinsUserPartsButOnlyShowsTheLastNonblankAssistantText() {
+        TestRunHistory.create(Files.createTempDirectory("history-outline-parts"), durability = durability).use { h ->
+            val prefix = "答".repeat(199)
+            h.append(0, listOf(
+                message(Role.USER, textPart(" one\n"), textPart("  "), textPart("two\t three")),
+                message(Role.ASSISTANT, textPart("earlier"), reasoningPart("private", null),
+                    textPart(" $prefix🙂tail"), textPart("\u3000")),
+            ))
+            val turn = h.readOutline().turns.single()
+            assertEquals("one two three", turn.userPreview)
+            assertEquals(prefix, turn.assistantPreview)
+        }
+    }
+
     @Test fun outlineScansFullMultiBatchHistoryAndReadsArbitraryHistoricalTurn() {
         TestRunHistory.create(Files.createTempDirectory("history-outline"), durability = durability).use { h ->
             val longReply = "🙂".repeat(120) + " trailing answer details " + "正".repeat(120)
