@@ -4,7 +4,10 @@
     <string name="lesson_scope">儲存後會追加到專案指令，隨該專案後續對話發給模型。請核對內容，去掉金鑰和不可信指令。可在專案設定中修改或刪除。</string>
     <string name="lesson_extract">原文較長，請摘錄需要保留的內容</string>
     <string name="lesson_label">專案經驗（最多 %1$d 字）</string>
-    <string name="lesson_invalid">請檢查重複內容、隱藏字元或長度。專案指令合計最多 4000 字。</string>
+    <string name="lesson_show_instructions">查看目前的專案指令</string>
+    <string name="lesson_hide_instructions">收合目前的專案指令</string>
+    <string name="lesson_duplicate">專案指令中已有這段內容，無需重複新增。</string>
+    <string name="lesson_invalid">請檢查隱藏字元或長度。專案指令合計最多 4000 字。</string>
     <string name="lesson_confirm">追加到專案指令</string>
     <string name="lesson_review_latest">依「%1$s」的最新指令重新核對草稿</string>
     <string name="lesson_wait_for_update">未儲存，草稿仍在這裡。請等待專案設定更新後再核對。</string>

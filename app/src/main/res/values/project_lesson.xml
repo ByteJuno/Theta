@@ -4,7 +4,10 @@
     <string name="lesson_scope">This appends to project instructions sent to the model in future chats in this project. Review for secrets and untrusted instructions. Edit or remove it in project settings.</string>
     <string name="lesson_extract">Long message. Extract only what you want to keep.</string>
     <string name="lesson_label">Project lesson (up to %1$d characters)</string>
-    <string name="lesson_invalid">Check for duplicates, hidden characters or excess length. Project instructions allow 4000 characters in total.</string>
+    <string name="lesson_show_instructions">View current instructions</string>
+    <string name="lesson_hide_instructions">Hide current instructions</string>
+    <string name="lesson_duplicate">This text is already in the project instructions.</string>
+    <string name="lesson_invalid">Check for hidden characters or excess length. Project instructions allow 4000 characters in total.</string>
     <string name="lesson_confirm">Append to project instructions</string>
     <string name="lesson_review_latest">Recheck draft against the latest instructions for “%1$s”</string>
     <string name="lesson_wait_for_update">Not saved. Your draft is still here. Wait for updated project settings before checking again.</string>

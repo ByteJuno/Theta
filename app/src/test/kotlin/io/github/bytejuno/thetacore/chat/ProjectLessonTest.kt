@@ -61,6 +61,43 @@ class ProjectLessonTest {
         } finally { controller.pause().stop().destroy() }
     }
 
+    @Test fun duplicateChecksUseNormalizedWholeLinesAndPreserveTheSaveRules() {
+        val project = group.copy(instructions = "first\nsecond\nthird\nlast")
+        for (text in listOf("first", " second\r\nthird ", "last")) {
+            assertEquals(LessonCheck.DUPLICATE, project.checkLesson(text))
+            assertNull(project.withLesson(text))
+        }
+        assertEquals(LessonCheck.READY, project.checkLesson("sec"))
+        assertEquals(LessonCheck.INVALID, project.checkLesson("sec\u200bond"))
+    }
+
+    @Test fun currentInstructionsAreOptInAndViewingChangesNeverApprovesThem() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val target = mutableStateOf(group)
+            controller.get().setContent { ThetaTheme {
+                ProjectLessonSheet("s", target.value, "摘录", { _, _, _ -> fail("automatic save"); false }) {}
+            } }
+            val show = rule.onNodeWithText("查看当前项目指令")
+            val save = rule.onNodeWithText("追加到项目指令")
+            rule.onNodeWithText("原有指令").assertDoesNotExist()
+            show.performClick()
+            rule.onNodeWithText("原有指令").assertExists()
+            rule.runOnIdle { target.value = group.copy(instructions = "最新指令\n摘录") }
+            rule.onNodeWithText("原有指令").assertDoesNotExist()
+            rule.onNodeWithText("最新指令\n摘录").assertDoesNotExist()
+            show.performClick()
+            rule.onNodeWithText("最新指令\n摘录").assertExists()
+            save.assertIsNotEnabled()
+            rule.onNodeWithText("收起当前项目指令").performClick()
+            rule.onNodeWithText("按「示例」的最新指令重新核对草稿").performScrollTo().performClick()
+            rule.onNodeWithText("项目指令中已有这段内容，无需重复添加。").assertExists()
+            save.assertIsNotEnabled()
+            rule.onNode(hasSetTextAction()).performTextReplacement("更新的摘录")
+            save.assertIsEnabled()
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun rejectedSaveNeedsANewSnapshotThenExplicitReviewAndSave() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {

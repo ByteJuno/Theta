@@ -34,13 +34,25 @@ internal fun ProjectLessonSheet(session: String, group: SessionGroup, source: St
     var failed by remember { mutableStateOf(false) }
     val canReview = !saving && target != group
     val stale = conflict || canReview
-    val valid = remember(target, note) { target.withLesson(note) != null }
+    val check = remember(target, note) { target.checkLesson(note) }
+    val valid = check == LessonCheck.READY
+    var expanded by remember(group) { mutableStateOf(false) }
     ThetaBottomSheet(onDismissRequest = { if (!saving) close() }, skipPartiallyExpanded = true) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(strings.get(R.string.lesson_target, target.name), style = MaterialTheme.typography.titleLarge)
                 Text(strings.get(R.string.lesson_scope), style = MaterialTheme.typography.bodyMedium)
+                if (group.instructions.isNotBlank()) {
+                    ThetaTextButton(onClick = { expanded = !expanded }) {
+                        Text(strings.get(if (expanded) R.string.lesson_hide_instructions else R.string.lesson_show_instructions))
+                        ThetaExpandChevron(expanded)
+                    }
+                    if (expanded) SelectionContainer {
+                        Text(group.instructions, Modifier.fillMaxWidth().heightIn(max = 140.dp).verticalScroll(rememberScrollState()),
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                }
                 if (capacity == 0) {
                     Text(strings.get(R.string.lesson_full), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else if (long) {
@@ -62,6 +74,7 @@ internal fun ProjectLessonSheet(session: String, group: SessionGroup, source: St
                     canReview -> R.string.project_conflict
                     conflict -> R.string.lesson_wait_for_update
                     failed -> R.string.project_failed
+                    check == LessonCheck.DUPLICATE -> R.string.lesson_duplicate
                     else -> R.string.lesson_invalid
                 }), color = MaterialTheme.colorScheme.error)
                 if (canReview) {
