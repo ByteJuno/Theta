@@ -12,6 +12,7 @@ internal class ControlAction(
     val desired: JsonPrimitive? = null,
     val timeout: Int = 5_000,
     val dialogId: Long? = null,
+    val condition: BrowserCondition? = null,
 ) : BrowserActionRequest by base
 
 internal fun structuredAction(base: BrowserActionRequest, args: JsonObject): BrowserActionRequest {
@@ -38,6 +39,10 @@ internal fun structuredAction(base: BrowserActionRequest, args: JsonObject): Bro
                 else value.isString && value.content.length <= 4096) { "Invalid option" }
             ControlAction(base, key, value)
         }
+        "wait_for" -> {
+            val condition = BrowserCondition.parse(args)
+            ControlAction(base, timeout = condition.timeoutMs, condition = condition)
+        }
         "wait_for_selector" -> {
             target()
             require(base.selector != null) { "CSS selector required" }
@@ -56,6 +61,7 @@ internal fun structuredAction(base: BrowserActionRequest, args: JsonObject): Bro
 }
 
 internal fun controlScript(action: ControlAction): String {
+    action.condition?.let { return it.script() }
     val selector = JsonPrimitive(action.selector ?: "[data-theta-idx=\"${action.elementIndex}\"]")
     val operation = when (action.action) {
         "wait_for_selector" -> "return 'ok';"
@@ -99,17 +105,35 @@ internal fun controlScript(action: ControlAction): String {
     """.trimIndent()
 }
 
-internal suspend fun applyControl(action: ControlAction, evaluate: suspend (String) -> String) {
+internal suspend fun applyControl(
+    action: ControlAction,
+    nowMs: () -> Long = { System.nanoTime() / 1_000_000L },
+    evaluate: suspend (String) -> String,
+) {
     val script = controlScript(action)
-    val result = if (action.action == "wait_for_selector") {
+    val condition = action.condition
+    val result = if (action.action == "wait_for_selector" || condition != null) {
+        val stableMs = condition?.stableMs ?: 0
         withTimeoutOrNull(action.timeout.toLong()) {
+            var since: Long? = null
             var current = evaluate(script)
-            while (current == "not_found") {
-                delay(150)
+            while (current == "not_found" || current == "ok") {
+                var pause = 150L
+                if (current == "not_found") {
+                    since = null
+                } else {
+                    val now = nowMs()
+                    val start = since ?: now
+                    since = start
+                    val left = stableMs - (now - start)
+                    if (left <= 0) break
+                    pause = minOf(pause, left)
+                }
+                delay(pause)
                 current = evaluate(script)
             }
             current
-        } ?: "selector_timeout"
+        } ?: if (condition == null) "selector_timeout" else "condition_timeout"
     } else evaluate(script)
     check(result == "ok") { "Browser control failed ($result)" }
 }

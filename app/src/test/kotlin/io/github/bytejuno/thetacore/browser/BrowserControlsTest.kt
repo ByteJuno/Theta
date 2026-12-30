@@ -66,6 +66,71 @@ class BrowserControlsTest {
         assertTrue(job.isCancelled)
     }
 
+    @Test fun conditionWaitUsesReadOnlyEffectAndRejectsAmbiguousTargets() = runBlocking {
+        for (args in listOf(
+            """{"action":"wait_for","selector":"#next","state":"enabled"}""",
+            """{"action":"wait_for","role":"button","name":"保存","stableMs":200}""",
+            """{"action":"wait_for","text":"Loading","state":"hidden"}""",
+            """{"action":"wait_for","urlContains":"/done"}""",
+            """{"action":"wait_for","name":"继续","state":"present"}"""
+        )) {
+            val result = call(args)
+            assertFalse(result.isError)
+            assertEquals(ToolEffect.NONE, result.effect)
+            val request = backend.actions.last() as ControlAction
+            assertNotNull(request.condition)
+            assertEquals(6000, request.timeout)
+        }
+        val before = backend.actions.size
+        for (args in listOf(
+            """{"action":"wait_for"}""", """{"action":"wait_for","text":"  "}""",
+            """{"action":"wait_for","role":"button","selector":"#target"}""",
+            """{"action":"wait_for","name":"submit","urlContains":"app"}""",
+            """{"action":"wait_for","name":"go","timeoutMs":"1000"}""",
+            """{"action":"wait_for","text":"go","stableMs":200,"timeoutMs":200}""",
+            """{"action":"wait_for","text":"go","stableMs":3001}""",
+            """{"action":"wait_for","text":"go","state":"enabled"}""",
+            """{"action":"wait_for","selector":"input","state":"checked"}""",
+            """{"action":"wait_for","text":"go","elementIndex":0}""",
+            """{"action":"wait_for","selector":true}"""
+        )) {
+            val result = call(args)
+            assertTrue(args, result.isError)
+            assertEquals(ToolEffect.NONE, result.effect)
+        }
+        assertEquals(before, backend.actions.size)
+    }
+
+    @Test fun waitNeedsContinuousMatchesAndReturnsOnlyAfterTheStableInterval() = runTest {
+        val args = Json.parseToJsonElement(
+            """{"action":"wait_for","role":"button","state":"enabled","timeoutMs":1000,"stableMs":250}"""
+        ).jsonObject
+        val request = structuredAction(browserAction("wait_for"), args) as ControlAction
+        var count = 0
+        applyControl(request, nowMs = { testScheduler.currentTime }) {
+            if (++count == 2) "not_found" else "ok"
+        }
+        assertEquals(550L, testScheduler.currentTime)
+        assertEquals(5, count)
+        val failure = runCatching {
+            applyControl(request, nowMs = { testScheduler.currentTime }) { "not_found" }
+        }.exceptionOrNull()
+        assertTrue(failure?.message.orEmpty().contains("condition_timeout"))
+        assertEquals(1550L, testScheduler.currentTime)
+        val pending = launch { applyControl(request) { awaitCancellation() } }
+        yield()
+        pending.cancelAndJoin()
+        assertTrue(pending.isCancelled)
+    }
+
+    @Test fun conditionArgumentsAreQuotedAndNotInsertedAsExpressions() {
+        val literal = "保存 \"明天\" \\ 文字\n第二行"
+        val args = buildJsonObject { put("name", literal) }
+        val script = BrowserCondition.parse(args).script()
+        assertTrue(script.contains(JsonPrimitive(literal).toString()))
+        assertFalse(script.contains(literal))
+    }
+
     @Test fun modalResolutionIsBoundToDialogIdAndUserConsent() {
         val dialogs = BrowserDialogs()
         val replies = mutableListOf<Pair<Boolean, String>>()

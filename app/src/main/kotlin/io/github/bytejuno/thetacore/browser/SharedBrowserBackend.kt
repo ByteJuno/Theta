@@ -527,9 +527,9 @@ internal class AndroidWebViewBrowserBackend(
                     "Dialog changed or user confirmation is required"
                 }
             }
-            "select_option", "set_checked", "wait_for_selector" -> {
+            "select_option", "set_checked", "wait_for_selector", "wait_for" -> {
                 require(request is ControlAction)
-                if (request.action != "wait_for_selector") emitElementCue(BrowserCueKind.FILL, request)
+                if (request.action == "select_option" || request.action == "set_checked") emitElementCue(BrowserCueKind.FILL, request)
                 applyControl(request) { script -> decodeJsJsonString(evalJsRaw(script)) }
             }
             "back" -> withContext(Dispatchers.Main.immediate) {
