@@ -286,34 +286,24 @@ internal fun BriefSettings(host: ThetaApplication, back: () -> Unit) {
             destructive = preview != null, wide = true, onConfirm = {
                 runAction {
                     val memories = requireNotNull(host.hostTools().sessionStore).memories
+                    val records = RelatedRecords(memories, store, host.memoryNotices) { host.scheduleBriefings() }
                     if (preview == null) {
-                        val memory = withContext(Dispatchers.IO) {
-                            memories.previewForget(forgetQuery, includePreferences)
-                        }
-                        forgetPreview = MemoryForgetPreview(memory, store.read().previewForget(memory.query, includePreferences))
+                        forgetPreview = records.preview(forgetQuery, includePreferences)
                         null
                     } else {
-                        var memoriesErased = false
-                        val removed = try {
-                            store.forgetMatches(preview.briefs) {
-                                memories.forget(preview.memory, preview.briefTexts()).also { memoriesErased = it }
-                            }
-                        } catch (cancel: CancellationException) { throw cancel }
-                        catch (error: Exception) {
-                            if (!memoriesErased) throw error
-                            forgetPreview = null
-                            return@runAction R.string.focus_forget_partial
-                        }
+                        val result = records.remove(preview, requireEnabled = false)
                         forgetPreview = null
-                        if (removed) {
-                            showForget = false
-                            forgetQuery = ""
-                            includePreferences = false
-                            filter = ""
-                            withContext(Dispatchers.IO) { host.memoryNotices.dropForgotten(memories) }
-                            host.scheduleBriefings()
-                            R.string.focus_forgot_related
-                        } else R.string.focus_forget_changed
+                        when (result) {
+                            ForgetOutcome.REMOVED -> {
+                                showForget = false
+                                forgetQuery = ""
+                                includePreferences = false
+                                filter = ""
+                                R.string.focus_forgot_related
+                            }
+                            ForgetOutcome.PARTIAL -> R.string.focus_forget_partial
+                            ForgetOutcome.CHANGED -> R.string.focus_forget_changed
+                        }
                     }
                 }
             }) {
@@ -328,28 +318,7 @@ internal fun BriefSettings(host: ThetaApplication, back: () -> Unit) {
                     includePreferences = it
                     forgetPreview = null
                 }, enabled = !busy)
-                if (preview != null) {
-                    if (!preview.hasMatches) Text(strings.get(R.string.focus_forget_no_matches))
-                    else {
-                        Text(strings.get(R.string.focus_forget_counts, preview.memory.entries.size,
-                            preview.memory.blocks.sumOf { it.lines.size }, preview.briefs.topics.size, preview.briefs.notes.size))
-                        preview.memory.entries.forEach { Text(it.content, style = MaterialTheme.typography.bodySmall) }
-                        preview.memory.blocks.forEach { block ->
-                            Text(block.original.title, style = MaterialTheme.typography.labelMedium)
-                            block.lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
-                        }
-                        preview.briefs.topics.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
-                        preview.briefs.notes.forEach { note ->
-                            Text(strings.get(R.string.focus_timestamp, note.topic.ifBlank { strings.get(R.string.focus_title) }, stamp(note.time)),
-                                style = MaterialTheme.typography.labelMedium)
-                            Text(note.summary.ifBlank { note.signals.joinToString(BRIEF_LINE) { it.text } },
-                                maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
-                        }
-                        preview.briefs.preference?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                        Text(strings.get(R.string.focus_forget_limits), style = MaterialTheme.typography.bodySmall)
-                        if (preview.briefs.pausesUpdates) Text(strings.get(R.string.focus_last_topic_help))
-                    }
-                }
+                if (preview != null) ForgetMatches(preview)
                 if (busy) ThetaLinearProgress(Modifier.fillMaxWidth())
                 if (message in listOf(R.string.focus_forget_changed, R.string.focus_forget_partial, R.string.focus_error)) {
                     message?.let { Text(strings.get(it), color = MaterialTheme.colorScheme.error) }
@@ -391,5 +360,30 @@ internal fun BriefSettings(host: ThetaApplication, back: () -> Unit) {
             }, dismissLabel = strings.get(R.string.memory_cancel), onDismiss = { confirm = null }, destructive = true) {
             Text(strings.get(if (all) R.string.focus_forget_help else R.string.focus_delete_help))
         }
+    }
+}
+
+@Composable
+internal fun ForgetMatches(preview: MemoryForgetPreview) {
+    val strings = uiStrings()
+    if (!preview.hasMatches) Text(strings.get(R.string.focus_forget_no_matches))
+    else {
+        Text(strings.get(R.string.focus_forget_counts, preview.memory.entries.size,
+            preview.memory.blocks.sumOf { it.lines.size }, preview.briefs.topics.size, preview.briefs.notes.size))
+        preview.memory.entries.forEach { Text(it.content, style = MaterialTheme.typography.bodySmall) }
+        preview.memory.blocks.forEach { block ->
+            Text(block.original.title, style = MaterialTheme.typography.labelMedium)
+            block.lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+        }
+        preview.briefs.topics.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+        preview.briefs.notes.forEach { note ->
+            Text(strings.get(R.string.focus_timestamp, note.topic.ifBlank { strings.get(R.string.focus_title) }, stamp(note.time)),
+                style = MaterialTheme.typography.labelMedium)
+            Text(note.summary.ifBlank { note.signals.joinToString(BRIEF_LINE) { it.text } },
+                maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+        }
+        preview.briefs.preference?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        Text(strings.get(R.string.focus_forget_limits), style = MaterialTheme.typography.bodySmall)
+        if (preview.briefs.pausesUpdates) Text(strings.get(R.string.focus_last_topic_help))
     }
 }

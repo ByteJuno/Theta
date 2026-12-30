@@ -69,4 +69,6 @@
     <string name="focus_forget_changed">Matching records changed. Preview them again before deleting.</string>
     <string name="focus_forget_partial">Related memories were deleted, but saved briefings could not be updated. Preview again to remove the remaining records.</string>
     <string name="focus_forgot_related">Related records forgotten</string>
+    <string name="focus_chat_review">Review the matching records on this device. Only you can confirm removal.</string>
+    <string name="focus_chat_remove">Forget these records</string>
 </resources>
