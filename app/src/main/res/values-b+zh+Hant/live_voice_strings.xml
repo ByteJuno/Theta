@@ -1,6 +1,6 @@
 <resources>
-    <string name="live_qwen">千問實時</string>
-    <string name="live_doubao">豆包實時</string>
+    <string name="live_qwen">千問即時聽寫</string>
+    <string name="live_doubao">豆包即時聽寫</string>
     <string name="live_resource">語音識別資源 ID</string>
     <string name="live_voice_hint">錄音時會持續把語音傳給所選服務。請填寫 HTTPS 服務根地址。鬆開完成識別，上滑放棄文字。已傳出的音訊無法撤回。</string>
     <string name="live_deepseek">DeepSeek 語音識別</string>

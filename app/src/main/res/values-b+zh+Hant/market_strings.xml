@@ -12,7 +12,7 @@
     <string name="market_loading">正在校驗索引…</string>
     <string name="market_downloading">正在下載並校驗擴充套件包…</string>
     <string name="market_network_failed">網路連線失敗，無法下載外掛索引。請檢查網路或代理設定後重新整理。</string>
-    <string name="market_signature_failed">索引簽名校驗失敗。請確認索引地址與 Ed25519 公鑰匹配後重新整理。</string>
+    <string name="market_signature_failed">無法驗證索引簽名。請確認索引網址與 Ed25519 公鑰相符，再重新整理。</string>
     <string name="market_package_network_failed">下載擴充套件包時網路連線失敗，請檢查網路或代理設定後重試。</string>
     <string name="market_load_failed">索引內容無效或版本異常，請檢查索引源後重新整理。</string>
     <string name="market_expired">索引不在有效期內。請重新整理後再安裝或更新。</string>
@@ -35,7 +35,7 @@
     <string name="market_source">查看原始碼</string>
     <string name="market_report">反饋問題</string>
     <string name="market_link_failed">沒有可開啟此連結的應用。</string>
-    <string name="market_source_help">請使用可信的 HTTPS 索引及其 Base64 編碼的 Ed25519 公鑰（X.509）。簽名檔案位於同一路徑，檔名末尾加 .sig。該維護者可以停用你裝置上已下架的擴充套件。</string>
+    <string name="market_source_help">請提供可信任的 HTTPS 索引網址及其以 Base64 編碼的 Ed25519 公鑰（X.509）。簽名檔與索引位於同一目錄，檔名為索引檔名加上 .sig。維護者可以停用你裝置上已下架的擴充套件。</string>
     <string name="market_url">索引地址</string>
     <string name="market_key">Ed25519 公鑰</string>
     <string name="market_invalid">請輸入有效的 HTTPS 檔案地址和 Ed25519 公鑰。</string>

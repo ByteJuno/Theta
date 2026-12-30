@@ -2,12 +2,12 @@
     <string name="app_functions_title">跨應用函式</string>
     <string name="app_functions_execute">執行應用函式</string>
     <string name="app_functions_query">查詢應用函式</string>
-    <string name="app_functions_hint">允許查詢可見的服務提供方。Android 17 獲得系統授權後可查看引數詳情，每次執行都需要確認。</string>
+    <string name="app_functions_hint">允許查詢系統可見的服務提供者。使用 Android 17 且取得系統授權後，可查看參數詳細資料。每次執行前都需要確認。</string>
     <string name="app_functions_discover">允許查詢</string>
     <string name="app_functions_allow">允許逐次確認後執行</string>
     <string name="app_functions_unavailable">未獲系統執行權限</string>
     <string name="app_functions_off">已關閉</string>
     <string name="app_functions_enabled">執行需逐次確認</string>
     <string name="app_functions_limited">僅查詢</string>
-    <string name="app_functions_review">請檢查下方的包名、函式 ID 和引數。目標應用可能會修改資料。</string>
+    <string name="app_functions_review">請核對下方的套件名稱、函式 ID 和參數。目標應用程式可能會修改資料。</string>
 </resources>

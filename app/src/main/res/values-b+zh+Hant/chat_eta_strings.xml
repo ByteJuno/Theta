@@ -1,15 +1,15 @@
 <resources>
     <!-- Specific, transparent error titles -->
     <string name="chat_err_auth">API 金鑰無效或權限不足</string>
-    <string name="chat_err_quota">賬戶餘額或配額不足</string>
+    <string name="chat_err_quota">帳戶餘額或配額不足</string>
     <string name="chat_err_rate_limit">請求過於頻繁，已觸發限流</string>
     <string name="chat_err_overloaded">模型服務暫時過載</string>
     <string name="chat_err_server">模型服務端返回錯誤</string>
     <string name="chat_err_network">網路連線失敗</string>
     <string name="chat_err_timeout">請求超時，未收到響應</string>
-    <string name="chat_err_unsupported_param">模型不支援當前請求引數</string>
+    <string name="chat_err_unsupported_param">模型不支援這次請求的參數</string>
     <string name="chat_err_invalid_request">請求被服務端拒絕</string>
-    <string name="chat_err_model_not_found">找不到所選模型或無權訪問</string>
+    <string name="chat_err_model_not_found">找不到所選模型，或你沒有存取權限</string>
     <string name="chat_err_content_blocked">內容觸發安全策略被攔截</string>
     <string name="chat_err_copy">複製報錯</string>
     <string name="chat_err_copied">已複製報錯</string>

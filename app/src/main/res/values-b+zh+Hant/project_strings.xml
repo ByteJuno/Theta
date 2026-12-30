@@ -14,7 +14,7 @@
     <string name="changes_edited">編輯</string>
     <string name="changes_counts">新增 %1$d 行 · 刪除 %2$d 行 · 僅顯示變更行（+ 新行號，− 原行號）</string>
     <string name="changes_partial">預覽已截斷，統計包含全部變更行。</string>
-    <string name="changes_binary">包含二進位制或非 UTF-8 內容，無法預覽文字。</string>
+    <string name="changes_binary">內容包含二進位資料，或未使用 UTF-8 編碼，無法預覽文字。</string>
     <string name="changes_large">檔案超過 32 KiB 或差異計算量過大，無法預覽。</string>
     <string name="changes_unavailable">無法安全讀取變更前後的快照。</string>
     <string name="project_choose">選擇資料夾</string>

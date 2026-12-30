@@ -17,7 +17,7 @@
     <string name="activity_health">健康資料共享 · 需要 Android 14 或更高版本</string>
     <string name="activity_health_policy">Theta 僅在確認後按所選時段讀取獲准的健康指標，將彙總值或最近一次血氧值交給當前對話和模型。不會寫入健康資料共享，也不會在背景採集。可在系統設定中撤銷權限。已有對話需要單獨刪除，模型服務商可能保留已傳送的結果。</string>
     <string name="activity_privacy">健康資料使用說明</string>
-    <string name="activity_usage_hint">請先在系統設定中授予使用情況訪問權限，再回這裡開啟對應開關。</string>
+    <string name="activity_usage_hint">請先在系統設定中允許 Theta 存取使用情形，再回到這裡開啟對應的選項。</string>
     <string name="activity_environment">目前裝置環境</string>
     <string name="activity_environment_hint">查看鎖定、螢幕互動、勿擾、響鈴、可用音訊輸出類別與顯示器數量。不含裝置名稱。</string>
     <string name="activity_environment_review">將目前鎖定、螢幕互動、勿擾、響鈴狀態、可用音訊輸出類別和顯示器數量傳給本次對話和模型？</string>

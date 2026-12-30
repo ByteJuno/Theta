@@ -2,7 +2,7 @@
     <string name="delegate_readonly">請求只讀</string>
     <string name="delegate_fork">繼承歷史問答</string>
     <string name="delegate_readonly_hint">請求本次派發僅使用只讀工具，仍可能聯網查詢。草稿不是權限設定，請在任務卡核對實際模式。</string>
-    <string name="delegate_fork_hint">每個新子任務的模型可能收到近期已完成的問答文字，不含當前輪、推理、工具和附件。請先檢查隱私。</string>
+    <string name="delegate_fork_hint">每個新子任務使用的模型都可能收到近期已完成的問答文字。分享前請檢查是否包含私人資訊。這次問答、推理內容、工具和附件不會一併傳送。</string>
     <string name="delegate_readonly_request">本次派發必須在工具頂層設定 readonly=true，適用於所有子任務。如無法只讀執行，請停止並說明原因。</string>
     <string name="delegate_fork_request">請為所有新子任務設定 fork=true，繼承近期已完成的問答，不續接舊子會話。</string>
     <string name="delegate_private_request">請為所有新子任務設定 fork=false，不繼承父會話歷史。</string>
