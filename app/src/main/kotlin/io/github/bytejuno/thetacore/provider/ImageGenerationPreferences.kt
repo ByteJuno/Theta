@@ -3,7 +3,7 @@ package io.github.bytejuno.thetacore.provider
 import android.content.Context
 import io.github.bytejuno.thetacore.agent.provider.openai.ImageGenerationOptions
 
-internal val IMAGE_ASPECT_RATIOS = listOf("1:1", "16:9", "9:16", "4:3", "3:4")
+internal val IMAGE_ASPECT_RATIOS = ImageGenerationOptions.COMMON_ASPECT_RATIOS
 internal val IMAGE_RESOLUTIONS = listOf("1K", "2K", "4K")
 
 internal data class ImageGenerationPreferences(

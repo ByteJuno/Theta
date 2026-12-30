@@ -8,6 +8,9 @@ import io.github.bytejuno.thetacore.agent.provider.openai.OpenAiProviderSettings
 import io.github.bytejuno.thetacore.agent.provider.openai.OpenAiRunSnapshot
 import io.github.bytejuno.thetacore.chat.IMAGE_COMPLETE
 import io.github.bytejuno.thetacore.chat.IMAGE_FAILED
+import io.github.bytejuno.thetacore.chat.IMAGE_NEEDS_REFERENCE
+import io.github.bytejuno.thetacore.chat.IMAGE_REFERENCE_LIMIT
+import io.github.bytejuno.thetacore.chat.IMAGE_UNSUPPORTED_SIZE
 import io.github.bytejuno.thetacore.chat.ImageAttachments
 import io.github.bytejuno.thetacore.plugin.AndroidAgentStore
 import io.github.bytejuno.thetacore.sdk.ToolEffect
@@ -176,7 +179,7 @@ class HostImageGenerationToolTest {
         tool.configurations.bind("run", snapshot().withImageSnapshot(kolors))
         val invalid = listOf(
             buildJsonObject { put("prompt", "draw"); put("resolution", "4K") },
-            buildJsonObject { put("prompt", "edit"); putJsonArray("reference_images") { add("private:ref") } },
+            buildJsonObject { put("prompt", "edit"); putJsonArray("reference_images") { add("private:ref"); add("private:ref2") } },
         )
         invalid.forEach {
             val result = tool.call(it, env())
@@ -184,6 +187,65 @@ class HostImageGenerationToolTest {
             assertEquals(ToolEffect.NONE, result.effect)
             assertFalse(store.hasAttempt("session", "call"))
         }
+    }
+
+    @Test fun qwenRejectsInvalidOptionsBeforeReadingOrClaimingAndAcceptsACorrectedCall() = runBlocking {
+        val store = openStore()
+        val reads = mutableListOf<String>()
+        val sent = mutableListOf<ImageGenerationOptions>()
+        val tool = HostImageGenerationTool(store,
+            generate = { _, _ -> throw AssertionError("unexpected legacy request") },
+            normalize = { it },
+            generateWithOptions = { _, _, options -> sent += options; byteArrayOf(42) },
+            readReference = { _, ref -> reads += ref; byteArrayOf(1) })
+        val edit = OpenAiRunSnapshot(OpenAiProviderSettings("qwen", "https://dashscope.aliyuncs.com/compatible-mode/v1",
+            "qwen-image-edit-plus"), ApiKeyCredentials("test-key"))
+        tool.configurations.bind("run", snapshot().withImageSnapshot(edit))
+        fun args(count: Int, tier: String = "1K") = buildJsonObject {
+            put("prompt", "edit")
+            put("resolution", tier)
+            putJsonArray("reference_images") { repeat(count) { add("private:ref-$it") } }
+        }
+        for ((request, reason) in listOf(args(0) to IMAGE_NEEDS_REFERENCE, args(4) to IMAGE_REFERENCE_LIMIT,
+            args(1, "4K") to IMAGE_UNSUPPORTED_SIZE)) {
+            val result = tool.call(request, env())
+            assertTrue(result.isError)
+            assertEquals(reason, result.text)
+            assertEquals(ToolEffect.NONE, result.effect)
+            assertFalse(store.hasAttempt("session", "call"))
+            assertTrue(reads.isEmpty())
+            assertTrue(sent.isEmpty())
+        }
+        assertEquals(IMAGE_COMPLETE, tool.call(args(3), env()).text)
+        assertEquals(3, reads.size)
+        assertEquals(3, sent.single().referenceImages.size)
+        assertTrue(store.hasAttempt("session", "call"))
+        assertTrue(tool.call(args(3), env()).isError)
+        assertEquals(1, sent.size)
+        assertEquals(3, reads.size)
+    }
+
+    @Test fun siliconFlowAutomaticEditIgnoresUnsupportedDefaultsButRejectsExplicitSizes() = runBlocking {
+        val store = openStore()
+        val sent = mutableListOf<ImageGenerationOptions>()
+        val tool = HostImageGenerationTool(store, normalize = { it },
+            generateWithOptions = { _, _, options -> sent += options; byteArrayOf(2) },
+            defaultOptions = { ImageGenerationOptions("16:9", "2K") },
+            readReference = { _, _ -> byteArrayOf(1) })
+        val edit = OpenAiRunSnapshot(OpenAiProviderSettings("sf", "https://api.siliconflow.cn/v1",
+            "Qwen/Qwen-Image-Edit-2509"), ApiKeyCredentials("test-key"))
+        tool.configurations.bind("run", snapshot().withImageSnapshot(edit))
+        fun request(explicit: Boolean) = buildJsonObject {
+            put("prompt", "edit")
+            putJsonArray("reference_images") { add("private:ref") }
+            if (explicit) put("aspect_ratio", "1:1")
+        }
+        assertEquals(IMAGE_UNSUPPORTED_SIZE, tool.call(request(true), env()).text)
+        assertFalse(store.hasAttempt("session", "call"))
+        assertEquals(IMAGE_COMPLETE, tool.call(request(false), env()).text)
+        assertNull(sent.single().aspectRatio)
+        assertNull(sent.single().resolution)
+        assertEquals(1, sent.single().referenceImages.size)
     }
 
     @Test fun promptOnlyLegacyGeneratorStillWorksWhenGenerateWithOptionsIsNull() = runBlocking {

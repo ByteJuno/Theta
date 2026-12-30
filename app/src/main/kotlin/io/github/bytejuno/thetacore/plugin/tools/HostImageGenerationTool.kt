@@ -27,7 +27,7 @@ internal class HostImageGenerationTool(
     override val id = "generate_image"
     override val spec = ToolSpec(id,
         "Generate or edit one image ONLY when the user asks to create, draw, or edit an image. Do not call for writing prompts, explaining image APIs, or discussing images. Supply the visual description as prompt, optional aspect_ratio and resolution, and up to 4 reference_images (private:<call_id> or workspace image file paths). The image is displayed privately in this chat; never retrieve image bytes or URLs into the conversation. This may incur a charge and requires approval. Configuration errors need user action, not another call.",
-        Json.parseToJsonElement("""{"type":"object","properties":{"prompt":{"type":"string","minLength":1,"maxLength":8000},"aspect_ratio":{"type":"string","enum":["1:1","16:9","9:16","4:3","3:4"]},"resolution":{"type":"string","enum":["1K","2K","4K"]},"reference_images":{"type":"array","maxItems":4,"items":{"type":"string","minLength":1,"maxLength":2048}}},"required":["prompt"],"additionalProperties":false}""").jsonObject,
+        Json.parseToJsonElement("""{"type":"object","properties":{"prompt":{"type":"string","minLength":1,"maxLength":8000},"aspect_ratio":{"type":"string","enum":["1:1","16:9","9:16","4:3","3:4","3:2","2:3"]},"resolution":{"type":"string","enum":["1K","2K","4K"]},"reference_images":{"type":"array","maxItems":4,"items":{"type":"string","minLength":1,"maxLength":2048}}},"required":["prompt"],"additionalProperties":false}""").jsonObject,
         risk = ToolRisk.WRITE, idempotent = false, parallelSafe = false,
         exclusiveResource = "host-image-generation", timeoutMs = 240_000)
     override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult {
@@ -43,9 +43,12 @@ internal class HostImageGenerationTool(
                 return ToolResult(IMAGE_ATTEMPTED, isError = true, effect = ToolEffect.UNKNOWN)
             val snapshot = configurations.image(env.runId)
             val caps = imageCapabilities(snapshot.settings.baseUrl, snapshot.protocol, snapshot.settings.model)
-            if (referencePaths.size > caps.maxReferences || (aspect != null && aspect !in caps.aspects) ||
-                (resolution != null && resolution !in caps.resolutions)) {
-                return ToolResult(IMAGE_CONFIGURE, isError = true, effect = ToolEffect.NONE)
+            if (!caps.acceptsReferenceCount(referencePaths.size)) {
+                val reason = if (referencePaths.isEmpty()) IMAGE_NEEDS_REFERENCE else IMAGE_REFERENCE_LIMIT
+                return ToolResult(reason, isError = true, effect = ToolEffect.NONE)
+            }
+            if ((aspect != null && aspect !in caps.aspects) || (resolution != null && resolution !in caps.resolutions)) {
+                return ToolResult(IMAGE_UNSUPPORTED_SIZE, isError = true, effect = ToolEffect.NONE)
             }
             val references = referencePaths.map { ref ->
                 val raw = requireNotNull(readReference(env, ref)) { "Missing reference image" }

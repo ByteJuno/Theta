@@ -140,11 +140,19 @@ internal fun ImageGenerationSettingsContent(
             } else {
                 val (connection, model, ref) = imageEntries[index - 1]
                 val capabilities = imageCapabilities(model.endpointFor(connection), model.protocolFor(connection), model.modelId)
-                val action = if (capabilities.maxReferences == 0) strings.get(R.string.image_generate_only)
-                    else strings.get(R.string.image_can_edit, capabilities.maxReferences)
+                val action = when {
+                    capabilities.requiresReference && capabilities.maxReferences == 1 -> strings.get(R.string.image_edit_one)
+                    capabilities.requiresReference -> strings.get(R.string.image_edit_only, capabilities.maxReferences)
+                    capabilities.maxReferences == 0 -> strings.get(R.string.image_generate_only)
+                    capabilities.maxReferences == 1 -> strings.get(R.string.image_can_edit_one)
+                    else -> strings.get(R.string.image_can_edit, capabilities.maxReferences)
+                }
                 val tiers = capabilities.resolutions.joinToString(strings.get(R.string.image_tier_separator))
-                val sizes = if (capabilities.service == ImageService.OPENAI) strings.get(R.string.image_quality_tiers, tiers)
-                    else tiers
+                val sizes = when {
+                    tiers.isEmpty() -> strings.get(R.string.image_settings_auto)
+                    capabilities.service == ImageService.OPENAI -> strings.get(R.string.image_quality_tiers, tiers)
+                    else -> tiers
+                }
                 SettingsRadioRow(
                     label = model.label,
                     subtitle = strings.get(R.string.image_service_detail, connection.displayName, action, sizes),
