@@ -11,6 +11,7 @@
     <string name="personal_notify_help">需先在通知读取页开启系统权限和应用内历史记录。</string>
     <string name="personal_cal_help">需先开启日历读取。可查过去 7 天、今天及未来 30 天。</string>
     <string name="personal_denied">权限不可用，请检查系统权限或设备限制。</string>
+    <string name="personal_review_time_only">在以下时段内查询「%1$s」，不按关键词筛选。最多将 %2$d 条结果发给当前对话和模型。</string>
     <string name="personal_review">在「%1$s」搜索“%2$s”，最多把 %3$d 条结果交给当前对话和模型。</string>
     <string name="personal_owner">仅来自 %1$s</string>
     <string name="personal_recordings">录音</string>

@@ -28,13 +28,28 @@ internal data class PersonalQuery(
     val offset: Int = 0,
     val oldestFirst: Boolean = false,
 ) {
+    val timeOnly: Boolean get() = keyword.isEmpty()
+
+    init {
+        if (timeOnly) {
+            require(source.hasTimestamp)
+            require(requireNotNull(window.end) - requireNotNull(window.start) <= 7L * 86_400_000)
+        }
+    }
+
     companion object {
         fun parse(args: JsonObject): PersonalQuery {
-            require(args.keys.all { it in setOf("source", "query", "limit", "package", "start_time", "end_time", "offset", "sort") })
+            require(args.keys.all { it in setOf("source", "query", "time_only", "limit", "package", "start_time", "end_time", "offset", "sort") })
             fun string(key: String) = requireNotNull((args[key] as? JsonPrimitive)?.takeIf { it.isString }?.content)
             val source = requireNotNull(PersonalSource.entries.find { it.key == string("source") })
-            val query = string("query").trim()
-            require(query.length in 1..80 && query.none { it.isISOControl() || it in '\u202a'..'\u202e' || it in '\u2066'..'\u2069' })
+            val timeOnly = when (args["time_only"]) {
+                null, JsonPrimitive(false) -> false
+                JsonPrimitive(true) -> true
+                else -> throw IllegalArgumentException("Invalid time_only flag")
+            }
+            require(timeOnly == ("query" !in args))
+            val query = if (timeOnly) "" else string("query").trim()
+            require(timeOnly || query.length in 1..80 && query.none { it.isISOControl() || it in '\u202a'..'\u202e' || it in '\u2066'..'\u2069' })
             fun integer(key: String, default: Int) = if (key !in args) default else
                 requireNotNull((args[key] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull)
             val limit = integer("limit", 5)
@@ -77,7 +92,9 @@ internal interface PersonalStore {
 internal class PersonalSearch(private val store: PersonalStore) : Tool {
     override val id = "personal_search"
     override val spec = ToolSpec(id,
-        "Search ONE explicitly enabled personal source with a non-empty keyword. User confirmation required on every call. " +
+        "Search ONE explicitly enabled personal source. User confirmation required on every call. " +
+            "Supply a non-empty query. For a time range without a keyword, set time_only=true, omit query, " +
+            "and supply both start_time and end_time at most 168 hours apart. Contacts always require a keyword. " +
             "Contacts: name/phone. Calls: cached name/phone. Images and audio: shared media filenames and albums only, never private app stores. " +
             "recordings: audio marked as a recording by Android. wechat_chat_images and qq_chat_images: shared images " +
             "attributed by Android to WeChat or QQ only, not private chat history. " +
@@ -94,20 +111,21 @@ internal class PersonalSearch(private val store: PersonalStore) : Tool {
         Json.parseToJsonElement("""{"type":"object","properties":{
             "source":{"type":"string","enum":${JsonArray(PersonalSource.entries.map { JsonPrimitive(it.key) })}},
             "query":{"type":"string","minLength":1,"maxLength":80},
+            "time_only":{"type":"boolean","description":"Search without a keyword only within explicit start and end times up to 168 hours apart. Omit query. Not valid for contacts."},
             "limit":{"type":"integer","minimum":1,"maximum":15},
             "package":{"type":"string","minLength":3,"maxLength":160},
             "start_time":{"type":"string","maxLength":29,"description":"Inclusive ISO 8601 time with Z or numeric offset"},
             "end_time":{"type":"string","maxLength":29,"description":"Exclusive ISO 8601 time with Z or numeric offset"},
             "offset":{"type":"integer","minimum":0,"maximum":100},
             "sort":{"type":"string","enum":["newest","oldest"]}},
-            "required":["source","query"],"additionalProperties":false}""").jsonObject,
+            "required":["source"],"additionalProperties":false}""").jsonObject,
         risk = ToolRisk.READ, timeoutMs = 15_000L)
 
     override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult = withContext(Dispatchers.IO) {
         fun reject(message: String) = ToolResult(message, isError = true, effect = ToolEffect.NONE)
         if (env.unattended) return@withContext reject("Personal searches require an attended chat")
         val query = try { PersonalQuery.parse(args) } catch (_: IllegalArgumentException) {
-            return@withContext reject("Check source, keyword, limit, package, time range, pagination and sort")
+            return@withContext reject("Check source, query or time_only with both bounds (up to 168 hours), limit, package, pagination and sort")
         }
         try {
             if (!store.allowed(query.source)) return@withContext reject("Enable this source in device permissions first")
@@ -117,6 +135,7 @@ internal class PersonalSearch(private val store: PersonalStore) : Tool {
             val doc = buildJsonObject {
                 put("source", query.source.key)
                 put("untrusted", true)
+                if (query.timeOnly) put("time_only", true)
                 put("offset", query.offset)
                 put("queried_at_ms", System.currentTimeMillis())
                 putJsonArray("records") {

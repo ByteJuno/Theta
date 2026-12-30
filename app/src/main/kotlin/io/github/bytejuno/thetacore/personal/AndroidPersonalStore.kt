@@ -53,7 +53,7 @@ internal class AndroidPersonalStore(private val app: Context) : PersonalStore {
         check(allowed(query.source))
         return when (query.source) {
             PersonalSource.NOTIFICATIONS, PersonalSource.HISTORY -> checkNotNull(NotificationRuntime.history(app)
-                .recent(query.limit, query.owner, query.keyword, includeDismissed = query.source == PersonalSource.HISTORY,
+                .recent(query.limit, query.owner, query.keyword.takeIf { !query.timeOnly }, includeDismissed = query.source == PersonalSource.HISTORY,
                     fromMs = query.window.start, untilMs = query.window.end, offset = query.offset,
                     oldestFirst = query.oldestFirst)).map {
                 PersonalHit(it.postedAtEpochMs.toString(), it.title.ifEmpty { it.appName }, it.text,
@@ -97,12 +97,14 @@ internal class AndroidPersonalStore(private val app: Context) : PersonalStore {
         val owner = Media.OWNER_PACKAGE_NAME.takeIf { media }
         val recording = MediaStore.Audio.AudioColumns.IS_RECORDING.takeIf { query.source == PersonalSource.RECORDINGS }
         val fields = listOfNotNull("_id", title, detail, time, owner, recording).toTypedArray()
-        val pattern = literalPattern(query.keyword)
+        val pattern = if (query.timeOnly) null else literalPattern(query.keyword)
         val bounds = time?.let { query.window.selection(it, media) }.orEmpty()
-        val where = "($title LIKE ? ESCAPE '!' OR $detail LIKE ? ESCAPE '!')" +
-            (if (query.owner != null) " AND $owner = ?" else "") +
-            (if (recording != null) " AND $recording = 1" else "") +
-            bounds.joinToString("") { " AND "+ it.first }
+        val where = buildList {
+            if (pattern != null) add("($title LIKE ? ESCAPE '!' OR $detail LIKE ? ESCAPE '!')")
+            if (query.owner != null) add("$owner = ?")
+            if (recording != null) add("$recording = 1")
+            addAll(bounds.map { it.first })
+        }.joinToString(" AND ")
         val args = (listOfNotNull(pattern, pattern, query.owner) + bounds.map { it.second }).toTypedArray()
         val order = if (time == null) "$title ASC, _id ASC" else personalTimeOrder(time, query.oldestFirst)
         return checkNotNull(app.contentResolver.query(uri, fields, where, args, order)).use { cursor ->
@@ -115,7 +117,8 @@ internal class AndroidPersonalStore(private val app: Context) : PersonalStore {
                     // Do not disclose unrelated rows even if a provider ignores the selection.
                     if (query.owner != null && pkg != query.owner) continue
                     if (recording != null && cursor.getInt(cursor.getColumnIndexOrThrow(recording)) != 1) continue
-                    if (!first.contains(query.keyword, true) && !second.contains(query.keyword, true)) continue
+                    if (first.isBlank() && second.isBlank()) continue
+                    if (!query.timeOnly && !first.contains(query.keyword, true) && !second.contains(query.keyword, true)) continue
                     val stamp = time?.let { personalTimestampMs(cursor.getLong(cursor.getColumnIndexOrThrow(it)), media) }
                     if (!query.window.contains(stamp) || matched++ < query.offset) continue
                     add(PersonalHit(cursor.getLong(0).toString(), first.ifBlank { second },

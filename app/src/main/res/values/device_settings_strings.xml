@@ -1,10 +1,11 @@
 <resources>
-    <string name="device_settings_title">Brightness and hotspot</string>
+    <string name="device_settings_title">Display and hotspot</string>
     <string name="device_settings_next_alarm">Check next alarm</string>
     <string name="device_settings_control">Device settings</string>
-    <string name="device_settings_hint">Allow Theta to modify system settings to change brightness and request a Wi-Fi hotspot. Each request needs confirmation. Your carrier or device may restrict tethering.</string>
+    <string name="device_settings_hint">Allow Theta to change brightness, screen timeout, or hotspot settings. Each change requires confirmation. Your carrier or device may restrict tethering.</string>
     <string name="device_settings_manage">Manage system access</string>
     <string name="device_settings_manual">Turn off adaptive brightness and set brightness to %1$d%%</string>
+    <string name="device_settings_timeout">Set the screen timeout to %1$d s. This setting stays in effect until changed. Device policies may shorten the timeout.</string>
     <string name="device_settings_adaptive">Turn on adaptive brightness</string>
     <string name="device_settings_start">Start the Wi-Fi hotspot. Connected devices may use mobile data.</string>
     <string name="device_settings_stop">Stop the Wi-Fi hotspot and disconnect its clients.</string>

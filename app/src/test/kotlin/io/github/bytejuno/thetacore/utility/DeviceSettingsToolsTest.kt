@@ -11,6 +11,9 @@ class DeviceSettingsToolsTest {
     private val bg = ToolEnv("run", "s", "c", true, { _, _ -> })
     private var value = Brightness(204, true)
     private var granted = true
+    private var timeoutMs = 30_000L
+    private var ignoreTimeout = false
+    private var timeoutReads = 0
     private var supported = true
     private var ignoreLevel = false
     private var next: Long? = 1_800_000_000_000L
@@ -22,6 +25,14 @@ class DeviceSettingsToolsTest {
     private val backend = object : DeviceSettingsBackend {
         override fun nextAlarm() = next
         override fun canWrite() = granted
+        override fun screenTimeoutMs(): Long {
+            timeoutReads++
+            return timeoutMs
+        }
+        override fun setScreenTimeout(seconds: Int) {
+            events += "timeout $seconds"
+            if (!ignoreTimeout) timeoutMs = seconds * 1000L
+        }
         override fun brightness() = value
         override fun setLevel(value: Int) {
             events += "level $value"
@@ -52,6 +63,60 @@ class DeviceSettingsToolsTest {
     private fun setting(name: String) = buildJsonObject { put("setting", name) }
     private fun action(name: String) = buildJsonObject { put("action", name) }
     private fun brightness(percent: String) = json("""{"action":"brightness","percent":$percent}""")
+
+    private fun timeout(raw: String) = json("""{"action":"screen_timeout","seconds":$raw}""")
+
+    @Test fun screenTimeoutReadIsIndependentOfWriteAccessAndKeepsExactMilliseconds() = runBlocking {
+        granted = false
+        timeoutMs = 30_250L
+        val query = setting("screen_timeout")
+        assertTrue(status.call(query, bg).isError)
+        assertTrue(write.call(timeout("15"), env).isError)
+        assertEquals(0, timeoutReads)
+        val result = status.call(query, env)
+        assertEquals(ToolEffect.NONE, result.effect)
+        assertEquals(JsonPrimitive(30_250L), result.structured!!.jsonObject["configured_ms"])
+        assertEquals(1, timeoutReads)
+        assertTrue(events.isEmpty())
+    }
+
+    @Test fun timeoutWritesAtBothBoundsReadBackAndSkipUnchangedValues() = runBlocking {
+        for (seconds in listOf(15, 1800)) {
+            val previous = timeoutMs
+            val result = write.call(timeout("$seconds"), env)
+            assertEquals(ToolEffect.APPLIED, result.effect)
+            val data = result.structured!!.jsonObject
+            assertEquals(JsonPrimitive(previous), data["previous_ms"])
+            assertEquals(JsonPrimitive(seconds * 1000L), data["configured_ms"])
+            assertEquals(JsonPrimitive(true), data["changed"])
+            val unchanged = write.call(timeout("$seconds"), env)
+            assertEquals(ToolEffect.NONE, unchanged.effect)
+            assertEquals(JsonPrimitive(false), unchanged.structured!!.jsonObject["changed"])
+        }
+        assertEquals(listOf("timeout 15", "timeout 1800"), events)
+        assertEquals(6, timeoutReads)
+    }
+
+    @Test fun invalidOrUnattendedTimeoutRequestsNeverReachSettings() = runBlocking {
+        for (raw in listOf("14", "1801", "-1", "15.5", "null", "true", "[]", "{}", "2147483648", "\"15\"")) {
+            assertTrue(write.call(timeout(raw), env).isError)
+        }
+        assertTrue(write.call(timeout("60"), bg).isError)
+        assertTrue(write.call(action("screen_timeout"), env).isError)
+        assertTrue(write.call(json("""{"action":"screen_timeout","seconds":60,"percent":90}"""), env).isError)
+        assertTrue(write.call(json("""{"action":"show_display","seconds":60}"""), env).isError)
+        assertTrue(events.isEmpty())
+        assertEquals(0, timeoutReads)
+    }
+
+    @Test fun unconfirmedTimeoutIsUnknownAndNeverRetried() = runBlocking {
+        ignoreTimeout = true
+        val result = write.call(timeout("90"), env)
+        assertTrue(result.isError)
+        assertEquals(ToolEffect.UNKNOWN, result.effect)
+        assertEquals(listOf("timeout 90"), events)
+        assertEquals(2, timeoutReads)
+    }
 
     @Test fun nextAlarmReturnsDeviceTimeOrExplicitAbsence() = runBlocking {
         assertEquals(ToolRisk.READ, read.spec.risk)
