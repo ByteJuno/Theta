@@ -1,0 +1,4 @@
+<resources>
+    <string name="fork_selected_only">仅看已选</string>
+    <string name="fork_show_history">显示全部轮次</string>
+</resources>

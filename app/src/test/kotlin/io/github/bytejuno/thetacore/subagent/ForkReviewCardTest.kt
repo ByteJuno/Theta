@@ -57,6 +57,45 @@ class ForkReviewCardTest {
     @Test fun localSelectionStartsEmptyAndSharesOneCompleteTurn() = show(true)
     @Test fun cancelDoesNotApproveRunningWithoutHistory() = show(false)
 
+    @Test fun filteredReviewKeepsOriginalNumbersAndConfirmsOnlyRemainingTurns() {
+        val history = prefix + listOf(
+            message(Role.USER, textPart("third question")), message(Role.ASSISTANT, textPart("third reply")))
+        val review = ForkReview("session", "run", history, mapOf(2 to "Review code"))
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val answers = mutableListOf<JsonObject?>()
+            val view = ComposeView(activity)
+            activity.setContentView(view)
+            view.setContent { MaterialTheme { ForkReviewCard(review) { answers.add(it) } } }
+            fun button(id: Int) = rule.onNodeWithText(activity.getString(id))
+            fun turn(number: Int): SemanticsNodeInteraction {
+                val label = activity.getString(R.string.fork_turn, number)
+                rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(label))
+                return rule.onNodeWithText(label)
+            }
+            button(R.string.fork_review).performClick()
+            button(R.string.fork_selected_only).assertDoesNotExist()
+            turn(3).performClick()
+            turn(1).performClick()
+            button(R.string.fork_selected_only).performClick()
+            button(R.string.fork_all).assertDoesNotExist()
+            button(R.string.fork_clear).assertDoesNotExist()
+            turn(1).assertIsOn()
+            rule.onNodeWithText("second question").assertDoesNotExist()
+            turn(3).assertIsOn()
+            button(R.string.fork_show_history).performClick()
+            turn(2).assertIsOff()
+            button(R.string.fork_selected_only).performClick()
+            turn(1).performClick()
+            turn(3).assertIsOn()
+            rule.onNodeWithText(activity.getString(R.string.fork_share_size, 1, 25)).assertIsDisplayed()
+            rule.runOnIdle { assertTrue(answers.isEmpty()) }
+            rule.onNodeWithText(activity.getString(R.string.fork_share, 1)).performClick()
+            rule.runOnIdle { assertEquals(history.takeLast(2), review.resolve(answers.single())) }
+        } finally { controller.pause().stop().destroy() }
+    }
+
     private fun show(confirm: Boolean) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {
@@ -73,10 +112,20 @@ class ForkReviewCardTest {
             rule.onNodeWithText(activity.getString(R.string.fork_skip)).assertExists()
             rule.onNodeWithText(activity.getString(R.string.fork_recipient, 2, "Review code")).assertExists()
             rule.onNodeWithText(activity.getString(R.string.fork_all)).performClick()
+            rule.onNodeWithText(activity.getString(R.string.fork_selected_only)).assertDoesNotExist()
             size(52).assertIsDisplayed()
             rule.onNodeWithText(activity.getString(R.string.fork_share, 2)).assertExists()
             rule.onNodeWithText(activity.getString(R.string.fork_turn, 1)).performScrollTo().performClick()
             size(27).assertIsDisplayed()
+            if (!confirm) {
+                rule.onNodeWithText(activity.getString(R.string.fork_selected_only)).performClick()
+                val second = activity.getString(R.string.fork_turn, 2)
+                rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(second))
+                rule.onNodeWithText(second).performClick()
+                size(0).assertIsDisplayed()
+                rule.onNodeWithText(activity.getString(R.string.fork_show_history)).assertDoesNotExist()
+                rule.onNodeWithText(activity.getString(R.string.fork_skip)).assertExists()
+            }
             rule.runOnIdle { assertTrue(answers.isEmpty()) }
             if (confirm) rule.onNodeWithText(activity.getString(R.string.fork_share, 1)).performClick()
             else rule.onNode(hasText(activity.getString(R.string.fork_cancel)) and hasAnyAncestor(isDialog())).performClick()
