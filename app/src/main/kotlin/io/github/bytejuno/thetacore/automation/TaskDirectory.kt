@@ -62,10 +62,10 @@ internal fun TaskSchedule.label(strings: UiStrings): String {
         ScheduleKind.ONCE -> requireNotNull(date)
         ScheduleKind.DAILY -> strings.get(R.string.automation_daily)
         ScheduleKind.WEEKLY -> weekdays.sorted().joinToString(", ") { strings.get(automationWeekdays[it - 1]) }
-        ScheduleKind.INTERVAL -> return strings.get(R.string.task_center_interval_label, intervalMinutes, zone)
-        ScheduleKind.CRON -> return strings.get(R.string.task_center_schedule, strings.get(R.string.task_center_cron), cron, zone)
+        ScheduleKind.INTERVAL -> return strings.get(R.string.task_center_interval_label, intervalMinutes)
+        ScheduleKind.CRON -> return strings.get(R.string.task_center_schedule, strings.get(R.string.task_center_cron), cron)
     }
-    return strings.get(R.string.task_center_schedule, day, time, zone)
+    return strings.get(R.string.task_center_schedule, day, time)
 }
 
 internal fun EventTriggerKind.titleRes(): Int = when (this) {

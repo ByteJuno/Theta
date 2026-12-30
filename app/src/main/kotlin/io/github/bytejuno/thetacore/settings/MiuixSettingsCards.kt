@@ -13,7 +13,6 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaRowArrow
 import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
-import top.yukonga.miuix.kmp.basic.SmallTitle as MiuixSmallTitle
 import top.yukonga.miuix.kmp.basic.HorizontalDivider as MiuixHorizontalDivider
 import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
 import androidx.compose.runtime.Composable
@@ -237,8 +236,8 @@ internal fun MiuixEmptyStateCard(
 
 @Composable
 internal fun MiuixSectionTitle(text: String) {
-    MiuixSmallTitle(text = text, textColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        insideMargin = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 0.dp))
+    Text(text, Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 2.dp),
+        style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable

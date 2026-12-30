@@ -8,10 +8,11 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
 private val minuteStamp = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm VV")
+private val localMinuteStamp = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm")
 private val secondStamp = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss VV")
 
-internal fun formattedInstant(millis: Long, zone: String): String = Instant.ofEpochMilli(millis).atZone(ZoneId.of(zone))
-    .format(minuteStamp)
+internal fun formattedInstant(millis: Long, zone: String, includeZone: Boolean = true): String =
+    Instant.ofEpochMilli(millis).atZone(ZoneId.of(zone)).format(if (includeZone) minuteStamp else localMinuteStamp)
 
 internal fun dispatchTime(millis: Long, zone: String): String = Instant.ofEpochMilli(millis).atZone(ZoneId.of(zone))
     .format(secondStamp)
@@ -45,8 +46,8 @@ internal fun parseDateUtcMillis(raw: String): Long? =
 internal fun formatDateFromUtcMillis(millis: Long): String =
     Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate().toString()
 
-internal fun TaskSchedule.preview(now: Instant = Instant.now()): List<String> =
-    generateSequence(next(now)) { next(it) }.take(3).map { formattedInstant(it.toEpochMilli(), zone) }.toList()
+internal fun TaskSchedule.preview(now: Instant = Instant.now(), includeZone: Boolean = true): List<String> =
+    generateSequence(next(now)) { next(it) }.take(3).map { formattedInstant(it.toEpochMilli(), zone, includeZone) }.toList()
 
 internal fun scheduleFromFields(kindName: String, zone: String, time: String, date: String,
     weekdays: List<Int>, interval: String, cron: String, quietStart: String? = null, quietEnd: String? = null,

@@ -32,6 +32,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSegmentedTabs
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.tabularNums
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
@@ -314,7 +315,7 @@ internal fun AutomationEditor(
     val eventSchedule = remember(zone, quietEnabled, quietStart, quietEnd) {
         eventScheduleFromFields(zone, quietStart.takeIf { quietEnabled }, quietEnd.takeIf { quietEnabled })
     }
-    val previews = remember(schedule) { schedule?.preview().orEmpty() }
+    val previews = remember(schedule) { schedule?.preview(includeZone = false).orEmpty() }
     val nextPreview = previews.firstOrNull()
     val defaultModel = models.firstOrNull { it.first == catalog.bindings.activeChatModelRef }
     val selected = if (followDefault) defaultModel else models.firstOrNull {
@@ -578,9 +579,19 @@ internal fun AutomationEditor(
             }
             SettingsCard {
                 Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        if (nextPreview != null) strings.get(R.string.automation_next_preview, nextPreview)
-                        else strings.get(when {
+                    if (nextPreview != null) {
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                            itemVerticalAlignment = Alignment.CenterVertically) {
+                            Text(strings.get(R.string.automation_next_preview), Modifier.padding(end = 12.dp),
+                                style = MaterialTheme.typography.titleSmall)
+                            Text(zone.trim(), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        }
+                        previews.forEachIndexed { index, time ->
+                            Text(time, style = MaterialTheme.typography.bodyMedium.tabularNums(),
+                                color = if (index == 0) colors.primary else colors.onSurface)
+                        }
+                    } else Text(
+                        strings.get(when {
                             catchUp == -1 -> R.string.task_timing_invalid_window
                             quiet && quietStart == quietEnd -> R.string.task_timing_invalid_range
                             quiet && schedule != null -> R.string.task_timing_no_slot
@@ -590,9 +601,8 @@ internal fun AutomationEditor(
                             else -> R.string.automation_next_preview_invalid
                         }),
                         style = MaterialTheme.typography.titleSmall,
-                        color = if (nextPreview != null) colors.primary else colors.error,
+                        color = colors.error,
                     )
-                    previews.drop(1).forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
                     Text(
                         strings.get(R.string.automation_delay_short),
                         style = MaterialTheme.typography.bodySmall,

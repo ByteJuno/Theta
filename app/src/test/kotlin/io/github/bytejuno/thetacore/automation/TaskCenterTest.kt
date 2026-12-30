@@ -11,6 +11,7 @@ import androidx.compose.ui.test.*
 import io.github.bytejuno.thetacore.settings.chooseSetting
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.TaskArchiveItem
 import io.github.bytejuno.thetacore.agent.ledger.TaskArchiveKey
@@ -28,6 +29,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -59,7 +61,11 @@ class TaskCenterTest {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {
             val activity = controller.get()
-            runBlocking { themePreferenceStore(activity).setUiStyle(style) }
+            runBlocking {
+                themePreferenceStore(activity).setUiStyle(style)
+                // Robolectric's native renderer cannot compile the Miuix blur shader during capture.
+                if (System.getenv("THETA_UI_EVIDENCE") != null) themePreferenceStore(activity).setEnableBlur(false)
+            }
             activity.setContentView(ComposeView(activity).apply { setContent {
                 CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
                     ThetaTheme(systemDark = dark) { content() }
@@ -272,6 +278,67 @@ class TaskCenterTest {
         val folder = System.getenv("THETA_UI_EVIDENCE") ?: return
         File(folder, name).outputStream().use {
             check(rule.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+        }
+    }
+
+    @Test fun archiveGroupsSameDayAndKeepsActionsSeparate() {
+        val clock = java.time.LocalDate.now().atTime(15, 20).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val key = TaskArchiveKey(task(1).id, "项目进度汇总", clock, true)
+        val summary = "已完成 **3 项测试**，构建产物已上传。"
+        val rows = listOf(
+            TaskArchiveItem(4, "recent", key, summary, status = "COMPLETE", changed = true),
+            TaskArchiveItem(3, "retry", key.copy(startedAt = clock - 3600000), "构建超时，请检查运行日志。", status = "FAILED", opened = true),
+            TaskArchiveItem(2, "report", key.copy(startedAt = clock - 7200000), "构建报告\n" + "检查通知、搜索与归档预览。\n".repeat(6), status = "COMPLETE"),
+        )
+        var deleted: String? = null
+        var followed: String? = null
+        render(content = {
+            TaskArchiveSheet({ _, _, _, _ -> TaskArchivePage(rows, null) }, key.taskId, key.name, true,
+                { fail("unexpected preview") }, {}, null, onFollowUp = { followed = it }, onDeleteItem = { deleted = it })
+        }) { activity ->
+            fun text(id: Int) = rule.onNodeWithText(activity.getString(id))
+            text(R.string.task_date_today).assertIsDisplayed()
+            rule.onNodeWithText("已完成 3 项测试，构建产物已上传。").assertIsDisplayed()
+            text(R.string.task_timeline_changed_badge).assertIsDisplayed()
+            captureArchive("task-timeline-light.png")
+            rule.onAllNodesWithText(activity.getString(R.string.task_timeline_filter_promoted)).onFirst().performClick()
+            text(R.string.task_timeline_changed_badge).assertDoesNotExist()
+            text(R.string.task_center_failed).assertIsDisplayed()
+            rule.onNodeWithContentDescription(activity.getString(R.string.item_actions, key.name)).performClick()
+            text(R.string.task_timeline_delete_item).performClick()
+            text(R.string.task_timeline_delete_confirm).assertIsDisplayed()
+            text(R.string.cancel).performClick()
+            assertNull(deleted)
+            text(R.string.task_timeline_filter_all).performClick()
+            text(R.string.chat_nav_expand_message).performScrollTo().performClick()
+            text(R.string.chat_nav_collapse_message).performScrollTo().performClick()
+            rule.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
+            rule.onAllNodesWithText(activity.getString(R.string.task_timeline_follow_up)).onFirst().performClick()
+            assertEquals("recent", followed)
+        }
+    }
+
+    @Test @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
+    fun archiveLargeTextKeepsLongNamesAndActionsReachable() {
+        // The modal sheet creates its own window with the system density.
+        RuntimeEnvironment.setFontScale(1.6f)
+        val clock = java.time.LocalDate.now().atTime(10, 15).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val key = TaskArchiveKey(task(1).id, "安卓客户端每周构建结果与进度汇总", clock, true)
+        val item = TaskArchiveItem(1, "build", key, "上传构建产物失败，请检查网络连接后重试。", status = "FAILED",
+            changed = true, opened = true)
+        var deleted: String? = null
+        render(1.6f, true, {
+            TaskArchiveSheet({ _, _, _, _ -> TaskArchivePage(listOf(item), null) }, null, null, false,
+                { fail("unexpected preview") }, {}, null, onDeleteItem = { deleted = it })
+        }, style = UiStyle.MATERIAL3) { activity ->
+            rule.onNodeWithText(key.name).assertIsDisplayed().assertHeightIsAtLeast(30.dp)
+            rule.onNodeWithText(activity.getString(R.string.task_center_failed)).assertIsDisplayed()
+            captureArchive("task-timeline-dark-large.png")
+            rule.onNodeWithContentDescription(activity.getString(R.string.item_actions, key.name)).performClick()
+            rule.onNodeWithText(activity.getString(R.string.task_timeline_delete_item)).performClick()
+            rule.onNodeWithText(activity.getString(R.string.automation_delete)).performClick()
+            assertEquals("build", deleted)
+            rule.onNodeWithText(key.name).assertDoesNotExist()
         }
     }
 

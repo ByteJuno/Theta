@@ -2,7 +2,7 @@ package io.github.bytejuno.thetacore.automation
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -12,11 +12,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.settings.*
-import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
+import io.github.bytejuno.thetacore.ui.theme.TaskTimelineEntry
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSearchField
 import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -66,9 +66,9 @@ internal fun TaskHistory(task: ScheduledTask, open: (String) -> Unit, back: () -
         }
         LazyColumn(Modifier.fillMaxSize(), state = list,
             contentPadding = PaddingValues(start = sidePadding, end = sidePadding, top = 8.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            verticalArrangement = Arrangement.Top) {
             item {
-                Column(Modifier.padding(horizontal = 4.dp)) {
+                Column(Modifier.padding(horizontal = 4.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(task.name, color = colors.onSurface, style = MaterialTheme.typography.titleMedium)
                     val scopes = if (searching) RunFilter.entries else listOf(RunFilter.ALL, RunFilter.REVIEW)
                     SettingsFilterBar(scopes, filter, { strings.get(it.title) }) { item ->
@@ -92,18 +92,19 @@ internal fun TaskHistory(task: ScheduledTask, open: (String) -> Unit, back: () -
                 SettingsEmptyStateCard(R.drawable.ic_chat_search, strings.get(empty), strings.get(R.string.task_history_hint),
                     strings.get(R.string.task_center_reset), onAction = ::reset)
             }
-            items(rows) { run ->
-                SettingsCard {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            itemsIndexed(rows) { index, run ->
+                val marker = if (run.status.needsReview) colors.error else colors.primary
+                TaskTimelineEntry(index == 0, index == rows.lastIndex, marker) {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
                             itemVerticalAlignment = Alignment.CenterVertically) {
-                            Text(strings.get(run.status.runLabel()), style = MaterialTheme.typography.titleMedium,
+                            Text(strings.get(run.status.runLabel()), style = MaterialTheme.typography.titleSmall,
                                 color = if (run.status.needsReview) colors.error else colors.onSurface)
                             Text(strings.get(when (run.trial) {
                                 true -> R.string.task_center_trial
                                 false -> if (task.isEventDriven) R.string.task_event_run_tag else R.string.task_center_scheduled
                                 null -> R.string.task_center_legacy
-                            }), color = colors.primary, style = MaterialTheme.typography.labelLarge)
+                            }), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                         }
                         val zone = run.zone ?: task.schedule.zone
                         val dispatch = run.dispatch
@@ -136,11 +137,13 @@ internal fun TaskHistory(task: ScheduledTask, open: (String) -> Unit, back: () -
                             if (report.summary != run.preview) Text(taskPreview(report.summary),
                                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         }
-                        if (run.preview.isNotBlank()) Text(taskPreview(run.preview), style = MaterialTheme.typography.bodyMedium)
+                        if (run.preview.isNotBlank()) Text(taskPreview(run.preview), style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurface)
                     }
                     run.sessionId?.let { id ->
-                        SettingsCardDivider()
-                        SettingsLink(strings.get(R.string.automation_result), null) { open(id) }
+                        ThetaTextButton({ open(id) }, contentPadding = PaddingValues(0.dp)) {
+                            Text(strings.get(R.string.automation_result))
+                        }
                     }
                 }
             }

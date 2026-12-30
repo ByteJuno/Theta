@@ -70,7 +70,7 @@
     <string name="automation_pick_zone">選擇時區</string>
     <string name="automation_zone_device">跟隨裝置時區（%1$s）</string>
     <string name="automation_zone_custom">自訂 IANA 時區</string>
-    <string name="automation_next_preview">下次執行預覽：%1$s</string>
+    <string name="automation_next_preview">執行時間預覽</string>
     <string name="automation_next_preview_invalid">請先選擇有效的未來日期、時間和時區以預覽下次執行時間。</string>
     <string name="automation_delay_short">Android 可能因省電策略延遲背景任務的實際觸發時間。</string>
     <string name="automation_dst_toggle">查看時區與夏令時規則</string>

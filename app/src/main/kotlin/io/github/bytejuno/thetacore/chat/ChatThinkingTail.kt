@@ -37,13 +37,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import io.github.bytejuno.thetacore.chat.markdown.rememberThetaMarkdownStyle
+import io.github.bytejuno.thetacore.ui.theme.MessageTextSize
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.chat.markdown.chatStepStyle
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
 import io.github.bytejuno.thetacore.uiStrings
 
 private const val THINKING_TAIL_LINES = 3
-private const val THINKING_TAIL_LINE_HEIGHT_SP = 19
 
 @Composable
 internal fun ChatThinkingTail(
@@ -88,17 +89,17 @@ internal fun ChatReasoning(summary: String, inline: Boolean = false, live: Boole
                         Modifier.size(14.dp).graphicsLayer { alpha = pulse }, tint = tint)
                 }
             }
-            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium.chatStepStyle(),
                 color = tint, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             ThetaExpandChevron(expanded, Modifier.padding(end = 4.dp).size(13.dp))
         }
         if (expanded || live) {
-            val style = MaterialTheme.typography.bodySmall.copy(lineHeight = THINKING_TAIL_LINE_HEIGHT_SP.sp)
             val body = Modifier.fillMaxWidth().padding(start = if (inline) 0.dp else 26.dp, end = 8.dp, bottom = 6.dp)
             if (expanded) {
                 Box(body) { MarkdownText(summary, MarkdownTone.Thinking) }
-            } else {
-                val maxHeight = with(LocalDensity.current) { (THINKING_TAIL_LINES * THINKING_TAIL_LINE_HEIGHT_SP).sp.toDp() }
+            } else MessageTextSize {
+                val style = rememberThetaMarkdownStyle(MarkdownTone.Thinking).body
+                val maxHeight = with(LocalDensity.current) { style.lineHeight.toDp() * THINKING_TAIL_LINES }
                 Box(body.heightIn(max = maxHeight).clipToBounds()
                     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                     .drawWithContent {
@@ -111,7 +112,7 @@ internal fun ChatReasoning(summary: String, inline: Boolean = false, live: Boole
                     // Bound measurement work on every token. Expansion still selects the entire original.
                     Text(summary.takeLast(1024).dropWhile { it.isLowSurrogate() },
                         Modifier.fillMaxWidth().wrapContentHeight(align = Alignment.Bottom, unbounded = true),
-                        style = style, color = colors.onSurfaceVariant)
+                        style = style)
                 }
             }
         }

@@ -3,12 +3,17 @@ package io.github.bytejuno.thetacore.chat
 import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Surface
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
 import io.github.bytejuno.thetacore.chat.markdown.MarkdownText
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -42,6 +47,39 @@ class ChatReadingDesignTest {
     @get:Rule val rule = createEmptyComposeRule()
     private fun actions() = ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
         { _, _, _ -> }, { _, _, _ -> }, { _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> null }, { _, _ -> null })
+
+    @Test
+    @Config(qualifiers = "zh-rCN-w320dp-h640dp-mdpi")
+    fun taskTrailSeparatesDatesAndKeepsEachPhase() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val today = java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+            val root = TaskCheckpoint("ci", "build", "run", "检查夜间构建与测试结果", WakeupTaskPhase.WAITING, today - 600000)
+            val child = root.copy(watch = "test", label = "检查单元测试日志", phase = WakeupTaskPhase.READY, time = today + 60000)
+            val trail = listOf(root, child, child.copy(phase = WakeupTaskPhase.CONTINUING, time = today + 120000),
+                child.copy(phase = WakeupTaskPhase.FAILED, time = today + 180000))
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f, 1.4f)) {
+                    ThetaTheme(systemDark = false) {
+                        Surface(Modifier.fillMaxSize()) {
+                            Column(Modifier.padding(16.dp)) { TaskTrailRows(trail) }
+                        }
+                    }
+                }
+            } })
+            rule.onNodeWithText(activity.getString(R.string.task_date_yesterday)).assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.task_date_today)).assertIsDisplayed()
+            rule.onNodeWithText(child.label).assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.task_continuing)).assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.task_failed)).assertIsDisplayed()
+            System.getenv("THETA_UI_EVIDENCE")?.let { directory ->
+                File(directory, "chat-task-trail.png").outputStream().use {
+                    check(rule.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                }
+            }
+        } finally { controller.pause().stop().destroy() }
+    }
 
     @Test
     @Config(qualifiers = "zh-rCN-w390dp-h844dp-mdpi")
@@ -88,6 +126,89 @@ class ChatReadingDesignTest {
             }
             rule.onNodeWithTag(ChatWaitingUiKeys.CANCEL).performClick()
             rule.onNodeWithTag(ChatWaitingUiKeys.BANNER).assertDoesNotExist()
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test @Config(qualifiers = "zh-rCN-w390dp-h844dp-mdpi")
+    fun chineseMarkdownLayout() = markdownLayout(false, 1f)
+
+    @Test @Config(qualifiers = "zh-rCN-w360dp-h960dp-mdpi")
+    fun largeDarkMarkdownLayout() = markdownLayout(true, 1.5f)
+
+    @Test fun deepBulletsStayBesideTheFirstLine() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                ThetaTheme { Column { MarkdownText("- One\n  - Two\n    - Three\n      - Four\n        - Five") } }
+            } })
+            rule.waitUntil(5000) { rule.onAllNodesWithText("Five").fetchSemanticsNodes().isNotEmpty() }
+            fun bounds(text: String) = rule.onNodeWithText(text).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val third = bounds("Three")
+            val fourth = bounds("Four")
+            val fifth = bounds("Five")
+            assertTrue(fifth.left > fourth.left)
+            assertEquals(fourth.top - third.bottom, fifth.top - fourth.bottom, 1f)
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    private fun markdownLayout(dark: Boolean, scale: Float) {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val source = """
+                # 构建报告
+                **全部测试通过**，可以安装 `app-debug.apk` 体验新版。
+
+                ## 上线前检查
+                9. 核对 **签名证书** 和应用版本。
+                10. 检查深色模式，确认中文和 English 混排时也能正常换行。
+                    - 打开设置，切换主题
+                    - 返回对话，检查历史消息
+
+                > 提示：在真机上复测通知权限。
+
+                ### 验证结果
+                | 项目 | 结果 | 耗时 |
+                | --- | --- | ---: |
+                | 单元测试 | 通过 | 18 秒 |
+                | 安装包 | 已生成 | 42 秒 |
+
+                ```kotlin
+                val ready = tests.all { it.passed }
+                ```
+            """.trimIndent()
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                ThetaTheme(systemDark = dark) {
+                    CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
+                        Surface(Modifier.fillMaxSize()) {
+                            Column(Modifier.padding(16.dp)) { MarkdownText(source) }
+                        }
+                    }
+                }
+            } })
+            rule.waitUntil(5000) { rule.onAllNodesWithText("构建报告").fetchSemanticsNodes().isNotEmpty() }
+            fun textLayout(text: String): TextLayoutResult {
+                val layouts = mutableListOf<TextLayoutResult>()
+                rule.onNodeWithText(text).assertIsDisplayed()
+                    .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
+                return layouts.single()
+            }
+            val first = textLayout("全部测试通过，可以安装 app-debug.apk 体验新版。")
+            assertEquals(2, first.lineCount)
+            assertTrue(first.getLineStart(1) <= first.layoutInput.text.length - 5)
+            val quote = textLayout("提示：在真机上复测通知权限。")
+            assertTrue(quote.getLineStart(quote.lineCount - 1) <= quote.layoutInput.text.length - 5)
+            fun startOf(prefix: String) = rule.onNodeWithText(prefix, substring = true)
+                .assertIsDisplayed().fetchSemanticsNode().boundsInRoot.left
+            assertEquals(startOf("核对"), startOf("检查深色模式"), 0.5f)
+            assertTrue(startOf("打开设置") > startOf("核对"))
+            assertEquals(1, textLayout("单元测试").lineCount)
+            System.getenv("THETA_UI_EVIDENCE")?.let { directory ->
+                File(directory, "markdown-$scale.png").outputStream().use {
+                    check(rule.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                }
+            }
         } finally { controller.pause().stop().destroy() }
     }
 

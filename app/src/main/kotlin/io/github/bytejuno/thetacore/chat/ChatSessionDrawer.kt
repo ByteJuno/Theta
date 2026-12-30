@@ -37,7 +37,8 @@ import androidx.compose.ui.unit.sp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.SessionGroupFilter
 import io.github.bytejuno.thetacore.agent.ledger.TaskChannelPreview
-import io.github.bytejuno.thetacore.automation.formattedInstant
+import io.github.bytejuno.thetacore.automation.archiveDateLabel
+import io.github.bytejuno.thetacore.automation.taskPreview
 import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.ThetaMascot
 import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
@@ -903,7 +904,7 @@ private fun DrawerTaskChannelRow(
     val tokens = LocalThetaThemeTokens.current
     val countLabel = strings.get(R.string.task_archive_count, channel.count)
     val subtitle = channel.latestExcerpt.takeIf { it.isNotBlank() }
-        ?: strings.get(R.string.task_archive_newest, countLabel, formattedInstant(channel.lastAt, zone))
+        ?: archiveDateLabel(channel.lastAt, ZoneId.of(zone))
     val source = remember { MutableInteractionSource() }
     val rowContent: @Composable () -> Unit = {
         Row(
@@ -920,26 +921,20 @@ private fun DrawerTaskChannelRow(
                     channel.title,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp),
                     fontWeight = FontWeight.Medium,
                     color = colors.onSurface,
                 )
                 Text(
-                    subtitle,
+                    taskPreview(subtitle),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
             }
-            Surface(shape = thetaShape(Corner.TAG), color = colors.surfaceContainerHigh) {
-                Text(
-                    channel.count.toString(),
-                    Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.onSurfaceVariant,
-                )
-            }
+            Text(channel.count.toString(), Modifier.semantics { contentDescription = countLabel },
+                style = MaterialTheme.typography.bodySmall.tabularNums(), color = colors.onSurfaceVariant)
         }
     }
     if (tokens.hyper) {

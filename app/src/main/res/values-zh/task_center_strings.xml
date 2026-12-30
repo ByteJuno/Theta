@@ -12,7 +12,7 @@
     <string name="task_center_empty">没有匹配的任务</string>
     <string name="task_center_reset">清除筛选</string>
     <string name="task_center_detail">任务详情</string>
-    <string name="task_center_schedule">%1$s · %2$s · %3$s</string>
+    <string name="task_center_schedule">%1$s · %2$s</string>
     <string name="task_center_toggle">启用%1$s</string>
     <string name="task_center_templates">从模板开始</string>
     <string name="task_center_morning">早间简报</string>
@@ -41,7 +41,7 @@
     <string name="task_center_no_review">没有需要处理的记录</string>
     <string name="task_center_run_info">%1$s · %2$s</string>
     <string name="task_center_interval">固定间隔</string>
-    <string name="task_center_interval_label">每 %1$d 分钟 · %2$s</string>
+    <string name="task_center_interval_label">每 %1$d 分钟</string>
     <string name="task_center_minutes">间隔分钟数</string>
     <string name="task_center_interval_hint">可填 %1$d 至 %2$d 分钟。保存或启用任务后开始计时。</string>
     <string name="task_center_cron">Cron</string>

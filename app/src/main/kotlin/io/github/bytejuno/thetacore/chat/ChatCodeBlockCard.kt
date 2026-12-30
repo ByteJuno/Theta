@@ -8,7 +8,7 @@ import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaMonospace
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
-import io.github.bytejuno.thetacore.chat.markdown.MarkdownTone
+import io.github.bytejuno.thetacore.chat.markdown.ThetaMarkdownStyle
 import io.github.bytejuno.thetacore.chat.markdown.rememberThetaMarkdownStyle
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Copy
@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.uiStrings
 
@@ -48,11 +49,13 @@ import io.github.bytejuno.thetacore.chat.markdown.markdownCodeChunks
 import io.github.bytejuno.thetacore.chat.markdown.markdownOverflow
 
 @Composable
-internal fun ChatCodeBlockCard(block: MarkdownBlock.Code) {
+internal fun ChatCodeBlockCard(
+    block: MarkdownBlock.Code,
+    mdStyle: ThetaMarkdownStyle = rememberThetaMarkdownStyle(),
+) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val tokens = LocalThetaThemeTokens.current
-    val mdStyle = rememberThetaMarkdownStyle(MarkdownTone.Answer)
     val copySource = remember { MutableInteractionSource() }
     val context = LocalContext.current
     var copied by remember(block.text) { mutableStateOf(false) }
@@ -81,7 +84,7 @@ internal fun ChatCodeBlockCard(block: MarkdownBlock.Code) {
                         language,
                         modifier = Modifier.weight(1f),
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.labelMedium.copy(lineHeightStyle = EditorialLineHeightStyle),
+                        style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp, lineHeightStyle = EditorialLineHeightStyle),
                         fontFamily = ThetaMonospace,
                         color = colors.onSurfaceVariant,
                     )
@@ -105,7 +108,7 @@ internal fun ChatCodeBlockCard(block: MarkdownBlock.Code) {
                             Icon(painterResource(if (copied) R.drawable.ic_chat_copied else R.drawable.ic_chat_copy), null, Modifier.size(14.dp), tint = colors.primary)
                         }
                         Text(strings.get(if (copied) R.string.markdown_copied else R.string.markdown_copy_code),
-                            style = MaterialTheme.typography.labelSmall, color = colors.primary)
+                            style = MaterialTheme.typography.labelMedium, color = colors.primary)
                     }
                 }
             }
