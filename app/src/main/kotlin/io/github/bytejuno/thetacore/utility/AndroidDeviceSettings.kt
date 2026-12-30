@@ -16,6 +16,16 @@ import kotlin.coroutines.resume
 internal class AndroidDeviceSettings(private val app: Context) : DeviceSettingsBackend {
     override fun nextAlarm() = checkNotNull(app.getSystemService(AlarmManager::class.java)).nextAlarmClock?.triggerTime
     override fun canWrite() = Settings.System.canWrite(app)
+    override fun screenTimeoutMs(): Long =
+        Settings.System.getLong(app.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT)
+
+    override fun setScreenTimeout(seconds: Int) {
+        require(seconds in screenTimeoutRange)
+        check(canWrite() && Settings.System.putLong(
+            app.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, seconds * 1000L,
+        ))
+    }
+
     override fun brightness() = Brightness(
         Settings.System.getInt(app.contentResolver, Settings.System.SCREEN_BRIGHTNESS),
         Settings.System.getInt(app.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE) == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC,

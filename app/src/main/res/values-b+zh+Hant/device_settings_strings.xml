@@ -1,10 +1,11 @@
 <resources>
-    <string name="device_settings_title">亮度與熱點</string>
+    <string name="device_settings_title">顯示與熱點</string>
     <string name="device_settings_next_alarm">查看下一個鬧鐘</string>
     <string name="device_settings_control">調節系統設定</string>
-    <string name="device_settings_hint">調整亮度或請求開關個人熱點，需要授權 Theta 修改系統設定。每次操作都需確認，熱點還可能受裝置或運營商限制。</string>
+    <string name="device_settings_hint">授權 Theta 修改系統設定後，可調整亮度、螢幕逾時時間或開關熱點。每次操作都要確認。裝置或電信業者可能限制熱點功能。</string>
     <string name="device_settings_manage">管理修改系統設定權限</string>
     <string name="device_settings_manual">關閉自動亮度並將螢幕亮度設為 %1$d%%</string>
+    <string name="device_settings_timeout">將螢幕逾時時間設為 %1$d 秒。此設定會持續生效，直到再次修改。裝置政策可能縮短實際等待時間。</string>
     <string name="device_settings_adaptive">開啟自動亮度</string>
     <string name="device_settings_start">開啟個人熱點。連線的裝置可能使用移動資料。</string>
     <string name="device_settings_stop">關閉個人熱點，已連線的裝置將斷開。</string>

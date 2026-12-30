@@ -17,6 +17,8 @@ internal data class Brightness(val level: Int, val auto: Boolean) {
 internal interface DeviceSettingsBackend {
     fun nextAlarm(): Long?
     fun canWrite(): Boolean
+    fun screenTimeoutMs(): Long
+    fun setScreenTimeout(seconds: Int)
     fun brightness(): Brightness
     fun setLevel(value: Int)
     fun setAutomatic(value: Boolean)
@@ -24,6 +26,14 @@ internal interface DeviceSettingsBackend {
     suspend fun hotspotState(expected: Boolean? = null): Boolean
     suspend fun hotspot(enabled: Boolean): Int
     fun show(action: String)
+}
+
+internal val screenTimeoutRange = 15..1800
+
+internal fun screenTimeoutSeconds(args: JsonObject): Int? {
+    if (args.keys != setOf("action", "seconds") || args["action"] != JsonPrimitive("screen_timeout")) return null
+    return (args["seconds"] as? JsonPrimitive)?.takeUnless { it.isString }
+        ?.content?.toIntOrNull()?.takeIf { it in screenTimeoutRange }
 }
 
 private val panels = setOf("show_alarms", "show_timers", "show_display", "show_network", "show_bluetooth", "show_internet")
@@ -61,15 +71,15 @@ internal fun settingsTools(
     object : Tool {
         override val id = "device_settings_status"
         override val spec = ToolSpec(id,
-            "Read Android screen brightness (percent and automatic mode) or whether Wi-Fi internet tethering is active on Android 16+. A tethering reading does not report local-only hotspots, client details or credentials.",
-            Json.parseToJsonElement("""{"type":"object","properties":{"setting":{"type":"string","enum":["brightness","hotspot"]}},"required":["setting"],"additionalProperties":false}""").jsonObject,
+            "Read Android screen brightness (percent and automatic mode), configured screen timeout in milliseconds, or whether Wi-Fi internet tethering is active on Android 16+. A tethering reading does not report local-only hotspots, client details or credentials.",
+            Json.parseToJsonElement("""{"type":"object","properties":{"setting":{"type":"string","enum":["brightness","screen_timeout","hotspot"]}},"required":["setting"],"additionalProperties":false}""").jsonObject,
             risk = ToolRisk.READ, idempotent = true, timeoutMs = 5_000L)
 
         override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult = withContext(Dispatchers.IO) {
             fun failed(message: String) = ToolResult(message, isError = true, effect = ToolEffect.NONE)
             if (env.unattended) return@withContext failed("Device settings require an attended session")
             val setting = (args["setting"] as? JsonPrimitive)?.takeIf { it.isString }?.content
-            if (args.keys != setOf("setting")) return@withContext failed("Choose brightness or hotspot")
+            if (args.keys != setOf("setting")) return@withContext failed("Choose brightness, screen_timeout or hotspot")
             try {
                 val data = when (setting) {
                     "brightness" -> {
@@ -80,6 +90,10 @@ internal fun settingsTools(
                             put("percent", (value.level * 100 + 127) / 255)
                         }
                     }
+                    "screen_timeout" -> buildJsonObject {
+                        put("source", "Android Settings")
+                        put("configured_ms", backend.screenTimeoutMs())
+                    }
                     "hotspot" -> {
                         if (!backend.supportsHotspot()) return@withContext failed("Hotspot status requires Android 16 or newer. Use show_network.")
                         val enabled = withTimeoutOrNull(stateTimeoutMs) { backend.hotspotState() }
@@ -89,7 +103,7 @@ internal fun settingsTools(
                             put("enabled", enabled)
                         }
                     }
-                    else -> return@withContext failed("Choose brightness or hotspot")
+                    else -> return@withContext failed("Choose brightness, screen_timeout or hotspot")
                 }
                 ToolResult(data.toString(), structured = data, effect = ToolEffect.NONE)
             } catch (cancel: CancellationException) { throw cancel }
@@ -99,9 +113,10 @@ internal fun settingsTools(
     object : Tool {
         override val id = "device_settings"
         override val spec = ToolSpec(id,
-            "Open a system panel for manual changes, set manual screen brightness (percent 1-100), enable automatic brightness or start/stop a Wi-Fi hotspot on Android 16+. A panel is not a confirmed change. Direct changes require system permission and user review. Never retry uncertain changes automatically.",
+            "Open a system panel for manual changes, set manual screen brightness (percent 1-100), enable automatic brightness, set screen_timeout (seconds 15-1800, remains set until changed), or start/stop a Wi-Fi hotspot on Android 16+. A panel is not a confirmed change. Direct changes require system permission and user review. Never retry uncertain changes automatically.",
             Json.parseToJsonElement("""{"type":"object","properties":{
-                "action":{"type":"string","enum":["show_alarms","show_timers","show_display","show_network","show_bluetooth","show_internet","brightness","auto_brightness","hotspot_on","hotspot_off"]},
+                "action":{"type":"string","enum":["show_alarms","show_timers","show_display","show_network","show_bluetooth","show_internet","brightness","auto_brightness","screen_timeout","hotspot_on","hotspot_off"]},
+                "seconds":{"type":"integer","minimum":15,"maximum":1800},
                 "percent":{"type":"integer","minimum":1,"maximum":100}},"required":["action"],"additionalProperties":false}""").jsonObject,
             risk = ToolRisk.DEVICE_CONTROL, idempotent = false, parallelSafe = false, exclusiveResource = "device-settings", timeoutMs = 30_000L)
 
@@ -114,6 +129,24 @@ internal fun settingsTools(
             if (env.unattended) return@withContext failed("Device settings require an attended session")
             try {
                 val action = (args["action"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                if (action == "screen_timeout") {
+                    val seconds = requireNotNull(screenTimeoutSeconds(args))
+                    if (!backend.canWrite()) return@withContext failed("Allow modifying system settings or use show_display")
+                    val before = backend.screenTimeoutMs()
+                    val target = seconds * 1000L
+                    if (before != target) {
+                        currentCoroutineContext().ensureActive()
+                        submitted = true
+                        backend.setScreenTimeout(seconds)
+                        check(backend.screenTimeoutMs() == target)
+                    }
+                    return@withContext success(buildJsonObject {
+                        put("action", action)
+                        put("previous_ms", before)
+                        put("configured_ms", target)
+                        put("changed", submitted)
+                    })
+                }
                 require(args.keys == if (action == "brightness") setOf("action", "percent") else setOf("action"))
                 if (action != null && action in panels) {
                     backend.show(action)
@@ -174,7 +207,7 @@ internal fun settingsTools(
                     put("changed", submitted)
                 })
             } catch (cancel: CancellationException) { throw cancel }
-            catch (_: IllegalArgumentException) { failed("Check action and percent") }
+            catch (_: IllegalArgumentException) { failed("Check action, percent or seconds") }
             catch (_: SecurityException) { failed("System access denied") }
             catch (_: Exception) { failed("System panel or setting unavailable") }
         }
