@@ -351,6 +351,69 @@ class BriefStoreTest {
         assertEquals(1, store.read().used)
     }
 
+    private suspend fun twiceIgnored(): BriefStore {
+        val store = BriefStore(dir.root)
+        store.configure(BriefPolicy(true, setOf(BriefSource.CHAT, BriefSource.NOTIFICATION), listOf("Trip")))
+        for (day in 2 downTo 1) {
+            val time = now - day * 24 * hour
+            val note = requireNotNull(store.check(time, listOf(chat.copy(time = time, text = "Trip $day"))))
+            store.mark(note.id, BriefStatus.IGNORED, time)
+        }
+        return BriefStore(dir.root)
+    }
+
+    @Test fun repeatedIgnoresSkipBackgroundSearchAndDoNotSpendBudget() = runBlocking {
+        val store = twiceIgnored()
+        store.configure(policy.copy(sources = setOf(BriefSource.WEB, BriefSource.NOTIFICATION),
+            topics = listOf("TRIP"), model = true))
+        val before = store.read()
+        assertTrue(before.repeatedlyIgnored(" trip "))
+        assertNull(store.generate(now, zone, { listOf(notification.copy(text = "Trip update")) },
+            research = { error("ignored search") }) { error("ignored model") })
+        assertEquals(before, store.read())
+        store.configure(before.policy.copy(topics = listOf("Trip", "Release")))
+        val calls = mutableListOf<String>()
+        assertNull(store.generate(now, zone, { emptyList() }, research = { calls.add(it); emptyList() }) { error("no data") })
+        assertEquals(listOf("Release"), calls)
+    }
+
+    @Test fun onlyFreshPermittedUserTextCanResumeAutomaticChecks() = runBlocking {
+        val store = twiceIgnored()
+        val prior = store.read()
+        val alert = notification.copy(text = "Trip update")
+        assertNull(store.check(now, listOf(alert, chat.copy(text = "Trip 1"), chat.copy(text = "Trip 123456"))))
+        assertNull(store.generate(now, zone, { listOf(alert, chat) }, allowed = { it != BriefSource.CHAT }) { error("no model") })
+        assertNull(store.generate(now, zone, { listOf(alert, chat) }, suppresses = { it == chat.text }) { error("no model") })
+        assertEquals(prior, store.read())
+        val new = requireNotNull(store.check(now, listOf(chat, alert)))
+        assertTrue(chat in new.signals)
+        assertFalse(store.read().repeatedlyIgnored("Trip"))
+        store.forget(new.id)
+        assertTrue(store.read().repeatedlyIgnored("Trip"))
+    }
+
+    @Test fun manualReviewPreservesGlobalPauseAndReopensTheTopic() = runBlocking {
+        val store = twiceIgnored()
+        val alert = notification.copy(text = "Trip update")
+        assertNull(store.generate(now - 1, zone, { error("still paused") }, manual = true) { error("offline") })
+        val manual = store.generate(now, zone, { listOf(alert) }, manual = true) { error("offline") }
+        assertEquals(listOf(alert), manual?.signals)
+        assertFalse(store.read().repeatedlyIgnored("Trip"))
+        assertNull(store.generate(now + 4 * hour, zone, { error("daily limit") }, manual = true) { error("offline") })
+    }
+
+    @Test fun repeatedIgnoresAreScopedToANamedTopic() = runBlocking {
+        val store = twiceIgnored()
+        val saved = store.read()
+        val blank = saved.copy(notes = saved.notes.map { it.copy(topic = "") })
+        assertFalse(blank.repeatedlyIgnored(""))
+        assertFalse(saved.copy(notes = saved.notes.take(1)).repeatedlyIgnored("Trip"))
+        store.configure(policy.copy(sources = setOf(BriefSource.NOTIFICATION, BriefSource.CALENDAR)))
+        val other = store.check(now, listOf(schedule, notification.copy(text = "Trip flight"), notification))
+        assertEquals(listOf(notification), other?.signals)
+        assertTrue(store.read().repeatedlyIgnored("Trip"))
+    }
+
     @Test fun ignoredSignalsNeverReturnAlongsideNewInformation() {
         val old = requireNotNull(BriefBook(policy).candidate(listOf(chat), now))
         val book = BriefBook(policy, listOf(old.copy(status = BriefStatus.IGNORED)))

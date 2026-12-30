@@ -39,13 +39,13 @@ class BriefingWorker(context: Context, params: WorkerParameters) : CoroutineWork
     }
 }
 
-internal suspend fun ThetaApplication.checkBriefings(): Brief? = withContext(Dispatchers.IO) {
+internal suspend fun ThetaApplication.checkBriefings(manual: Boolean = false): Brief? = withContext(Dispatchers.IO) {
     val now = System.currentTimeMillis()
     val zone = ZoneId.systemDefault()
     val tools = hostTools()
     val memories = requireNotNull(tools.sessionStore).memories
     val colorMemory by lazy { ColorMemorySource(this@checkBriefings, tools.catalog) }
-    briefings.generate(now, zone, collect = { policy ->
+    briefings.generate(now, zone, manual = manual, collect = { policy ->
         val signals = mutableListOf<BriefSignal>()
         for (source in policy.sources) {
             try {
