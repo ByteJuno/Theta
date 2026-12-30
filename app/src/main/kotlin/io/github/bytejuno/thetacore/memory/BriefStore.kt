@@ -77,11 +77,13 @@ internal data class BriefBook(
     val policy: BriefPolicy = BriefPolicy(), val notes: List<Brief> = emptyList(),
     val day: String = "", val used: Int = 0, val last: Long = 0, val mutedUntil: Long = 0,
     val revision: Long = 0, val cursor: Int = 0,
+    val research: List<ResearchNote> = emptyList(),
 ) {
     fun visible() = notes.filter { policy.enabled && it.status != BriefStatus.IGNORED &&
         it.signals.all { signal -> signal.source in policy.sources } }
     fun encode(export: Boolean = false) = buildJsonObject {
         put("policy", policy.json())
+        put("research", JsonArray(research.map { it.json() }))
         put("briefings", JsonArray(notes.map { note ->
             if (export) note.json() else JsonObject(note.json() + ("digest" to JsonPrimitive(note.digest)))
         }))
@@ -111,7 +113,8 @@ internal data class BriefBook(
                 }
             }
             return BriefBook(policy, notes, root.str("day"), root.str("used").toInt(), root.str("last").toLong(),
-                root.str("mutedUntil").toLong(), root.str("revision").toLong(), root["cursor"]?.jsonPrimitive?.int ?: 0)
+                root.str("mutedUntil").toLong(), root.str("revision").toLong(), root["cursor"]?.jsonPrimitive?.int ?: 0,
+                root["research"]?.jsonArray.orEmpty().map { ResearchNote.decode(it.jsonObject) })
         }
     }
 }
@@ -120,21 +123,24 @@ internal data class BriefTopicRemoval(
     val title: String,
     val savedTopicNames: List<String>,
     val briefingIds: Set<String>,
+    val research: List<ResearchNote>,
     val pausesUpdates: Boolean,
 )
 
 private fun String.briefTopicKey() = trim().lowercase(Locale.ROOT)
 
 internal fun BriefBook.topicRemovals(): List<BriefTopicRemoval> =
-    (policy.topics + notes.map { it.topic }).filter { it.isNotBlank() }
+    (policy.topics + notes.map { it.topic } + research.map { it.topic }).filter { it.isNotBlank() }
         .distinctBy { it.briefTopicKey() }.mapNotNull { topicRemoval(it) }
 
 internal fun BriefBook.topicRemoval(title: String): BriefTopicRemoval? {
     val key = title.briefTopicKey().takeIf { it.isNotEmpty() } ?: return null
     val topics = policy.topics.filter { it.briefTopicKey() == key }
     val matches = notes.filter { it.topic.briefTopicKey() == key }
-    if (topics.isEmpty() && matches.isEmpty()) return null
-    return BriefTopicRemoval(topics.firstOrNull() ?: matches.first().topic, topics, matches.map { it.id }.toSet(),
+    val linked = research.filter { it.topic.briefTopicKey() == key }
+    if (topics.isEmpty() && matches.isEmpty() && linked.isEmpty()) return null
+    val label = topics.firstOrNull() ?: matches.firstOrNull()?.topic ?: linked.first().topic
+    return BriefTopicRemoval(label, topics, matches.map { it.id }.toSet(), linked,
         pausesUpdates = policy.enabled && topics.isNotEmpty() && topics.size == policy.topics.size)
 }
 
@@ -143,6 +149,7 @@ internal data class BriefForgetPlan(
     val includePreferences: Boolean,
     val topics: List<String>,
     val notes: List<Brief>,
+    val research: List<ResearchNote>,
     val preference: String?,
     val pausesUpdates: Boolean,
 )
@@ -154,7 +161,7 @@ internal fun BriefBook.previewForget(query: String, includePreferences: Boolean)
         note.topic.contains(query, true) || note.summary.contains(query, true) ||
             note.signals.any { it.text.contains(query, true) || it.url.contains(query, true) }
     }
-    return BriefForgetPlan(query, includePreferences, topics, matches,
+    return BriefForgetPlan(query, includePreferences, topics, matches, research.filter { it.matches(query) },
         policy.preference.takeIf { includePreferences && it.contains(query, true) },
         pausesUpdates = policy.enabled && topics.isNotEmpty() && topics.size == policy.topics.size)
 }
@@ -204,7 +211,7 @@ internal class BriefStore(dir: File) {
     } catch (_: java.io.FileNotFoundException) { BriefBook() }).also { current.value = it }
 
     suspend fun read() = withContext(Dispatchers.IO) { lock.withLock { load() } }
-    private suspend fun update(edit: (BriefBook) -> BriefBook) = withContext(Dispatchers.IO) {
+    private suspend fun update(edit: suspend (BriefBook) -> BriefBook) = withContext(Dispatchers.IO) {
         lock.withLock {
             val old = load()
             val next = edit(old)
@@ -220,6 +227,36 @@ internal class BriefStore(dir: File) {
             revised
         }
     }
+    suspend fun saveResearch(note: ResearchNote, expected: String?, allowed: suspend () -> Boolean): NoteSave {
+        var result = NoteSave.CHANGED
+        update { book ->
+            if (!allowed()) {
+                result = NoteSave.DENIED
+                return@update book
+            }
+            val old = book.research.find { it.slug == note.slug }
+            if (old?.version != expected || note.version == expected) return@update book
+            val next = listOf(note) + book.research.filterNot { it.slug == note.slug }
+            if (next.size > 100 || next.sumOf { it.content.length } > 1_500_000) {
+                result = NoteSave.FULL
+                return@update book
+            }
+            result = NoteSave.SAVED
+            book.copy(research = next)
+        }
+        return result
+    }
+
+    suspend fun removeResearch(note: ResearchNote): Boolean {
+        var removed = false
+        update { book ->
+            if (note !in book.research) return@update book
+            removed = true
+            book.copy(research = book.research - note)
+        }
+        return removed
+    }
+
     suspend fun configure(value: BriefPolicy) = update { it.copy(policy = value) }
     suspend fun forget(id: String? = null) = update { book ->
         if (id == null) BriefBook(revision = book.revision) else book.copy(notes = book.notes.filterNot { it.id == id })
@@ -236,6 +273,7 @@ internal class BriefStore(dir: File) {
                     topics = book.policy.topics - plan.topics.toSet(),
                     preference = if (plan.preference == null) book.policy.preference else ""),
                 notes = book.notes.filterNot { it.id in ids },
+                research = book.research - plan.research.toSet(),
                 cursor = if (plan.topics.isEmpty()) book.cursor else 0,
                 revision = book.revision + 1,
             )
@@ -252,6 +290,7 @@ internal class BriefStore(dir: File) {
                 policy = book.policy.copy(enabled = book.policy.enabled && !plan.pausesUpdates,
                     topics = book.policy.topics - plan.savedTopicNames.toSet()),
                 notes = book.notes.filterNot { it.id in plan.briefingIds },
+                research = book.research - plan.research.toSet(),
                 cursor = if (plan.savedTopicNames.isEmpty()) book.cursor else 0,
             )
         }

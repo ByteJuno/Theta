@@ -51,8 +51,15 @@ internal fun referenceDocument(label: String, text: String): ComposerDocument {
     return ComposerDocument(UUID.randomUUID().toString(), "@$safe.txt", "text/plain", text.toByteArray().size.toLong(), text)
 }
 
-internal suspend fun BriefStore.references(query: String): List<ReferenceChoice> =
-    read().visible().filter { it.reference().contains(query, ignoreCase = true) }.map { note ->
+internal suspend fun BriefStore.references(query: String): List<ReferenceChoice> {
+    val book = read()
+    val research = book.research.filter { it.matches(query) }.map { note ->
+        ReferenceChoice(note.title + " · " + note.slug) {
+            check(note in read().research)
+            note.markdown()
+        }
+    }
+    return research + book.visible().filter { it.reference().contains(query, ignoreCase = true) }.map { note ->
         val label = listOf(note.topic, java.text.DateFormat.getDateTimeInstance(
             java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(note.time)))
             .filter { it.isNotBlank() }.joinToString(" · ")
@@ -61,6 +68,7 @@ internal suspend fun BriefStore.references(query: String): List<ReferenceChoice>
             note.reference()
         }
     }
+}
 
 internal interface ReferenceLookup {
     val kinds: List<ReferenceKind>
