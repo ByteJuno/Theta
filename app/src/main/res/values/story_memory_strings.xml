@@ -17,4 +17,5 @@
     <string name="story_memory_save">Save changes</string>
     <string name="story_memory_conflict">Memory changed. Copy your edits before reopening.</string>
     <string name="story_memory_invalid">Check the length, line count and unsupported characters.</string>
+    <string name="story_memory_clear_review">Clear the shared memory for every story using this character? Sharing will stay on. Existing chats and story notes will be kept.</string>
 </resources>

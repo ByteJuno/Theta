@@ -17,4 +17,5 @@
     <string name="story_memory_save">儲存修改</string>
     <string name="story_memory_conflict">記憶已發生變化。請複製修改內容，重新開啟後再試。</string>
     <string name="story_memory_invalid">請檢查字數、行數和不支援的字元。</string>
+    <string name="story_memory_clear_review">清空此角色所有故事共用的記憶？跨故事共用仍會開啟，已有對話和單篇劇情筆記會保留。</string>
 </resources>

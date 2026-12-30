@@ -17,4 +17,5 @@
     <string name="story_memory_save">保存修改</string>
     <string name="story_memory_conflict">记忆已发生变化。请复制修改内容，重新打开后再试。</string>
     <string name="story_memory_invalid">请检查字数、行数和不支持的字符。</string>
+    <string name="story_memory_clear_review">清空此角色所有故事共用的记忆？跨故事共享仍会开启，已有对话和单篇剧情笔记会保留。</string>
 </resources>
