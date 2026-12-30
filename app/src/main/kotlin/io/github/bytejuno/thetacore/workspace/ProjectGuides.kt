@@ -31,7 +31,7 @@ internal fun readProjectGuides(directory: File): List<ProjectGuide> {
         val text = preview.text?.removePrefix("\uFEFF")?.replace("\r\n", "\n")?.replace('\r', '\n')
             ?.takeUnless { value -> value.any { it.isISOControl() && it != '\t' && it != '\n' } }
             ?: return@mapNotNull null
-        val paragraphs = guideParagraphs(text).distinct()
+        val paragraphs = guideParagraphs(text).distinctBy(::guideParagraphKey)
         if (paragraphs.isEmpty()) null else ProjectGuide(name, paragraphs, preview.truncated)
     }
 }
@@ -61,9 +61,16 @@ internal fun guideParagraphs(text: String): List<String> = buildList {
     flush()
 }
 
+// Saving project instructions trims the outer whitespace. Compare without it, but
+// keep the selected source text (including indentation) for display and insertion.
+internal fun guideParagraphKey(paragraph: String): String = paragraph.trim()
+
+internal fun existingGuideKeys(draft: String): MutableSet<String> =
+    guideParagraphs(draft).mapTo(hashSetOf(), ::guideParagraphKey)
+
 internal fun appendGuideParagraphs(draft: String, chosen: List<String>): String {
-    val existing = guideParagraphs(draft).toHashSet()
-    val additions = chosen.filter { existing.add(it) }
+    val existing = existingGuideKeys(draft)
+    val additions = chosen.filter { existing.add(guideParagraphKey(it)) }
     if (additions.isEmpty()) return draft
     return (listOf(draft.trimEnd()).filter { it.isNotBlank() } + additions).joinToString("\n\n")
 }

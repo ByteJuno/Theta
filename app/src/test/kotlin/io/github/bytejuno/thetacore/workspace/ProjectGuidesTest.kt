@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.workspace
 
+import io.github.bytejuno.thetacore.agent.ledger.normalizedProjectInstructions
 import java.nio.file.Files
 import org.junit.Assert.*
 import org.junit.Rule
@@ -44,6 +45,23 @@ class ProjectGuidesTest {
         assertEquals(draft + "\n\n用公里\n加上用时\n\n附上地图", updated)
         assertEquals(updated, appendGuideParagraphs(updated, guides.flatMap { it.paragraphs }))
         assertEquals(" ", appendGuideParagraphs(" ", emptyList()))
+    }
+
+    @Test fun indentedGuideIsStillRecognizedAfterSavingAndReopening() {
+        val root = temp.newFolder().canonicalFile
+        val paragraph = "    Run checks\n  before publishing"
+        root.resolve("AGENTS.md").writeText("$paragraph\n\n${paragraph.trimStart()}")
+        root.resolve("CLAUDE.md").writeText("\t${paragraph.trimStart()}")
+        val guides = readProjectGuides(root)
+        assertEquals(listOf(paragraph), guides.first().paragraphs)
+        val chosen = guides.flatMap { it.paragraphs }
+        val draft = appendGuideParagraphs("", chosen)
+        assertEquals(paragraph, draft)
+        val saved = normalizedProjectInstructions(draft)
+        assertTrue(chosen.all { guideParagraphKey(it) in existingGuideKeys(saved) })
+        assertEquals(saved, appendGuideParagraphs(saved, chosen))
+        val different = "Run checks\nbefore publishing"
+        assertEquals("$saved\n\n$different", appendGuideParagraphs(saved, listOf(different)))
     }
 
     @Test fun malformedOrEmptyContentDoesNotHideTheOtherFile() {

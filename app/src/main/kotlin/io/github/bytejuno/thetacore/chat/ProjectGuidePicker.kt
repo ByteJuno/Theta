@@ -57,7 +57,7 @@ internal fun ProjectGuidePicker(directory: String, draft: String, dismiss: () ->
 private fun ColumnScope.GuideParagraphs(guides: List<ProjectGuide>, draft: String, append: (String) -> Unit) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
-    val existing = remember(draft) { guideParagraphs(draft).toHashSet() }
+    val existing = remember(draft) { existingGuideKeys(draft) }
     // Keep the file switcher and footer in place while filtering or changing files.
     val searchable = guides.any { it.paragraphs.size > 5 }
     val listHeight = remember(guides) {
@@ -68,10 +68,10 @@ private fun ColumnScope.GuideParagraphs(guides: List<ProjectGuide>, draft: Strin
     }
     var guide by remember(guides) { mutableStateOf(guides.first()) }
     var query by remember(guide) { mutableStateOf("") }
-    var selected by remember(guides, draft) { mutableStateOf(emptySet<String>()) }
+    var selected by remember(guides, draft) { mutableStateOf(emptyMap<String, String>()) }
     val shown = remember(guide, query) { guide.paragraphs.filter { it.contains(query.trim(), ignoreCase = true) } }
     val updated = remember(guides, draft, selected) {
-        appendGuideParagraphs(draft, guides.flatMap { it.paragraphs }.filter { it in selected })
+        appendGuideParagraphs(draft, guides.flatMap { it.paragraphs }.filter { selected[guideParagraphKey(it)] == it })
     }
     val count = updated.codePointCount(0, updated.length)
     val excess = count - PROJECT_INSTRUCTIONS_LIMIT
@@ -94,10 +94,11 @@ private fun ColumnScope.GuideParagraphs(guides: List<ProjectGuide>, draft: Strin
             }
             if (shown.isEmpty()) item { Text(strings.get(R.string.project_guide_matches), color = colors.onSurfaceVariant) }
             items(shown, key = { it }) { paragraph ->
-                val used = paragraph in existing
-                val checked = paragraph in selected
+                val paragraphKey = guideParagraphKey(paragraph)
+                val used = paragraphKey in existing
+                val checked = paragraphKey in selected
                 Row(Modifier.fillMaxWidth().toggleable(checked || used, enabled = !used, role = Role.Checkbox) {
-                    selected = if (it) selected + paragraph else selected - paragraph
+                    selected = if (it) selected + (paragraphKey to paragraph) else selected - paragraphKey
                 }.heightIn(min = 52.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     ThetaCheckbox(checked || used, onCheckedChange = null, enabled = !used)
@@ -122,7 +123,7 @@ private fun ColumnScope.GuideParagraphs(guides: List<ProjectGuide>, draft: Strin
         style = MaterialTheme.typography.labelMedium)
     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        ThetaTextButton(onClick = { selected = emptySet() }, enabled = selected.isNotEmpty()) {
+        ThetaTextButton(onClick = { selected = emptyMap() }, enabled = selected.isNotEmpty()) {
             Text(strings.get(R.string.project_clear))
         }
         ThetaPrimaryButton(onClick = { append(updated) }, enabled = updated != draft && excess <= 0,
