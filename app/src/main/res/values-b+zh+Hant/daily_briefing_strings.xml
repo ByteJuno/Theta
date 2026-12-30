@@ -2,6 +2,8 @@
     <string name="focus_title">主動簡報</string>
     <string name="focus_hint">管理關注主題、資料來源與首頁留箋</string>
     <string name="focus_enabled">定期查看新進展</string>
+    <string name="focus_show_on_home">在聊天首頁顯示新簡報</string>
+    <string name="focus_show_on_home_hint">關閉後，新簡報僅儲存到記錄。資料來源、檢查和已允許的模型請求維持不變。</string>
     <string name="focus_help">僅在允許時段每小時檢查一次。本機保留最近 30 份簡報，關閉後可手動刪除。</string>
     <string name="focus_sources">選擇資料來源</string>
     <string name="focus_chat">最近會話</string>

@@ -59,8 +59,7 @@ internal fun HomeBriefingCard(store: BriefStore, edit: (String) -> Unit) {
             delay(60_000)
         }
     }
-    if (!book.policy.active(java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault()).hour) || now < book.mutedUntil) return
-    val note = book.visible().firstOrNull { it.status == BriefStatus.NEW && now - it.time in 0..86_400_000L } ?: return
+    val note = book.homeNote(now, java.time.ZoneId.systemDefault()) ?: return
     val strings = uiStrings()
     var busy by remember(note.id) { mutableStateOf(false) }
     var failed by remember(note.id) { mutableStateOf(false) }
@@ -170,6 +169,7 @@ internal fun BriefSettings(host: ThetaApplication, back: () -> Unit) {
         val policy = book.policy
         var enabled by remember(policy) { mutableStateOf(policy.enabled) }
         var model by remember(policy) { mutableStateOf(policy.model) }
+        var showOnHome by remember(policy) { mutableStateOf(policy.showOnHome) }
         var sources by remember(policy) { mutableStateOf(policy.sources) }
         var topics by remember(policy) { mutableStateOf(policy.topics.joinToString(BRIEF_LINE)) }
         var preference by remember(policy) { mutableStateOf(policy.preference) }
@@ -178,12 +178,15 @@ internal fun BriefSettings(host: ThetaApplication, back: () -> Unit) {
         var budget by remember(policy) { mutableStateOf(policy.budget.toString()) }
         val candidate = runCatching {
             BriefPolicy(enabled, sources, topics.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
-                preference, model, budget.toInt(), start.toInt(), stop.toInt())
+                preference, model, budget.toInt(), start.toInt(), stop.toInt(), showOnHome = showOnHome)
         }.getOrNull()
         SettingsCard {
             SettingsSwitchRow(strings.get(R.string.focus_enabled), enabled, { enabled = it }, strings.get(R.string.focus_help), !busy)
             SettingsCardDivider()
             SettingsSwitchRow(strings.get(R.string.focus_model), model, { model = it }, strings.get(R.string.focus_model_hint), !busy)
+            SettingsCardDivider()
+            SettingsSwitchRow(strings.get(R.string.focus_show_on_home), showOnHome, { showOnHome = it },
+                strings.get(R.string.focus_show_on_home_hint), !busy)
         }
         Text(strings.get(R.string.focus_sources), style = MaterialTheme.typography.titleSmall)
         SettingsCard {
