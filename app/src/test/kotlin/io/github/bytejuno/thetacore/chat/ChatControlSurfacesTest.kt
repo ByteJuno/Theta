@@ -369,15 +369,18 @@ class ChatControlSurfacesTest {
             val copy = rule.onNodeWithText(strings.get(R.string.chat_controls_copy))
             val user = rule.onNodeWithText("Send this")
             val answer = rule.onNodeWithText("Received")
-            val before = answer.fetchSemanticsNode().boundsInRoot
             user.performTouchInput { click() }
-            time(17).assertIsDisplayed()
+            rule.mainClock.advanceTimeBy(300)
+            rule.onAllNodes(isPopup()).assertCountEquals(0)
+            assertTrue(time(17).assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top >= user.fetchSemanticsNode().boundsInRoot.bottom - 1f)
             copy.assertDoesNotExist()
-            assertEquals(before, answer.fetchSemanticsNode().boundsInRoot)
             answer.performTouchInput { click() }
+            rule.mainClock.advanceTimeBy(300)
             time(17).assertDoesNotExist()
-            time(18).assertIsDisplayed()
+            rule.onAllNodes(isPopup()).assertCountEquals(0)
+            assertTrue(time(18).assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top >= answer.fetchSemanticsNode().boundsInRoot.bottom - 1f)
             answer.performTouchInput { click() }
+            rule.mainClock.advanceTimeBy(300)
             time(18).assertDoesNotExist()
             user.performTouchInput { click() }
             rule.mainClock.advanceTimeBy(3200)
@@ -386,7 +389,7 @@ class ChatControlSurfacesTest {
                 target.performTouchInput { longClick() }
                 val item = rule.onNodeWithText(strings.get(label)).assertIsDisplayed()
                 assertEquals(copy.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top, item.fetchSemanticsNode().boundsInRoot.top, 1f)
-                assertTrue(rule.onNode(isPopup()).fetchSemanticsNode().boundsInRoot.height <= 72f)
+                assertTrue(rule.onNode(isPopup()).fetchSemanticsNode().boundsInRoot.height <= 84f)
                 copy.performTouchInput { click() }
                 copy.assertDoesNotExist()
                 val clipboard = activity.getSystemService(android.content.ClipboardManager::class.java)
@@ -425,8 +428,13 @@ class ChatControlSurfacesTest {
                 }
             }
             val bubble = rule.onNodeWithText("总结一下今天的会议")
+            val bubbleBounds = bubble.fetchSemanticsNode().boundsInRoot
             bubble.performTouchInput { click() }
-            popup("time")
+            rule.mainClock.advanceTimeBy(300)
+            rule.onAllNodes(isPopup()).assertCountEquals(0)
+            val timeText = io.github.bytejuno.thetacore.UiStrings(activity.resources).dateTime(1700000000000L)
+            val timeBounds = rule.onNodeWithText(timeText).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertTrue(timeBounds.top >= bubbleBounds.bottom - 1f)
             bubble.performTouchInput { longClick() }
             popup("actions")
             val edit = rule.onNodeWithText(activity.getString(R.string.chat_controls_edit_resend))

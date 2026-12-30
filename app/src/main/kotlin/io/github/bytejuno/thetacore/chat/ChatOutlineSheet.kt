@@ -218,7 +218,7 @@ internal fun ChatTrailPanel(current: ChatState, actions: ChatUiActions, trail: C
                     .fillMaxWidth()
                     .weight(1f)
                     .then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 items(filtered, key = { it.absoluteIndex }) { turn ->
                     val isCurrent = currentTurnNumber != null && turn.turnNumber == currentTurnNumber
@@ -260,14 +260,13 @@ private fun OutlineTurnRow(
     val badgeFg = if (isCurrent) colors.onPrimary else colors.primary
     val content: @Composable () -> Unit = {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.Top,
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Surface(
                 shape = CircleShape,
                 color = badgeBg,
-                modifier = Modifier.padding(top = 2.dp),
             ) {
                 Text(
                     strings.get(R.string.chat_nav_turn_number, turn.turnNumber),
@@ -275,44 +274,19 @@ private fun OutlineTurnRow(
                     style = MaterialTheme.typography.labelSmall,
                     color = badgeFg,
                     fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    turn.userPreview.ifBlank { strings.get(R.string.chat_nav_turn_images) },
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (turn.assistantPreview.isNotBlank()) {
-                    Text(
-                        turn.assistantPreview,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (turn.toolCount > 0 || turn.hasImages) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (turn.toolCount > 0) {
-                            Text(
-                                strings.get(R.string.chat_nav_turn_tools, turn.toolCount),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.primary,
-                            )
-                        }
-                        if (turn.hasImages) {
-                            Text(
-                                strings.get(R.string.chat_nav_turn_images),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
+            Text(
+                turn.userPreview.ifBlank { strings.get(R.string.chat_nav_turn_images) },
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
     if (tokens.hyper) {
