@@ -12,7 +12,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -159,7 +158,7 @@ internal fun MessageActionPopup(
             onDismissRequest = onDismissRequest,
             properties = PopupProperties(focusable = true),
         ) {
-            val shape = RoundedCornerShape(18.dp)
+            val shape = thetaShape(Corner.TILE)
             val body: @Composable () -> Unit = {
                 Column(
                     Modifier.widthIn(max = 304.dp).padding(horizontal = 6.dp, vertical = 6.dp),
@@ -206,7 +205,7 @@ internal fun MessageMenuAction(
         else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
     Column(
         Modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(thetaShape(Corner.CONTROL))
             .hyperPressScale(enabled, source)
             .clickable(
                 enabled = enabled,

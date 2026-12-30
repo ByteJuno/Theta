@@ -366,7 +366,7 @@ internal fun ChatMessageActions(
             }
         }
         if (!enabled && (snapshot.chat.active || snapshot.chat.forkBlocked || snapshot.chat.pending)) {
-            HorizontalDivider(
+            io.github.bytejuno.thetacore.ui.theme.ThetaDivider(
                 Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                 thickness = 0.5.dp,
                 color = colors.outlineVariant.copy(alpha = 0.35f),
