@@ -144,6 +144,19 @@ internal fun miuixColorsFrom(colors: ColorScheme, dark: Boolean): MiuixColors {
     }
 }
 
+// Progressive blur samples a child shader. Some renderers expose RuntimeShader but
+// reject child.eval() only when the first non-empty backdrop is drawn.
+internal val backdropShaderSupported: Boolean by lazy {
+    try {
+        android.graphics.RuntimeShader(
+            "uniform shader child; half4 main(float2 p) { return child.eval(p); }"
+        )
+        true
+    } catch (_: IllegalArgumentException) {
+        false
+    }
+}
+
 // Miuix 0.9.4's squircle AGSL uses `layout(color)`, which Android 13 (API 33) rejects.
 internal val squircleShaderSupported: Boolean by lazy {
     Build.VERSION.SDK_INT >= 34 && runCatching {
