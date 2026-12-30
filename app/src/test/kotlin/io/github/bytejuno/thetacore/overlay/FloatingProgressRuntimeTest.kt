@@ -63,24 +63,27 @@ class FloatingProgressRuntimeTest {
             withContext(Dispatchers.Main) { f.runtime.observeControl { events += it } }
             f.owner.open().join(); f.owner.send("goal").join()
             await { f.owner.state.value.records.values.any { it.pending != null } }
-            assertNull(events.last())
+            withContext(Dispatchers.Main) { assertNull(events.last()) }
             val record = f.owner.state.value.records.values.single()
             f.owner.decide(record.callId, record.pending!!.id, Decision.ALLOW_ONCE).join()
             withTimeout(10_000) { entered.await() }
             val execution = requireNotNull(f.owner.state.value.executionId)
             suspend fun shown(target: ControlTarget) {
-                await { events.last() == ControlNotice(execution, target, true) }
-                withContext(Dispatchers.Main) {
+                val expected = ControlNotice(execution, target, true)
+                awaitPresentation("overlay for $target", { events.last() == expected }) {
                     val card = windows.filterIsInstance<FloatingProgressView>().single()
                     assertEquals(app.getString(target.label), card.status.text.toString())
                     assertNull(f.runtime.inAppControl.value)
                 }
             }
             shown(ControlTarget.SELF)
-            withContext(Dispatchers.Main) { f.runtime.setEnabled(false) }
-            await { f.runtime.inAppControl.value == ControlTarget.SELF }
-            assertEquals(ControlNotice(execution, ControlTarget.SELF, false), events.last())
             withContext(Dispatchers.Main) {
+                // The fallback flow and observer are published consecutively on Main. Never
+                // sample one from IO while the other is still being updated.
+                f.runtime.setEnabled(false)
+                assertEquals(ControlTarget.SELF, f.runtime.inAppControl.value)
+                assertEquals(ControlNotice(execution, ControlTarget.SELF, false), events.last())
+                assertTrue(windows.none { it is FloatingProgressView })
                 ShadowSettings.setCanDrawOverlays(false)
                 f.runtime.setEnabled(true)
                 assertEquals(ControlTarget.SELF, f.runtime.inAppControl.value)
@@ -103,11 +106,9 @@ class FloatingProgressRuntimeTest {
             }
             shown(ControlTarget.MAIN)
             release.complete(Unit)
-            await { !f.owner.state.value.active && events.last() == null }
-            withContext(Dispatchers.Main) {
-                assertTrue(windows.none { it is FloatingProgressView })
-                assertNull(f.runtime.inAppControl.value)
-            }
+            awaitPresentation("completed execution releases its window", {
+                !f.owner.state.value.active && events.last() == null && windows.none { it is FloatingProgressView }
+            }) { assertNull(f.runtime.inAppControl.value) }
             assertFalse(execution in VirtualDisplayRuntime.controlRoutes.active.value.main)
         } finally {
             release.complete(Unit)
@@ -337,12 +338,22 @@ class FloatingProgressRuntimeTest {
     }
 
     private suspend fun attention(text: Int): FloatingProgressView {
-        await { windows.singleOrNull() is FloatingProgressView }
-        return withContext(Dispatchers.Main) {
+        return awaitPresentation("attention window", { windows.singleOrNull() is FloatingProgressView }) {
             (windows.single() as FloatingProgressView).also { assertEquals(app.getString(text), it.status.text.toString()) }
         }
     }
-    private suspend fun emptyWindow() = await { windows.isEmpty() }
+    private suspend fun emptyWindow() = awaitPresentation("empty window manager", { windows.isEmpty() }) { Unit }
+    private suspend fun <T : Any> awaitPresentation(label: String, predicate: () -> Boolean, inspect: () -> T): T =
+        withTimeoutOrNull(10_000) {
+            withContext(Dispatchers.IO) {
+                var result: T? = null
+                while (result == null) {
+                    result = withContext(Dispatchers.Main.immediate) { if (predicate()) inspect() else null }
+                    if (result == null) delay(10)
+                }
+                result
+            }
+        } ?: throw AssertionError("Timed out waiting for $label")
     private suspend fun await(predicate: () -> Boolean) = withTimeout(10_000) { while (!predicate()) delay(10) }
 
     // Pump the real Android main queue while SQLite/owner/tool work runs on its normal dispatchers.
