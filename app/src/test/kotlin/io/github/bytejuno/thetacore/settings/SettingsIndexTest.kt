@@ -31,6 +31,28 @@ class SettingsIndexTest {
         )) for (query in queries) assertEquals(query, listOf(destination), matches(query))
     }
 
+    @Test fun traditionalChineseLabelsAndAliasesOpenTheRelevantPages() {
+        for ((destination, queries) in mapOf(
+            SettingsDestination.PLUGINS to listOf("外掛簽名", "外掛 簽名", "外掛市場", "指令碼"),
+            SettingsDestination.REMOTE_CONTROL to listOf("區域網路", "Tailscale", "監聽連接埠", "遠端控制 存取權杖"),
+            SettingsDestination.VOICE to listOf("千問即時聽寫", "豆包即時聽寫", "即時聽寫"),
+            SettingsDestination.PROVIDERS to listOf("Vertex 存取權杖"),
+            SettingsDestination.MCP to listOf("MCP 權杖", "伺服器 呼叫記錄"),
+            SettingsDestination.IMAGE_GENERATION to listOf("參考圖 解析度", "生圖設定"),
+            SettingsDestination.WEB_SEARCH to listOf("網頁讀取", "自訂讀取"),
+            SettingsDestination.APPEARANCE to listOf("介面大小", "字體大小"),
+            SettingsDestination.TERMINAL to listOf("共用資料夾", "共享資料夾"),
+            SettingsDestination.WORKSPACE to listOf("工作區 匯入", "檔案 搜尋"),
+            SettingsDestination.BACKUP to listOf("備份 還原"),
+            SettingsDestination.AUTOMATION to listOf("排程", "定時任務"),
+            SettingsDestination.CHARACTERS to listOf("角色庫", "人設 世界書"),
+            SettingsDestination.CHAT_TITLES to listOf("自動標題"),
+            SettingsDestination.GALLERY to listOf("圖片畫廊"),
+            SettingsDestination.USAGE to listOf("費用 帳單"),
+        )) for (query in queries) assertEquals(query, listOf(destination), matches(query))
+        assertEquals(DeviceSection.OPTIONAL, deviceSectionFor("使用情形"))
+    }
+
     @Test fun searchesForDisplaySettingsOpenControlAndRespectMixedQueries() {
         for (term in listOf("亮度", "顯示與熱點", "螢幕逾時", "自动息屏时间", "screen timeout", "hotspot")) {
             assertTrue(term, SettingsDestination.DEVICE_PERMISSIONS in matches(term))

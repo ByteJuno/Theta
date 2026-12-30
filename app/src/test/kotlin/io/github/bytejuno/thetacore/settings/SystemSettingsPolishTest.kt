@@ -20,6 +20,8 @@ import io.github.bytejuno.thetacore.*
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.notification.*
 import io.github.bytejuno.thetacore.overlay.FloatingProgressSettingsContent
+import io.github.bytejuno.thetacore.remote.RemoteControlConfig
+import io.github.bytejuno.thetacore.remote.RemoteControlUiState
 import io.github.bytejuno.thetacore.root.RootPermissionState
 import io.github.bytejuno.thetacore.storage.AesGcmSecretCipher
 import io.github.bytejuno.thetacore.ui.theme.thetaBrandScheme
@@ -79,6 +81,32 @@ class SystemSettingsPolishTest {
     }
 
     @Test @Config(qualifiers = "zh-rTW-w360dp-h720dp-mdpi")
+    fun traditionalRemoteControlDistinguishesLoopbackFromAllInterfaces() {
+        var config by mutableStateOf(RemoteControlConfig(httpEnabled = true, port = 18790))
+        screen(content = { ThetaTheme(systemDark = false) {
+            RemoteControlSettingsContent(
+                state = RemoteControlUiState(config, running = true, boundPort = 18790, lanIp = "192.168.10.22"),
+                copiedNotice = false, back = {}, onUpdate = { config = it(config) }, onCopyMcpUrl = {},
+            )
+        } }) {
+            val local = rule.onNodeWithText("僅允許本機連線（127.0.0.1）")
+            val lan = rule.onNodeWithText("監聽所有網路介面（0.0.0.0）")
+            local.performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText("MCP 連線網址：http://127.0.0.1:18790/mcp").assertExists()
+            capture("remote-local-zh-hant")
+            local.performClick()
+            lan.performScrollTo().assertIsDisplayed()
+            assertEquals("0.0.0.0", config.bindHost)
+            rule.onNodeWithText("MCP 連線網址：http://192.168.10.22:18790/mcp").assertExists()
+            rule.onNodeWithText("Bearer 存取權杖（選填）").performScrollTo().assertIsDisplayed()
+            capture("remote-lan-zh-hant")
+            lan.performScrollTo().performClick()
+            local.assertExists()
+            assertEquals("127.0.0.1", config.bindHost)
+        }
+    }
+
+    @Test @Config(qualifiers = "zh-rTW-w360dp-h720dp-mdpi")
     fun qwenRealtimeShowsRecognitionModelAndOptInProofreading() {
         var config by mutableStateOf(defaultInputConfig(VoiceEngineMode.QWEN_REALTIME))
         screen(content = { ThetaTheme(systemDark = false) {
@@ -86,6 +114,7 @@ class SystemSettingsPolishTest {
                 RecognitionFields(config, true) { config = it }
             }
         } }) { activity ->
+            rule.onNodeWithText("千問即時聽寫").assertIsDisplayed()
             rule.onNodeWithText(activity.getString(R.string.dictation_model)).assertIsDisplayed()
             rule.onNodeWithText(activity.getString(R.string.voice_asr_model)).assertDoesNotExist()
             rule.onNodeWithText(config.asrModel).assertIsDisplayed()

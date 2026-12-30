@@ -58,7 +58,7 @@
     <string name="task_event_summary_shared_content_filtered">收到分享內容（%1$s）時</string>
     <string name="task_event_summary_with_cooldown">%1$s · 冷卻 %2$d 分鐘</string>
     <string name="task_event_preview">觸發規則：%1$s</string>
-    <string name="task_event_preview_hint">事件觸發在 Theta 保持背景存活時實時響應，建議關閉電池最佳化以提高穩定性。</string>
+    <string name="task_event_preview_hint">Theta 在背景執行時可以即時回應事件。建議關閉電池最佳化，讓觸發更穩定。</string>
     <string name="task_event_invalid_battery">電量閾值須在 1 至 100 之間。</string>
     <string name="task_event_invalid_package">請至少填寫一個應用包名。</string>
     <string name="task_event_invalid_cooldown">冷卻時間須在 0 至 1440 分鐘之間。</string>

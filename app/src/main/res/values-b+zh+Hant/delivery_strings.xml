@@ -16,7 +16,7 @@
     <string name="delivery_results">背景對話的結果與異常</string>
     <string name="delivery_quiet">使用手機時的靜默結果</string>
     <string name="delivery_scheduled">定時任務的進度與結果</string>
-    <string name="delivery_live">實時更新</string>
+    <string name="delivery_live">即時更新</string>
     <string name="delivery_live_hint">可在系統允許時展示進行中的任務</string>
     <string name="delivery_group">通知分組已關</string>
     <string name="delivery_list">按渠道管理</string>

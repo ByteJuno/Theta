@@ -10,5 +10,5 @@
     <string name="browser_stage_dismiss">隱藏預覽</string>
     <string name="browser_stage_switch_viewport">切換視口</string>
     <string name="browser_stage_loading">正在載入網頁…</string>
-    <string name="browser_stage_preview_desc">內建瀏覽器實時預覽</string>
+    <string name="browser_stage_preview_desc">內建瀏覽器即時預覽</string>
 </resources>
