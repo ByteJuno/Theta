@@ -14,6 +14,7 @@ import io.github.bytejuno.thetacore.personal.PersonalTimeWindow
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
+import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -166,6 +167,64 @@ class CalendarProviderTest {
         assertTrue(store.instances(start, end, 10, "coupon").isEmpty())
         RuntimeEnvironment.getApplication().setAgendaAllowed(false, false)
         assertThrows(IllegalStateException::class.java) { store.search(query) }
+    }
+
+    @Test fun searchTimesResolveOnlyTheExactVisibleOccurrenceWithNoSeriesEnd() = exercise { store, db ->
+        val id = requireNotNull(store.apply(listOf(Change(null, sample))).single())
+        db.execSQL("UPDATE events SET rrule='FREQ=WEEKLY', dtend=NULL WHERE _id=$id")
+        val series = requireNotNull(store.event(id))
+        assertFalse(series.editable)
+        assertEquals(JsonNull, series.json()["end_ms"])
+        assertEquals("FREQ=WEEKLY", series.rule)
+        val instant = sample.start + 7 * ONE_DAY_MS
+        val until = instant + 1_800_000L
+        fun insert(event: Long = id, start: Long = instant, visible: Int = 1, status: Int? = null) {
+            db.execSQL("INSERT INTO instances VALUES(?,5,'Discussion',?,?,'Asia/Shanghai',0,'',?,?,NULL)",
+                arrayOf<Any?>(event, start, until, status, visible))
+        }
+        insert(event = id + 1)
+        insert(start = instant - 1)
+        insert(visible = 0)
+        insert(status = CalendarContract.Events.STATUS_CANCELED)
+        assertNull(store.occurrenceEnd(series, instant))
+        insert()
+        val service = AgendaService(store)
+        val rows = service.query("A", buildJsonObject {
+            put("action", "search")
+            put("start_ms", instant)
+            put("end_ms", until)
+        }).getValue("events").jsonArray.map { it.jsonObject }
+        val match = rows.single { it["id"] == JsonPrimitive(id) && it["start_ms"] == JsonPrimitive(instant) }
+        val result = service.query("A", buildJsonObject {
+            put("action", "read")
+            put("id", match.getValue("id"))
+            put("occurrence_start_ms", match.getValue("start_ms"))
+        })
+        assertEquals(JsonPrimitive(until), result["end_ms"])
+        assertEquals(JsonPrimitive(instant), result["start_ms"])
+        assertEquals(JsonPrimitive(sample.start), result["event_start_ms"])
+        assertEquals(JsonPrimitive(false), result["editable"])
+        assertEquals(sample.reminders, result.getValue("reminders").jsonArray.map { it.jsonPrimitive.int })
+        assertNull(store.occurrenceEnd(series.copy(calendar = 9), instant))
+        insert()
+        assertNull(store.occurrenceEnd(series, instant))
+        RuntimeEnvironment.getApplication().setAgendaAllowed(false, false)
+        assertThrows(IllegalStateException::class.java) { store.occurrenceEnd(series, instant) }
+    }
+
+    @Test fun allDayOccurrencesUseTheRawUtcDateAndRespectExceptions() = exercise { store, db ->
+        val start = LocalDate.of(2026, 3, 8).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        val end = start + ONE_DAY_MS
+        val row = sample.copy(start = start, end = end, allDay = true, zone = "UTC")
+        val id = requireNotNull(store.apply(listOf(Change(null, row))).single())
+        db.execSQL("UPDATE events SET original_id=400 WHERE _id=$id")
+        db.execSQL("INSERT INTO instances VALUES(?,5,'Discussion',?,?,'UTC',1,'',NULL,1,NULL)", arrayOf(id, start, end))
+        val event = requireNotNull(store.event(id))
+        assertEquals(400L, event.originalId)
+        assertFalse(event.editable)
+        assertEquals(end, store.occurrenceEnd(event, start))
+        assertNull(store.occurrenceEnd(event.copy(allDay = false), start))
+        assertNull(store.occurrenceEnd(event, displayInstant(start, true, ZoneId.of("America/Los_Angeles"))))
     }
 
     @Test fun lateReminderOrRecurrenceChangeRejectsDeletion() = exercise { store, db ->
