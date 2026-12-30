@@ -120,8 +120,12 @@ class TabletSidebarTest {
         val collapse = activity.getString(R.string.chat_collapse_drawer)
         val menu = activity.getString(R.string.chat_open_drawer)
         rule.onNodeWithContentDescription(collapse).assertIsDisplayed()
+        fun center(label: String) = rule.onNodeWithContentDescription(label).fetchSemanticsNode().boundsInRoot.center.y
+        val toolbar = center(collapse)
+        assertEquals("Left pane header", toolbar, center(activity.getString(R.string.chat_drawer_new_chat)), 1f)
         rule.onNodeWithContentDescription(details).performClick()
         rule.onNodeWithText(details).assertIsDisplayed()
+        assertEquals("Right pane header", toolbar, center(activity.getString(R.string.chat_close)), 1f)
         rule.onNode(isDialog()).assertDoesNotExist()
         rule.onNodeWithContentDescription(if (both) collapse else menu).assertIsDisplayed()
         rule.onAllNodes(hasSetTextAction()).assertCountEquals(2)
@@ -184,6 +188,24 @@ class TabletSidebarTest {
         rule.waitForIdle()
         rule.onNodeWithText("Alpha Session").assertIsDisplayed()
         rule.onNodeWithContentDescription(collapseCd).assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = "en-w400dp-h800dp-mdpi")
+    fun phoneHeadersKeepTheSameCenterWhenSliding() = withActivity(UiStyle.HYPER) { activity, view ->
+        var token by mutableStateOf(0)
+        val snapshot = sampleSnapshot()
+        view.setContent { ThetaTheme { DefaultChatSurface(snapshot, actions(), drawerDismissToken = token) } }
+        fun icon(id: Int) = rule.onNodeWithContentDescription(activity.getString(id))
+        fun center(id: Int) = icon(id).assertIsDisplayed().fetchSemanticsNode().boundsInRoot.center.y
+        val y = center(R.string.chat_open_drawer)
+        icon(R.string.chat_open_drawer).performClick()
+        rule.mainClock.advanceTimeBy(1000)
+        assertEquals(y, center(R.string.chat_drawer_new_chat), 1f)
+        rule.runOnIdle { token++ }
+        rule.waitForIdle()
+        icon(R.string.inspector_title).performClick()
+        rule.mainClock.advanceTimeBy(1000)
+        assertEquals(y, center(R.string.chat_close), 1f)
     }
 
     @Test @Config(qualifiers = "en-w400dp-h800dp-mdpi")

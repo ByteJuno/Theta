@@ -2,6 +2,7 @@ package io.github.bytejuno.thetacore.chat
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.focusGroup
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.focus.onFocusChanged
 import kotlinx.coroutines.flow.first
@@ -13,8 +14,23 @@ import androidx.compose.ui.unit.dp
 internal fun compactChatWindow(availableHeightDp: Float, fontScale: Float): Boolean =
     availableHeightDp < 480f * fontScale.coerceAtLeast(1f)
 
-internal val ChatBarHeight = 60.dp
-internal val ChatDrawerHeaderHeight = 72.dp
+// The sliding and docked panes share a centerline, even when only one has a two-line title.
+@Composable
+internal fun Modifier.chatHeaderRow(): Modifier {
+    val type = MaterialTheme.typography
+    val contentHeight = with(LocalDensity.current) {
+        val inspector = type.titleMedium.lineHeight.toDp() + type.bodySmall.lineHeight.toDp()
+        val model = type.titleSmall.lineHeight.toDp() + type.labelSmall.lineHeight.toDp()
+        // The Material model pill has 6 dp padding on each side and a 1 dp line gap.
+        maxOf(inspector, model + 6.dp * 2 + 1.dp)
+    }
+    return fillMaxWidth().heightIn(min = maxOf(60.dp, contentHeight + 2.dp))
+}
+
+@Composable
+internal fun Modifier.chatHeaderInsets(): Modifier = windowInsetsPadding(
+    WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+
 internal val ChatReadingInset = 16.dp
 internal val ChatComposerInset = 12.dp
 internal val ChatChromeGap = 6.dp
