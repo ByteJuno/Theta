@@ -23,6 +23,7 @@ internal data class SubagentActivity(val running: Int = 0, val waiting: Int = 0)
 internal class BuiltinSubagents(
     initial: SubagentPreferences,
     private val persist: (SubagentPreferences) -> Unit,
+    val forkReviews: ForkReviews = ForkReviews { BUILTIN_SUBAGENT_KEY },
     private val catalog: suspend (String) -> ProviderCatalog,
 ) {
     private val settings = MutableStateFlow(initial)

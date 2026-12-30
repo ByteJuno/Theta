@@ -80,4 +80,16 @@
     <string name="subagents_follow_up">給這個子代理的後續任務（可選）</string>
     <string name="subagents_resume_prompt">請使用 host_subagent_run 續接該子代理（resume_session_id=%1$s）。後續任務：</string>
     <string name="subagents_draft_failed">無法追加到草稿，請檢查草稿長度或稍後再試。</string>
+    <string name="fork_setting">分享歷史前逐輪確認</string>
+    <string name="fork_setting_hint">新子代理要求繼承歷史時，可逐輪勾選問答。開啟後，無人值守任務無法繼承歷史。</string>
+    <string name="fork_review">預覽歷史問答</string>
+    <string name="fork_help">勾選的問答會寫入下列任務的對話，可能傳送給不同的模型。此選擇不會變更任務指令和附件。</string>
+    <string name="fork_recipient">任務 %1$d · %2$s</string>
+    <string name="fork_turn">第 %1$d 輪</string>
+    <string name="fork_all">全選</string>
+    <string name="fork_clear">取消全選</string>
+    <string name="fork_share">分享 %1$d 輪並啟動</string>
+    <string name="fork_skip">不帶歷史啟動</string>
+    <string name="fork_cancel">取消派發</string>
+    <string name="fork_expired">預覽已過期，請取消本次派發。</string>
 </resources>

@@ -56,6 +56,11 @@ internal fun SubagentSettings(runtime: BuiltinSubagents, models: ProviderCatalog
             TaskModelCard(strings.get(R.string.subagents_model), models, failed, busy, config.model,
                 config.reasoning, manage, retry, onModel = { ref, catalog -> change(config.select(ref, catalog)) },
                 onReasoning = { change(config.copy(reasoning = it)) })
+            SettingsCard {
+                SettingsSwitchRow(strings.get(R.string.fork_setting), config.reviewFork,
+                    { change(config.copy(reviewFork = it)) },
+                    subtitle = strings.get(R.string.fork_setting_hint), enabled = enabled)
+            }
             SettingsSectionTitle(strings.get(R.string.subagents_limits))
             SettingsCard {
                 SettingsOptions(strings.get(R.string.subagents_parallel), (1..8).toList(), config.parallel, enabled, { it.toString() }) {

@@ -80,4 +80,16 @@
     <string name="subagents_follow_up">Follow-up for this child (optional)</string>
     <string name="subagents_resume_prompt">Continue with this subagent using host_subagent_run (resume_session_id=%1$s). Follow-up:</string>
     <string name="subagents_draft_failed">Cannot append to this draft. Check its length or try again later.</string>
+    <string name="fork_setting">Review history before sharing</string>
+    <string name="fork_setting_hint">Choose which completed turns new subagents can inherit. Unattended tasks cannot inherit history while review is on.</string>
+    <string name="fork_review">Review chat history</string>
+    <string name="fork_help">Selected turns will enter each listed task’s history and may be sent to a different model. This selection does not change task prompts or attachments.</string>
+    <string name="fork_recipient">Task %1$d · %2$s</string>
+    <string name="fork_turn">Turn %1$d</string>
+    <string name="fork_all">Select all</string>
+    <string name="fork_clear">Clear selection</string>
+    <string name="fork_share">Share %1$d and run</string>
+    <string name="fork_skip">Run without history</string>
+    <string name="fork_cancel">Cancel batch</string>
+    <string name="fork_expired">History preview expired. Cancel this batch.</string>
 </resources>

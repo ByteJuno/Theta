@@ -18,6 +18,7 @@ internal data class SubagentPreferences(
     val steps: Int = 24,
     val idleMinutes: Int = 5,
     val totalMinutes: Int = 30,
+    val reviewFork: Boolean = false,
 ) {
     init {
         require(idleMinutes in 1..10 && totalMinutes in 10..120)
@@ -38,6 +39,7 @@ internal class SubagentPreferenceStore(context: Context) {
         val model = prefs.getString("model", null)
         val defaults = SubagentPreferences()
         return SubagentPreferences(
+            reviewFork = prefs.getBoolean("reviewFork", defaults.reviewFork),
             enabled = prefs.getBoolean("enabled", defaults.enabled),
             model = if (provider == null && model == null) null else ModelRef(requireNotNull(provider), requireNotNull(model)),
             reasoning = prefs.getString("reasoning", null),
@@ -52,6 +54,7 @@ internal class SubagentPreferenceStore(context: Context) {
     @Suppress("UseKtx")
     @Synchronized fun write(value: SubagentPreferences) {
         check(prefs.edit().putBoolean("enabled", value.enabled)
+            .putBoolean("reviewFork", value.reviewFork)
             .putString("provider", value.model?.providerId).putString("model", value.model?.modelId)
             .putString("reasoning", value.reasoning).putInt("parallel", value.parallel)
             .putInt("idleMinutes", value.idleMinutes).putInt("totalMinutes", value.totalMinutes)
@@ -66,7 +69,7 @@ internal fun ThetaApplication.subagentCatalog(session: String? = null): Provider
 
 internal fun createSubagents(host: ThetaApplication): BuiltinSubagents {
     val store = SubagentPreferenceStore(host)
-    return BuiltinSubagents(store.read(), store::write) { session ->
+    return BuiltinSubagents(store.read(), store::write, ForkReviews { host.getString(R.string.fork_review) }) { session ->
         withContext(Dispatchers.IO) { host.subagentCatalog(session) }
     }
 }

@@ -83,6 +83,58 @@ class SubagentRuntimeRegressionTest {
         }
     }
 
+    @Test fun forkReviewAppliesOnlyToRequestedTasksAndRunsBeforeAdmission(): Unit = runBlocking {
+        val requests = java.util.concurrent.CopyOnWriteArrayList<List<String>>()
+        val config = snapshot(provider { request ->
+            requests.add(request.messages.map { (it.parts.single() as ContentPart.Text).text })
+            emit(Events.started("review", "m"))
+            emit(Events.text(0, "OK"))
+            emit(Events.end(0))
+            emit(Events.finished(FinishReason.STOP))
+        })
+        withService { service, _ ->
+            requireNotNull(service.sessionStore).createHistory("parent").use { history ->
+                history.append(history.revision(), listOf(
+                    message(Role.USER, textPart("first")), message(Role.ASSISTANT, textPart("private reply")),
+                    message(Role.USER, textPart("second")), message(Role.ASSISTANT, textPart("shared reply")),
+                    message(Role.USER, textPart("current"))))
+            }
+            val runtime = BuiltinSubagents(SubagentPreferences(reviewFork = true), {}) { sampleCatalog }
+            val tool = HostSubagentRunTool(runtime) { bridge(service, config) }
+            service.catalog.registerHost(BUILTIN_SUBAGENT_KEY, "1", tool)
+            service.chatDefinitions("run", false)
+            val args = Json.parseToJsonElement("""{"tasks":[{"prompt":"inspect","fork":true},{"prompt":"alone"}]}""").jsonObject
+            fun env(call: String, unattended: Boolean = false, select: Set<Int>? = null) =
+                ToolEnv("run", "parent", call, unattended, { _, _ -> }, onInput = { prompt, schema ->
+                    assertFalse(unattended)
+                    assertFalse((prompt + schema).contains("private reply"))
+                    assertTrue(runtime.batches("parent")[call].isNullOrEmpty())
+                    val review = requireNotNull(runtime.forkReviews.find(call, "parent", "run"))
+                    assertNull(runtime.forkReviews.find(call, "other", "run"))
+                    assertNull(runtime.forkReviews.find(call, "parent", "previous"))
+                    assertEquals(mapOf(1 to "inspect"), review.recipients)
+                    assertEquals(listOf("first" to "private reply", "second" to "shared reply"), review.turns)
+                    select?.let { review.confirm(it) }
+                })
+            for (call in listOf("cancel", "unattended")) {
+                val result = tool.call(args, env(call, call == "unattended"))
+                assertTrue(result.isError)
+                assertEquals(ToolEffect.NONE, result.effect)
+                assertTrue(requests.isEmpty())
+                assertNull(runtime.forkReviews.find(call, "parent", "run"))
+            }
+            val selected = tool.call(args, env("share", select = setOf(1)))
+            assertFalse(selected.text, selected.isError)
+            assertEquals(setOf(listOf("second", "shared reply", "inspect"), listOf("alone")), requests.toSet())
+            assertEquals(listOf(1, 0), runtime.batches("parent").getValue("share").map { it.inheritedTurns })
+            assertNull(runtime.forkReviews.find("share", "parent", "run"))
+            requests.clear()
+            val skip = tool.call(args, env("skip", select = emptySet()))
+            assertFalse(skip.text, skip.isError)
+            assertEquals(setOf(listOf("inspect"), listOf("alone")), requests.toSet())
+        }
+    }
+
     @Test fun builtInChildSessionResumesItsHistoryAndCannotBeTakenAcrossParents() = runBlocking {
         val requests = mutableListOf<ChatRequest>()
         val config = snapshot(provider { request ->
