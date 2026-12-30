@@ -35,11 +35,29 @@ internal data class ReferenceChoice(val label: String, val folder: String? = nul
 
 internal fun referenceTranscript(messages: List<Message>): String =
     messages.asReversed().asSequence().filter { it.role != Role.TOOL && it.taskEventId == null }
-        .mapNotNull { m ->
-            val text = m.parts.filterIsInstance<ContentPart.Text>()
-                .joinToString("\n") { documentExportText(it.text) }.trim()
-            if (text.isEmpty()) null else m.role.name + "\n" + text.take(4000).trimEnd { it.isHighSurrogate() }
-        }.take(10).toList().asReversed().joinToString("\n\n")
+        .mapNotNull(::referenceMessage).take(10).toList().asReversed().joinToString("\n\n")
+
+private fun referenceMessage(message: Message): String? {
+    val line = StringBuilder(message.role.name).append('\n')
+    val bodyStart = line.length
+    val limit = bodyStart + 4000
+    var end = bodyStart
+    for (part in message.parts) {
+        if (part !is ContentPart.Text) continue
+        val text = documentExportText(part.text)
+        val start = if (line.length == bodyStart) text.indexOfFirst { !it.isWhitespace() } else 0
+        if (start < 0) continue
+        if (line.length > bodyStart && line.length < limit) line.append('\n')
+        val count = minOf(text.length - start, limit - line.length)
+        // Trim the joined message before clipping. A nonblank past the limit makes
+        // whitespace already in the prefix internal, including part separators.
+        val last = text.indexOfLast { !it.isWhitespace() }
+        if (last >= start) end = line.length + minOf(count, last - start + 1)
+        line.append(text, start, start + count)
+        if (end == limit) break
+    }
+    return if (end == bodyStart) null else line.substring(0, end).trimEnd { it.isHighSurrogate() }
+}
 
 // Do not smuggle removed text (e.g. the first line of a memory) into the attachment metadata.
 internal fun referenceCaption(kind: ReferenceKind, title: String, fileLabel: () -> String): String =
