@@ -32,6 +32,16 @@ class BriefPolicyTest {
         assertThrows(IllegalArgumentException::class.java) { policy.copy(preference = "password: nope") }
     }
 
+    @Test fun oldBooksKeepHomeDeliveryAndNewPreferenceRoundTrips() {
+        val old = BriefBook(policy)
+        val legacy = old.encode().replace(",\"showOnHome\":true", "")
+        assertFalse(legacy.contains("showOnHome"))
+        assertEquals(old, BriefBook.decode(legacy))
+        val quiet = old.copy(policy = policy.copy(showOnHome = false))
+        assertEquals(quiet, BriefBook.decode(quiet.encode()))
+        assertTrue(quiet.encode(export = true).contains("\"showOnHome\":false"))
+    }
+
     @Test fun activeHoursAndDailyBoundaryUseLocalZone() {
         val overnight = policy.copy(start = 21, stop = 7)
         assertTrue(overnight.active(21))
@@ -75,6 +85,37 @@ class BriefStoreTest {
     @get:Rule val dir = TemporaryFolder()
     private suspend fun BriefStore.check(time: Long, items: List<BriefSignal> = sample) =
         generate(time, zone, { items }) { throw AssertionError("Local mode must not call the model") }
+
+    @Test fun historyOnlyStillGeneratesAndKeepsNotesAfterHomeDeliveryReturns() = runBlocking {
+        val store = BriefStore(dir.root)
+        store.configure(policy.copy(showOnHome = false))
+        val saved = requireNotNull(store.check(now))
+        assertEquals(BriefStatus.ARCHIVED, saved.status)
+        val disk = BriefStore(dir.root)
+        val book = disk.read()
+        assertEquals(1, book.used)
+        assertEquals(listOf(saved), book.visible())
+        assertNull(book.homeNote(now, zone))
+        assertTrue(book.encode(export = true).contains(saved.id))
+        disk.configure(book.policy.copy(showOnHome = true))
+        assertEquals(listOf(saved), disk.read().visible())
+        assertNull(disk.read().homeNote(now, zone))
+    }
+
+    @Test fun staleHomeActionsCannotChangeQuietBriefings() = runBlocking {
+        val store = BriefStore(dir.root)
+        val active = policy.copy(start = 0, stop = 23)
+        val instant = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).withHour(10).toInstant().toEpochMilli()
+        store.configure(active)
+        val note = requireNotNull(store.check(instant, sample.map { it.copy(time = instant) }))
+        val before = store.read()
+        assertEquals(note, before.homeNote(instant, ZoneId.systemDefault()))
+        store.configure(active.copy(showOnHome = false))
+        assertFalse(store.respond(note, BriefStatus.IGNORED, instant))
+        assertFalse(store.respond(note, BriefStatus.OPENED, instant))
+        assertEquals(0L, store.read().mutedUntil)
+        assertEquals(listOf(note), store.read().visible())
+    }
 
     @Test fun colorMemoryIsOptInAndOldBooksHaveNoScanMarker() = runBlocking {
         val store = BriefStore(dir.root)

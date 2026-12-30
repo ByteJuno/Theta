@@ -26,6 +26,28 @@ class BriefCardTest {
     @Test fun continuingPrefillsDraftOnceAndPersistsOpened() = respond(true)
     @Test fun ignoringDoesNotEditAndMutesAcrossRestart() = respond(false)
 
+    @Test fun preferenceHidesAnAlreadyVisibleCardWithoutRemovingHistory() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        val store = BriefStore(Files.createTempDirectory("brief-quiet-card").toFile())
+        val now = ZonedDateTime.now()
+        val time = now.toInstant().toEpochMilli()
+        val policy = BriefPolicy(true, setOf(BriefSource.CHAT), start = (now.hour + 23) % 24, stop = (now.hour + 2) % 24)
+        val note = runBlocking {
+            store.configure(policy)
+            requireNotNull(store.generate(time, now.zone, { listOf(BriefSignal(BriefSource.CHAT, time, "Trip plans")) }) { error("offline") })
+        }
+        try {
+            val activity = controller.get()
+            activity.setContentView(ComposeView(activity).apply {
+                setContent { MaterialTheme { HomeBriefingCard(store) { error("Unexpected draft") } } }
+            })
+            rule.onNodeWithText("Trip plans").assertIsDisplayed()
+            runBlocking { store.configure(policy.copy(showOnHome = false)) }
+            rule.waitUntil(10_000) { rule.onAllNodesWithText("Trip plans").fetchSemanticsNodes().isEmpty() }
+            assertEquals(listOf(note), runBlocking { store.read().visible() })
+        } finally { controller.pause().stop().destroy() }
+    }
+
     private fun respond(open: Boolean) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         val dir = Files.createTempDirectory("brief-card").toFile()

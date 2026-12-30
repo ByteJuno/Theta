@@ -2,6 +2,8 @@
     <string name="focus_title">Daily briefings</string>
     <string name="focus_hint">Track topics, review sources and control when notes appear</string>
     <string name="focus_enabled">Check for updates</string>
+    <string name="focus_show_on_home">Show new briefings on the chat home screen</string>
+    <string name="focus_show_on_home_hint">Turn off to save new briefings to history only. Sources, checks, and allowed model requests stay the same.</string>
     <string name="focus_help">Check hourly during your active hours. Keep the latest 30 notes on this device. Saved notes remain until you delete them.</string>
     <string name="focus_sources">Choose sources</string>
     <string name="focus_chat">Recent conversations</string>

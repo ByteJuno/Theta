@@ -2,6 +2,8 @@
     <string name="focus_title">主动简报</string>
     <string name="focus_hint">管理关注主题、资料来源与首页留笺</string>
     <string name="focus_enabled">定期查看新进展</string>
+    <string name="focus_show_on_home">在聊天首页显示新简报</string>
+    <string name="focus_show_on_home_hint">关闭后，新简报仅保存到记录。资料来源、检查和已允许的模型请求保持不变。</string>
     <string name="focus_help">仅在允许时段每小时检查一次。本机保留最近 30 份简报，关闭后可手动删除。</string>
     <string name="focus_sources">选择资料来源</string>
     <string name="focus_chat">最近会话</string>
