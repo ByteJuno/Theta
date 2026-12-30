@@ -6,7 +6,6 @@ import kotlinx.serialization.json.*
 
 internal const val RESEARCH_READ = "host/memory_research_read"
 internal const val RESEARCH_WRITE = "host/memory_research_write"
-internal val interactiveMemoryKeys = setOf(MEMORY_FORGET_KEY, RESEARCH_READ, RESEARCH_WRITE)
 
 internal class ResearchTool(
     private val write: Boolean, private val store: BriefStore,

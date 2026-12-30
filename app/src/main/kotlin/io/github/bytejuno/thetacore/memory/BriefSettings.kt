@@ -217,7 +217,7 @@ internal fun BriefSettings(host: ThetaApplication, back: () -> Unit) {
                 if (error != null) Text(strings.get(error), color = MaterialTheme.colorScheme.error)
                 ThetaPrimaryButton(
                     onClick = { runAction {
-                        store.configure(requireNotNull(candidate))
+                        store.configure(requireNotNull(candidate), expected = policy)
                         host.scheduleBriefings()
                         R.string.focus_saved
                     } }, enabled = !busy && error == null, modifier = Modifier.fillMaxWidth(),

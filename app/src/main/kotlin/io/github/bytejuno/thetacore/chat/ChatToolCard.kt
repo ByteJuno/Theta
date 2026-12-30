@@ -262,7 +262,15 @@ internal fun ToolCard(
                 }
             }
             if (record?.state == Status.RUNNING && inputRequest != null) {
-                if (record.input.definition?.builtinToolKey == io.github.bytejuno.thetacore.memory.MEMORY_FORGET_KEY) {
+                if (record.input.definition?.builtinToolKey == io.github.bytejuno.thetacore.memory.FOCUS_UPDATE) {
+                    val host = androidx.compose.ui.platform.LocalContext.current.applicationContext as? io.github.bytejuno.thetacore.ThetaApplication
+                    val review = host?.focusReviews?.find(record.callId, record.input.sessionId, record.input.runId)
+                    key(inputRequest.id) {
+                        io.github.bytejuno.thetacore.memory.FocusReviewCard(review) { answer ->
+                            actions.input(record.callId, inputRequest.id, answer)
+                        }
+                    }
+                } else if (record.input.definition?.builtinToolKey == io.github.bytejuno.thetacore.memory.MEMORY_FORGET_KEY) {
                     val host = androidx.compose.ui.platform.LocalContext.current.applicationContext as? io.github.bytejuno.thetacore.ThetaApplication
                     val review = host?.forgetReviews?.find(record.callId, record.input.sessionId, record.input.runId)
                     key(inputRequest.id) {

@@ -85,4 +85,14 @@
     <string name="research_deleted">已刪除筆記</string>
     <string name="research_delete_help">刪除本機上的這份筆記？聊天記錄和匯出副本會保留。</string>
     <string name="research_close">關閉</string>
+    <string name="focus_read">讀取簡報偏好</string>
+    <string name="focus_update">提議修改簡報偏好</string>
+    <string name="focus_review">查看修改內容</string>
+    <string name="focus_edit_topics">關注主題</string>
+    <string name="focus_before">修改前</string>
+    <string name="focus_after">修改後</string>
+    <string name="focus_empty_section">未設定</string>
+    <string name="focus_accept">確認儲存</string>
+    <string name="focus_edit_web">已開啟連網研究。後續搜尋可能會將這些主題傳送給已設定的搜尋服務。</string>
+    <string name="focus_preserve_history">已有簡報和研究筆記會保留。</string>
 </resources>

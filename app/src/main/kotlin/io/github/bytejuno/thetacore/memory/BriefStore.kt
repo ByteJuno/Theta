@@ -257,7 +257,21 @@ internal class BriefStore(dir: File) {
         return removed
     }
 
-    suspend fun configure(value: BriefPolicy) = update { it.copy(policy = value) }
+    suspend fun configure(value: BriefPolicy, expected: BriefPolicy? = null) = update {
+        check(expected == null || it.policy == expected)
+        it.copy(policy = value)
+    }
+
+    suspend fun applyFocus(change: FocusChange, allowed: suspend () -> Boolean): Boolean {
+        var applied = false
+        update { book ->
+            if (book.revision != change.revision || book.policy != change.before || !allowed()) return@update book
+            currentCoroutineContext().ensureActive()
+            applied = true
+            book.copy(policy = change.after, cursor = if (change.updatesTopics) 0 else book.cursor)
+        }
+        return applied
+    }
     suspend fun forget(id: String? = null) = update { book ->
         if (id == null) BriefBook(revision = book.revision) else book.copy(notes = book.notes.filterNot { it.id == id })
     }
