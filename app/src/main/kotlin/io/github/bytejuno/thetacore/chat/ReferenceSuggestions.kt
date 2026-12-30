@@ -21,6 +21,13 @@ import kotlinx.coroutines.*
 @Composable
 internal fun ReferenceSuggestions(draft: ChatDraftSnapshot, source: ReferenceLookup,
     compact: Boolean = false, append: (String, ComposerDocument) -> Unit) {
+    // Retire the whole picker (including its in-flight load and edited preview) on owner changes.
+    key(source) { ScopedReferenceSuggestions(draft, source, compact, append) }
+}
+
+@Composable
+private fun ScopedReferenceSuggestions(draft: ChatDraftSnapshot, source: ReferenceLookup,
+    compact: Boolean, append: (String, ComposerDocument) -> Unit) {
     val token = remember(draft.text) { referenceToken(draft.text) } ?: return
     val strings = uiStrings()
     if (draft.documents.size >= DocumentLimits.PER_MESSAGE) {

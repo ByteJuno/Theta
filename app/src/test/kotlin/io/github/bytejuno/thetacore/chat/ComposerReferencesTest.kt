@@ -1,10 +1,30 @@
 package io.github.bytejuno.thetacore.chat
 
+import io.github.bytejuno.thetacore.agent.ledger.CharacterCard
+import io.github.bytejuno.thetacore.agent.ledger.CharacterChat
+import io.github.bytejuno.thetacore.agent.ledger.SessionGroup
 import io.github.bytejuno.thetacore.agent.protocol.*
 import org.junit.Assert.*
 import org.junit.Test
 
 class ComposerReferencesTest {
+    @Test fun lookupOwnerChangesOnlyWhenTheReferenceBoundaryChanges() {
+        val project = SessionGroup("g", "name", 0, 1L, workingDirectory = "/a")
+        val state = ChatState(sessionId = "s", currentGroup = project)
+        val owner = requireNotNull(state.referenceOwner(false))
+        assertEquals(owner, state.copy(currentGroup = project.copy(name = "renamed"), draft = "stream").referenceOwner(false))
+        assertNull(state.referenceOwner(true))
+        assertNull(state.copy(sessionId = null).referenceOwner(false))
+        val story = CharacterChat("a", CharacterCard("Jun", greeting = "Welcome"))
+        for (changed in listOf(state.copy(sessionId = "next"), state.copy(currentGroup = null),
+            state.copy(currentGroup = project.copy(id = "other")), state.copy(currentGroup = project.copy(createdAt = 2L)),
+            state.copy(currentGroup = project.copy(workingDirectory = "/b")), state.copy(character = story))) {
+            assertNotEquals(owner, changed.referenceOwner(false))
+        }
+        assertNotEquals(state.copy(character = story).referenceOwner(false),
+            state.copy(character = story.copy(characterId = "b")).referenceOwner(false))
+    }
+
     @Test fun onlyAnActiveMentionOpensThePicker() {
         assertEquals(ReferenceToken(0, ""), referenceToken("@"))
         assertEquals(ReferenceToken(3, "note"), referenceToken("看一下@note"))

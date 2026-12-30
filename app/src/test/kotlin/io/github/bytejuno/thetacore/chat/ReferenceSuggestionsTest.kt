@@ -42,6 +42,45 @@ class ReferenceSuggestionsTest {
         } finally { controller.pause().stop().destroy() }
     }
 
+    @Test fun unchangedMentionNeverCarriesAnEditedPreviewIntoAnotherSource() {
+        fun source(label: String) = object : ReferenceLookup {
+            override val kinds = listOf(ReferenceKind.FILE)
+            override suspend fun search(kind: ReferenceKind, query: String, folder: String) =
+                if (folder.isEmpty()) listOf(ReferenceChoice("$label/", label))
+                else listOf(ReferenceChoice("$label.txt") { "正文 $label" })
+        }
+        val owner = mutableStateOf<ReferenceLookup>(source("旧项目"))
+        val compact = mutableStateOf(false)
+        var attached: String? = null
+        screen(content = {
+            ReferenceSuggestions(ChatDraftSnapshot("@同名", emptyList(), null), owner.value, compact.value) { _, doc ->
+                attached = doc.text
+            }
+        }) {
+            fun enter(label: String) {
+                rule.waitUntil(6_000) { rule.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
+                rule.onNodeWithText(label).performClick()
+            }
+            enter("旧项目/")
+            enter("旧项目.txt")
+            rule.waitUntil(6_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNode(hasSetTextAction()).performTextReplacement("私密修改")
+            rule.runOnIdle { compact.value = true }
+            rule.onNode(hasSetTextAction()).assertTextContains("私密修改")
+            rule.runOnIdle { compact.value = false; owner.value = source("新项目") }
+            rule.onNodeWithText("引用摘录").assertDoesNotExist()
+            rule.onNodeWithText("私密修改").assertDoesNotExist()
+            rule.onNodeWithText("旧项目.txt").assertDoesNotExist()
+            enter("新项目/")
+            enter("新项目.txt")
+            rule.waitUntil(6_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNode(hasSetTextAction()).assertTextContains("正文 新项目")
+            assertNull(attached)
+            rule.onNodeWithText("引用摘录").performClick()
+            assertEquals("正文 新项目", attached)
+        }
+    }
+
     @Test fun scopeWarningsStayOutsideTheEditedAttachment() {
         val lookup = object : ReferenceLookup {
             override val kinds = listOf(ReferenceKind.FILE, ReferenceKind.CHAT)
