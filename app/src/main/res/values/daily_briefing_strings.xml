@@ -85,4 +85,14 @@
     <string name="research_deleted">Note deleted</string>
     <string name="research_delete_help">Delete this local note? Chat messages and exported copies will remain.</string>
     <string name="research_close">Close</string>
+    <string name="focus_read">Read briefing preferences</string>
+    <string name="focus_update">Propose a briefing change</string>
+    <string name="focus_review">Review changes</string>
+    <string name="focus_edit_topics">Tracked topics</string>
+    <string name="focus_before">Current</string>
+    <string name="focus_after">Proposed</string>
+    <string name="focus_empty_section">None</string>
+    <string name="focus_accept">Save changes</string>
+    <string name="focus_edit_web">Web research is on. Future searches may send these topics to the configured search service.</string>
+    <string name="focus_preserve_history">Existing briefings and research notes will be kept.</string>
 </resources>

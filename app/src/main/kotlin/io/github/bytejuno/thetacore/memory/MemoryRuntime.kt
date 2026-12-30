@@ -9,6 +9,8 @@ import io.github.bytejuno.thetacore.plugin.AndroidAgentStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+internal val interactiveMemoryKeys = setOf(MEMORY_FORGET_KEY, RESEARCH_READ, RESEARCH_WRITE, FOCUS_READ, FOCUS_UPDATE)
+
 internal fun memoryTools(context: android.content.Context, store: InvocationStore): List<io.github.bytejuno.thetacore.sdk.Tool> {
     val agent = store as? AndroidAgentStore ?: return emptyList()
     val memories = agent.memories
@@ -24,7 +26,10 @@ internal fun memoryTools(context: android.content.Context, store: InvocationStor
         }
         val forget = MemoryForgetTool(RelatedRecords(memories, app.briefings, app.memoryNotices) { app.scheduleBriefings() },
             app.forgetReviews, context.getString(R.string.focus_forget_preview)) { allowed(it, MEMORY_FORGET_KEY) }
-        listOf(forget, ResearchTool(false, app.briefings, ::allowed), ResearchTool(true, app.briefings, ::allowed))
+        listOf(forget, ResearchTool(false, app.briefings, ::allowed), ResearchTool(true, app.briefings, ::allowed),
+            FocusReadTool(app.briefings) { allowed(it, FOCUS_READ) },
+            FocusUpdateTool(app.briefings, app.focusReviews, context.getString(R.string.focus_review),
+                { allowed(it, FOCUS_UPDATE) }, { app.scheduleBriefings() }))
     }.orEmpty()
     return listOf("memory_search", "memory_save", "memory_update", "memory_block_update", "memory_delete").map { id ->
         MemoryTool(id, memories, notices) { context.getString(memoryErrorResource(it)) }

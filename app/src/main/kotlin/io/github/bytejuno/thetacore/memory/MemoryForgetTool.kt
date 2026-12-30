@@ -46,9 +46,9 @@ internal class RelatedRecords(
 
 /** Receipts are bound to a single displayed scope. Neither the input schema nor the model gets them. */
 internal class ForgetReview(
-    val session: String, val run: String,
+    override val session: String, override val run: String,
     private val normal: MemoryForgetPreview, private val extended: MemoryForgetPreview,
-) {
+) : MemoryReview {
     private val basicReceipt = UUID.randomUUID().toString()
     private val extendedReceipt = UUID.randomUUID().toString()
     fun preview(preferences: Boolean) = if (preferences) extended else normal
@@ -63,15 +63,23 @@ internal class ForgetReview(
     }?.takeIf { it.hasMatches }
 }
 
-internal class ForgetReviews {
-    private val pending = ConcurrentHashMap<String, ForgetReview>()
+internal interface MemoryReview {
+    val session: String
+    val run: String
+}
+
+internal typealias ForgetReviews = MemoryReviews<ForgetReview>
+
+internal class MemoryReviews<T : MemoryReview> {
+    private val pending = ConcurrentHashMap<String, T>()
     fun find(call: String, session: String, run: String) =
         pending[call]?.takeIf { it.session == session && it.run == run }
 
-    suspend fun request(env: ToolEnv, review: ForgetReview, prompt: String): MemoryForgetPreview? {
+    suspend fun request(env: ToolEnv, review: T, prompt: String): JsonObject? {
+        check(review.session == env.sessionId && review.run == env.runId)
         check(pending.putIfAbsent(env.callId, review) == null)
         try {
-            return review.confirmed(env.requestInput(prompt, schema))
+            return env.requestInput(prompt, schema)
         } finally {
             pending.remove(env.callId, review)
         }
@@ -102,7 +110,7 @@ internal class MemoryForgetTool(
         try {
             if (env.unattended || !allowed(env)) return@withContext failed("interactive_memory_required")
             val review = ForgetReview(env.sessionId, env.runId, records.preview(query, false), records.preview(query, true))
-            val selected = reviews.request(env, review, prompt)
+            val selected = review.confirmed(reviews.request(env, review, prompt))
                 ?: return@withContext ToolResult("review_cancelled", effect = ToolEffect.NONE)
             ensureActive()
             if (!allowed(env)) return@withContext failed("interactive_memory_required")
