@@ -69,6 +69,38 @@ class SystemSettingsPolishTest {
         }
     }
 
+    @Test @Config(qualifiers = "zh-rTW-w360dp-h720dp-mdpi")
+    fun traditionalChatActionsUseTranslatedLabels() {
+        screen(content = { AppLanguageSetting(false) }) { activity ->
+            assertEquals("查看傳送時間", activity.getString(R.string.chat_controls_show_time))
+            assertEquals("未記錄傳送時間", activity.getString(R.string.chat_controls_no_time))
+            assertEquals("選取文字", activity.getString(R.string.chat_controls_select_text))
+        }
+    }
+
+    @Test @Config(qualifiers = "zh-rTW-w360dp-h720dp-mdpi")
+    fun qwenRealtimeShowsRecognitionModelAndOptInProofreading() {
+        var config by mutableStateOf(defaultInputConfig(VoiceEngineMode.QWEN_REALTIME))
+        screen(content = { ThetaTheme(systemDark = false) {
+            SettingsPage(uiStrings().get(R.string.live_qwen), {}) {
+                RecognitionFields(config, true) { config = it }
+            }
+        } }) { activity ->
+            rule.onNodeWithText(activity.getString(R.string.dictation_model)).assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.voice_asr_model)).assertDoesNotExist()
+            rule.onNodeWithText(config.asrModel).assertIsDisplayed()
+            val option = rule.onNodeWithText("聽寫後自動校對")
+            option.performScrollTo().assertIsDisplayed().assertIsOff()
+            rule.onNodeWithText("可能產生費用", substring = true).assertExists()
+            capture("qwen-realtime-zh-hant")
+            option.performClick().assertIsOn()
+            assertTrue(config.autoProofread)
+            assertFalse(config.reviewTranscript)
+            assertFalse(config.stopOnSilence)
+            option.performClick().assertIsOff()
+        }
+    }
+
     @Test fun followingSystemShowsResolvedEnglish() = language("English", false)
     @Test @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
     fun followingSystemShowsResolvedChineseAtLargeFont() = language("简体中文", true)

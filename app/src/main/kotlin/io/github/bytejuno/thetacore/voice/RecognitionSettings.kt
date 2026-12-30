@@ -31,12 +31,12 @@ internal fun RecognitionFields(config: OpenAiVoiceConfig, enabled: Boolean, chan
                 return@Column
             }
             if (config.asrEngine.realtime) SettingsHintText(strings.get(R.string.live_voice_hint))
-            VoiceConfigField(config.asrModel, when {
-                config.asrEngine == VoiceEngineMode.DOUBAO_REALTIME -> R.string.live_resource
-                config.inputChatProtocol -> R.string.dictation_model
-                else -> R.string.voice_asr_model
-            },
-                enabled) { change(config.copy(asrModel = it)) }
+            val modelLabel = when (config.asrEngine) {
+                VoiceEngineMode.DOUBAO_REALTIME -> R.string.live_resource
+                VoiceEngineMode.OPENAI_COMPATIBLE -> R.string.voice_asr_model
+                else -> R.string.dictation_model
+            }
+            VoiceConfigField(config.asrModel, modelLabel, enabled) { change(config.copy(asrModel = it)) }
             if (config.asrEngine == VoiceEngineMode.DOUBAO_REALTIME) return@Column
             if (config.asrEngine != VoiceEngineMode.MIMO) {
                 VoiceConfigField(config.asrLanguage, R.string.voice_asr_language, enabled) { change(config.copy(asrLanguage = it)) }
