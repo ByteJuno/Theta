@@ -34,6 +34,7 @@ class HostToolStartupTest {
                     screenBackend = AndroidScreenBackend(app),
                     imageTool = { HostImageGenerationTool(ImageAttachments((it as AndroidAgentStore).privateImages)) },
                     skillReader = { _, _, _ -> "" },
+                    activeSkillPackages = { emptySet() },
                     rootTool = RootRuntime.tool(app),
                     webTools = WebRuntime.tools(app),
                     screenTools = ScreenRuntime.tools(app),
@@ -82,6 +83,7 @@ class HostToolStartupTest {
                     "host/screen_info",
                     "host/blob_read",
                     "host/skill_read",
+                    INSTALLED_SKILLS,
                     "host/generate_image",
                 )) {
                     assertTrue("Missing host tool $expected in $keys", expected in keys)

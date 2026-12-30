@@ -211,6 +211,8 @@ class SubagentRuntimeRegressionTest {
             val runtime = BuiltinSubagents(SubagentPreferences(), {}) { sampleCatalog }
             val tool = HostSubagentRunTool(runtime) { bridge }
             service.catalog.registerHost(BUILTIN_SUBAGENT_KEY, "1", tool)
+            val reader = RunSkillReader { _, _, _ -> error("not available") }
+            service.catalog.registerHost(INSTALLED_SKILLS, "1", InstalledSkillSearch(reader) { emptySet() })
             service.catalog.registerHost("host/memory_save", "1", object : Tool {
                 override val id = "memory_save"
                 override val spec = ToolSpec(id, id, buildJsonObject { put("type", "object") }, risk = ToolRisk.READ)
@@ -222,7 +224,7 @@ class SubagentRuntimeRegressionTest {
             val disabled = service.chatDefinitions("disabled", story = false, subagents = false)
             assertTrue(disabled.any { it.toolKey == "host/memory_save" })
             assertFalse(disabled.any { it.toolKey == BUILTIN_SUBAGENT_KEY })
-            val broad = listOf("host/clock", "host/memory_save", BUILTIN_SUBAGENT_KEY)
+            val broad = listOf("host/clock", "host/memory_save", BUILTIN_SUBAGENT_KEY, INSTALLED_SKILLS)
             suspend fun send(run: String, keys: List<String>? = broad, template: String? = null) {
                 val result = tool.call(buildJsonObject {
                     put("prompt", "draft")
@@ -237,6 +239,7 @@ class SubagentRuntimeRegressionTest {
             send("story", listOf("host/memory_save"))
             send("story", null)
             send("ordinary", emptyList())
+            assertFalse(requests.any { request -> request.tools.any { it.name.contains("skills_list") } })
             assertTrue(requests[0].tools.single().name.contains("clock"))
             assertEquals(2, requests[1].tools.size)
             assertTrue(requests[1].tools.any { it.name.contains("memory_save") })

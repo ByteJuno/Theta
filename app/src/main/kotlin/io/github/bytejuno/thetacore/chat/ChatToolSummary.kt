@@ -139,6 +139,7 @@ internal fun toolTimelineOutcomeLine(record: InvocationRecord?): String? {
 internal fun timelineToolIconRes(toolKey: String?): Int = when (toolKey) {
     "host/terminal_exec", "host/root_shell", "host/terminal_bg_manage" -> R.drawable.ic_chat_bolt
     "host/fs_read", "host/fs_write", "host/fs_edit", "host/fs_list", "host/fs_glob", "host/fs_grep",
+    io.github.bytejuno.thetacore.plugin.INSTALLED_SKILLS,
     io.github.bytejuno.thetacore.plugin.SKILL_CATALOG, io.github.bytejuno.thetacore.plugin.SKILL_INSPECT,
     "host/script_write", "host/script_list", "host/script_delete", "host/blob_read", "host/skill_read",
     -> R.drawable.ic_chat_file

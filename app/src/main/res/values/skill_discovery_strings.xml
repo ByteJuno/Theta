@@ -7,4 +7,5 @@
     <string name="skill_discovery_show_document">Show %1$s</string>
     <string name="skill_discovery_hide_document">Hide %1$s</string>
     <string name="skill_discovery_main_document">SKILL.md</string>
+    <string name="skill_discovery_installed">Find enabled skills</string>
 </resources>

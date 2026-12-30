@@ -26,7 +26,7 @@ internal data class PluginPromptData(
                 if (length + line.length > MAX_SKILL_INDEX_CHARS - 80) { omitted = true; break }
                 append(line)
             }
-            if (omitted) append("Additional skills omitted due to the catalog size limit.\n")
+            if (omitted) append("More skills omitted. Use installed skill search if available.\n")
         }
         if (prefix.isEmpty() && persona == null) return base
         return listOfNotNull(prefix.takeIf { it.isNotEmpty() }, persona?.systemPrompt, base)

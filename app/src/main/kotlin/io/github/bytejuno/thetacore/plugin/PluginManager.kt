@@ -382,7 +382,8 @@ internal class PluginManager(context: Context,
                     },
                 )
             },
-            policy = policy, skillReader = ::readSkill, rootTool = io.github.bytejuno.thetacore.root.RootRuntime.tool(app),
+            policy = policy, skillReader = ::readSkill, activeSkillPackages = ::activeSkillPackages,
+            rootTool = io.github.bytejuno.thetacore.root.RootRuntime.tool(app),
             webTools = io.github.bytejuno.thetacore.web.WebRuntime.tools(app),
             screenTools = io.github.bytejuno.thetacore.screen.ScreenRuntime.tools(
                 app, runModelSnapshots::supportsScreenImages, chatFeatures = true,
@@ -1108,6 +1109,11 @@ internal class PluginManager(context: Context,
         PluginPromptData(collected.flatMap { it.skills }.sortedBy { it.id },
             collected.flatMap { it.personas }.sortedBy { it.id },
             selections = collected.flatMap { it.selections.entries }.associate { it.toPair() })
+    }
+
+    private suspend fun activeSkillPackages(): Set<SelectedPluginData> = operation {
+        restoreInternal()
+        dataPlugins.filter { it.active }.mapTo(mutableSetOf()) { it.selection }
     }
 
     suspend fun readSkill(selection: SelectedPluginData, id: String, path: String): String = operation {
