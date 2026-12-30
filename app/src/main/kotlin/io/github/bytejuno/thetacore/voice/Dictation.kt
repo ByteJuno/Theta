@@ -8,6 +8,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.compose.runtime.*
 import io.github.bytejuno.thetacore.R
+import kotlinx.coroutines.*
 
 internal interface DictationBackend {
     val endedOnPause: Boolean get() = false
@@ -29,6 +30,7 @@ internal class AssistantPause(val ms: Int, val deliver: (String) -> Boolean)
 internal class Dictation(
     private val create: () -> DictationBackend,
     private val preparePause: () -> AssistantPause? = { null },
+    private val proofreader: DictationProofreader? = null,
     private val append: (String) -> Unit,
 ) {
     private var backend: DictationBackend? = null
@@ -47,6 +49,9 @@ internal class Dictation(
     var processing by mutableStateOf(false)
         private set
     private var pending: String? = null
+    private var proofreadJob: Job? = null
+    var proofreading by mutableStateOf(false)
+        private set
 
     fun start(granted: Boolean, hold: Boolean = false, tapped: Boolean = false) {
         close()
@@ -74,7 +79,7 @@ internal class Dictation(
                     close()
                     error = failure
                     if (failure == null && !result.isNullOrBlank()) {
-                        if (!automatic || pause?.deliver?.invoke(result) != true) append(result)
+                        deliver(result, pause.takeIf { automatic })
                     }
                 }
             }
@@ -96,7 +101,39 @@ internal class Dictation(
         if (aborted || cancelling) { close(); return }
         holding = false
         val words = pending
-        if (words != null) { close(); append(words) } else stop()
+        if (words != null) { close(); deliver(words, null) } else stop()
+    }
+
+    private fun deliver(words: String, pause: AssistantPause?) {
+        val reviewer = proofreader
+        if (reviewer == null || words.trim().length !in 2..2000) {
+            if (pause?.deliver?.invoke(words) != true) append(words)
+            return
+        }
+        if (!reviewer.active()) return
+        preview = words
+        listening = true
+        processing = true
+        proofreading = true
+        // Install the handle before a provider can finish synchronously on the main dispatcher.
+        val job = reviewer.scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                if (!reviewer.active()) return@launch
+                val edited = reviewer.refine(words)
+                ensureActive()
+                if (proofreadJob !== coroutineContext.job || !reviewer.active()) return@launch
+                proofreadJob = null
+                close()
+                if (pause?.deliver?.invoke(edited) != true) reviewer.accept(DictatedText(words, edited))
+            } finally {
+                if (proofreadJob === coroutineContext.job) {
+                    proofreadJob = null
+                    close()
+                }
+            }
+        }
+        proofreadJob = job
+        if (!job.start()) close()
     }
 
     private fun fail(reason: Int) { close(); error = reason }
@@ -104,6 +141,10 @@ internal class Dictation(
     fun close() {
         val previous = backend
         backend = null
+        val job = proofreadJob
+        proofreadJob = null
+        job?.cancel()
+        proofreading = false
         holding = false
         cancelling = false
         processing = false

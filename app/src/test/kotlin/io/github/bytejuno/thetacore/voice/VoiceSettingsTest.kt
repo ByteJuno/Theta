@@ -48,6 +48,27 @@ class VoiceSettingsTest {
         } finally { activity.pause().stop().destroy() }
     }
 
+    @Test fun automaticallyEditedTranscriptCanBeRestoredBeforeInsertion() {
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        val context = activity.get()
+        var appended: String? = null
+        try {
+            context.setContent {
+                io.github.bytejuno.thetacore.ui.theme.ThetaTheme {
+                    SpeechReviewDialog(null, "original", emptyList(), "", { appended = it }, {}, initialEdit = "corrected")
+                }
+            }
+            compose.mainClock.advanceTimeBy(850)
+            compose.onNode(hasSetTextAction()).assertTextContains("corrected")
+            compose.onNodeWithText(context.getString(R.string.file_voice_restore)).performClick()
+            compose.mainClock.advanceTimeBy(150)
+            compose.onNode(hasSetTextAction()).assertTextContains("original")
+            compose.runOnIdle { assertNull(appended) }
+            compose.onNodeWithText(context.getString(R.string.file_voice_insert)).performClick()
+            compose.runOnIdle { assertEquals("original", appended) }
+        } finally { activity.pause().stop().destroy() }
+    }
+
     @Test fun replacingVoiceOwnerImmediatelyReleasesTheOldBackend() {
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         var owner by mutableStateOf(Any())

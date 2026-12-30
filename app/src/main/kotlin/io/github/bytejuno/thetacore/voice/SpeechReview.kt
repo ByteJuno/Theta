@@ -20,31 +20,33 @@ import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.*
 
 
-internal class SpeechReviewActions(val enabled: Boolean, val pick: () -> Unit, val recognized: (String) -> Unit)
+internal data class DictatedText(val original: String, val edited: String = original)
+
+internal class SpeechReviewActions(val enabled: Boolean, val pick: () -> Unit, val recognized: (DictatedText) -> Unit)
 
 @Composable
 internal fun rememberSpeechReview(enabled: Boolean, draft: String, append: (String) -> Unit): SpeechReviewActions {
     val config = remoteVoiceState()
     var file by remember { mutableStateOf<Uri?>(null) }
-    var transcript by remember { mutableStateOf<String?>(null) }
+    var transcript by remember { mutableStateOf<DictatedText?>(null) }
     var failed by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (enabled && uri != null) file = uri
     }
     if (enabled && (file != null || transcript != null || failed)) {
         key(file, transcript, config.input.revision) {
-            SpeechReviewDialog(file, transcript, config.fileInputs(), draft, append) {
+            SpeechReviewDialog(file, transcript?.original, config.fileInputs(), draft, append, close = {
                 file = null
                 transcript = null
                 failed = false
-            }
+            }, initialEdit = transcript?.edited)
         }
     }
     return SpeechReviewActions(enabled && file == null && transcript == null, {
         try { picker.launch(arrayOf(AUDIO_MIME)) } catch (_: Exception) { failed = true }
     }) { words ->
         if (enabled) {
-            if (config.input.config.reviewTranscript && file == null) transcript = words else append(words)
+            if (config.input.config.reviewTranscript && file == null) transcript = words else append(words.edited)
         }
     }
 }
@@ -52,7 +54,7 @@ internal fun rememberSpeechReview(enabled: Boolean, draft: String, append: (Stri
 @Composable
 internal fun SpeechReviewDialog(
     uri: Uri?, transcript: String?, profiles: List<VoiceServiceState>, draft: String,
-    append: (String) -> Unit, close: () -> Unit,
+    append: (String) -> Unit, close: () -> Unit, initialEdit: String? = transcript,
 ) {
     val strings = uiStrings()
     val context = LocalContext.current.applicationContext
@@ -60,7 +62,7 @@ internal fun SpeechReviewDialog(
     var selected by remember { mutableStateOf(profiles.firstOrNull()) }
     var audio by remember { mutableStateOf<List<ByteArray>?>(null) }
     var original by remember { mutableStateOf(transcript) }
-    var edited by remember { mutableStateOf(transcript.orEmpty()) }
+    var edited by remember { mutableStateOf(initialEdit.orEmpty()) }
     var error by remember { mutableStateOf<Int?>(if (uri == null && transcript == null) R.string.file_voice_format else null) }
     var busy by remember { mutableStateOf(uri != null) }
     var storage by remember { mutableStateOf<OssInfo?>(null) }

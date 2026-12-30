@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +50,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.ThetaApplication
+import io.github.bytejuno.thetacore.memory.completeMemory
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -70,7 +73,7 @@ internal fun ReleaseVoiceOnExit(owner: Any, release: () -> Unit, onPause: Boolea
 
 @Composable
 internal fun rememberDictation(
-    append: (String) -> Unit,
+    append: (DictatedText) -> Unit,
     prepareAssistant: () -> ((String) -> Boolean)?,
 ): Dictation {
     val context = LocalContext.current
@@ -81,16 +84,21 @@ internal fun rememberDictation(
     val store = remember(context) { OpenAiVoiceConfigStore.forContext(context.applicationContext) }
     val config = remoteVoiceState()
     val ms = config.input.config.pauseSendMs
+    val proofread = config.input.config.autoProofread && config.input.config.asrEngine != VoiceEngineMode.SYSTEM
+    val scope = rememberCoroutineScope()
     val control = remember(context, lifecycle, view, config.loaded, config.error, config.input) {
-        fun ready() = ms > 0 && lifecycle.currentState == Lifecycle.State.RESUMED && view.hasWindowFocus() &&
+        fun ready() = lifecycle.currentState == Lifecycle.State.RESUMED && view.hasWindowFocus() &&
             store.state.value.let { it.loaded && it.error == null && it.input == config.input }
+        val reviewer = if (proofread) DictationProofreader(scope, ::ready, { currentAppend(it) }) {
+            completeMemory(context.applicationContext as ThetaApplication, it)
+        } else null
         Dictation({ voiceDictation(context, config) }, preparePause = {
-            if (!ready()) null else prepare()?.let { send ->
+            if (ms == 0 || !ready()) null else prepare()?.let { send ->
                 AssistantPause(ms) { text -> ready() && send(text) }
             }
-        }) { currentAppend(it) }
+        }, proofreader = reviewer) { currentAppend(DictatedText(it)) }
     }
-    ReleaseVoiceOnExit(control, control::close, onPause = ms > 0)
+    ReleaseVoiceOnExit(control, control::close, onPause = ms > 0 || proofread)
     return control
 }
 

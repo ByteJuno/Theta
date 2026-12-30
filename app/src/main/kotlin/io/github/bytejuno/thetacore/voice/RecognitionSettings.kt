@@ -58,6 +58,10 @@ internal fun RecognitionFields(config: OpenAiVoiceConfig, enabled: Boolean, chan
             checked = config.reviewTranscript, enabled = enabled, onCheckedChange = { change(config.copy(
                 reviewTranscript = it, assistantSilenceMs = if (it) 0 else config.assistantSilenceMs)) })
         SettingsCardDivider()
+        SettingsSwitchRow(title = strings.get(R.string.dictation_proofread),
+            subtitle = strings.get(R.string.dictation_proofread_hint), checked = config.autoProofread,
+            enabled = enabled, onCheckedChange = { change(config.copy(autoProofread = it)) })
+        SettingsCardDivider()
         SettingsSwitchRow(title = strings.get(R.string.live_silence), subtitle = strings.get(R.string.live_silence_hint),
             checked = config.stopOnSilence, enabled = enabled, onCheckedChange = { change(config.copy(stopOnSilence = it)) })
         if (config.asrEngine.realtime) {
