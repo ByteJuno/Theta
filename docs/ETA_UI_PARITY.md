@@ -27,7 +27,7 @@
 | CharacterMemory | 角色记忆 | 在角色卡中管理[跨故事记忆](CHARACTER_MEMORY.md)。独立开关，与单篇剧情笔记和个人记忆分开。 |
 | Permissions | 设备权限 | 按来源独立管理[个人检索](PERSONAL_SEARCH.md)、[活动摘要](ACTIVITY_SUMMARY.md)、[跨应用函数](APP_FUNCTIONS.md)与[设备设置](DEVICE_SETTINGS.md)，保留系统权限跳转。 |
 | SystemEnhance | 系统增强 | 设备权限与后台诊断保留无障碍增强、Root 和虚拟屏的独立授权。按机型导入 [ColorOS](https://github.com/ByteJuno/theta-plugin-coloros) 或 [HyperOS](https://github.com/ByteJuno/theta-plugin-hyperos) 插件。每种系统使用一个 APK，唤醒和一圈即搜分别开启。 |
-| Settings | 设置 | 八个静态分组、双语搜索和动态插件入口，Miuix 常规行不放前导图标。 |
+| Settings | 设置 | 八个静态分组、简中、繁中及英语标题搜索和动态插件入口，Miuix 常规行不放前导图标。 |
 | AppearanceSettings | 外观与主题 | 在统一设置页展示预览、界面风格、缩放、深浅模式、配色及插件主题。 |
 | SpeechSettings | 语音与朗读 | 输入和朗读入口置顶，保留朗读开关、语速、试音和唤醒设置。 |
 | SpeechRecognition | 语音识别 | 全屏引擎编辑，支持实时听写、音频文件转写及校对。听写测试返回时保留未提交的引擎选项。 |

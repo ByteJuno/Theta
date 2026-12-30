@@ -189,7 +189,9 @@ internal fun SettingsHome(navigate: (SettingsDestination) -> Unit, back: () -> U
     val strings = uiStrings()
     val focus = LocalFocusManager.current
     var query by search
-    val sections = remember(query, strings) { filterSettings(query) { strings.get(it) } }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val labels = remember(context, strings) { lazy { settingsSearchLabels(context, strings) } }
+    val sections = remember(query, labels) { filterSettings(query) { labels.value.getValue(it) } }
     val matchingPluginPages = remember(query, pluginPages) { filterHostPluginSettingsPages(pluginPages, query) }
     val section = remember(query) { deviceSectionFor(query) }
     val results = if (section == DeviceSection.ALL || section == DeviceSection.OPTIONAL) summaries
