@@ -215,7 +215,7 @@ class FloatingProgressViewTest {
     @Test fun draggingStatusSnapsWithoutExpandingOrStoppingAndTapTogglesControlsAndSupplement() {
         val app = RuntimeEnvironment.getApplication()
         var opens = 0; var stops = 0
-        val supplements = mutableListOf<String>()
+        val supplements = mutableListOf<FloatingSupplement>()
         val focusStates = mutableListOf<Boolean>()
         val moves = mutableListOf<Triple<Int, Int, Boolean>>()
         val view = FloatingProgressView(app, { stops++ }, { opens++ }, { supplements += it })
@@ -247,10 +247,40 @@ class FloatingProgressViewTest {
         assertEquals(listOf(true), focusStates)
         view.supplementInput.setText("use account B")
         view.sendSupplementButton.performClick()
-        assertEquals(listOf("use account B"), supplements)
+        assertEquals("run", supplements.single().executionId)
+        assertEquals("use account B", supplements.single().text)
         assertFalse(view.supplementMode)
         assertFalse(view.expanded)
         assertEquals(listOf(true, false), focusStates)
+    }
+
+    @Test fun retiredWindowCannotSubmitAnOldDraftAfterReplacement() {
+        val app = RuntimeEnvironment.getApplication()
+        val manager = Shadows.shadowOf(app.getSystemService(WindowManager::class.java)) as org.robolectric.shadows.ShadowWindowManagerImpl
+        val sent = mutableListOf<FloatingSupplement>()
+        val window = FloatingProgressWindow(app, {}, {}, { sent += it })
+        fun view() = manager.views.filterIsInstance<FloatingProgressView>().single()
+        try {
+            window.render(FloatingTask("one", TaskPhase.MODEL, null))
+            val old = view()
+            old.setSupplementMode(true)
+            old.supplementInput.setText("old draft")
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            window.render(null)
+            window.render(FloatingTask("two", TaskPhase.MODEL, null))
+            old.supplementButton.performClick()
+            assertFalse(old.supplementMode)
+            old.sendSupplementButton.performClick()
+            assertTrue(sent.isEmpty())
+            assertTrue(old.supplementInput.text.isNullOrEmpty())
+            val current = view()
+            current.setSupplementMode(true)
+            current.supplementInput.setText("new draft")
+            window.render(FloatingTask("two", TaskPhase.APPROVAL, null, canSupplement = false))
+            current.sendSupplementButton.performClick()
+            assertTrue(sent.isEmpty())
+            assertFalse(current.supplementMode)
+        } finally { window.render(null) }
     }
 
     @Test fun onlyPrimaryDisplayActivitiesSuppressLiveUpdates() {

@@ -31,11 +31,13 @@ import io.github.bytejuno.thetacore.sdk.TaskPhase
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+internal class FloatingSupplement(val executionId: String, val text: String)
+
 internal class FloatingProgressView(
     context: Context,
     private val stop: (FloatingTask) -> Unit,
     private val open: () -> Unit,
-    private val supplement: ((String) -> Unit)? = null,
+    private val supplement: ((FloatingSupplement) -> Unit)? = null,
 ) : LinearLayout(context) {
     private val indicator = PhaseIndicatorView(context)
     private val header = LinearLayout(context)
@@ -79,6 +81,7 @@ internal class FloatingProgressView(
     val attention get() = task?.needsAttention == true
     internal var expanded = false; private set
     internal var supplementMode = false; private set
+    private var retired = false
     internal var docked = false; private set
     private val mini get() = docked && !expanded && !attention
     private val showBody get() = expanded || attention
@@ -205,7 +208,7 @@ internal class FloatingProgressView(
             imeOptions = EditorInfo.IME_ACTION_SEND
             setPadding(context.dp(12), context.dp(10), context.dp(12), context.dp(10))
             doAfterTextChanged {
-                sendSupplementButton.isEnabled = !it.isNullOrBlank()
+                sendSupplementButton.isEnabled = !it.isNullOrBlank() && it.length <= 32_000
                 sendSupplementButton.alpha = if (sendSupplementButton.isEnabled) 1f else 0.42f
             }
             setOnEditorActionListener { _, actionId, _ ->
@@ -346,7 +349,7 @@ internal class FloatingProgressView(
     private val releaseFocus = Runnable { if (!supplementMode) onFocusableChanged(false) }
 
     internal fun setSupplementMode(enabled: Boolean) {
-        if (supplementMode == enabled || (enabled && (attention || task?.canSupplement != true || supplement == null))) return
+        if (retired || supplementMode == enabled || (enabled && (attention || task?.canSupplement != true || supplement == null))) return
         removeCallbacks(showIme)
         removeCallbacks(releaseFocus)
         supplementMode = enabled
@@ -367,10 +370,11 @@ internal class FloatingProgressView(
 
     private fun submitSupplement() {
         if (!supplementMode) return
+        val owner = task?.takeIf { it.canSupplement && !it.needsAttention && !it.monitoring } ?: return
         val text = supplementInput.text?.toString()?.trim().orEmpty()
-        if (text.isBlank()) return
+        if (text.isBlank() || !sendSupplementButton.isEnabled) return
         setExpanded(false)
-        supplement?.invoke(text)
+        supplement?.invoke(FloatingSupplement(owner.taskId, text))
     }
 
     fun bind(value: FloatingTask) {
@@ -610,6 +614,16 @@ internal class FloatingProgressView(
         val available = (height - header.height).coerceAtLeast(0).toFloat() / body.height.coerceAtLeast(1)
         body.scaleX = minOf(ratio, 0.70f + 0.30f * body.alpha, available.coerceIn(0.42f, 1f))
         body.scaleY = body.scaleX
+    }
+
+    internal fun retireSupplement() {
+        // Capture restoration owns its own draft copy. Retired views cannot submit it.
+        retired = true
+        supplementMode = false
+        supplementInput.text?.clear()
+        removeCallbacks(showIme)
+        removeCallbacks(releaseFocus)
+        onFocusableChanged = {}
     }
 
     override fun onDetachedFromWindow() {
