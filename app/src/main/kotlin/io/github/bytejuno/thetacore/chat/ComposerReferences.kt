@@ -26,6 +26,25 @@ internal fun referenceToken(input: String): ReferenceToken? {
     return ReferenceToken(at, query)
 }
 
+// Check the typed prefix before resolving it. WorkspaceBrowser also verifies each directory
+// component and excludes symbolic links both when listing and opening the selected file.
+internal fun validReferencePath(query: String): Boolean {
+    val drive = query.firstOrNull()?.isLetter() == true && query.getOrNull(1) == ':'
+    if (drive || query.startsWith('/') || '\\' in query || "//" in query) return false
+    return query.split('/').none { it == "." || it == ".." }
+}
+
+internal data class ReferenceBreadcrumb(val name: String, val path: String)
+
+internal fun referenceBreadcrumbs(path: String): List<ReferenceBreadcrumb> {
+    if (path.isEmpty()) return emptyList()
+    var end = -1
+    return path.split('/').map { name ->
+        end += 1 + name.length
+        ReferenceBreadcrumb(name, path.take(end))
+    }
+}
+
 internal enum class ReferenceKind(val title: Int) {
     FILE(R.string.ref_files), CHAT(R.string.ref_chats), MEMORY(R.string.ref_memory), BRIEF(R.string.ref_briefs), MCP(R.string.ref_mcp)
 }
@@ -99,6 +118,17 @@ internal fun referenceDocument(label: String, text: String): ComposerDocument {
     return ComposerDocument(UUID.randomUUID().toString(), "@$safe.txt", "text/plain", text.toByteArray().size.toLong(), text)
 }
 
+internal suspend fun WorkspaceBrowser.fileReferences(folder: String, query: String): List<ReferenceChoice> =
+    entries(folder).filter { it.folder || it.name.contains(query, true) }
+        .sortedBy { !it.name.contains(query, true) }.map { entry ->
+            if (entry.folder) ReferenceChoice(entry.name + "/", entry.path)
+            else ReferenceChoice(entry.path) {
+                val file = preview(entry.path, 48_000)
+                val content = requireNotNull(file.text)
+                if (file.truncated) content + "\n[…]" else content
+            }
+        }
+
 internal suspend fun BriefStore.references(query: String): List<ReferenceChoice> {
     val book = read()
     val research = book.research.filter { it.matches(query) }.map { note ->
@@ -144,15 +174,7 @@ internal class ReferenceSource(private val host: ThetaApplication, private val c
             ReferenceKind.FILE -> {
                 val root = project?.takeIf { it.isNotBlank() }?.let(::File)
                 val browser = WorkspaceBrowser(root ?: WorkspaceManager.get(host).rootDir, root != null)
-                browser.entries(folder).filter { it.folder || it.name.contains(query, true) }
-                    .sortedBy { !it.name.contains(query, true) }.map { entry ->
-                        if (entry.folder) ReferenceChoice(entry.name + "/", entry.path)
-                        else ReferenceChoice(entry.path) {
-                            val preview = browser.preview(entry.path, 48_000)
-                            val content = requireNotNull(preview.text)
-                            if (preview.truncated) content + "\n[…]" else content
-                        }
-                    }
+                browser.fileReferences(folder, query)
             }
             ReferenceKind.CHAT -> {
                 val metadata = requireNotNull(host.hostTools().sessionStore).sessionMetadata

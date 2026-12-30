@@ -8,6 +8,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ComposerReferencesTest {
+    @Test fun breadcrumbTargetsIncludeRepeatedNamesAndSpaces() {
+        assertTrue(referenceBreadcrumbs("").isEmpty())
+        assertEquals(listOf(
+            ReferenceBreadcrumb("foo", "foo"),
+            ReferenceBreadcrumb("工作 📄", "foo/工作 📄"),
+            ReferenceBreadcrumb("foo", "foo/工作 📄/foo")
+        ), referenceBreadcrumbs("foo/工作 📄/foo"))
+    }
+
+    @Test fun fileQueriesAcceptRelativeDirectoriesOnly() {
+        for (value in listOf("", "docs/", "docs/示例/图", "file.txt", ".config/sample", "a...b/c"))
+            assertTrue(value, validReferencePath(value))
+        for (value in listOf("/", "/docs", "C:/docs", "a\\b", "..", "../file", "docs//", "a/../b", "a/./b"))
+            assertFalse(value, validReferencePath(value))
+    }
+
     @Test fun lookupOwnerChangesOnlyWhenTheReferenceBoundaryChanges() {
         val project = SessionGroup("g", "name", 0, 1L, workingDirectory = "/a")
         val state = ChatState(sessionId = "s", currentGroup = project)
