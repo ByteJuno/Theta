@@ -30,4 +30,10 @@
     <string name="linux_empty_dir">沒有可顯示的檔案</string>
     <string name="linux_folder">%1$s/</string>
     <string name="linux_file">%1$s · %2$d B</string>
+    <string name="linux_terminal_selection">終端機預設環境</string>
+    <string name="linux_browse_selection">唯讀瀏覽，不切換終端機環境</string>
+    <string name="linux_remove_named">移除 %1$s</string>
+    <string name="linux_replace_named">重新安裝會永久刪除 %1$s 中的現有檔案，其他環境不受影響。</string>
+    <string name="linux_install_hint">各發行版分別儲存檔案，自訂映像檔共用一個獨立環境。安裝後，終端機預設使用新環境。</string>
+    <string name="linux_no_selection">未選擇環境</string>
 </resources>

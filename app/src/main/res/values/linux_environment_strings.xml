@@ -30,4 +30,10 @@
     <string name="linux_empty_dir">No visible files</string>
     <string name="linux_folder">%1$s/</string>
     <string name="linux_file">%1$s · %2$d B</string>
+    <string name="linux_terminal_selection">Default for Linux commands</string>
+    <string name="linux_browse_selection">Browse files without switching the default</string>
+    <string name="linux_remove_named">Remove %1$s</string>
+    <string name="linux_replace_named">Reinstalling %1$s permanently deletes its current files. Other environments will be kept.</string>
+    <string name="linux_install_hint">Each distribution has its own files. Custom images share one separate environment. New installs become the default for Linux commands.</string>
+    <string name="linux_no_selection">None selected</string>
 </resources>

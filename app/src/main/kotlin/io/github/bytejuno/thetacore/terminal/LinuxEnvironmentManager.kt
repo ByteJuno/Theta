@@ -80,12 +80,43 @@ internal val DEFAULT_LINUX_PROFILES: List<LinuxEnvironmentProfile> = listOf(
     ),
 )
 
+internal fun linuxArchiveProfile(url: String, checksum: String?): String =
+    DEFAULT_LINUX_PROFILES.firstOrNull {
+        it.defaultArchiveUrl == url.trim() || it.defaultSha256?.equals(checksum, ignoreCase = true) == true
+    }?.id ?: "custom"
+
+// Only fixed directory names reach the filesystem. Keep the original root in place, including
+// its existing mounts and metadata. An unrecognized archive always uses the custom location.
+internal enum class LinuxLocation(val profile: String?, private val directory: String) {
+    LEGACY(null, ""),
+    ALPINE("alpine-minirootfs", "env-alpine"),
+    UBUNTU("debian-toolchain", "env-ubuntu"),
+    DEBIAN("debian-trixie", "env-debian"),
+    CUSTOM(null, "env-custom");
+
+    fun parent(base: File): File = if (this == LEGACY) base else File(base, directory)
+
+    companion object {
+        fun forProfile(id: String): LinuxLocation = entries.firstOrNull { it.profile == id } ?: CUSTOM
+    }
+}
+
+internal data class LinuxInstallation(
+    val location: LinuxLocation,
+    val profileId: String,
+    val archiveUrl: String?,
+    val installedAt: Long?,
+    val distribution: LinuxLocation = location,
+)
+
 internal enum class LinuxRuntimeMode { AUTO, ROOT_CHROOT, NO_ROOT_PROOT }
 
 internal fun isValidProotSha256(value: String): Boolean = value.matches(Regex("[0-9a-fA-F]{64}"))
 
 internal data class LinuxEnvironmentState(
     val installed: Boolean = false,
+    val installations: List<LinuxInstallation> = emptyList(),
+    val selected: LinuxLocation = LinuxLocation.LEGACY,
     val profileId: String? = null,
     val rootfsPath: String? = null,
     val archiveUrl: String? = null,
@@ -98,6 +129,11 @@ internal data class LinuxEnvironmentState(
     val runtimeMode: LinuxRuntimeMode = LinuxRuntimeMode.AUTO,
     val configuredProotPath: String? = null,
 ) {
+    val active: LinuxInstallation? get() = installations.firstOrNull { it.location == selected }
+
+    fun replacementFor(profile: String): LinuxInstallation? =
+        installations.singleOrNull { it.distribution == LinuxLocation.forProfile(profile) }
+
     fun toSdkInfo(): LinuxEnvironmentInfo = linuxEnvironmentInfo(
         installed = installed,
         profile = profileId,
@@ -158,14 +194,14 @@ internal class LinuxEnvironmentManager(
     private val configuredProot: () -> File? = { System.getenv("THETA_PROOT_PATH")?.let(::File) },
 ) {
     private val mutex = Mutex()
-    private val metadataFile = File(baseDir, "metadata.json")
-    private val rootfsDir = File(baseDir, "rootfs")
+    private val rootfsDir: File get() = File(state.value.selected.parent(baseDir), "rootfs")
     private val runtimeDir = File(baseDir, "runtime")
     private val usageLock = Any()
     private var activeContainers = 0
     private var replacingRootfs = false
 
-    fun acquireContainer(): AutoCloseable = synchronized(usageLock) {
+    fun acquireContainer(expected: LinuxInstallation? = null): AutoCloseable = synchronized(usageLock) {
+        check(expected == null || expected == state.value.active) { "Linux selection changed. Review again." }
         check(!replacingRootfs) { "Linux rootfs is being removed or replaced" }
         activeContainers++
         val released = java.util.concurrent.atomic.AtomicBoolean()
@@ -180,8 +216,9 @@ internal class LinuxEnvironmentManager(
         try { return block() } finally { synchronized(usageLock) { replacingRootfs = false } }
     }
 
-    private suspend fun deleteInstalledRootfs() {
+    private suspend fun deleteInstalledRootfs(rootfsDir: File) {
         if (Files.exists(rootfsDir.toPath(), NOFOLLOW_LINKS)) {
+            check(Files.isDirectory(rootfsDir.toPath(), NOFOLLOW_LINKS))
             unmountRootfs(rootfsDir)
             check(!Files.exists(linuxMountMarker(rootfsDir).toPath(), NOFOLLOW_LINKS)) {
                 "Rootfs mount cleanup has not been confirmed"
@@ -206,12 +243,12 @@ internal class LinuxEnvironmentManager(
     }.getOrDefault(LinuxRuntimeMode.AUTO)
 
     // Replace the configuration entry itself, never write through an existing symlink.
-    private fun writeConfiguration(name: String, value: String) {
-        Files.createDirectories(baseDir.toPath())
-        val staging = Files.createTempFile(baseDir.toPath(), "$name-", ".tmp")
+    private fun writeConfiguration(name: String, value: String, parent: File = baseDir) {
+        Files.createDirectories(parent.toPath())
+        val staging = Files.createTempFile(parent.toPath(), "$name-", ".tmp")
         try {
             Files.write(staging, value.toByteArray(Charsets.UTF_8))
-            Files.move(staging, File(baseDir, name).toPath(), StandardCopyOption.REPLACE_EXISTING)
+            Files.move(staging, File(parent, name).toPath(), StandardCopyOption.REPLACE_EXISTING)
         } finally {
             Files.deleteIfExists(staging)
         }
@@ -268,7 +305,8 @@ internal class LinuxEnvironmentManager(
         mutableState.value = mutableState.value.copy(recoverySuspended = suspended)
     }
 
-    fun refresh(): LinuxEnvironmentState {
+    fun refresh(): LinuxEnvironmentState = synchronized(usageLock) {
+        if (replacingRootfs) return mutableState.value
         val current = mutableState.value
         val reloaded = loadInitialState().copy(
             installing = current.installing,
@@ -277,7 +315,7 @@ internal class LinuxEnvironmentManager(
             recoverySuspended = current.recoverySuspended,
         )
         mutableState.value = reloaded
-        return reloaded
+        reloaded
     }
 
     fun info(): LinuxEnvironmentInfo = mutableState.value.toSdkInfo()
@@ -307,6 +345,7 @@ internal class LinuxEnvironmentManager(
         profileId: String,
         archiveUrl: String,
         expectedSha256: String? = null,
+        expectedInstallations: List<LinuxInstallation> = state.value.installations,
     ): LinuxEnvironmentState = mutex.withLock {
         if (mutableState.value.recoverySuspended) {
             throw IllegalStateException("Linux environment installation is suspended in crash recovery mode")
@@ -350,21 +389,26 @@ internal class LinuxEnvironmentManager(
                 ) throw IOException("Incomplete Debian archive")
                 prepareRootfs(stagingRoot)
                 mutateRootfs {
-                    deleteInstalledRootfs()
-                    if (!stagingRoot.renameTo(rootfsDir)) {
-                        Files.move(stagingRoot.toPath(), rootfsDir.toPath())
+                    check(!state.value.recoverySuspended)
+                    val before = loadInitialState()
+                    check(before.installations == expectedInstallations) { "Linux installations changed. Review again." }
+                    val id = layout?.id ?: cleanProfile
+                    val previous = before.replacementFor(id)
+                    val location = previous?.location ?: LinuxLocation.forProfile(id)
+                    val parent = location.parent(baseDir)
+                    Files.createDirectories(parent.toPath())
+                    check(Files.isDirectory(parent.toPath(), NOFOLLOW_LINKS))
+                    val target = File(parent, "rootfs")
+                    if (previous != null) {
+                        deleteInstalledRootfs(target)
+                    } else {
+                        check(!Files.exists(target.toPath(), NOFOLLOW_LINKS)) { "Unexpected Linux root directory" }
                     }
-                    writeMetadata(preset?.id ?: cleanProfile, cleanUrl)
+                    Files.move(stagingRoot.toPath(), target.toPath())
+                    writeMetadata(parent, id, cleanUrl)
+                    select(location)
                 }
             }
-            val installedState = loadInitialState().copy(
-                installing = false,
-                progressMessage = null,
-                lastError = null,
-                recoverySuspended = mutableState.value.recoverySuspended,
-            )
-            mutableState.value = installedState
-            installedState
         } catch (cancelled: CancellationException) {
             mutableState.value = mutableState.value.copy(installing = false, progressMessage = null)
             throw cancelled
@@ -381,56 +425,91 @@ internal class LinuxEnvironmentManager(
         }
     }
 
-    suspend fun releaseMounts() = mutex.withLock {
+    private fun select(location: LinuxLocation): LinuxEnvironmentState {
+        writeConfiguration("selected-root", location.name)
+        return publishInstallations()
+    }
+
+    private fun publishInstallations(): LinuxEnvironmentState {
+        val updated = loadInitialState().copy(recoverySuspended = state.value.recoverySuspended)
+        mutableState.value = updated
+        return updated
+    }
+
+    private fun checkedRoot(installation: LinuxInstallation): File {
+        check(!state.value.recoverySuspended)
+        check(readInstallation(installation.location) == installation) { "Linux installation changed. Review again." }
+        return File(installation.location.parent(baseDir), "rootfs")
+    }
+
+    suspend fun activate(installation: LinuxInstallation): LinuxEnvironmentState = mutex.withLock {
         withContext(Dispatchers.IO) {
-            check(state.value.installed && !state.value.recoverySuspended)
             mutateRootfs {
-                check(Files.isDirectory(rootfsDir.toPath(), NOFOLLOW_LINKS))
-                if (Files.exists(linuxMountMarker(rootfsDir).toPath(), NOFOLLOW_LINKS)) {
-                    unmountRootfs(rootfsDir)
+                checkedRoot(installation)
+                select(installation.location)
+            }
+        }
+    }
+
+    suspend fun releaseMounts(installation: LinuxInstallation = checkNotNull(state.value.active)) = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            mutateRootfs {
+                val root = checkedRoot(installation)
+                if (Files.exists(linuxMountMarker(root).toPath(), NOFOLLOW_LINKS)) unmountRootfs(root)
+                check(!Files.exists(linuxMountMarker(root).toPath(), NOFOLLOW_LINKS))
+                assertNoRootfsMounts(root)
+            }
+        }
+    }
+
+    suspend fun browse(
+        path: List<String>,
+        page: Int = 0,
+        installation: LinuxInstallation = checkNotNull(state.value.active),
+    ): LinuxFilePage = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            // Browsing never changes the terminal selection or implicitly unmounts a root.
+            mutateRootfs {
+                val root = checkedRoot(installation)
+                if (Files.exists(linuxMountMarker(root).toPath(), NOFOLLOW_LINKS)) throw LinuxMountsActive()
+                assertNoRootfsMounts(root)
+                readLinuxPage(root.toPath(), path, page)
+            }
+        }
+    }
+
+    suspend fun remove(expected: LinuxInstallation? = state.value.active): LinuxEnvironmentState = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            mutateRootfs {
+                check(expected == state.value.active) { "Linux selection changed. Review again." }
+                if (expected != null) {
+                    val root = checkedRoot(expected)
+                    deleteInstalledRootfs(root)
+                    Files.deleteIfExists(File(root.parentFile, "metadata.json").toPath())
                 }
-                check(!Files.exists(linuxMountMarker(rootfsDir).toPath(), NOFOLLOW_LINKS))
-                assertNoRootfsMounts(rootfsDir)
+                // Never redirect subsequent commands to another distribution implicitly.
+                publishInstallations()
             }
         }
-    }
-
-    suspend fun browse(path: List<String>, page: Int = 0): LinuxFilePage = mutex.withLock {
-        withContext(Dispatchers.IO) {
-            check(state.value.installed && !state.value.recoverySuspended)
-            // Hold the same exclusion as replacement so no container can bind a mount during a read.
-            mutateRootfs {
-                if (Files.exists(linuxMountMarker(rootfsDir).toPath(), NOFOLLOW_LINKS)) throw LinuxMountsActive()
-                assertNoRootfsMounts(rootfsDir)
-                readLinuxPage(rootfsDir.toPath(), path, page)
-            }
-        }
-    }
-
-    suspend fun remove(): LinuxEnvironmentState = mutex.withLock {
-        withContext(Dispatchers.IO) {
-            mutateRootfs {
-                deleteInstalledRootfs()
-                Files.deleteIfExists(metadataFile.toPath())
-            }
-        }
-        val cleared = loadInitialState().copy(
-            recoverySuspended = mutableState.value.recoverySuspended,
-        )
-        mutableState.value = cleared
-        cleared
     }
 
     private fun loadInitialState(): LinuxEnvironmentState {
-        val meta = readMetadata()
-        val exists = rootfsDir.isDirectory && (rootfsDir.listFiles()?.isNotEmpty() == true)
-        val tools = if (exists) discoverTools(rootfsDir) else emptySet()
+        val installations = LinuxLocation.entries.mapNotNull(::readInstallation)
+        val selection = File(baseDir, "selected-root")
+        val selected = if (Files.isRegularFile(selection.toPath(), NOFOLLOW_LINKS)) {
+            runCatching { LinuxLocation.valueOf(selection.readText().trim()) }.getOrNull()
+        } else null
+        val location = selected ?: LinuxLocation.LEGACY
+        val active = installations.firstOrNull { it.location == location }
+        val root = File(location.parent(baseDir), "rootfs")
         return LinuxEnvironmentState(
-            installed = exists,
-            profileId = if (exists) meta?.first ?: "local" else null,
-            rootfsPath = if (exists) rootfsDir.absolutePath else null,
-            archiveUrl = if (exists) meta?.second else null,
-            availableTools = tools,
+            installed = active != null,
+            installations = installations,
+            selected = location,
+            profileId = active?.profileId,
+            rootfsPath = if (active != null) root.absolutePath else null,
+            archiveUrl = active?.archiveUrl,
+            availableTools = if (active != null) discoverTools(root) else emptySet(),
             prootPath = findProotBinary()?.absolutePath,
             runtimeMode = readRuntimeMode(),
             configuredProotPath = readConfiguredProotPath(),
@@ -454,24 +533,39 @@ internal class LinuxEnvironmentManager(
         return found
     }
 
-    private fun readMetadata(): Pair<String, String?>? {
-        if (!metadataFile.isFile) return null
-        return runCatching {
-            val obj = Json.parseToJsonElement(metadataFile.readText(Charsets.UTF_8)).jsonObject
-            val profile = obj["profileId"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
+    private fun readInstallation(location: LinuxLocation): LinuxInstallation? {
+        val parent = location.parent(baseDir)
+        val root = File(parent, "rootfs")
+        if (!Files.isDirectory(parent.toPath(), NOFOLLOW_LINKS) ||
+            !Files.isDirectory(root.toPath(), NOFOLLOW_LINKS) || root.list().isNullOrEmpty()
+        ) return null
+        val metadata = File(parent, "metadata.json")
+        val parsed = runCatching {
+            if (!Files.isRegularFile(metadata.toPath(), NOFOLLOW_LINKS)) return@runCatching null
+            val obj = Json.parseToJsonElement(metadata.readText(Charsets.UTF_8)).jsonObject
+            val profile = obj["profileId"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@runCatching null
             val url = obj["archiveUrl"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-            profile to url
+            // Older custom downloads inherited whichever preset was selected. Trust the original
+            // URL for those records, and the verified target on subsequent reinstalls.
+            val distribution = when {
+                location != LinuxLocation.LEGACY -> location
+                obj["distribution"]?.jsonPrimitive?.contentOrNull != null ->
+                    LinuxLocation.forProfile(obj.getValue("distribution").jsonPrimitive.content)
+                else -> LinuxLocation.forProfile(linuxArchiveProfile(url.orEmpty(), null))
+            }
+            LinuxInstallation(location, profile, url, obj["installedAtMillis"]?.jsonPrimitive?.contentOrNull?.toLongOrNull(), distribution)
         }.getOrNull()
+        return parsed ?: if (location == LinuxLocation.LEGACY) LinuxInstallation(location, "local", null, null, LinuxLocation.CUSTOM) else null
     }
 
-    private fun writeMetadata(profileId: String, archiveUrl: String) {
-        metadataFile.parentFile?.mkdirs()
+    private fun writeMetadata(parent: File, profileId: String, archiveUrl: String) {
         val payload = buildJsonObject {
             put("profileId", profileId)
+            put("distribution", LinuxLocation.forProfile(profileId).profile ?: "custom")
             put("archiveUrl", archiveUrl)
             put("installedAtMillis", System.currentTimeMillis())
         }.toString()
-        metadataFile.writeText(payload, Charsets.UTF_8)
+        writeConfiguration("metadata.json", payload, parent)
     }
 
     companion object {

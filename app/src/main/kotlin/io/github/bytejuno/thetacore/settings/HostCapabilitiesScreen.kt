@@ -28,6 +28,7 @@ import io.github.bytejuno.thetacore.terminal.LINUX_SELF_TEST_COMMAND
 import io.github.bytejuno.thetacore.terminal.LinuxRuntimeMode
 import io.github.bytejuno.thetacore.terminal.TerminalRuntime
 import io.github.bytejuno.thetacore.terminal.isValidProotSha256
+import io.github.bytejuno.thetacore.terminal.linuxArchiveProfile
 import io.github.bytejuno.thetacore.sdk.TerminalMode
 import io.github.bytejuno.thetacore.sdk.terminalExecRequest
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
@@ -78,10 +79,11 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
     var prootDownloadUrl by remember { mutableStateOf("") }
     var prootSha256 by remember { mutableStateOf("") }
     var customArchiveOpen by remember { mutableStateOf(false) }
-    var selfTestResult by remember(linuxState.installed, linuxState.runtimeMode, linuxState.prootPath) {
+    var selfTestResult by remember(linuxState.active, linuxState.runtimeMode, linuxState.prootPath) {
         mutableStateOf<String?>(null)
     }
-    var confirmRemoveLinux by remember { mutableStateOf(false) }
+    val active = linuxState.active
+    var confirmRemoveLinux by remember(active) { mutableStateOf(false) }
     val shaInvalid = prootSha256.isNotEmpty() && !isValidProotSha256(prootSha256.trim())
     var linuxActionBusy by remember { mutableStateOf(false) }
     var linuxActionError by remember { mutableStateOf<String?>(null) }
@@ -121,8 +123,8 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
         LinuxRuntimeMode.NO_ROOT_PROOT -> LinuxRuntimeMode.NO_ROOT_PROOT
         LinuxRuntimeMode.AUTO -> if (rootReady == true) LinuxRuntimeMode.ROOT_CHROOT else LinuxRuntimeMode.NO_ROOT_PROOT
     }
-    if (confirmRemoveLinux) ThetaConfirmDialog(
-        title = strings.get(R.string.host_cap_linux_remove),
+    if (confirmRemoveLinux && active != null) ThetaConfirmDialog(
+        title = strings.get(R.string.linux_remove_named, active.label()),
         message = strings.get(R.string.host_cap_linux_remove_confirm),
         confirmLabel = strings.get(R.string.host_cap_linux_remove),
         dismissLabel = strings.get(R.string.cancel),
@@ -132,7 +134,7 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
             confirmRemoveLinux = false
             if (linuxControlsEnabled && linuxState.installed) {
                 selfTestResult = null
-                runLinuxAction { terminalRuntime.linuxEnvironment.remove() }
+                runLinuxAction { terminalRuntime.linuxEnvironment.remove(active) }
             }
         },
         onDismiss = { confirmRemoveLinux = false },
@@ -145,7 +147,11 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
                 Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     PermissionStatusHeading(
                         strings.get(R.string.host_cap_linux_title),
-                        strings.get(if (linuxState.installed) R.string.host_cap_linux_installed else R.string.host_cap_linux_not_installed),
+                        strings.get(when {
+                            active != null -> R.string.host_cap_linux_installed
+                            linuxState.installations.isNotEmpty() -> R.string.linux_no_selection
+                            else -> R.string.host_cap_linux_not_installed
+                        }),
                         linuxState.installed && !linuxState.recoverySuspended,
                     )
                     if (linuxState.installing || linuxActionBusy) {
@@ -159,6 +165,14 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
                     }
                 }
             }
+        }
+        if (panel in listOf(HostPanel.INSTALL, HostPanel.TOOLS) && linuxState.installations.isNotEmpty()) {
+            LinuxSelector(
+                linuxState,
+                enabled = linuxControlsEnabled && !linuxState.recoverySuspended,
+                onSelect = { item -> runLinuxAction { terminalRuntime.linuxEnvironment.activate(item) } },
+                onRemove = { confirmRemoveLinux = true },
+            )
         }
         when (panel) {
             HostPanel.MODE -> {
@@ -285,6 +299,7 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
             }
             HostPanel.INSTALL -> {
                 SettingsSectionTitle(strings.get(R.string.host_cap_distribution_install_title))
+                Text(strings.get(R.string.linux_install_hint), style = MaterialTheme.typography.bodySmall)
                 SettingsCard {
                     DEFAULT_LINUX_PROFILES.forEachIndexed { index, profile ->
                         if (index > 0) SettingsCardDivider()
@@ -330,38 +345,43 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
                             if (archiveSha.isBlank()) Text(strings.get(R.string.linux_no_sha),
                                 color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ThetaPrimaryButton(
-                                enabled = linuxControlsEnabled && !linuxState.recoverySuspended &&
-                                    (!customArchiveOpen || (archiveUrlInput.isNotBlank() && !invalidArchiveSha)),
-                                onClick = {
-                                    selfTestResult = null
-                                    runLinuxAction {
-                                        terminalRuntime.linuxEnvironment.installFromUrl(
-                                            pinned?.id ?: selectedProfile.id,
-                                            if (customArchiveOpen) archiveUrlInput else selectedProfile.defaultArchiveUrl,
-                                            pinned?.defaultSha256 ?: archiveSha.trim().ifEmpty { null },
-                                        )
-                                    }
-                                },
-                            ) {
-                                Text(strings.get(if (linuxState.installed) R.string.host_cap_linux_reinstall else R.string.host_cap_linux_install))
-                            }
-                            if (linuxState.installed) {
-                                ThetaSecondaryButton(
-                                    enabled = linuxControlsEnabled,
-                                    onClick = { confirmRemoveLinux = true },
-                                ) { Text(strings.get(R.string.host_cap_linux_remove),
-                                    color = MaterialTheme.colorScheme.error.copy(alpha = if (linuxControlsEnabled) 1f else 0.38f)) }
+                        val url = if (customArchiveOpen) archiveUrlInput.trim() else selectedProfile.defaultArchiveUrl
+                        val digest = pinned?.defaultSha256 ?: archiveSha.trim().ifEmpty { null }
+                        val profile = linuxArchiveProfile(url, digest)
+                        val replacement = linuxState.replacementFor(profile)
+                        val reviewed = linuxState.installations
+                        var replace by remember(url, digest, reviewed) { mutableStateOf(false) }
+                        val canInstall = linuxControlsEnabled && !linuxState.recoverySuspended &&
+                            url.isNotBlank() && (pinned != null || !invalidArchiveSha)
+                        fun install() {
+                            selfTestResult = null
+                            runLinuxAction {
+                                terminalRuntime.linuxEnvironment.installFromUrl(profile, url, digest, reviewed)
                             }
                         }
+                        ThetaPrimaryButton(
+                            enabled = canInstall,
+                            onClick = { if (replacement == null) install() else replace = true },
+                        ) {
+                            Text(strings.get(if (replacement != null) R.string.host_cap_linux_reinstall else R.string.host_cap_linux_install))
+                        }
+                        if (replace && replacement != null) ThetaConfirmDialog(
+                            title = strings.get(R.string.host_cap_linux_reinstall),
+                            message = strings.get(R.string.linux_replace_named, replacement.label()),
+                            confirmLabel = strings.get(R.string.host_cap_linux_reinstall),
+                            dismissLabel = strings.get(R.string.cancel),
+                            confirmEnabled = canInstall,
+                            destructive = true,
+                            onDismiss = { replace = false },
+                            onConfirm = { replace = false; if (canInstall) install() },
+                        )
                     }
                 }
             }
             HostPanel.TOOLS -> {
                 SettingsSectionTitle(strings.get(R.string.host_cap_tools_test_title))
                 SettingsCard {
-                    if (linuxState.installed) {
+                    if (active != null) {
                         Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(
                                 strings.get(R.string.host_cap_linux_tools, linuxState.availableTools.sorted().joinToString()
@@ -397,8 +417,8 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
                                     selfTestResult = null
                                     runLinuxAction {
                                         val env = terminalRuntime.linuxEnvironment
-                                        env.acquireContainer().use {
-                                            check(env.state.value == linuxState && !linuxState.recoverySuspended)
+                                        env.acquireContainer(active).use {
+                                            check(!env.state.value.recoverySuspended)
                                             val result = terminalRuntime.executor.exec(terminalExecRequest(command) {
                                                 mode = TerminalMode.LINUX
                                                 timeoutMs = 600_000
@@ -441,7 +461,7 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
                 }
             }
             HostPanel.FILES -> {
-                if (linuxState.installed && linuxControlsEnabled && !linuxState.recoverySuspended) {
+                if (linuxState.installations.isNotEmpty() && linuxControlsEnabled && !linuxState.recoverySuspended) {
                     LinuxFileBrowser(terminalRuntime.linuxEnvironment, linuxState)
                 }
                 SettingsSectionTitle(strings.get(R.string.host_cap_workspace_title))
