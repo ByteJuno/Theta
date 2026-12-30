@@ -5,4 +5,10 @@
     <string name="image_output_bound">模型不支援的預設值會按自動處理。大圖會縮放後儲存在會話中，最多約 420 萬畫素、8 MiB。</string>
     <string name="image_tier_separator">" / "</string>
     <string name="image_service_detail">%1$s · %2$s · %3$s</string>
+    <string name="image_edit_one">僅編輯 · 需要 1 張參考圖</string>
+    <string name="image_edit_only">僅編輯 · 需要 1 至 %1$d 張參考圖</string>
+    <string name="image_can_edit_one">可生成和編輯 · 最多 1 張參考圖</string>
+    <string name="image_needs_reference">未傳送請求。請加入參考圖，或選擇支援文字生圖的模型。</string>
+    <string name="image_reference_limit">未傳送請求。參考圖數量超過目前模型的上限，請在生圖設定中查看限制。</string>
+    <string name="image_unsupported_size">未傳送請求。請選擇此模型支援的比例和解析度，或使用自動設定。</string>
 </resources>

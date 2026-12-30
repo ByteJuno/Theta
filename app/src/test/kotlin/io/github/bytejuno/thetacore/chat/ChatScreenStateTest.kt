@@ -604,6 +604,15 @@ class ChatScreenStateTest {
         assertEquals(R.string.chat_image_configure, imageResultLabel(configure))
         assertTrue(shouldLoadChatImage(configure))
 
+        for ((reason, label) in listOf(
+            IMAGE_NEEDS_REFERENCE to R.string.image_needs_reference,
+            IMAGE_REFERENCE_LIMIT to R.string.image_reference_limit,
+            IMAGE_UNSUPPORTED_SIZE to R.string.image_unsupported_size,
+        )) {
+            val rejected = runToTerminal("s-$label", Status.FAILED, Effect.NONE, reason)
+            assertEquals(label, imageResultLabel(rejected))
+        }
+
         val attempted = runToTerminal("s-att", Status.FAILED, Effect.UNKNOWN, IMAGE_ATTEMPTED)
         assertEquals(R.string.chat_image_already_attempted, imageResultLabel(attempted))
         assertTrue(shouldLoadChatImage(attempted))
