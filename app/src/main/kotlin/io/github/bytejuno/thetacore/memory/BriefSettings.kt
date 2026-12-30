@@ -28,6 +28,7 @@ private val BriefSource.label get() = when (this) {
     BriefSource.CHAT -> R.string.focus_chat
     BriefSource.NOTIFICATION -> R.string.focus_notification
     BriefSource.MEMORY -> R.string.focus_memory
+    BriefSource.COLOROS -> R.string.focus_coloros
     BriefSource.CALENDAR -> R.string.focus_calendar
 }
 private val BriefSource.hint get() = when (this) {
@@ -35,6 +36,7 @@ private val BriefSource.hint get() = when (this) {
     BriefSource.CHAT -> R.string.focus_chat_hint
     BriefSource.NOTIFICATION -> R.string.focus_notification_hint
     BriefSource.MEMORY -> R.string.focus_memory_hint
+    BriefSource.COLOROS -> R.string.focus_coloros_hint
     BriefSource.CALENDAR -> R.string.focus_calendar_hint
 }
 internal fun stamp(time: Long) = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(time))
@@ -185,7 +187,9 @@ internal fun BriefSettings(host: ThetaApplication, back: () -> Unit) {
         }
         Text(strings.get(R.string.focus_sources), style = MaterialTheme.typography.titleSmall)
         SettingsCard {
-            BriefSource.entries.forEachIndexed { i, source ->
+            val showColorMemory = BriefSource.COLOROS in policy.sources || BriefSource.COLOROS in sources ||
+                host.plugins.plugins.any { it.manifest.id == COLOR_MEMORY_PLUGIN }
+            BriefSource.entries.filter { it != BriefSource.COLOROS || showColorMemory }.forEachIndexed { i, source ->
                 if (i > 0) SettingsCardDivider()
                 SettingsSwitchRow(strings.get(source.label), source in sources,
                     { on -> sources = if (on) sources + source else sources - source }, strings.get(source.hint), !busy)

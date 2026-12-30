@@ -1496,13 +1496,17 @@ internal class PluginManager(context: Context,
     }
 
     /** Admission is serialized, execution and waiting never hold the manager mutation gate. */
-    suspend fun invokeTool(id: String, tool: Tool, args: JsonObject): PluginInvocation = operation {
+    suspend fun invokeTool(
+        id: String, tool: Tool, args: JsonObject,
+        unattendedCheck: (suspend () -> Boolean)? = null,
+    ): PluginInvocation = operation {
         val plugin = managed(id)
         val runtime = plugin.runtime ?: throw PluginPackageException("Plugin is not running", PluginFailureReason.TOOL_INACTIVE)
         if (!runtime.active || runtime.context.faults.hasFault() || plugin.tools.none { it === tool }) {
             throw PluginPackageException("Tool registration is no longer active", PluginFailureReason.TOOL_INACTIVE)
         }
-        runtime.context.startTool(tool, args)
+        if (unattendedCheck != null) check(plugin.enabled && !needsRestart(plugin) && !isSafeMode)
+        runtime.context.startTool(tool, args, unattendedCheck)
     }
 
     private fun deleteStored(id: String, clearData: Boolean) {
@@ -1870,7 +1874,9 @@ internal class HostPluginContext(
         }.map { it.value }
     }
 
-    suspend fun startTool(tool: Tool, args: JsonObject): PluginInvocation {
+    suspend fun startTool(
+        tool: Tool, args: JsonObject, unattendedCheck: (suspend () -> Boolean)? = null,
+    ): PluginInvocation {
         if (!extensionsActive || faults.hasFault() || publicationSnapshot().none { it === tool }) {
             throw PluginPackageException("Tool registration is no longer active", PluginFailureReason.TOOL_INACTIVE)
         }
@@ -1888,7 +1894,9 @@ internal class HostPluginContext(
         }
         if (calls.size >= 8) throw PluginPackageException("Tool execution capacity unavailable", PluginFailureReason.TOOL_CAPACITY)
         val invocation = PluginInvocation(executionBudget, pluginId, scope, tool, args,
-            ToolInvocationRequest(runId = "s1-direct", sessionId = "s1-direct"))
+            ToolInvocationRequest(runId = "s1-direct", sessionId = "s1-direct", unattended = unattendedCheck != null),
+            totalTimeoutMillis = if (unattendedCheck != null) 15_000L else DEFAULT_TOOL_TOTAL_TIMEOUT_MILLIS,
+            beforeExecution = unattendedCheck ?: { true })
         calls[invocation] = tool
         invocation.start()
         host.launch(Dispatchers.Main.immediate) {

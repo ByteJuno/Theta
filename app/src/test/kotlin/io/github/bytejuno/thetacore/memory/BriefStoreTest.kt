@@ -76,6 +76,82 @@ class BriefStoreTest {
     private suspend fun BriefStore.check(time: Long, items: List<BriefSignal> = sample) =
         generate(time, zone, { items }) { throw AssertionError("Local mode must not call the model") }
 
+    @Test fun colorMemoryIsOptInAndOldBooksHaveNoScanMarker() = runBlocking {
+        val store = BriefStore(dir.root)
+        val saved = BriefBook(BriefPolicy(true, setOf(BriefSource.CHAT)))
+        val legacy = saved.encode().replace("\"lastColorScan\":0,", "")
+        assertFalse(legacy.contains("lastColorScan"))
+        assertEquals(saved, BriefBook.decode(legacy))
+        store.configure(saved.policy)
+        assertNull(store.generate(now, zone, { input ->
+            assertFalse(BriefSource.COLOROS in input.sources)
+            listOf(chat.copy(source = BriefSource.COLOROS))
+        }, allowed = { assertNotEquals(BriefSource.COLOROS, it); true }) { error("offline") })
+        assertEquals(0L, store.read().lastColorScan)
+    }
+
+    @Test fun emptyScansRespectSixHoursAcrossRestartsAndDoNotSpendBudget() = runBlocking {
+        val store = BriefStore(dir.root)
+        store.configure(policy.copy(sources = setOf(BriefSource.COLOROS), budget = 4))
+        var scans = 0
+        suspend fun check(time: Long) = BriefStore(dir.root).generate(time, zone, { input ->
+            if (BriefSource.COLOROS in input.sources) scans++
+            emptyList()
+        }) { error("offline") }
+        assertNull(check(now))
+        assertNull(check(now + 6 * hour - 1))
+        assertEquals(1, scans)
+        assertNull(check(now + 6 * hour))
+        assertEquals(2, scans)
+        val book = BriefStore(dir.root).read()
+        assertEquals(0, book.used)
+        assertFalse(book.encode(export = true).contains("lastColorScan"))
+    }
+
+    @Test fun unavailablePluginDoesNotBlockChatOrReserveScan() = runBlocking {
+        val store = BriefStore(dir.root)
+        store.configure(policy)
+        val brief = store.generate(now, zone, { input ->
+            assertFalse(BriefSource.COLOROS in input.sources)
+            listOf(chat, chat.copy(source = BriefSource.COLOROS))
+        }, allowed = { it != BriefSource.COLOROS }) { error("offline") }
+        assertEquals(listOf(chat), brief?.signals)
+        assertEquals(0L, store.read().lastColorScan)
+    }
+
+    @Test fun revokedSummariesCannotEnterPromptOrCommit() = runBlocking {
+        val store = BriefStore(dir.root)
+        store.configure(policy.copy(sources = setOf(BriefSource.COLOROS), model = true, budget = 4))
+        var permitted = true
+        val row = chat.copy(source = BriefSource.COLOROS)
+        assertNull(store.generate(now, zone, { permitted = false; listOf(row) }, allowed = { permitted }) {
+            error("revoked before model")
+        })
+        permitted = true
+        var sent = false
+        assertNull(store.generate(now + 6 * hour, zone, { listOf(row) }, allowed = { permitted }) { prompt ->
+            assertTrue(prompt.contains(row.text))
+            sent = true
+            permitted = false
+            "summary"
+        })
+        assertTrue(sent)
+        assertTrue(store.read().notes.isEmpty())
+    }
+
+    @Test fun repeatedSummariesAreNotReusedAndDisablingHidesExistingReferences() = runBlocking {
+        val store = BriefStore(dir.root)
+        store.configure(policy.copy(budget = 4))
+        val row = chat.copy(source = BriefSource.COLOROS)
+        val first = store.check(now, listOf(row, row.copy(text = "Trip 123456")))
+        assertEquals(listOf(row), first?.signals)
+        assertNull(store.check(now + 6 * hour, listOf(row.copy(time = now + 6 * hour))))
+        assertEquals(1, store.read().visible().size)
+        store.configure(policy.copy(sources = setOf(BriefSource.CHAT)))
+        assertTrue(store.read().visible().isEmpty())
+        assertEquals(1, store.read().notes.size)
+    }
+
     @Test fun disabledModeSkipsCollectionAndRepeatsDoNotConsumeBudget() = runBlocking {
         val store = BriefStore(dir.root)
         assertNull(store.generate(now, zone, { error("disabled") }) { error("disabled") })

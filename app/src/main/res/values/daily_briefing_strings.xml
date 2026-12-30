@@ -10,6 +10,8 @@
     <string name="focus_calendar_hint">Event titles for the next 24 hours. Requires calendar access in Device permissions.</string>
     <string name="focus_notification">Notification titles</string>
     <string name="focus_notification_hint">Recent app names and titles, when notification access is enabled.</string>
+    <string name="focus_coloros">ColorOS AI Memory</string>
+    <string name="focus_coloros_hint">Requires Root, the ColorOS plugin 1.6.0 or later, its search tool and the memory bridge. Checks up to 5 recent titles and summaries every 6 hours. Model summaries can send matching excerpts to the current model.</string>
     <string name="focus_memory">Updated memories</string>
     <string name="focus_memory_hint">Only when personal memory is enabled.</string>
     <string name="focus_model">Summarize with the current model</string>
