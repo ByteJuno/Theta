@@ -1,12 +1,17 @@
 package io.github.bytejuno.thetacore.personal
 
 import android.Manifest
+import android.app.AppOpsManager
 import android.app.Application
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
+import android.os.Process
 import android.app.NotificationManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
+import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.UiStrings
 import org.junit.Assert.*
 import org.junit.Test
@@ -15,6 +20,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowUsageStatsManager.EventBuilder
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [33])
@@ -30,6 +36,37 @@ class ActivityAccessTest {
         assertFalse(store.allowed(ActivityKind.LOCATION))
         store.toggle(ActivityKind.STEPS, true)
         assertFalse(store.allowed(ActivityKind.STEPS))
+    }
+
+    @Test fun systemEventsRespectTheSelectedPackageAndSeparateSourceSwitches() = runBlocking {
+        val app = RuntimeEnvironment.getApplication()
+        val store = AndroidActivityStore(app)
+        val ops = shadowOf(requireNotNull(app.getSystemService(AppOpsManager::class.java)))
+        fun grant(mode: Int) = ops.setMode(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), app.packageName, mode)
+        grant(AppOpsManager.MODE_ALLOWED)
+        store.toggle(ActivityKind.RECENT, true)
+        assertTrue(store.allowed(ActivityKind.RECENT))
+        assertFalse(store.allowed(ActivityKind.USAGE))
+        val events = shadowOf(requireNotNull(app.getSystemService(UsageStatsManager::class.java)))
+        fun event(pkg: String, time: Long, type: Int = UsageEvents.Event.ACTIVITY_RESUMED) {
+            events.addEvent(EventBuilder.buildEvent().setPackage(pkg).setClass("PrivateActivity")
+                .setTimeStamp(time).setEventType(type).build())
+        }
+        event("org.app", 100L)
+        event("org.app", 220L, UsageEvents.Event.ACTIVITY_PAUSED)
+        event("org.app", 240L)
+        event("org.app", 260L)
+        event("org.app.beta", 270L)
+        val query = ActivityQuery(ActivityKind.RECENT, 1, 3, "org.app", includeRepeats = true)
+        val rows = store.read(query, 200L, 300L).getValue("apps").jsonArray
+        assertEquals(listOf(260L, 240L), rows.map { it.jsonObject.getValue("resumed_ms").jsonPrimitive.long })
+        store.toggle(ActivityKind.USAGE, true)
+        val duration = ActivityQuery(ActivityKind.USAGE, 1, 3, "org.app")
+        val row = store.read(duration, 200L, 300L).getValue("apps").jsonArray.single().jsonObject
+        assertEquals(JsonPrimitive(80L), row["foreground_ms"])
+        grant(AppOpsManager.MODE_IGNORED)
+        assertFalse(store.allowed(ActivityKind.RECENT))
+        assertFalse(store.allowed(ActivityKind.USAGE))
     }
 
     @Test fun environmentUsesItsOwnSwitchAndNoHistory() = runBlocking {
@@ -64,6 +101,20 @@ class ActivityAccessTest {
         val missing = environmentReport(null, null, -1, NotificationManager.INTERRUPTION_FILTER_UNKNOWN, null, null, null)
         assertEquals(setOf("available", "source"), missing.keys)
         assertEquals(JsonPrimitive(false), missing["available"])
+    }
+
+    @Test fun reviewShowsExactPackageAndExplainsRepeatedEventsOnlyWhenRequested() {
+        val strings = UiStrings(RuntimeEnvironment.getApplication().resources)
+        val timeline = activityReview(
+            """{"kind":"recent_apps","package_name":"org.Example","include_repeats":true,"limit":7}""", strings,
+        )
+        assertTrue(timeline.contains(strings.get(R.string.activity_package_only, "org.Example")))
+        assertTrue(timeline.contains(strings.get(R.string.activity_event_limit, 7)))
+        assertFalse(timeline.contains(strings.get(R.string.activity_limit, 7)))
+        val usage = activityReview("""{"kind":"app_usage","package_name":"org.Example","limit":7}""", strings)
+        assertTrue(usage.contains(strings.get(R.string.activity_package_only, "org.Example")))
+        assertFalse(usage.contains(strings.get(R.string.activity_event_limit, 7)))
+        assertFalse(usage.contains(strings.get(R.string.activity_limit, 7)))
     }
 
     @Test fun reviewIncludesRangeAndLimitOnlyForUsage() {
