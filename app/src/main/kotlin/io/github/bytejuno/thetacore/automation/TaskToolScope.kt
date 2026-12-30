@@ -49,7 +49,7 @@ internal enum class TaskToolGroup(val title: Int, val detail: Int, vararg val to
 internal data class TaskToolScope(val groups: Set<TaskToolGroup>? = null) {
     val includeMemory get() = groups == null || TaskToolGroup.MEMORY_READ in groups
     fun allows(definition: FrozenDefinition): Boolean = when (definition.builtinToolKey) {
-        io.github.bytejuno.thetacore.memory.MEMORY_FORGET_KEY,
+        in io.github.bytejuno.thetacore.memory.interactiveMemoryKeys,
         SCHEDULED_TASKS_KEY,
         io.github.bytejuno.thetacore.chat.SESSION_WAKEUP_TOOL_KEY,
         io.github.bytejuno.thetacore.chat.SESSION_WATCH_TOOL_KEY,

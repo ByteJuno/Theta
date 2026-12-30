@@ -14,19 +14,21 @@ internal fun memoryTools(context: android.content.Context, store: InvocationStor
     val memories = agent.memories
     val host = context.applicationContext as? ThetaApplication
     val notices = host?.memoryNotices
-    val forget = host?.let {
-        MemoryForgetTool(RelatedRecords(memories, it.briefings, it.memoryNotices) { it.scheduleBriefings() },
-            it.forgetReviews, context.getString(R.string.focus_forget_preview)) { env ->
-            val ticket = it.hostTools().ledger.get(env.callId)
-            ticket?.state == io.github.bytejuno.thetacore.agent.ledger.Status.RUNNING &&
-                ticket.input.definition?.builtinToolKey == MEMORY_FORGET_KEY && !ticket.input.unattended &&
+    val interactive = host?.let { app ->
+        suspend fun allowed(env: io.github.bytejuno.thetacore.sdk.ToolEnv, key: String): Boolean {
+            val ticket = app.hostTools().ledger.get(env.callId)
+            return ticket?.state == io.github.bytejuno.thetacore.agent.ledger.Status.RUNNING &&
+                ticket.input.definition?.builtinToolKey == key && !ticket.input.unattended &&
                 ticket.input.runId == env.runId && ticket.input.sessionId == env.sessionId &&
                 memories.enabled() && agent.sessionMetadata.characters.forSession(env.sessionId) == null
         }
-    }
+        val forget = MemoryForgetTool(RelatedRecords(memories, app.briefings, app.memoryNotices) { app.scheduleBriefings() },
+            app.forgetReviews, context.getString(R.string.focus_forget_preview)) { allowed(it, MEMORY_FORGET_KEY) }
+        listOf(forget, ResearchTool(false, app.briefings, ::allowed), ResearchTool(true, app.briefings, ::allowed))
+    }.orEmpty()
     return listOf("memory_search", "memory_save", "memory_update", "memory_block_update", "memory_delete").map { id ->
         MemoryTool(id, memories, notices) { context.getString(memoryErrorResource(it)) }
-    } + listOfNotNull(forget) + listOf(false, true).map { io.github.bytejuno.thetacore.chat.CharacterMemoryTool(agent.sessionMetadata.characters, it) }
+    } + interactive + listOf(false, true).map { io.github.bytejuno.thetacore.chat.CharacterMemoryTool(agent.sessionMetadata.characters, it) }
 }
 
 internal fun memoryErrorResource(error: MemoryError): Int = when (error) {

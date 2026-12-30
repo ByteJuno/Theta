@@ -87,7 +87,7 @@ internal class MemoryForgetTool(
     override val id = MEMORY_FORGET_KEY.removePrefix("host/")
     override val spec = ToolSpec(id,
         "Only when the user explicitly asks to forget a topic, open a local review of matching personal memories, " +
-            "profile lines, focus topics and briefings. Supply a literal keyword. Only the user can include " +
+            "profile lines, focus topics, briefings and research notes. Supply a literal keyword. Only the user can include " +
             "preferences and confirm removal. Chat history and external data remain. Do not retry a declined review.",
         Json.parseToJsonElement("""{"type":"object","properties":{"query":{"type":"string","minLength":2,"maxLength":200}},
             "required":["query"],"additionalProperties":false}""").jsonObject,

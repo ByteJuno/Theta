@@ -37,7 +37,7 @@ private val BriefSource.hint get() = when (this) {
     BriefSource.MEMORY -> R.string.focus_memory_hint
     BriefSource.CALENDAR -> R.string.focus_calendar_hint
 }
-private fun stamp(time: Long) = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(time))
+internal fun stamp(time: Long) = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(time))
 
 @Composable
 internal fun HomeBriefing(edit: (String) -> Unit) {
@@ -118,11 +118,11 @@ private fun BriefCard(note: Brief, compact: Boolean, actions: @Composable Column
 
 internal data class MemoryForgetPreview(val memory: MemoryForgetPlan, val briefs: BriefForgetPlan) {
     val hasMatches get() = memory.entries.isNotEmpty() || memory.blocks.isNotEmpty() || briefs.topics.isNotEmpty() ||
-        briefs.notes.isNotEmpty() || briefs.preference != null
+        briefs.notes.isNotEmpty() || briefs.research.isNotEmpty() || briefs.preference != null
 
     fun briefTexts(): List<String> = briefs.topics + listOfNotNull(briefs.preference) + briefs.notes.flatMap { note ->
         listOf(note.topic, note.summary) + note.signals.flatMap { listOf(it.text, it.url) }
-    }
+    } + briefs.research.flatMap { listOf(it.slug, it.title, it.topic, it.content) }
 }
 
 @Composable
@@ -229,6 +229,7 @@ internal fun BriefSettings(host: ThetaApplication, back: () -> Unit) {
                 }
             }
         }
+        ResearchNotes(host, book.research, busy, ::runAction)
         val removals = book.topicRemovals()
         if (removals.isNotEmpty()) {
             Text(strings.get(R.string.focus_manage_topics), style = MaterialTheme.typography.titleSmall)
@@ -236,7 +237,7 @@ internal fun BriefSettings(host: ThetaApplication, back: () -> Unit) {
             SettingsCard {
                 removals.forEachIndexed { index, plan ->
                     if (index > 0) SettingsCardDivider()
-                    SettingsLink(plan.title, strings.get(R.string.focus_topic_note_count, plan.briefingIds.size),
+                    SettingsLink(plan.title, strings.get(R.string.focus_topic_note_count, plan.briefingIds.size, plan.research.size),
                         enabled = !busy && candidate == policy) { confirmTopic = plan }
                 }
             }
@@ -339,9 +340,11 @@ internal fun BriefSettings(host: ThetaApplication, back: () -> Unit) {
                     }
                 }
             }, dismissLabel = strings.get(R.string.memory_cancel), onDismiss = { confirmTopic = null }, destructive = true) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(plan.title, style = MaterialTheme.typography.titleMedium)
-                Text(strings.get(R.string.focus_remove_topic_help, plan.briefingIds.size))
+                Text(strings.get(R.string.focus_remove_topic_help, plan.briefingIds.size, plan.research.size))
+                plan.research.forEach { Text(strings.get(R.string.focus_timestamp, it.title, it.slug)) }
                 if (plan.pausesUpdates) Text(strings.get(R.string.focus_last_topic_help))
             }
         }
@@ -369,7 +372,8 @@ internal fun ForgetMatches(preview: MemoryForgetPreview) {
     if (!preview.hasMatches) Text(strings.get(R.string.focus_forget_no_matches))
     else {
         Text(strings.get(R.string.focus_forget_counts, preview.memory.entries.size,
-            preview.memory.blocks.sumOf { it.lines.size }, preview.briefs.topics.size, preview.briefs.notes.size))
+            preview.memory.blocks.sumOf { it.lines.size }, preview.briefs.topics.size, preview.briefs.notes.size,
+            preview.briefs.research.size))
         preview.memory.entries.forEach { Text(it.content, style = MaterialTheme.typography.bodySmall) }
         preview.memory.blocks.forEach { block ->
             Text(block.original.title, style = MaterialTheme.typography.labelMedium)
@@ -381,6 +385,10 @@ internal fun ForgetMatches(preview: MemoryForgetPreview) {
                 style = MaterialTheme.typography.labelMedium)
             Text(note.summary.ifBlank { note.signals.joinToString(BRIEF_LINE) { it.text } },
                 maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+        }
+        preview.briefs.research.forEach { note ->
+            Text(strings.get(R.string.focus_timestamp, note.title, note.slug), style = MaterialTheme.typography.labelMedium)
+            Text(note.content, maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
         }
         preview.briefs.preference?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         Text(strings.get(R.string.focus_forget_limits), style = MaterialTheme.typography.bodySmall)
