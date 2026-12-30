@@ -88,6 +88,7 @@ internal class HostSubagentRunTool(
                     putJsonObject("action") {
                         put("type", "string")
                         put("description", "run (default), list, status, result, cancel or send. For resume use run with resume_session_id. Management is restricted to this conversation. " +
+                            "list reports completed counts and issueTasks (1-based paused, cancelled or failed tasks, including blocked dependents). Check status before retrying. " +
                             "result returns outputPreview; outputTruncated or reasonTruncated means the corresponding text is incomplete. Use task_number to isolate a task, not to recover an omitted tail.")
                     }
                     putJsonObject("message") {
