@@ -44,10 +44,14 @@ internal fun RemoteModelImportSheet(
     discovered: Map<String, DiscoveredModel>,
     add: (List<String>) -> Unit,
     onAddWithReasoning: ((List<String>, List<String>?) -> Unit)? = null,
+    community: CommunityProvider? = null,
+    appending: Boolean = false,
 ) {
     val strings = uiStrings()
     val hyper = LocalThetaThemeTokens.current.hyper
-    val candidates = remember(ids, added) { RemoteCandidates(ids, added) }
+    val candidates = remember(ids, added, discovered) {
+        RemoteCandidates(ids, added, discovered.mapValues { it.value.displayName?.takeIf(::validProfileDisplayName) })
+    }
     var query by remember { mutableStateOf(String()) }
     var hideAdded by remember { mutableStateOf(true) }
     var hideNonChat by remember { mutableStateOf(true) }
@@ -71,10 +75,13 @@ internal fun RemoteModelImportSheet(
     ThetaBottomSheet(onDismissRequest = close, skipPartiallyExpanded = true) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(strings.get(R.string.model_remote_title), style = MaterialTheme.typography.titleLarge)
+            Text(community?.name ?: strings.get(R.string.model_remote_title), style = MaterialTheme.typography.titleLarge)
             if (!reviewing) DirectorySearch(query, enabled, R.string.chat_models_filter) { query = it }
             LazyColumn(Modifier.weight(1f, fill = false).then(if (hyper) Modifier.overScrollVertical() else Modifier),
                 state = list, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (community != null) item(key = -4) {
+                    CatalogConnectionReview(community, protocol, appending, added)
+                }
                 if (!reviewing) item(key = -1) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ThetaFilterChip(hideAdded, { hideAdded = !hideAdded }, strings.get(R.string.model_remote_hide_added))
@@ -103,9 +110,13 @@ internal fun RemoteModelImportSheet(
                         ThetaCheckbox(checked, null, enabled = canToggle)
                         LlmBrandBadge(resolveModelBrand(id, providerName = providerName, baseUrl = endpoint, protocol = protocol), size = 24.dp)
                         Column(Modifier.weight(1f)) {
-                            Text(id, style = MaterialTheme.typography.bodyMedium)
+                            val name = discovered[id]?.displayName?.takeIf { it != id && validProfileDisplayName(it) }
+                            Text(name ?: id, style = MaterialTheme.typography.bodyMedium)
+                            if (name != null) Text(id, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val details = community?.details?.get(id)
                             val autoWindow = remember(id, discovered) { resolveAutoContextWindow(id, discovered[id]) }
-                            val hasReasoning = remember(id, discovered, protocol) {
+                            val hasReasoning = details?.reasoning ?: remember(id, discovered, protocol) {
                                 !discovered[id]?.reasoningLevels.isNullOrEmpty() ||
                                     io.github.bytejuno.thetacore.chat.defaultReasoningLevelsForProtocol(protocol, id, null).isNotEmpty()
                             }
@@ -116,8 +127,7 @@ internal fun RemoteModelImportSheet(
                                 else -> null
                             }
                             if (metaLabel != null || hasReasoning) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
+                                FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     if (metaLabel != null) {
@@ -136,6 +146,7 @@ internal fun RemoteModelImportSheet(
                                     }
                                 }
                             }
+                            if (details != null) CatalogModelReview(details, discovered.getValue(id))
                         }
                     }
                 }

@@ -41,8 +41,8 @@
 | Workspace | 工作区 | 目录搜索、文件操作栏、空状态和按路径加载的连续文件行。 |
 | LinuxFiles | Linux 文件 | 在[运行环境](LINUX_PROFILES.md)内只读浏览当前已安装环境的文件。终端、共享文件夹和工作区保留各自入口。 |
 | ModelProviders | 模型服务商 | 默认绑定与已配置服务商分组。在[ChatGPT 订阅预览](CHATGPT_PLAN.md)中独立管理账号，回到聊天页选择对应的模型。 |
-| CommunityCatalog | 社区目录 | 保留预设和插件模板。支持从 models.dev 预览和导入模型，未连接 Eta 的社区目录。 |
-| CommunityCatalogProvider | 社区服务商 | 从预设或模板进入 Theta 的连接编辑表单，无独立的远程社区详情。 |
+| CommunityCatalog | 社区目录 | 从 models.dev 预览并导入模型，显示内置、缓存或在线来源。仍可使用预设和插件模板。 |
+| CommunityCatalogProvider | 社区服务商 | 在目录的服务商详情中核对地址、协议、模型名称、能力、发布日期和参考价格，可多选并复核后导入。 |
 | McpServers | MCP 连接 | 调用记录入口、连续连接组、空状态和预设组。 |
 | McpServerDetail | MCP 详情 | 连接配置和认证编辑共用全屏表单，列表保留启用与登录操作。 |
 | McpServerHost | MCP 服务端 | 整合在外部控制与互联，保留本机服务和局域网开关。 |

@@ -2,8 +2,17 @@
     <string name="community_title">浏览 models.dev 模型目录</string>
     <string name="community_hint">选择服务商并核对模型。请先确认服务地址，再填写密钥并保存。</string>
     <string name="community_append">仅追加所选模型，保留当前连接和凭据。</string>
-    <string name="community_filter">服务商、地址或模型 ID</string>
+    <string name="community_filter">服务商、地址、模型名称或 ID</string>
     <string name="community_count">%1$d 个服务商</string>
     <string name="community_refresh">联网更新</string>
     <string name="community_failure">加载失败，已保留可用的离线目录。</string>
+    <string name="community_bundled">内置目录</string>
+    <string name="community_cached">本地缓存</string>
+    <string name="community_online">在线更新</string>
+    <string name="community_review_new">填写密钥前请核对服务地址。目录价格仅供参考。</string>
+    <string name="community_review_append">保留当前连接（%1$s），跳过已添加的 %2$d 个模型。价格来自目录服务商。</string>
+    <string name="community_output">输出上限 %1$s Token</string>
+    <string name="community_vision">图片输入</string>
+    <string name="community_rates">每百万 Token（美元）· 输入 %1$s / 输出 %2$s</string>
+    <string name="community_separator">" · "</string>
 </resources>

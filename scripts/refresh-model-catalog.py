@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Refresh the bundled models.dev directory without shipping unused pricing or documentation."""
+"""Refresh the offline models.dev directory with only the fields used for import and review."""
 import gzip
 import json
 import sys
@@ -21,10 +21,14 @@ data = json.loads(raw)
 catalog = {}
 for key, provider in data.items():
     entry = {k: provider[k] for k in ("name", "api", "npm") if k in provider}
-    entry["models"] = {
-        mid: {k: m[k] for k in ("id", "name", "limit", "modalities", "status") if k in m}
-        for mid, m in provider.get("models", {}).items()
-    }
+    entry["models"] = {}
+    for mid, model in provider.get("models", {}).items():
+        fields = ("id", "name", "limit", "modalities", "status", "reasoning", "release_date")
+        item = {k: model[k] for k in fields if k in model}
+        cost = model.get("cost")
+        if isinstance(cost, dict) and "input" in cost and "output" in cost:
+            item["cost"] = {k: cost[k] for k in ("input", "output")}
+        entry["models"][mid] = item
     if entry["models"]:
         catalog[key] = entry
 if not all(k in catalog for k in ("openai", "anthropic", "google")):

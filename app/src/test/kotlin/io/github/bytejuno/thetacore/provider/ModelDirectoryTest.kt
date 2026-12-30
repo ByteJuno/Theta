@@ -113,6 +113,37 @@ class ModelDirectoryTest {
         }
     }
 
+    @Test fun reviewShowsTheDirectorySourceAndKeepsTargetProtocolAndEditedModels() {
+        val provider = communityProviders("""{"beta":{"name":"Beta","npm":"@ai-sdk/openai-compatible",
+            "api":"https://beta.example/v1","models":{"previous":{},"chat-v2":{"name":"写作助手",
+            "limit":{"output":8192},"reasoning":true,"release_date":"2026-07-01",
+            "cost":{"input":0.00001,"output":0.5},"modalities":{"input":["text","image"]}}}}}""").single()
+        val original = EnabledModel("previous", alias = "我的模型")
+        var chosen = emptyList<EnabledModel>()
+        screen(content = {
+            RemoteModelImportSheet(ids = provider.models.keys.toList(), added = setOf(original.modelId),
+                protocol = "gemini", providerName = provider.name, endpoint = provider.endpoint,
+                enabled = true, close = {}, discovered = provider.models, community = provider, appending = true,
+                add = { chosen = provider.addTo(listOf(original), it, null) })
+        }) {
+            text("https://beta.example/v1").assertIsDisplayed()
+            text("OpenAI Chat Completions").assertIsDisplayed()
+            rule.onNodeWithText("保留当前连接（Google Gemini），跳过已添加的 1 个模型", substring = true).assertIsDisplayed()
+            input("写作")
+            val row = rule.onNode(isToggleable() and hasText("写作助手") and hasText("chat-v2"))
+            row.performScrollTo().assertIsDisplayed()
+            row.assert(hasText("输入 0.00001 / 输出 0.5", substring = true))
+            row.assert(hasText("图片输入", substring = true) and hasText("2026-07-01", substring = true))
+            row.performClick()
+            text("已选 1").performScrollTo().performClick()
+            text("https://beta.example/v1").assertIsDisplayed()
+            capture("community-target-review.png")
+            text("添加 1 个模型").performClick()
+            assertSame(original, chosen.first())
+            assertEquals("chat-v2", chosen.last().modelId)
+        }
+    }
+
     @Test fun crossQuerySelectionReviewAndCapacityWith2048Models() {
         val ids = listOf("existing", "deepseek-v4.1-flash", "aurora-pro", "aurora-lite") + List(2044) { "model-$it" }
         var models = emptyList<String>()
