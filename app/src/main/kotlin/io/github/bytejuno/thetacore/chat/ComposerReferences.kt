@@ -118,6 +118,17 @@ internal suspend fun BriefStore.references(query: String): List<ReferenceChoice>
     }
 }
 
+// Keep lookup identity independent of streaming, project renames and draft edits.
+internal data class ReferenceOwner(val session: String, val groupId: String?, val createdAt: Long?,
+    val directory: String?, val characterId: String?)
+
+internal fun ChatState.referenceOwner(recoveryMode: Boolean): ReferenceOwner? {
+    val session = sessionId ?: return null
+    if (recoveryMode || archivedTask != null) return null
+    return ReferenceOwner(session, currentGroup?.id, currentGroup?.createdAt, currentGroup?.workingDirectory,
+        character?.characterId)
+}
+
 internal interface ReferenceLookup {
     val kinds: List<ReferenceKind>
     suspend fun search(kind: ReferenceKind, query: String, folder: String): List<ReferenceChoice>

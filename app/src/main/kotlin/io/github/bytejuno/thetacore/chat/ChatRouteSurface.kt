@@ -220,6 +220,10 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
             }
         }
     }
+    val referenceOwner = state.referenceOwner(inRecoveryMode)
+    val references = remember(host, referenceOwner) {
+        referenceOwner?.let { ReferenceSource(host, it.session, it.directory, it.characterId != null) }
+    }
     val actions = ChatUiActions(
         newSession = { navOperation { owner.newSession().join() } },
         selectSession = { id -> navOperation { owner.select(id).join() } },
@@ -281,10 +285,11 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         readMatch = owner::readMatch,
         readOutline = owner::readOutline,
         readOutlineTurn = owner::readOutlineTurn,
-        referenceSource = if (state.sessionId == null || inRecoveryMode || state.archivedTask != null) null
-            else ReferenceSource(host, state.sessionId, state.currentGroup?.workingDirectory, state.character != null),
+        referenceSource = references,
         addReference = { expected, document ->
-            if (!draftLocked() && liveComposer() && !composer.importing && composer.input == expected &&
+            if (referenceOwner != null && referenceOwner == liveState().referenceOwner(
+                    host.plugins.isSafeMode || host.crashRecovery.policy.skipCode) &&
+                !draftLocked() && liveComposer() && !composer.importing && composer.input == expected &&
                 composer.documents.size < io.github.bytejuno.thetacore.agent.ledger.DocumentLimits.PER_MESSAGE) {
                 referenceToken(expected)?.let { token ->
                     composer.documents = composer.documents + document
