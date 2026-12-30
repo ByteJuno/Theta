@@ -7,6 +7,9 @@ import android.app.Notification
 import io.github.bytejuno.thetacore.overlay.ControlNotice
 import io.github.bytejuno.thetacore.overlay.ControlTarget
 import android.app.NotificationManager
+import android.content.ComponentName
+import android.content.ContextWrapper
+import android.content.Intent
 import android.os.PowerManager
 import io.github.bytejuno.thetacore.MainActivity
 import io.github.bytejuno.thetacore.R
@@ -14,9 +17,12 @@ import io.github.bytejuno.thetacore.agent.protocol.Role
 import io.github.bytejuno.thetacore.agent.protocol.message
 import io.github.bytejuno.thetacore.agent.protocol.textPart
 import io.github.bytejuno.thetacore.automation.AUTOMATION_SESSION
+import io.github.bytejuno.thetacore.entry.QuickEntryContract
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -166,6 +172,71 @@ class ChatRunNotificationsTest {
             if (promoted) assertEquals(app.getString(R.string.chat_capsule_delegation), notice.shortCriticalText)
             else assertEquals(app.getString(R.string.chat_task_action_open), notice.actions.single().title.toString())
         }
+    }
+
+    @Test @Config(sdk = [36]) fun collidingSessionsNeverRetargetAnEarlierMonitorClick() {
+        val presence = AndroidChatTaskPresence(app) {}
+        assertEquals("Aa".hashCode(), "BB".hashCode())
+        val watch = presence.notification("watch", ChatTaskProgress.BackgroundWait("private"), true,
+            meta = ChatTaskRunMeta("Aa"))
+        val run = presence.notification("run", ChatTaskProgress.Model, false, meta = ChatTaskRunMeta("BB"))
+        assertNotEquals(watch.contentIntent, run.contentIntent)
+        assertEquals(run.contentIntent, run.actions.first().actionIntent)
+        for ((notice, session) in listOf(watch to "Aa", run to "BB")) {
+            val intent = shadowOf(notice.contentIntent).savedIntent
+            assertEquals(MainActivity::class.java.name, intent.component?.className)
+            assertEquals(QuickEntryContract.ACTION_FULL_CHAT, intent.action)
+            assertEquals(session, intent.getStringExtra(AUTOMATION_SESSION))
+        }
+    }
+
+    @Test fun waitingOwnerSurvivesPhaseChangesAndUnrelatedCleanup() = runBlocking {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val presence = AndroidChatTaskPresence(app) {}
+        fun owner() = shadowOf(manager.activeNotifications.single().notification.contentIntent)
+            .savedIntent.getStringExtra(AUTOMATION_SESSION)
+        presence.update("one", ChatTaskProgress.Approval, ChatTaskRunMeta("Aa"))
+        presence.update("two", ChatTaskProgress.Recovery, ChatTaskRunMeta("BB"))
+        assertEquals("BB", owner())
+        presence.finish("two", null)
+        assertEquals("Aa", owner())
+        presence.update("one", ChatTaskProgress.Recovery)
+        presence.finish("one", ChatTaskProgress.Recovery)
+        presence.finish("two", null)
+        assertEquals("Aa", owner())
+        presence.finish("one", null)
+        assertTrue(manager.activeNotifications.isEmpty())
+    }
+
+    @Test fun failedSwitchRestoresExistingMonitorWithoutAnotherServiceStart() = runBlocking {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val foreground = Robolectric.buildService(ChatTaskService::class.java).create().get()
+        lateinit var presence: AndroidChatTaskPresence
+        var starts = 0
+        val host = object : ContextWrapper(app) {
+            override fun startForegroundService(service: Intent): ComponentName {
+                starts++
+                check(presence.attach(foreground, service.getStringExtra(EXECUTION_ID)))
+                return checkNotNull(service.component)
+            }
+        }
+        var shown: String? = null
+        presence = AndroidChatTaskPresence(host) { task ->
+            shown = task?.taskId
+            if (shown == "run") error("output unavailable")
+        }
+        presence.update("watch", ChatTaskProgress.BackgroundWait("label", alarmOnly = true), ChatTaskRunMeta("Aa"))
+        val failure = runCatching { presence.update("run", ChatTaskProgress.Model, ChatTaskRunMeta("BB")) }.exceptionOrNull()
+        assertTrue(failure is ChatTaskPresenceException)
+        assertEquals(1, starts)
+        assertEquals("watch", shown)
+        assertFalse(foreground.keepAwake)
+        val notice = manager.activeNotifications.single().notification
+        assertEquals("Aa", shadowOf(notice.contentIntent).savedIntent.getStringExtra(AUTOMATION_SESSION))
+        assertEquals(1, notice.actions.size)
+        presence.finish("watch", null)
+        assertNull(shown)
+        assertTrue(manager.activeNotifications.isEmpty())
     }
 
     @Test fun monitorsYieldToRunsAndReturnWhenTheLastExecutionEnds() {
