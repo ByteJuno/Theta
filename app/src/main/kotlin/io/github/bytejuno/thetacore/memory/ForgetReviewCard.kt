@@ -25,7 +25,7 @@ internal fun ForgetReviewCard(review: ForgetReview?, answer: (JsonObject?) -> Un
     }
     Text(strings.get(if (review == null) R.string.focus_error else R.string.focus_chat_review),
         style = MaterialTheme.typography.bodySmall)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    ThetaActionGroup {
         ThetaTextButton(onClick = { visible = true }, enabled = review != null) {
             Text(strings.get(R.string.focus_forget_preview))
         }

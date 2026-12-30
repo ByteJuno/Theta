@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.chat
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -122,10 +123,7 @@ internal fun SubagentSheet(rows: List<Subtask>, loading: Boolean, raw: String, a
     ThetaBottomSheet(close, skipPartiallyExpanded = true) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(strings.get(R.string.subagents_inspector), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                ThetaTextButton(close) { Text(strings.get(R.string.chat_close)) }
-            }
+            ThetaSheetHeader(strings.get(R.string.subagents_inspector), close)
             if (rows.isNotEmpty()) {
                 Text(strings.get(R.string.subagents_batch, rows.size - active, rows.size),
                     style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
@@ -230,19 +228,12 @@ internal fun SubagentTaskRow(number: Int, row: Subtask, stop: (() -> Unit)?,
                 }
             }
             row.currentTool?.let { tool ->
-                Text(builtinTitleForKey(tool)?.let { strings.get(it) } ?: tool, style = MaterialTheme.typography.bodyMedium,
-                    color = colors.primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-            key(row.stage) { SupplementControl(row, sendNote) }
-            if (row.active && stop != null) ThetaTextButton(onClick = stop) {
-                Text(strings.get(R.string.subagents_stop_one), color = colors.error)
-            }
-            if (row.childId.isNotBlank()) SelectionContainer {
-                Text(strings.get(R.string.subagents_child_id, row.childId),
-                    style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-            }
-            if (inspect != null && row.childId.isNotBlank()) ThetaTextButton({ inspect(row.childId) }) {
-                Text(strings.get(R.string.subagents_child_tasks))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.size(6.dp).background(tint, CircleShape))
+                    Text(builtinTitleForKey(tool)?.let { strings.get(it) } ?: tool,
+                        style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
             }
             if (row.problem && row.reasonTruncated) {
                 Text(strings.get(R.string.subagent_reason_preview), style = MaterialTheme.typography.labelMedium,
@@ -263,17 +254,33 @@ internal fun SubagentTaskRow(number: Int, row: Subtask, stop: (() -> Unit)?,
                 SettingsCardDivider(0.dp)
                 SubagentResultBody(row.output, row.outputTruncated)
             }
+            if (row.childId.isNotBlank()) {
+                if (inspect != null) {
+                    ThetaTextButton({ inspect(row.childId) }, modifier = Modifier.fillMaxWidth(), contentColor = colors.onSurface) {
+                        Column(Modifier.weight(1f)) {
+                            Text(strings.get(R.string.subagents_child_tasks))
+                            Text(strings.get(R.string.subagents_child_id, row.childId), maxLines = 1,
+                                overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                        }
+                        ThetaRowArrow()
+                    }
+                } else SelectionContainer {
+                    Text(strings.get(R.string.subagents_child_id, row.childId),
+                        style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                }
+            }
+            key(row.stage) { TaskControls(row, sendNote, stop?.takeIf { row.active }) }
             if (appendDraft != null && row.canDraftContinuation()) {
                 var failed by remember(row.childId) { mutableStateOf(false) }
                 var followUp by rememberSaveable(row.childId, inspect == null) { mutableStateOf("") }
                 if (inspect == null) ThetaTextField(followUp, { followUp = it; failed = false },
                     Modifier.fillMaxWidth(), maxLines = 5, placeholder = { Text(strings.get(R.string.subagents_follow_up)) })
-                ThetaTextButton({
+                ThetaTonalButton(modifier = Modifier.fillMaxWidth(), onClick = {
                     val resume = strings.get(R.string.subagents_resume_prompt, row.childId)
                     val prompt = if (row.readonly == true) strings.get(R.string.delegate_readonly_request) + '\n' + resume else resume
                     failed = !appendDraft(if (inspect != null || followUp.isBlank()) prompt else prompt + '\n' + followUp.trim())
                 }) {
-                    Text(strings.get(R.string.subagents_resume_draft))
+                    ThetaActionLabel(strings.get(R.string.subagents_resume_draft), R.drawable.ic_chat_edit)
                 }
                 if (failed) Text(strings.get(R.string.subagents_draft_failed),
                     style = MaterialTheme.typography.bodySmall, color = colors.error)
@@ -283,7 +290,7 @@ internal fun SubagentTaskRow(number: Int, row: Subtask, stop: (() -> Unit)?,
 }
 
 @Composable
-private fun SupplementControl(row: Subtask, send: ((String) -> Boolean)?) {
+private fun TaskControls(row: Subtask, send: ((String) -> Boolean)?, stop: (() -> Unit)?) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val queuedStatus = when (row.supplement) {
@@ -303,27 +310,41 @@ private fun SupplementControl(row: Subtask, send: ((String) -> Boolean)?) {
         Text(strings.get(status), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
     }
     val live = row.stage == TaskStage.RUNNING && row.liveNote == LiveNoteState.AVAILABLE
-    if (send != null && (live || row.stage == TaskStage.QUEUED && row.supplement == SupplementState.AVAILABLE)) {
-        var editing by remember { mutableStateOf(false) }
+    val canSend = send != null && (live || row.stage == TaskStage.QUEUED && row.supplement == SupplementState.AVAILABLE)
+    var editing by remember(canSend) { mutableStateOf(false) }
+    if (canSend && editing) {
         var note by remember { mutableStateOf("") }
         var attempted by remember { mutableStateOf<Boolean?>(null) }
-        if (!editing) ThetaTextButton({ editing = true }) { Text(strings.get(if (live) R.string.live_note_open else R.string.child_note_open)) }
-        else Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(strings.get(if (live) R.string.live_note_hint else R.string.child_note_hint, SUBAGENT_NOTE_LIMIT),
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             ThetaTextField(note, { if (it.length <= SUBAGENT_NOTE_LIMIT) note = it }, Modifier.fillMaxWidth(),
                 enabled = attempted == null, maxLines = 4)
-            if (attempted == null) FlowRow {
-                ThetaPrimaryButton(onClick = { if (attempted == null) attempted = send(note.trim()) }, enabled = note.isNotBlank()) {
+            if (attempted == null) ThetaPairedActions(listOf(strings.get(R.string.cancel), strings.get(R.string.child_note_send))) { button ->
+                ThetaTonalButton({ editing = false }, button) { Text(strings.get(R.string.cancel)) }
+                ThetaPrimaryButton(onClick = { if (attempted == null) attempted = send(note.trim()) },
+                    modifier = button, enabled = note.isNotBlank()) {
                     Text(strings.get(R.string.child_note_send))
                 }
-                ThetaTextButton({ editing = false; note = "" }) { Text(strings.get(R.string.cancel)) }
             } else Text(strings.get(when {
                 attempted != true -> if (live) R.string.live_note_rejected else R.string.child_note_rejected
                 live -> R.string.live_note_waiting
                 else -> R.string.child_note_pending
             }),
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        }
+    }
+    val add = strings.get(if (live) R.string.live_note_open else R.string.child_note_open).takeIf { canSend && !editing }
+    val halt = strings.get(R.string.subagents_stop_one).takeIf { stop != null }
+    if (add == null && halt == null) return
+    val inset = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
+    ThetaPairedActions(listOfNotNull(add, halt), horizontalPadding = 19.dp,
+        labelStyle = MaterialTheme.typography.titleSmall) { button ->
+        if (add != null) ThetaTextButton({ editing = true }, button, contentColor = colors.primary, contentPadding = inset) {
+            ThetaActionLabel(add, R.drawable.ic_chat_edit)
+        }
+        if (stop != null) ThetaTextButton(stop, button, contentColor = colors.error, contentPadding = inset) {
+            ThetaActionLabel(strings.get(R.string.subagents_stop_one), R.drawable.ic_chat_stop)
         }
     }
 }

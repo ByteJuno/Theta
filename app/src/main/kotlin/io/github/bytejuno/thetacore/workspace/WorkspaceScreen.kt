@@ -15,7 +15,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
@@ -124,7 +123,7 @@ private fun WorkspaceFiles(browser: WorkspaceBrowser, back: () -> Unit, settings
             LazyColumn(Modifier.weight(1f),
                 contentPadding = PaddingValues(start = sidePadding, end = sidePadding, top = 8.dp, bottom = 24.dp)) {
                 item {
-                    FlowRow(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ThetaActionGroup(Modifier.padding(bottom = 12.dp)) {
                         ThetaPrimaryButton(enabled = !busy, onClick = { importer.launch(arrayOf(WORKSPACE_MIME)) }) {
                             Text(strings.get(R.string.files_import))
                         }

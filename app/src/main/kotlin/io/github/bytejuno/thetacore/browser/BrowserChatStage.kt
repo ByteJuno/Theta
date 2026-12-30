@@ -59,6 +59,8 @@ import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.LocalEnableBlur
 import io.github.bytejuno.thetacore.ui.theme.LocalGlassPageBackdrop
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaActionGroup
+import io.github.bytejuno.thetacore.ui.theme.ThetaActionLabel
 import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
@@ -71,7 +73,6 @@ import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.ExpandLess
 import top.yukonga.miuix.kmp.icon.symbol.ExpandMore1
 import top.yukonga.miuix.kmp.icon.symbol.OpenWithOtherApp
@@ -346,19 +347,12 @@ internal fun BrowserStageCard(
                                 BrowserCueOverlay(cue)
                             }
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
+                        ThetaActionGroup {
                             ThetaTextButton(onClick = { onSelectMode(BrowserStageMode.COLLAPSED_CHIP) }) {
                                 Text(strings.get(R.string.browser_stage_collapse))
                             }
                             ThetaTextButton(onClick = onDismiss) {
-                                if (tokens.hyper) {
-                                    Icon(rememberSymbolPainter(MiuixIcons.Symbol.Close1), null, Modifier.size(14.dp))
-                                }
-                                Text(strings.get(R.string.browser_stage_dismiss))
+                                ThetaActionLabel(strings.get(R.string.browser_stage_dismiss), R.drawable.ic_floating_close)
                             }
                         }
                     }

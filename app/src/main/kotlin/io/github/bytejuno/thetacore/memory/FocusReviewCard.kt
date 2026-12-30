@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.ui.theme.ThetaActionGroup
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.uiStrings
@@ -23,7 +24,7 @@ internal fun FocusReviewCard(review: FocusReview?, answer: (JsonObject?) -> Unit
         answer(null)
     }
     if (review == null) Text(strings.get(R.string.focus_error))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    ThetaActionGroup {
         ThetaTextButton(onClick = { visible = true }, enabled = review != null) {
             Text(strings.get(R.string.focus_review))
         }

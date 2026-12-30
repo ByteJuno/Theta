@@ -59,7 +59,11 @@ class CharacterLibraryTest {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {
             val activity = controller.get()
-            runBlocking { themePreferenceStore(activity).setUiStyle(style) }
+            runBlocking {
+                themePreferenceStore(activity).setUiStyle(style)
+                // Robolectric's API 33 renderer cannot compile Miuix's progressive blur shader.
+                if (System.getenv("THETA_UI_EVIDENCE") != null) themePreferenceStore(activity).setEnableBlur(false)
+            }
             activity.setContentView(ComposeView(activity).apply { setContent {
                 CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
                     ThetaTheme(systemDark = style == UiStyle.HYPER) { content() }
@@ -148,7 +152,7 @@ class CharacterLibraryTest {
         tap("另存为新角色")
         assertEquals("雨岚", cards.last().card.name)
         assertEquals(first, cards.first().card)
-        tap("取消")
+        icon("取消")
         text("雨岚").assertIsDisplayed()
     }
     @Test fun emptyLibraryCreationAndDeletionWithLargeType() = show(UiStyle.MATERIAL3, 1.3f) {
@@ -219,7 +223,8 @@ class CharacterLibraryTest {
             settle()
             text("最后一班船在日落前离港。").assertIsDisplayed()
             capture("world", true)
-            tap("关闭")
+            rule.onNodeWithContentDescription("关闭").performClick()
+            settle()
             assertEquals(6, cards.size)
             assertNull(started)
             assertTrue(edit.dirty())

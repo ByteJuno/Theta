@@ -1,11 +1,9 @@
 package io.github.bytejuno.thetacore.chat
 
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Arrangement
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalConfiguration
@@ -16,6 +14,7 @@ import io.github.bytejuno.thetacore.plugin.openAccessibilitySettings
 import io.github.bytejuno.thetacore.root.RootRuntime
 import io.github.bytejuno.thetacore.screen.ScreenTool
 import io.github.bytejuno.thetacore.screen.ThetaAccessibilityService
+import io.github.bytejuno.thetacore.ui.theme.ThetaActionGroup
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.uiStrings
@@ -43,8 +42,7 @@ internal fun ScreenPermissionReminder(record: InvocationRecord?, devicePermissio
     var launchFailed by remember(record.callId) { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(strings.get(R.string.chat_screen_permission_hint), style = MaterialTheme.typography.bodyMedium)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
-            itemVerticalAlignment = Alignment.CenterVertically) {
+        ThetaActionGroup {
             ThetaSecondaryButton(onClick = { launchFailed = !openAccessibilitySettings(context) }) {
                 Text(strings.get(R.string.device_accessibility_open))
             }

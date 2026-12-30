@@ -217,7 +217,7 @@ class ChatControlSurfacesTest {
             }
             open()
             rule.onNode(hasSetTextAction()).assertTextContains("First day.\n\nMeet at the pier.")
-            rule.onNodeWithText(activity.getString(R.string.cancel)).performClick()
+            rule.onNodeWithContentDescription(activity.getString(R.string.cancel)).performClick()
             assertTrue(saves.isEmpty())
             open()
             rule.onNode(hasSetTextAction()).performTextReplacement("First day. Meet at noon.")

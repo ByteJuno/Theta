@@ -31,6 +31,7 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaActionGroup
 import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
@@ -144,15 +145,12 @@ internal fun ChatQueueStatus(snapshot: ChatUiSnapshot, actions: ChatUiActions, m
                     }
                 }
             }
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
+            ThetaActionGroup {
                 if (actions.reviseQueue != null && item.external == null) ThetaTextButton(onClick = manage) {
                     Text(strings.get(R.string.queue_open, 1 + snapshot.chat.followUps.size))
                 }
                 if (item.entry == null) {
-                    ThetaTextButton(onClick = actions.cancelQueue) { Text(strings.get(R.string.chat_controls_cancel_queue)) }
+                    ThetaTextButton(onClick = actions.cancelQueue, contentColor = MaterialTheme.colorScheme.error) { Text(strings.get(R.string.chat_controls_cancel_queue)) }
                     ThetaTextButton(onClick = onRecall) { Text(strings.get(R.string.chat_controls_edit_queue)) }
                 }
                 if (blocked && item.entry != null) actions.recallEntry?.let { recall ->
@@ -519,7 +517,7 @@ internal fun ChatResendEditor(message: Message, snapshot: ChatUiSnapshot, action
             label = { Text(strings.get(R.string.chat_message)) },
             maxLines = 8,
         )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        ThetaActionGroup {
             ThetaTonalButton(
                 enabled = enabled && (edited.isNotBlank() || message.parts.any { it is ContentPart.Media } ||
                     message.parts.filterIsInstance<ContentPart.Text>().any { documentMessageBlobIds(it.text).isNotEmpty() }),

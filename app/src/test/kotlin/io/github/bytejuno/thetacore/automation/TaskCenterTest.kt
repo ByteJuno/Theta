@@ -98,7 +98,7 @@ class TaskCenterTest {
                     check(rule.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
                 }
             }
-            rule.onNodeWithText(activity.getString(R.string.close)).performClick()
+            rule.onNodeWithContentDescription(activity.getString(R.string.close)).performClick()
             rule.onNodeWithText(rows.first().name).assertIsDisplayed()
             rule.onNodeWithText(rows.last().name).assertDoesNotExist()
         }
@@ -417,7 +417,7 @@ class TaskCenterTest {
             assertNull(saved)
             tap(R.string.task_tools_title)
             option(R.string.task_tools_none).performClick()
-            option(R.string.cancel).performClick()
+            rule.onNode(hasContentDescription(activity.getString(R.string.close)) and hasAnyAncestor(isDialog())).performClick()
             tap(R.string.task_archive_channel)
             rule.onNodeWithTag(AutomationUiKeys.SAVE).performScrollTo().performClick()
             assertEquals(true, saved?.channel)

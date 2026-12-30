@@ -27,6 +27,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.sdk.TerminalSessionInfo
 import io.github.bytejuno.thetacore.ui.theme.Corner
+import io.github.bytejuno.thetacore.ui.theme.ThetaSheetAction
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import io.github.bytejuno.thetacore.uiStrings
@@ -73,9 +74,8 @@ internal fun ColumnScope.InteractiveTerminal(
                 }
             }
             val newTab = strings.get(R.string.console_fresh)
-            ThetaTextButton(create, Modifier.semantics { contentDescription = newTab }, enabled = !busy,
-                contentPadding = PaddingValues(4.dp)) { Text(strings.get(R.string.pty_new_tab), style = MaterialTheme.typography.titleLarge) }
-            ThetaTextButton(close, enabled = !busy, contentPadding = PaddingValues(4.dp)) {
+            ThetaSheetAction(newTab, R.drawable.ic_chat_attach, !busy, create)
+            ThetaTextButton(close, enabled = !busy, contentColor = MaterialTheme.colorScheme.error) {
                 Text(strings.get(if (current.running) R.string.console_stop else R.string.console_remove))
             }
         }
@@ -120,7 +120,8 @@ internal fun ColumnScope.InteractiveTerminal(
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (current.running) {
                 ThetaTextButton(screen::keyboard, enabled = ready && !lost) { Text(strings.get(R.string.pty_keyboard)) }
                 ThetaTextButton({

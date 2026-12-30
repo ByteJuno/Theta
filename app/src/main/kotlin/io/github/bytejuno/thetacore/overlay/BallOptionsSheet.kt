@@ -68,7 +68,7 @@ internal fun BallShortcutPanel(host: ThetaApplication, resumed: Boolean) {
                 chat.monitoringSessionIds, chat.pendingWakeups) { chat.runningSessionIds }
             ThetaBottomSheet(onDismissRequest = ball::dismissPanel, skipPartiallyExpanded = true) {
                 Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState())) {
-                    Text(strings.get(R.string.ball_switch), style = MaterialTheme.typography.titleLarge)
+                    ThetaSheetHeader(strings.get(R.string.ball_switch), ball::dismissPanel)
                     chat.sessions.forEach { session ->
                         val selected = chat.sessionId == session.sessionId
                         Row(Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton) {
@@ -127,10 +127,7 @@ internal fun BallOptionsSheet(initial: BallOptions, items: List<QuickWorkflowPre
     ThetaBottomSheet(onDismissRequest = dismiss, skipPartiallyExpanded = true) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(strings.get(R.string.ball_customize), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                ThetaTextButton(onClick = dismiss) { Text(strings.get(R.string.cancel)) }
-            }
+            ThetaSheetHeader(strings.get(R.string.ball_customize), dismiss)
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.fillMaxWidth().height(88.dp).background(colors.surfaceContainerHighest, MaterialTheme.shapes.large),

@@ -3,6 +3,7 @@ package io.github.bytejuno.thetacore.hook
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
+import io.github.bytejuno.thetacore.ui.theme.ThetaActionGroup
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.plugins.PluginIcon
 import io.github.bytejuno.thetacore.ui.plugins.PluginIconSpec
@@ -20,7 +21,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -114,7 +114,7 @@ fun HookDiagnosticsPanel(marketIcons: Map<String, String> = emptyMap()) {
         Text(strings.get(status), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(strings.get(R.string.hook_system_scope_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(strings.get(R.string.hook_trust_notice), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ThetaActionGroup {
             ThetaPrimaryButton(enabled = !busy, onClick = { picker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) }) {
                 Text(strings.get(R.string.inspect_hook_apk))
             }
@@ -183,7 +183,7 @@ fun HookDiagnosticsPanel(marketIcons: Map<String, String> = emptyMap()) {
                         Text(strings.get(R.string.hook_reboot_required_notice),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThetaActionGroup {
                         if (item.enabled) {
                             ThetaSecondaryButton(onClick = {
                                 val action = HookHost.beginAction()

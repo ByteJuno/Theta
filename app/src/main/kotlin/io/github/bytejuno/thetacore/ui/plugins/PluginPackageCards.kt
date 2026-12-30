@@ -3,6 +3,7 @@ package io.github.bytejuno.thetacore.ui.plugins
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import io.github.bytejuno.thetacore.ui.theme.Corner
+import io.github.bytejuno.thetacore.ui.theme.ThetaActionGroup
 import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaMenuItem
 import io.github.bytejuno.thetacore.ui.theme.ThetaRowArrow
@@ -104,7 +105,7 @@ internal fun DataPackages(
             if (manifest == null) Text(strings.get(R.string.recorded_digest, plugin.state.sha256),
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             SettingsCardDivider(insetStart = 0.dp)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            ThetaActionGroup {
                 ThetaTextButton(enabled = !plugin.state.pendingDelete && (plugin.state.enabled || (!dataRecoveryBlocked && plugin.canEnable)),
                     onClick = { onToggleData(plugin) }) {
                     Text(if (plugin.state.enabled) strings.get(R.string.disable_data) else strings.get(R.string.enable_data))
@@ -283,11 +284,11 @@ internal fun CodePackages(
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ThetaTextButton(
                     onClick = { onToggle(plugin) },
-                    modifier = Modifier.weight(1f, fill = false),
+                    modifier = Modifier.weight(1f),
                     enabled = !plugin.busy && !plugin.pendingDelete,
                     contentColor = if (plugin.enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
                 ) {

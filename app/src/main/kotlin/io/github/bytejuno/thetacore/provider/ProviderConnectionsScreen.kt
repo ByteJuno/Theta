@@ -34,6 +34,8 @@ import io.github.bytejuno.thetacore.agent.provider.gemini.VertexEndpoint
 import io.github.bytejuno.thetacore.agent.provider.openai.*
 import io.github.bytejuno.thetacore.chat.*
 import io.github.bytejuno.thetacore.plugin.ProviderTemplate
+import io.github.bytejuno.thetacore.ui.theme.ThetaActionGroup
+import io.github.bytejuno.thetacore.ui.theme.ThetaActionLabel
 import io.github.bytejuno.thetacore.ui.theme.ThetaCheckbox
 import io.github.bytejuno.thetacore.ui.theme.ThetaConfirmDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
@@ -240,8 +242,14 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                 error?.let { Text(strings.get(it), color = MaterialTheme.colorScheme.error) }
                 if (saved) Text(strings.get(R.string.settings_provider_saved))
                 if (unreadable || error == R.string.providers_recovered) {
-                    ThetaTextButton(enabled = !busy, onClick = { scope.launch { reload() } }) { Text(strings.get(R.string.chat_provider_reload)) }
-                    if (unreadable) ThetaTextButton(enabled = !busy, onClick = { consent = true }) { Text(strings.get(R.string.chat_provider_reenter)) }
+                    ThetaActionGroup {
+                        ThetaTextButton(enabled = !busy, onClick = { scope.launch { reload() } }) {
+                            ThetaActionLabel(strings.get(R.string.chat_provider_reload), R.drawable.ic_chat_refresh)
+                        }
+                        if (unreadable) ThetaTextButton(enabled = !busy, onClick = { consent = true }) {
+                            ThetaActionLabel(strings.get(R.string.chat_provider_reenter), R.drawable.ic_chat_edit)
+                        }
+                    }
                 }
                 if (replacing) Text(strings.get(R.string.providers_replace_warning), color = MaterialTheme.colorScheme.error)
                 when (activePage) {

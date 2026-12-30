@@ -55,9 +55,13 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaActionGroup
 import io.github.bytejuno.thetacore.ui.theme.ThetaBottomSheet
 import io.github.bytejuno.thetacore.ui.theme.ThetaMascot
+import io.github.bytejuno.thetacore.ui.theme.ThetaPairedActions
+import io.github.bytejuno.thetacore.ui.theme.ThetaSheetHeader
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.tabularNums
 import io.github.bytejuno.thetacore.ui.theme.thetaCorner
@@ -106,9 +110,9 @@ internal fun ChatWaitingBanner(
                         .verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text(strings.get(R.string.chat_background_tasks), style = MaterialTheme.typography.titleLarge)
+                    ThetaSheetHeader(strings.get(R.string.chat_background_tasks), { details = false })
                     if (onHold != null) {
-                        ThetaTextButton(onClick = { onHold(!primary.held) }) {
+                        ThetaTonalButton(onClick = { onHold(!primary.held) }, modifier = Modifier.fillMaxWidth()) {
                             Text(strings.get(if (primary.held) R.string.task_resume_delivery else R.string.task_hold_delivery))
                         }
                         Text(strings.get(R.string.task_hold_hint), style = MaterialTheme.typography.bodySmall)
@@ -122,13 +126,11 @@ internal fun ChatWaitingBanner(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.onSurfaceVariant,
                                 )
-                                Row {
-                                    if (!task.held) ThetaTextButton(onClick = { onCheckNow(task.id) }) {
-                                        Text(strings.get(if (task.awaitingDelivery) R.string.chat_task_retry else R.string.chat_wakeup_check_now))
-                                    }
-                                    ThetaTextButton(onClick = { onCancel(task.id) }) {
-                                        Text(strings.get(R.string.chat_wakeup_cancel))
-                                    }
+                                val check = strings.get(if (task.awaitingDelivery) R.string.chat_task_retry else R.string.chat_wakeup_check_now)
+                                val cancel = strings.get(R.string.chat_wakeup_cancel)
+                                ThetaPairedActions(listOfNotNull(check.takeUnless { task.held }, cancel), horizontalPadding = 12.dp) { button ->
+                                    if (!task.held) ThetaTextButton({ onCheckNow(task.id) }, button) { Text(check) }
+                                    ThetaTextButton({ onCancel(task.id) }, button, contentColor = colors.error) { Text(cancel) }
                                 }
                             }
                         }
@@ -324,11 +326,7 @@ internal fun ChatWaitingBanner(
                             )
                         }
                         if (primary != null) {
-                            FlowRow(
-                                modifier = Modifier.padding(top = 2.dp),
-                                itemVerticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
+                            ThetaActionGroup(Modifier.padding(top = 2.dp)) {
                                 ThetaTextButton(
                                     onClick = { if (primary.held) onHold?.invoke(false) else onCheckNow(primary.id) },
                                     modifier = Modifier.testTag(ChatWaitingUiKeys.CHECK_NOW),
@@ -349,7 +347,7 @@ internal fun ChatWaitingBanner(
                                 ThetaTextButton(
                                     onClick = { onCancel(primary.id) },
                                     modifier = Modifier.testTag(ChatWaitingUiKeys.CANCEL),
-                                    contentColor = colors.onSurfaceVariant,
+                                    contentColor = colors.error,
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                                 ) {
                                     Text(

@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.ui.theme.ThetaActionGroup
 import io.github.bytejuno.thetacore.ui.theme.ThetaCheckbox
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
@@ -27,7 +28,7 @@ internal fun ForkReviewCard(review: ForkReview?, answer: (JsonObject?) -> Unit) 
         answer(null)
     }
     if (review == null) Text(strings.get(R.string.fork_expired))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    ThetaActionGroup {
         ThetaTextButton(onClick = { visible = true }, enabled = review != null) {
             Text(strings.get(R.string.fork_review))
         }

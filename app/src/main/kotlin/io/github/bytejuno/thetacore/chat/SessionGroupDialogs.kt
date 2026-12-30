@@ -26,6 +26,8 @@ import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaConfirmDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaSheetAction
+import io.github.bytejuno.thetacore.ui.theme.ThetaSheetHeader
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
@@ -115,11 +117,9 @@ private fun GroupPickerSheet(state: ChatState, enabled: Boolean, select: (Sessio
     ThetaBottomSheet(onDismissRequest = dismiss, skipPartiallyExpanded = true) {
         fun choose(filter: SessionGroupFilter) { dismiss(); select(filter) }
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(strings.get(R.string.drawer_my_groups), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                if (state.groups.isNotEmpty()) ThetaTextButton(onClick = manage, enabled = enabled) {
-                    Text(strings.get(R.string.drawer_manage_groups))
-                }
+            ThetaSheetHeader(strings.get(R.string.drawer_my_groups), dismiss) {
+                if (state.groups.isNotEmpty()) ThetaSheetAction(strings.get(R.string.drawer_manage_groups),
+                    R.drawable.ic_chat_edit, enabled, manage)
             }
             GroupDirectory(state.groups, shortcuts = {
                 ChatChoiceRow(all, selected == SessionGroupFilter.All, enabled) { choose(SessionGroupFilter.All) }

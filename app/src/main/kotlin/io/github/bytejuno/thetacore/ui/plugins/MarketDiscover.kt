@@ -21,6 +21,8 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.UiText
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.settingsContentInset
+import io.github.bytejuno.thetacore.ui.theme.ThetaActionGroup
+import io.github.bytejuno.thetacore.ui.theme.ThetaActionLabel
 import io.github.bytejuno.thetacore.ui.theme.ThetaSearchField
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.uiStrings
@@ -156,11 +158,9 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
                 ThetaTonalButton(onClick = configure) { Text(stringResource(R.string.market_configure)) }
             }
         } else item {
-            FlowRow(
+            Column(
                 Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
                     stringResource(if (isCustomSource) R.string.market_custom else R.string.market_official),
@@ -170,20 +170,15 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
+                ThetaActionGroup {
                     ThetaTextButton(
                         onClick = configure,
                         enabled = !staging,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                    ) { Text(stringResource(R.string.market_configure), maxLines = 1, softWrap = false) }
+                    ) { ThetaActionLabel(stringResource(R.string.market_configure), R.drawable.ic_drawer_settings) }
                     ThetaTextButton(
                         onClick = refresh,
                         enabled = !loading && !refreshing && !staging,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                    ) { Text(stringResource(R.string.market_refresh), maxLines = 1, softWrap = false) }
+                    ) { ThetaActionLabel(stringResource(R.string.market_refresh), R.drawable.ic_chat_refresh) }
                 }
             }
         }
@@ -403,13 +398,9 @@ private fun MarketListing(entry: MarketPluginEntry, model: MarketReviewModel, in
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
         SettingsCardDivider(insetStart = 0.dp)
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             FlowRow(
-                Modifier.weight(1f),
+                Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
@@ -427,15 +418,13 @@ private fun MarketListing(entry: MarketPluginEntry, model: MarketReviewModel, in
                     )
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            ThetaActionGroup {
                 ThetaTextButton(
                     onClick = { linkFailed = !open(version?.repositoryUrl ?: entry.repositoryUrl) },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                ) { Text(stringResource(R.string.market_source), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false) }
+                ) { ThetaActionLabel(stringResource(R.string.market_source), R.drawable.ic_theta_code) }
                 ThetaTextButton(
                     onClick = { linkFailed = !open(entry.reportUrl) },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                ) { Text(stringResource(R.string.market_report), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false) }
+                ) { ThetaActionLabel(stringResource(R.string.market_report), R.drawable.ic_settings_open_external) }
             }
         }
         if (linkFailed) Text(stringResource(R.string.market_link_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)

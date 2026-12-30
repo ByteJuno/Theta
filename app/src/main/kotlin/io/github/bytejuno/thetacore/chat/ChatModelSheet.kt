@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -14,7 +13,8 @@ import io.github.bytejuno.thetacore.plugin.DataPersona
 import io.github.bytejuno.thetacore.provider.*
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
-import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaSheetAction
+import io.github.bytejuno.thetacore.ui.theme.ThetaSheetHeader
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.uiStrings
 
@@ -49,17 +49,17 @@ internal fun ChatModelSheet(snapshot: ChatUiSnapshot, actions: ChatUiActions, cl
         }, manage = { close(); actions.providers() }, sessionWindow = snapshot.chat.contextWindowTokens,
         header = {
             Column {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(strings.get(if (snapshot.quickChoice == null) R.string.chat_session_model_title else R.string.quick_model_title),
-                        Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                ThetaSheetHeader(strings.get(if (snapshot.quickChoice == null) R.string.chat_session_model_title
+                    else R.string.quick_model_title), close) {
                     actions.characters?.let { open ->
-                        ThetaTextButton(onClick = { close(); open() }, enabled = !busy) {
-                            Text(strings.get(R.string.character_library), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        ThetaSheetAction(strings.get(R.string.character_library), R.drawable.ic_settings_identities, !busy) {
+                            close()
+                            open()
                         }
                     }
-                    ThetaIconButton(onClick = { close(); actions.personas() }, enabled = !busy) {
-                        Icon(painterResource(R.drawable.ic_settings_persona), strings.get(R.string.identity_personas),
-                            Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+                    ThetaSheetAction(strings.get(R.string.identity_personas), R.drawable.ic_settings_persona, !busy) {
+                        close()
+                        actions.personas()
                     }
                 }
                 actions.followChatModel?.let { follow ->

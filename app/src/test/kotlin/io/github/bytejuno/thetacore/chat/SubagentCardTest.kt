@@ -97,7 +97,7 @@ class SubagentCardTest {
         live.value = tasks.dropLast(1) + tasks.last().copy(stage = TaskStage.RUNNING, steps = 1)
         settle()
         text("执行中").assertIsDisplayed()
-        text("关闭").performClick()
+        rule.onNodeWithContentDescription("关闭").performClick()
         settle()
         text("子任务进度").assertDoesNotExist()
     }
@@ -207,7 +207,7 @@ class SubagentCardTest {
         settle()
         text("已暂停").assertIsDisplayed()
         text("写一首诗").assertIsDisplayed()
-        text("关闭").performClick()
+        rule.onNodeWithContentDescription("关闭").performClick()
         settle()
         text("Batch").performClick()
         rule.waitUntil(5000) { rule.onAllNodesWithText("山间月").fetchSemanticsNodes().isNotEmpty() }
@@ -228,7 +228,7 @@ class SubagentCardTest {
             rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Schedule review"))
             text("Schedule review").assertIsDisplayed()
             capture("progress-large")
-            text("Close").assertIsDisplayed()
+            rule.onNodeWithContentDescription("Close").assertIsDisplayed()
         }
     }
 
@@ -293,6 +293,57 @@ class SubagentCardTest {
             assertTrue(drafts.last().contains("tasks"))
             assertTrue(drafts.last().endsWith("检查 100%"))
         } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun boardActionsInLightTheme() = checkBoard(UiStyle.HYPER, dark = false, "board")
+
+    @Test @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
+    fun boardActionsOnSmallDarkScreen() = checkBoard(UiStyle.MATERIAL3, dark = true, "board-dark", 1.6f)
+
+    private fun checkBoard(style: UiStyle, dark: Boolean, name: String, scale: Float = 1f) {
+        org.robolectric.RuntimeEnvironment.setFontScale(scale)
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val current = MutableStateFlow(emptyMap<String, List<Subtask>>())
+            val preferences = MutableStateFlow(SubagentPreferences(enabled = true))
+            var settingsOpened = false
+            var closed = false
+            val reports = SubagentReports({ _, _ -> error("not a card") }, { _, _ -> null },
+                board = { current }, preferences = preferences, settings = { settingsOpened = true },
+                stop = { _, _, _ -> error("unexpected stop") }, sendLiveNote = { _, _, _, _ -> false })
+            runBlocking { themePreferenceStore(activity).setUiStyle(style) }
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                ThetaTheme(systemDark = dark) {
+                    SubagentBoard("s", emptyMap(), reports, { error("no automatic draft") }) { closed = true }
+                }
+            } })
+            settle()
+            text("派发任务").assertIsDisplayed().assertHasClickAction()
+            capture("$name-empty")
+            text("派发任务").performClick()
+            settle()
+            text("加入草稿").assertIsNotEnabled()
+            capture("$name-draft")
+            rule.onNodeWithContentDescription("返回").performClick()
+            settle()
+            assertFalse(closed)
+            current.value = mapOf("2d73a45f" to listOf(
+                tasks.first().copy(childId = "report", liveNote = LiveNoteState.AVAILABLE), tasks[1], tasks[2]))
+            settle()
+            text("查找本周更新的来源").assertIsDisplayed()
+            capture("$name-tasks")
+            preferences.value = SubagentPreferences(enabled = false)
+            current.value = emptyMap()
+            settle()
+            text("派发任务").assertDoesNotExist()
+            capture("$name-disabled")
+            text("子代理设置").performClick()
+            assertTrue(closed && settingsOpened)
+        } finally {
+            controller.pause().stop().destroy()
+            org.robolectric.RuntimeEnvironment.setFontScale(1f)
+        }
     }
 
     @Test fun boardButtonScopesCountsAndDelegationRequiresExplicitDraftAction() {
@@ -482,7 +533,7 @@ class SubagentCardTest {
             text("子会话已加载任务").performScrollTo().performClick()
             settle()
             text("核查").assertDoesNotExist()
-            text("返回").performClick()
+            rule.onNodeWithContentDescription("返回").performClick()
             settle()
             rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("停止此任务"))
             text("停止此任务").performClick()

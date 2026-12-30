@@ -115,9 +115,7 @@ internal fun TaskArchiveSheet(
                 }
                 Text(heading, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
-                ThetaIconButton(dismiss) {
-                    Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.close), Modifier.size(20.dp))
-                }
+                ThetaSheetNavigation(dismiss)
             }
             ThetaSearchField(search, {
                 if (directory) { directoryQuery = it.take(256); channelList.requestScrollToItem(0) }
@@ -296,15 +294,14 @@ private fun TaskTimelineRow(
             onTextLayout = { if (!expanded) truncated = it.hasVisualOverflow },
         )
         if (truncated || expanded || (onFollowUp != null && !item.opened)) {
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp),
-                itemVerticalAlignment = Alignment.CenterVertically) {
+            ThetaActionGroup {
                 if (truncated || expanded) {
-                    ThetaTextButton({ expanded = !expanded }, contentPadding = PaddingValues(0.dp)) {
+                    ThetaTextButton({ expanded = !expanded }) {
                         Text(strings.get(if (expanded) R.string.chat_nav_collapse_message else R.string.chat_nav_expand_message))
                     }
                 }
                 if (onFollowUp != null && !item.opened) {
-                    ThetaTextButton(onFollowUp, contentPadding = PaddingValues(0.dp)) {
+                    ThetaTonalButton(onFollowUp) {
                         Text(strings.get(R.string.task_timeline_follow_up))
                     }
                 }

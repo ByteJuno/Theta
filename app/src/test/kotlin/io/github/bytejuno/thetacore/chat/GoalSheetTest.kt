@@ -44,7 +44,7 @@ class GoalSheetTest {
             rule.onNodeWithText("任务清单 · 已完成 1 / 2").assertExists()
             rule.onNodeWithText("标记完成").assertDoesNotExist()
             rule.onNodeWithText("执行已保存目标").assertDoesNotExist()
-            rule.onNodeWithText("关闭").performClick()
+            rule.onNodeWithContentDescription("关闭").performClick()
             rule.runOnIdle { assertEquals(0, saved.size) }
             importChip.performClick()
             rule.onNodeWithText("测试").performScrollTo().assertIsOff().performClick()

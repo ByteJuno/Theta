@@ -2,7 +2,6 @@ package io.github.bytejuno.thetacore.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -23,6 +22,7 @@ import io.github.bytejuno.thetacore.terminal.LinuxFilePage
 import io.github.bytejuno.thetacore.terminal.LinuxMountsActive
 import io.github.bytejuno.thetacore.terminal.LinuxPackage
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaActionGroup
 import io.github.bytejuno.thetacore.ui.theme.ThetaConfirmDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
@@ -113,7 +113,7 @@ internal fun LinuxFileBrowser(manager: LinuxEnvironmentManager, state: LinuxEnvi
         Column(Modifier.fillMaxWidth().padding(LocalThetaThemeTokens.current.pageInset),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(strings.get(R.string.linux_files_hint), style = MaterialTheme.typography.bodySmall)
-            FlowRow {
+            ThetaActionGroup {
                 if (path.isNotEmpty()) ThetaTextButton(onClick = { path = path.dropLast(1) }) {
                     Text(strings.get(R.string.linux_up))
                 }

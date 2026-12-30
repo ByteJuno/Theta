@@ -1,6 +1,7 @@
 package io.github.bytejuno.thetacore.chat
 
 import io.github.bytejuno.thetacore.ui.theme.Corner
+import io.github.bytejuno.thetacore.ui.theme.ThetaActionGroup
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
@@ -334,8 +335,7 @@ internal fun ToolCard(
                     Text(strings.get(R.string.chat_root_long_term_hint), style = MaterialTheme.typography.bodySmall)
                 }
                 io.github.bytejuno.thetacore.ui.theme.ThetaDivider(color = colors.error.copy(alpha = 0.18f))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically) {
+                ThetaActionGroup {
                     ThetaPrimaryButton(onClick = { actions.decide(record.callId, approval.id, Decision.ALLOW_ONCE) }) {
                         Text(strings.get(R.string.chat_allow))
                     }
@@ -355,8 +355,7 @@ internal fun ToolCard(
             }
             if (recovery != null && record != null && !record.input.unattended) {
                 Text(strings.get(R.string.chat_recovery_warning))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically) {
+                ThetaActionGroup {
                     ThetaTextButton(onClick = { actions.resolve(record.callId, recovery.id, RecoveryResolution.VERIFIED_CLEAR) }) {
                         Text(strings.get(R.string.chat_verified_clear))
                     }

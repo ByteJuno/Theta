@@ -118,9 +118,13 @@ internal fun ResearchDetail(
                 SelectionContainer { Text(part, style = MaterialTheme.typography.bodyMedium) }
             }
             item {
-                ThetaTextButton(onClick = workspace) { Text(strings.get(R.string.research_workspace, note.slug)) }
-                ThetaTextButton(onClick = remove) {
-                    Text(strings.get(R.string.research_delete), color = MaterialTheme.colorScheme.error)
+                ThetaActionGroup {
+                    ThetaTextButton(onClick = workspace) {
+                        ThetaActionLabel(strings.get(R.string.research_workspace, note.slug), R.drawable.ic_settings_workspace)
+                    }
+                    ThetaTextButton(onClick = remove, contentColor = MaterialTheme.colorScheme.error) {
+                        ThetaActionLabel(strings.get(R.string.research_delete), R.drawable.ic_chat_delete)
+                    }
                 }
             }
         }

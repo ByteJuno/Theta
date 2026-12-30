@@ -36,10 +36,7 @@ internal fun ProjectGuidePicker(directory: String, draft: String, dismiss: () ->
     }
     Column(Modifier.fillMaxWidth().navigationBarsPadding(),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(strings.get(R.string.project_guide_import), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-            ThetaTextButton(onClick = dismiss) { Text(strings.get(R.string.cancel)) }
-        }
+        ThetaSheetHeader(strings.get(R.string.project_guide_import), dismiss, back = true)
         val loaded = guides
         when {
             failed || loaded?.isEmpty() == true -> {

@@ -291,7 +291,7 @@ private fun AssistantFeedback(controls: QuickEntryControls) {
     val strings = uiStrings()
     controls.message?.let { Text(strings.get(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     controls.retry?.let { retry ->
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ThetaActionGroup {
             ThetaTextButton(onClick = retry) { Text(strings.get(R.string.quick_share_retry)) }
             ThetaTextButton(onClick = controls.close) { Text(strings.get(R.string.quick_share_dismiss)) }
         }
