@@ -11,6 +11,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import io.github.bytejuno.thetacore.overlay.ControlNotice
@@ -53,8 +54,9 @@ internal class AndroidChatTaskPresence(
     )
     private val gate = Mutex()
     private val runningTasks = linkedMapOf<String, RunningTask>()
-    private val liveWaiting = linkedMapOf<String, ChatTaskProgress>()
-    private var finishedWaiting: Pair<String, ChatTaskProgress>? = null
+    private data class WaitingTask(val id: String, val progress: ChatTaskProgress, val meta: ChatTaskRunMeta?)
+    private val liveWaiting = linkedMapOf<String, WaitingTask>()
+    private var finishedWaiting: WaitingTask? = null
     private var executionId: String? = null
     private var progress: ChatTaskProgress? = null
     private var activeMeta: ChatTaskRunMeta? = null
@@ -117,67 +119,49 @@ internal class AndroidChatTaskPresence(
     override suspend fun update(executionId: String, progress: ChatTaskProgress, meta: ChatTaskRunMeta?) = withContext(Dispatchers.Main.immediate) { gate.withLock {
         val isWaiting = progress == ChatTaskProgress.Approval || progress == ChatTaskProgress.Recovery
         if (isWaiting) {
-            val wasRunning = runningTasks.remove(executionId) != null
-            val previousWaiting = liveWaiting[executionId]
-            if (!wasRunning && previousWaiting == progress) return@withLock
-            liveWaiting[executionId] = progress
+            val previous = runningTasks.remove(executionId)
+            val waiting = WaitingTask(executionId, progress, meta ?: previous?.meta ?: liveWaiting[executionId]?.meta)
+            if (previous == null && liveWaiting[executionId] == waiting) return@withLock
+            liveWaiting[executionId] = waiting
         } else {
             val clearFinished = progress !is ChatTaskProgress.BackgroundWait && finishedWaiting != null
-            val hadWaiting = liveWaiting.remove(executionId) != null || clearFinished
+            val previousWaiting = liveWaiting.remove(executionId)
+            val hadWaiting = previousWaiting != null || clearFinished
             if (clearFinished) finishedWaiting = null
             val existing = runningTasks[executionId]
-            val mergedMeta = meta ?: existing?.meta
+            val mergedMeta = meta ?: existing?.meta ?: previousWaiting?.meta
             if (!hadWaiting && existing?.progress == progress && existing.meta == mergedMeta && service != null) {
                 return@withLock
             }
             runningTasks[executionId] = RunningTask(progress, existing?.startedAtEpochMs ?: System.currentTimeMillis(), mergedMeta)
         }
-        channels()
         try {
+            channels()
             reconcilePresence(preferredExecutionId = executionId.takeUnless { isWaiting })
         } catch (error: Exception) {
             if (!isWaiting) runningTasks.remove(executionId)
-            if (runningTasks.isEmpty()) {
-                this@AndroidChatTaskPresence.executionId = null
-                this@AndroidChatTaskPresence.progress = null
-                activeMeta = null
-                lastNotificationSignature = null
-                startedAtEpochMs = 0L
-                ready?.cancel()
-                ready = null
-                stopService()
-            }
+            recoverPresentation()
             if (error is CancellationException) throw error
             throw ChatTaskPresenceException(error)
         }
     } }
 
     override suspend fun finish(executionId: String, waiting: ChatTaskProgress?) = withContext(Dispatchers.Main.immediate) { gate.withLock {
-        val removedRunning = runningTasks.remove(executionId) != null
-        val removedWaiting = liveWaiting.remove(executionId) != null
-        val hadFinished = finishedWaiting != null
-        if (waiting != null) finishedWaiting = executionId to waiting
-        else if (finishedWaiting?.first == executionId || (!removedRunning && !removedWaiting && this@AndroidChatTaskPresence.executionId == executionId)) {
-            finishedWaiting = null
-        }
-        if (!removedRunning && !removedWaiting && !hadFinished && waiting == null && this@AndroidChatTaskPresence.executionId != executionId) return@withLock
-        channels()
-        runCatching { reconcilePresence(preferredExecutionId = null) }
-            .onFailure {
-                if (runningTasks.isEmpty()) {
-                    this@AndroidChatTaskPresence.executionId = null
-                    this@AndroidChatTaskPresence.progress = null
-                    startedAtEpochMs = 0L
-                    ready?.cancel()
-                    ready = null
-                    stopService()
-                }
-            }
+        val running = runningTasks.remove(executionId)
+        val pending = liveWaiting.remove(executionId)
+        val finished = finishedWaiting?.takeIf { it.id == executionId }
+        if (waiting != null) finishedWaiting = WaitingTask(executionId, waiting, running?.meta ?: pending?.meta ?: finished?.meta)
+        else if (finished != null) finishedWaiting = null
+        else if (running == null && pending == null && this@AndroidChatTaskPresence.executionId != executionId) return@withLock
+        runCatching { channels(); reconcilePresence(preferredExecutionId = null) }
+            .onFailure { recoverPresentation() }
     } }
 
+    private fun waitingTask() = liveWaiting.values.lastOrNull() ?: finishedWaiting
+
     private suspend fun reconcilePresence(preferredExecutionId: String?) {
-        val waitingEntry = liveWaiting.entries.lastOrNull()?.let { it.key to it.value } ?: finishedWaiting
-        if (waitingEntry != null) attention(waitingEntry.second)
+        val waitingEntry = waitingTask()
+        if (waitingEntry != null) attention(waitingEntry)
         else notifications.cancel(WAITING_NOTIFICATION)
 
         // A monitor keeps the slot alive after execution, never steals it from a real run.
@@ -186,15 +170,8 @@ internal class AndroidChatTaskPresence(
         }
 
         if (activeId == null) {
-            this.executionId = null
-            this.progress = null
-            this.activeMeta = null
-            this.lastNotificationSignature = null
-            this.startedAtEpochMs = 0L
-            ready?.cancel()
-            ready = null
-            stopService()
-            output(waitingEntry?.let { it.second.outputTask(it.first) })
+            clearActive()
+            output(waitingEntry?.let { it.progress.outputTask(it.id) })
             return
         }
         val activeTask = runningTasks.getValue(activeId)
@@ -209,6 +186,35 @@ internal class AndroidChatTaskPresence(
             withTimeout(5_000) { acknowledgement.await() }
         }
         output(activeTask.progress.outputTask(activeId))
+    }
+
+    // Restore only the presentation of an existing owner; never admit or restart a run here.
+    private fun recoverPresentation() {
+        val id = selectPresenceId(runningTasks, control?.executionId, null, executionId) {
+            it.progress is ChatTaskProgress.BackgroundWait
+        }
+        if (id == null) {
+            clearActive()
+            runCatching { output(waitingTask()?.let { it.progress.outputTask(it.id) }) }
+            return
+        }
+        val task = runningTasks.getValue(id)
+        selectTask(id, task)
+        lastNotificationSignature = null
+        service?.let { runCatching { showActive(it, id, task.progress) }.onFailure { releasePromotion() } }
+        runCatching { output(task.progress.outputTask(id)) }
+    }
+
+    private fun clearActive() {
+        executionId = null
+        progress = null
+        activeMeta = null
+        lastNotificationSignature = null
+        fallbackToken = null
+        startedAtEpochMs = 0L
+        ready?.cancel()
+        ready = null
+        stopService()
     }
 
     private fun selectTask(activeId: String, activeTask: RunningTask) {
@@ -267,23 +273,25 @@ internal class AndroidChatTaskPresence(
     }
 
     private fun contentIntent(sessionId: String? = null): PendingIntent {
-        val code = sessionId?.let { 83 + (it.hashCode() and 0x0FFF) } ?: 83
+        // Extras are not part of PendingIntent identity; even distinct sessions can share a hash.
+        val intent = floatingTaskIntent(context, sessionId)
+        if (!sessionId.isNullOrBlank()) intent.data = Uri.fromParts("theta-chat-task", sessionId, null)
         return PendingIntent.getActivity(
             context,
-            code,
-            floatingTaskIntent(context, sessionId),
+            83,
+            intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             primaryDisplayOptions(),
         )
     }
 
-    private fun base(channel: String, text: String) = Notification.Builder(context, channel)
+    private fun base(channel: String, text: String, sessionId: String?) = Notification.Builder(context, channel)
         .setSmallIcon(R.drawable.ic_theta_waiting)
         .setColor(io.github.bytejuno.thetacore.overlay.resolveOverlayThemePalette(context).primary)
         .setContentTitle(context.getString(R.string.app_name))
         .setContentText(text)
         .setStyle(Notification.BigTextStyle().bigText(text))
-        .setContentIntent(contentIntent())
+        .setContentIntent(contentIntent(sessionId))
         .setVisibility(Notification.VISIBILITY_PRIVATE)
         .setOnlyAlertOnce(true)
 
@@ -446,11 +454,11 @@ internal class AndroidChatTaskPresence(
         }
     }
 
-    private fun attention(progress: ChatTaskProgress) {
+    private fun attention(task: WaitingTask) {
         if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
-        val text = context.getString(if (progress == ChatTaskProgress.Approval)
+        val text = context.getString(if (task.progress == ChatTaskProgress.Approval)
             R.string.chat_task_approval else R.string.chat_task_recovery)
-        notifications.notify(WAITING_NOTIFICATION, base(WAITING_CHANNEL, text).setAutoCancel(true).build())
+        notifications.notify(WAITING_NOTIFICATION, base(WAITING_CHANNEL, text, task.meta?.sessionId).setAutoCancel(true).build())
     }
 }
 
