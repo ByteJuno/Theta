@@ -65,6 +65,16 @@ class SubagentSettingsTest {
     }
     private fun text(label: String) = rule.onNodeWithText(label)
 
+    @Test fun forkReviewIsOptInAndResetClearsIt() = show { activity ->
+        assertFalse(SubagentPreferenceStore(activity).read().reviewFork)
+        text("共享历史前逐轮确认").performScrollTo().performClick()
+        saved { it.reviewFork }
+        assertTrue(SubagentPreferenceStore(activity).read().reviewFork)
+        text("恢复默认").performClick()
+        saved { !it.reviewFork }
+        assertFalse(SubagentPreferenceStore(activity).read().reviewFork)
+    }
+
     @Test fun modelChoiceResetsIncompatibleEffortAndPersistsWithoutChangingChat() = show { activity ->
         rule.chooseSetting("推理强度", "高")
         saved { it.reasoning == "high" }

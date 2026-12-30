@@ -278,6 +278,14 @@ internal fun ToolCard(
                             actions.input(record.callId, inputRequest.id, answer)
                         }
                     }
+                } else if (record.input.definition?.builtinToolKey == io.github.bytejuno.thetacore.subagent.BUILTIN_SUBAGENT_KEY) {
+                    val host = androidx.compose.ui.platform.LocalContext.current.applicationContext as? io.github.bytejuno.thetacore.ThetaApplication
+                    val review = host?.builtinSubagents?.forkReviews?.find(record.callId, record.input.sessionId, record.input.runId)
+                    key(inputRequest.id) {
+                        io.github.bytejuno.thetacore.subagent.ForkReviewCard(review) { answer ->
+                            actions.input(record.callId, inputRequest.id, answer)
+                        }
+                    }
                 } else ToolInputForm(inputRequest) { answer -> actions.input(call.binding.callId, inputRequest.id, answer) }
             }
             if (imageCall) {

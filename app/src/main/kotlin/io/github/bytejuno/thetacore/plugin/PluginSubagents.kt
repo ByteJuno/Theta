@@ -251,8 +251,16 @@ internal class HostSubagentRunTool(
         }
         // Freeze before admission. A queued task must never see later parent turns.
         val prefix = if (contexts.any { it.fork }) {
-            (bridge as HostSessionBridge).completedParentTurns(env.sessionId)
+            val runtime = requireNotNull(builtin)
+            val turns = (bridge as HostSessionBridge).completedParentTurns(env.sessionId)
+            if (turns.isEmpty() || !runtime.preferences.value.reviewFork) turns else {
+                val recipients = requests.indices.filter { contexts[it].fork }.associate { it + 1 to requests[it].prompt }
+                runtime.forkReviews.select(env, turns, recipients) ?: return ToolResult(
+                    text = "History sharing not confirmed. No task started. Do not retry automatically.",
+                    isError = true, effect = ToolEffect.NONE)
+            }
         } else emptyList()
+        currentCoroutineContext().ensureActive()
         if (args["background"]?.jsonPrimitive?.booleanOrNull == true) {
             require(!env.unattended && bridge is HostSessionBridge && builtin != null) { "Background delegation requires a live chat" }
             val parentRun = env.runId
