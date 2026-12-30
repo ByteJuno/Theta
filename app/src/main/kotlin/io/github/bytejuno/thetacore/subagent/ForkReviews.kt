@@ -20,6 +20,13 @@ internal class ForkReview(
     }
     private val token = UUID.randomUUID().toString()
 
+    // Count the visible sanitized text once, not the original transcript or provider tokens.
+    private val characterCounts = turns.map { (question, reply) ->
+        question.codePointCount(0, question.length) + reply.codePointCount(0, reply.length)
+    }
+
+    fun selectedCharacters(selected: Set<Int>): Int = selected.sumOf { characterCounts[it] }
+
     fun confirm(selected: Set<Int>): JsonObject {
         require(selected.all { it in turns.indices })
         return buildJsonObject {
