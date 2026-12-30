@@ -6,5 +6,7 @@
     <string name="lesson_label">專案經驗（最多 %1$d 字）</string>
     <string name="lesson_invalid">請檢查重複內容、隱藏字元或長度。專案指令合計最多 4000 字。</string>
     <string name="lesson_confirm">追加到專案指令</string>
+    <string name="lesson_review_latest">依「%1$s」的最新指令重新核對草稿</string>
+    <string name="lesson_wait_for_update">未儲存，草稿仍在這裡。請等待專案設定更新後再核對。</string>
     <string name="lesson_full">剩餘空間不足以追加經驗，請先在專案設定中精簡指令。</string>
 </resources>

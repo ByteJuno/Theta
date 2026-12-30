@@ -6,5 +6,7 @@
     <string name="lesson_label">Project lesson (up to %1$d characters)</string>
     <string name="lesson_invalid">Check for duplicates, hidden characters or excess length. Project instructions allow 4000 characters in total.</string>
     <string name="lesson_confirm">Append to project instructions</string>
+    <string name="lesson_review_latest">Recheck draft against the latest instructions for “%1$s”</string>
+    <string name="lesson_wait_for_update">Not saved. Your draft is still here. Wait for updated project settings before checking again.</string>
     <string name="lesson_full">No room for another lesson. Shorten the instructions in project settings first.</string>
 </resources>

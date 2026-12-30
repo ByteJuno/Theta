@@ -20,21 +20,26 @@ import kotlinx.coroutines.launch
 internal fun ProjectLessonSheet(session: String, group: SessionGroup, source: String, save: SaveLesson, close: () -> Unit) {
     val strings = uiStrings()
     val scope = rememberCoroutineScope()
-    val original = remember(session, group.id) { group }
+    val openedSession = remember { session }
+    var target by remember { mutableStateOf(group) }
+    // The message menu normally dismisses the sheet on a session or project switch.
+    if (openedSession != session || !target.sameLessonProject(group)) return
     // Never silently truncate long replies or persist unreviewed text in saved instance state.
-    val capacity = remember(original) { original.lessonCapacity() }
-    val long = remember(source, capacity) { source.length > LESSON_LIMIT * 2 || lessonLength(source) > capacity }
-    var note by remember(session, original, source) { mutableStateOf(if (long) String() else source) }
+    val capacity = remember(target) { target.lessonCapacity() }
+    // Excerpt mode is an opening decision: more space must not repopulate an edited draft.
+    val long = remember(source) { source.length > LESSON_LIMIT * 2 || lessonLength(source) > capacity }
+    var note by remember(source) { mutableStateOf(if (long) String() else source) }
     var saving by remember { mutableStateOf(false) }
     var conflict by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
-    val stale = conflict || (!saving && original != group)
-    val valid = remember(original, note) { original.withLesson(note) != null }
+    val canReview = !saving && target != group
+    val stale = conflict || canReview
+    val valid = remember(target, note) { target.withLesson(note) != null }
     ThetaBottomSheet(onDismissRequest = { if (!saving) close() }, skipPartiallyExpanded = true) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(strings.get(R.string.lesson_target, original.name), style = MaterialTheme.typography.titleLarge)
+                Text(strings.get(R.string.lesson_target, target.name), style = MaterialTheme.typography.titleLarge)
                 Text(strings.get(R.string.lesson_scope), style = MaterialTheme.typography.bodyMedium)
                 if (capacity == 0) {
                     Text(strings.get(R.string.lesson_full), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -45,28 +50,40 @@ internal fun ProjectLessonSheet(session: String, group: SessionGroup, source: St
                             style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                if (capacity > 0) {
+                if (capacity > 0 || note.isNotEmpty()) {
                     ThetaTextField(note, { if (it.length <= LESSON_LIMIT * 2) { note = it; failed = false } },
-                        Modifier.fillMaxWidth(), enabled = !saving, minLines = 3, maxLines = 7,
+                        Modifier.fillMaxWidth(), enabled = !saving, readOnly = capacity == 0, minLines = 3, maxLines = 7,
                         label = { Text(strings.get(R.string.lesson_label, capacity)) })
                     Text(strings.get(R.string.project_count, lessonLength(note), capacity),
                         Modifier.align(androidx.compose.ui.Alignment.End), style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (stale || failed || (!valid && note.isNotBlank())) Text(strings.get(when {
-                    stale -> R.string.project_conflict
+                if (stale || failed || (capacity > 0 && !valid && note.isNotBlank())) Text(strings.get(when {
+                    canReview -> R.string.project_conflict
+                    conflict -> R.string.lesson_wait_for_update
                     failed -> R.string.project_failed
                     else -> R.string.lesson_invalid
                 }), color = MaterialTheme.colorScheme.error)
+                if (canReview) {
+                    ThetaTextButton(onClick = {
+                        if (!saving && target != group) {
+                            target = group
+                            conflict = false
+                            failed = false
+                        }
+                    }) { Text(strings.get(R.string.lesson_review_latest, group.name)) }
+                }
             }
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ThetaTextButton(onClick = close, enabled = !saving) { Text(strings.get(R.string.cancel)) }
                 ThetaPrimaryButton(modifier = Modifier.weight(1f), enabled = valid && !saving && !stale, onClick = {
-                    if (saving || stale || !valid) return@ThetaPrimaryButton
+                    if (saving || conflict || target != group || !valid) return@ThetaPrimaryButton
+                    val expected = target
+                    val draft = note
                     saving = true
                     scope.launch {
                         try {
-                            if (save(session, original, note)) close() else conflict = true
+                            if (save(session, expected, draft)) close() else conflict = true
                         } catch (cancel: CancellationException) { throw cancel }
                         catch (_: Exception) { failed = true }
                         finally { saving = false }
