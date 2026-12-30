@@ -2,10 +2,13 @@ package io.github.bytejuno.thetacore.chat
 
 import android.app.Application
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -113,9 +116,19 @@ class TabletSidebarTest {
     @Test @Config(qualifiers = "en-w1100dp-h700dp-mdpi")
     fun inspectorAndSessionsCanStayOpenTogether() = exerciseInspector(UiStyle.MATERIAL3, both = true)
 
-    private fun exerciseInspector(style: UiStyle, both: Boolean) = withActivity(style) { activity, view ->
+    @Test @Config(qualifiers = "en-w1100dp-h850dp-mdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun largeTextKeepsAllThreeHeadersAligned() = exerciseInspector(UiStyle.HYPER, both = true, fontScale = 1.6f)
+
+    private fun exerciseInspector(style: UiStyle, both: Boolean, fontScale: Float? = null) = withActivity(style) { activity, view ->
         var current by mutableStateOf(sampleSnapshot())
-        view.setContent { ThetaTheme { DefaultChatSurface(current, actions()) } }
+        view.setContent {
+            val density = LocalDensity.current
+            val scaled = if (fontScale != null) Density(density.density, fontScale) else density
+            CompositionLocalProvider(LocalDensity provides scaled) {
+                ThetaTheme { DefaultChatSurface(current, actions()) }
+            }
+        }
         val details = activity.getString(R.string.inspector_title)
         val collapse = activity.getString(R.string.chat_collapse_drawer)
         val menu = activity.getString(R.string.chat_open_drawer)

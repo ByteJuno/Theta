@@ -8,7 +8,13 @@ import androidx.compose.ui.focus.onFocusChanged
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.uiStrings
 
 // Use the space remaining after IME/insets, not orientation: split windows need this too.
 internal fun compactChatWindow(availableHeightDp: Float, fontScale: Float): Boolean =
@@ -18,13 +24,21 @@ internal fun compactChatWindow(availableHeightDp: Float, fontScale: Float): Bool
 @Composable
 internal fun Modifier.chatHeaderRow(): Modifier {
     val type = MaterialTheme.typography
-    val contentHeight = with(LocalDensity.current) {
-        val inspector = type.titleMedium.lineHeight.toDp() + type.bodySmall.lineHeight.toDp()
-        val model = type.titleSmall.lineHeight.toDp() + type.labelSmall.lineHeight.toDp()
-        // The Material model pill has 6 dp padding on each side and a 1 dp line gap.
-        maxOf(inspector, model + 6.dp * 2 + 1.dp)
+    val measurer = rememberTextMeasurer()
+    val sample = uiStrings().get(R.string.app_name)
+    val density = LocalDensity.current
+    // Font metrics can exceed the nominal lineHeight. Use the same two-line budget in every
+    // pane, rounding each line and padding separately just as Row and Column do.
+    val height = remember(type, density, measurer, sample) {
+        with(density) {
+            fun line(style: TextStyle) = measurer.measure(sample, style, maxLines = 1).size.height
+            val inspector = line(type.titleMedium) + line(type.bodySmall)
+            val model = line(type.titleSmall.copy(fontWeight = FontWeight.SemiBold)) + 1.dp.roundToPx() +
+                maxOf(12.dp.roundToPx(), line(type.labelSmall.copy(fontSize = 11.sp))) + 2 * 6.dp.roundToPx()
+            maxOf(60.dp, maxOf(inspector, model).toDp() + 2.dp)
+        }
     }
-    return fillMaxWidth().heightIn(min = maxOf(60.dp, contentHeight + 2.dp))
+    return fillMaxWidth().heightIn(min = height)
 }
 
 @Composable
