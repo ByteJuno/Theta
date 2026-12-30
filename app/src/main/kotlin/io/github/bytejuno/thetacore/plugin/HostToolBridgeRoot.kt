@@ -45,6 +45,7 @@ internal class HostToolBridgeRoot(
         subagentTool: Tool? = null,
         agentHooks: HostAgentHookRegistry? = null,
         totalTimeoutMillis: () -> Long? = { DEFAULT_TOOL_TOTAL_TIMEOUT_MILLIS },
+        activeSkillPackages: (suspend () -> Set<SelectedPluginData>)? = null,
         openStore: () -> InvocationStore,
     ): HostToolExecutionService = withContext(Dispatchers.IO) {
         mutex.withLock {
@@ -98,6 +99,9 @@ internal class HostToolBridgeRoot(
                 val runSkills = skillReader?.let(::RunSkillReader)
                 runSkills?.let { catalog.registerHost("host/skill_read", "1", io.github.bytejuno.thetacore.plugin.tools.HostSkillReadTool(it::read)) }
                 if (runSkills != null) {
+                    if (activeSkillPackages != null) {
+                        catalog.registerHost(INSTALLED_SKILLS, "1", InstalledSkillSearch(runSkills, activeSkillPackages))
+                    }
                     catalog.registerHost(SKILL_CATALOG, "1", GitHubSkillCatalogTool(curated = true))
                     catalog.registerHost(SKILL_INSPECT, "1", GitHubSkillCatalogTool(curated = false))
                 }

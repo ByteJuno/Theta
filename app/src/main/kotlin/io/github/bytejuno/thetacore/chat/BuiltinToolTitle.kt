@@ -85,6 +85,7 @@ internal fun builtinTitleForKey(key: String): Int? = when (key) {
     "host/blob_read" -> R.string.chat_builtin_blob_read
     io.github.bytejuno.thetacore.agent.execution.CATALOG_SEARCH_TOOL_KEY -> R.string.chat_builtin_tool_search
     io.github.bytejuno.thetacore.agent.execution.CATALOG_CALL_TOOL_KEY -> R.string.chat_builtin_tool_call
+    io.github.bytejuno.thetacore.plugin.INSTALLED_SKILLS -> R.string.skill_discovery_installed
     io.github.bytejuno.thetacore.plugin.SKILL_CATALOG -> R.string.skill_discovery_catalog
     io.github.bytejuno.thetacore.plugin.SKILL_INSPECT -> R.string.skill_discovery_inspect
     "host/skill_read" -> R.string.chat_builtin_skill_read

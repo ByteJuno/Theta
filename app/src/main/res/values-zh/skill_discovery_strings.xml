@@ -7,4 +7,5 @@
     <string name="skill_discovery_show_document">查看 %1$s</string>
     <string name="skill_discovery_hide_document">收起 %1$s</string>
     <string name="skill_discovery_main_document">SKILL.md</string>
+    <string name="skill_discovery_installed">查找已启用的技能</string>
 </resources>
