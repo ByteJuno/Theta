@@ -44,6 +44,7 @@ internal fun builtinTitleForKey(key: String): Int? = when (key) {
     "host/web_search" -> R.string.chat_builtin_web_search
     "host/web_fetch" -> R.string.chat_builtin_web_fetch
     "host/root_shell" -> R.string.chat_builtin_root_shell
+    io.github.bytejuno.thetacore.memory.MEMORY_FORGET_KEY -> R.string.focus_forget_related
     STORY_GET -> R.string.story_memory_get
     STORY_WRITE -> R.string.story_memory_write
     "host/memory_search" -> R.string.chat_builtin_memory_search

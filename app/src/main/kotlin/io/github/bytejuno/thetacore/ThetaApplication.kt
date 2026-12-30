@@ -93,6 +93,7 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
     internal val sessionBridge by lazy { io.github.bytejuno.thetacore.plugin.createSdkSessionBridge(this) }
     internal val capabilityBridges by lazy { io.github.bytejuno.thetacore.plugin.HostCapabilityBridges.create(this) }
 
+    internal val forgetReviews = io.github.bytejuno.thetacore.memory.ForgetReviews()
     internal val memoryNotices = io.github.bytejuno.thetacore.memory.MemoryNotices()
     internal val briefings by lazy { io.github.bytejuno.thetacore.memory.BriefStore(noBackupFilesDir) }
     internal val learningProposalStore by lazy {

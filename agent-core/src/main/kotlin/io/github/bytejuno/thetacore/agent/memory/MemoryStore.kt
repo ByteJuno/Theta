@@ -170,7 +170,9 @@ class MemoryStore(private val database: AgentDatabase, private val clock: () -> 
         MemoryForgetPlan(keyword, includePreferences, entries, blocks)
     }
 
-    fun forget(plan: MemoryForgetPlan, briefTexts: Collection<String> = emptyList()): Boolean = database.access {
+    fun forget(plan: MemoryForgetPlan, briefTexts: Collection<String> = emptyList(),
+        requireEnabled: Boolean = false): Boolean = database.access {
+        if (requireEnabled && !enabled()) return@access false
         if (previewForget(plan.query, plan.includePreferences) != plan) return@access false
         val texts = sequenceOf(plan.query) + plan.entries.asSequence().map { it.content } +
             plan.blocks.asSequence().flatMap { it.lines.asSequence() } + briefTexts.asSequence()

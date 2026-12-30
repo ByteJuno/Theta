@@ -262,7 +262,15 @@ internal fun ToolCard(
                 }
             }
             if (record?.state == Status.RUNNING && inputRequest != null) {
-                ToolInputForm(inputRequest) { answer -> actions.input(call.binding.callId, inputRequest.id, answer) }
+                if (record.input.definition?.builtinToolKey == io.github.bytejuno.thetacore.memory.MEMORY_FORGET_KEY) {
+                    val host = androidx.compose.ui.platform.LocalContext.current.applicationContext as? io.github.bytejuno.thetacore.ThetaApplication
+                    val review = host?.forgetReviews?.find(record.callId, record.input.sessionId, record.input.runId)
+                    key(inputRequest.id) {
+                        io.github.bytejuno.thetacore.memory.ForgetReviewCard(review) { answer ->
+                            actions.input(record.callId, inputRequest.id, answer)
+                        }
+                    }
+                } else ToolInputForm(inputRequest) { answer -> actions.input(call.binding.callId, inputRequest.id, answer) }
             }
             if (imageCall) {
                 if (record.result?.text != IMAGE_COMPLETE) imageResultLabel(record)?.let { Text(strings.get(it)) }

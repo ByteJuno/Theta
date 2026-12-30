@@ -69,4 +69,6 @@
     <string name="focus_forget_changed">符合的記錄已有變更，請重新預覽後再刪除。</string>
     <string name="focus_forget_partial">關聯記憶已刪除，但本機簡報未能更新。請重新預覽並移除剩餘記錄。</string>
     <string name="focus_forgot_related">已遺忘關聯記錄</string>
+    <string name="focus_chat_review">請在本機核對符合的記錄。只有你能確認刪除。</string>
+    <string name="focus_chat_remove">確認遺忘這些記錄</string>
 </resources>

@@ -203,7 +203,9 @@ internal class HostSessionBridge(
                     // Appending the next user turn goes through the same structural validator as every run.
                     // It rejects a history that ended with an unresolved tool call.
                 }
-                val definitions = service.catalog.freezeSubset(runId, spec.allowedToolKeys).values.toList()
+                val keys = spec.allowedToolKeys ?: service.catalog.registeredDefinitions().mapTo(linkedSetOf()) { it.toolKey }
+                val definitions = service.catalog.freezeSubset(runId,
+                    keys - io.github.bytejuno.thetacore.memory.MEMORY_FORGET_KEY).values.toList()
                 if (readonly) check(definitions.all {
                     it.source == io.github.bytejuno.thetacore.agent.ledger.Source.FIRST_PARTY &&
                         it.builtinToolKey == it.toolKey && isReadOnlyChildKey(it.toolKey)

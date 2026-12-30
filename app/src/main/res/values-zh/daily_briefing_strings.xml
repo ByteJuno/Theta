@@ -69,4 +69,6 @@
     <string name="focus_forget_changed">匹配记录已有变化，请重新预览后再删除。</string>
     <string name="focus_forget_partial">关联记忆已删除，但本地简报未能更新。请重新预览并移除剩余记录。</string>
     <string name="focus_forgot_related">已遗忘关联记录</string>
+    <string name="focus_chat_review">请在本机核对匹配记录。只有你能确认删除。</string>
+    <string name="focus_chat_remove">确认遗忘这些记录</string>
 </resources>
