@@ -81,11 +81,11 @@ internal fun ReferenceSuggestions(draft: ChatDraftSnapshot, source: ReferenceLoo
 @Composable
 private fun ReferencePreview(choice: ReferenceChoice, dismiss: () -> Unit, confirm: (String) -> Unit) {
     val strings = uiStrings()
-    var value by remember(choice) { mutableStateOf<String?>(null) }
+    var preview by remember(choice) { mutableStateOf<ReferenceExcerpt?>(null) }
     var failed by remember(choice) { mutableStateOf(false) }
     LaunchedEffect(choice) {
         try {
-            value = withContext(Dispatchers.IO) { choice.load().also { require(it.isNotBlank()) } }
+            preview = withContext(Dispatchers.IO) { choice.preview().also { require(it.text.isNotBlank()) } }
         } catch (cancel: CancellationException) { throw cancel }
         catch (_: Exception) { failed = true }
     }
@@ -93,12 +93,18 @@ private fun ReferencePreview(choice: ReferenceChoice, dismiss: () -> Unit, confi
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(choice.label, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(strings.get(R.string.ref_preview), style = MaterialTheme.typography.bodySmall)
-            if (value == null) Text(strings.get(if (failed) R.string.ref_failed else R.string.ref_loading))
-            else ThetaTextField(value = value.orEmpty(), onValueChange = { if (it.length <= 64_000) value = it },
-                modifier = Modifier.fillMaxWidth().weight(1f, fill = false), minLines = 3, maxLines = 10)
+            val info = preview
+            if (info == null) Text(strings.get(if (failed) R.string.ref_failed else R.string.ref_loading))
+            else {
+                if (info.earlier) Text(strings.get(R.string.ref_earlier), style = MaterialTheme.typography.bodySmall)
+                if (info.clipped || info.uncheckedTail) Text(strings.get(if (info.clipped) R.string.ref_clipped
+                    else R.string.ref_limit_reached), style = MaterialTheme.typography.bodySmall)
+                ThetaTextField(value = info.text, onValueChange = { if (it.length <= 64_000) preview = info.copy(text = it) },
+                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false), minLines = 3, maxLines = 10)
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 ThetaTextButton(onClick = dismiss) { Text(strings.get(R.string.ref_cancel)) }
-                ThetaTonalButton(enabled = !value.isNullOrBlank(), onClick = { confirm(value.orEmpty()) }) {
+                ThetaTonalButton(enabled = !info?.text.isNullOrBlank(), onClick = { confirm(preview?.text.orEmpty()) }) {
                     Text(strings.get(R.string.ref_attach))
                 }
             }

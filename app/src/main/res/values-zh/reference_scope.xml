@@ -1,0 +1,5 @@
+<resources>
+    <string name="ref_earlier">本次摘录未包含更早的会话记录。</string>
+    <string name="ref_clipped">本次摘录中有长消息被截短。</string>
+    <string name="ref_limit_reached">有消息达到摘录上限，未读取后续文本段。</string>
+</resources>

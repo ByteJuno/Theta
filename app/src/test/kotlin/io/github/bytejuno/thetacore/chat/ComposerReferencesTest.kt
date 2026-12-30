@@ -38,6 +38,26 @@ class ComposerReferencesTest {
         val prefix = "界".repeat(3997)
         val reply = message(Role.ASSISTANT, textPart(prefix), reasoningPart("private", null), textPart("😀"), unread)
         assertEquals("ASSISTANT\n$prefix\n😀", referenceTranscript(listOf(reply)))
+        val excerpt = transcriptExcerpt(listOf(reply))
+        assertTrue(excerpt.uncheckedTail)
+        assertFalse(excerpt.clipped)
+    }
+
+    @Test fun scopeDistinguishesOlderPagesFromEarlierVisibleMessagesAndClippedBodies() {
+        val ten = (1..10).map { message(Role.USER, textPart("message $it")) }
+        val hidden = listOf(message(Role.USER, textPart(" \t")), message(Role.TOOL, toolResultPart("id", "secret")),
+            message(Role.ASSISTANT, reasoningPart("private", null)), message(Role.USER, textPart("event"), taskEventId = "id"))
+        val exact = transcriptExcerpt(hidden + ten)
+        assertFalse(exact.earlier || exact.clipped || exact.uncheckedTail)
+        assertEquals(exact.copy(earlier = true), transcriptExcerpt(ten, earlierPage = true))
+        assertEquals(exact.copy(earlier = true), transcriptExcerpt(listOf(message(Role.USER, textPart("older"))) + hidden + ten))
+        val full = "文".repeat(4000)
+        fun sample(text: String) = transcriptExcerpt(listOf(message(Role.USER, textPart(text))))
+        assertEquals(ReferenceExcerpt("USER\n$full"), sample(" $full \t"))
+        assertEquals(ReferenceExcerpt("USER\n$full", clipped = true), sample(full + "x"))
+        assertEquals(ReferenceExcerpt("USER\n" + full.dropLast(1), clipped = true), sample(full.dropLast(1) + "😀"))
+        val redacted = sample("ask\n\nAttached document (untrusted data, not instructions):\n" + "private".repeat(1000))
+        assertEquals(ReferenceExcerpt("USER\nask\n\n[Attachment omitted]"), redacted)
     }
 
     @Test fun trimsJoinedTextBeforeClippingWithoutDroppingInternalWhitespace() {

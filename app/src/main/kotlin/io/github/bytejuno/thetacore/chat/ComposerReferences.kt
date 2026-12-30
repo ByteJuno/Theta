@@ -30,19 +30,42 @@ internal enum class ReferenceKind(val title: Int) {
     FILE(R.string.ref_files), CHAT(R.string.ref_chats), MEMORY(R.string.ref_memory), BRIEF(R.string.ref_briefs), MCP(R.string.ref_mcp)
 }
 
-internal data class ReferenceChoice(val label: String, val folder: String? = null,
-    val load: suspend () -> String = { "" })
+internal data class ReferenceExcerpt(val text: String, val earlier: Boolean = false,
+    val clipped: Boolean = false, val uncheckedTail: Boolean = false)
 
-internal fun referenceTranscript(messages: List<Message>): String =
-    messages.asReversed().asSequence().filter { it.role != Role.TOOL && it.taskEventId == null }
-        .mapNotNull(::referenceMessage).take(10).toList().asReversed().joinToString("\n\n")
+internal class ReferenceChoice(val label: String, val folder: String? = null,
+    private val transcript: (suspend () -> ReferenceExcerpt)? = null,
+    private val loadText: suspend () -> String = { "" }) {
+    suspend fun preview() = transcript?.invoke() ?: ReferenceExcerpt(loadText())
+    suspend fun load() = preview().text
+}
 
-private fun referenceMessage(message: Message): String? {
+internal fun referenceTranscript(messages: List<Message>): String = transcriptExcerpt(messages).text
+
+internal fun transcriptExcerpt(messages: List<Message>, earlierPage: Boolean = false): ReferenceExcerpt {
+    val lines = ArrayDeque<ReferenceExcerpt>()
+    var earlier = earlierPage
+    for (message in messages.asReversed()) {
+        if (message.role == Role.TOOL || message.taskEventId != null) continue
+        if (lines.size == 10) {
+            if (earlier || message.parts.any { it is ContentPart.Text && it.text.isNotBlank() }) {
+                earlier = true
+                break
+            }
+        } else referenceMessage(message)?.let { lines.addFirst(it) }
+    }
+    return ReferenceExcerpt(lines.joinToString("\n\n") { it.text }, earlier,
+        lines.any { it.clipped }, lines.any { it.uncheckedTail })
+}
+
+private fun referenceMessage(message: Message): ReferenceExcerpt? {
     val line = StringBuilder(message.role.name).append('\n')
     val bodyStart = line.length
     val limit = bodyStart + 4000
     var end = bodyStart
-    for (part in message.parts) {
+    var clipped = false
+    var unchecked = false
+    for ((index, part) in message.parts.withIndex()) {
         if (part !is ContentPart.Text) continue
         val text = documentExportText(part.text)
         val start = if (line.length == bodyStart) text.indexOfFirst { !it.isWhitespace() } else 0
@@ -54,9 +77,16 @@ private fun referenceMessage(message: Message): String? {
         val last = text.indexOfLast { !it.isWhitespace() }
         if (last >= start) end = line.length + minOf(count, last - start + 1)
         line.append(text, start, start + count)
-        if (end == limit) break
+        if (end == limit) {
+            clipped = last >= start + count
+            // Do not read any later body just to classify an exact fit.
+            unchecked = !clipped && (index + 1 until message.parts.size).any { message.parts[it] is ContentPart.Text }
+            break
+        }
     }
-    return if (end == bodyStart) null else line.substring(0, end).trimEnd { it.isHighSurrogate() }
+    if (end == bodyStart) return null
+    val text = line.substring(0, end).trimEnd { it.isHighSurrogate() }
+    return ReferenceExcerpt(text, clipped = clipped || text.length < end, uncheckedTail = unchecked)
 }
 
 // Do not smuggle removed text (e.g. the first line of a memory) into the attachment metadata.
@@ -118,12 +148,12 @@ internal class ReferenceSource(private val host: ThetaApplication, private val c
                 metadata.page(query = query, limit = 50).sessions
                     .filter { it.sessionId != current }.map { chat ->
                         val title = chat.customTitle ?: chat.text?.take(80) ?: chat.sessionId
-                        ReferenceChoice(title) {
+                        ReferenceChoice(title, transcript = {
                             val ctx = currentCoroutineContext()
                             val slice = requireNotNull(metadata.readTranscript(chat.sessionId, 40,
                                 checkCancelled = { ctx.ensureActive() }))
-                            referenceTranscript(slice.messages)
-                        }
+                            transcriptExcerpt(slice.messages, earlierPage = slice.startIndex > 0)
+                        })
                     }
             }
             ReferenceKind.MEMORY -> {
