@@ -40,20 +40,33 @@ internal class PluginDataCatalog(
 
     fun discard(stage: StagedPluginData) = store.discardData(stage)
 
-    fun install(stage: StagedPluginData, digest: String, acknowledged: Boolean): SelectedPluginData {
+    fun install(
+        stage: StagedPluginData,
+        digest: String,
+        acknowledged: Boolean,
+        review: GitHubSkillReview? = null,
+    ): SelectedPluginData {
         val id = stage.manifest.id
         // Always consume a rejected stage too; callers must not clean a stage while install owns it.
         val old = try {
             dataRequire(acknowledged && digest == stage.sha256, "Fresh digest-bound confirmation required")
             requireNoCodeOwnership(files, id)
             states.read(id).also { dataRequire(it?.pendingDelete != true, "Data deletion pending") }
-                .also { states.claim(id) }
+                .also { current ->
+                    if (review != null) {
+                        review.checkTarget(stage, current)
+                        // Re-validate the old archive as well as the selection just before publication.
+                        review.previous?.let { readEntries(it.selection) { false } }
+                    }
+                    states.claim(id)
+                }
         } catch (e: Exception) {
             withPluginCleanup(cleanup = { store.discardData(stage) }) { throw e }
         }
         val published = store.publishConfirmedData(stage, digest, acknowledged)
         val state = PluginDataState(published.manifest.versionCode, published.sha256, digest,
-            enabled = old?.takeIf { it.version > 0 }?.enabled ?: true)
+            enabled = old?.takeIf { it.version > 0 }?.enabled ?: true,
+            githubSkill = review?.choice)
         // Publication is not activation. A failed commit leaves old selection intact and a non-active orphan.
         save(id, state)
         // Keep the new selection and the previous one. Best effort: the next update retries.

@@ -13,6 +13,8 @@ internal data class PluginDataState(
     val confirmedSha256: String = "",
     val enabled: Boolean = false,
     val pendingDelete: Boolean = false,
+    // Written by the host alongside the confirmed digest, never taken from a ZIP manifest.
+    val githubSkill: GitHubSkillChoice? = null,
 )
 
 internal class PluginDataStateStore(filesDir: File) {
@@ -44,8 +46,18 @@ internal class PluginDataStateStore(filesDir: File) {
         try { file.inputStream().use { p.load(it) } } catch (e: IllegalArgumentException) {
             throw IOException("Invalid data selection for $id", e)
         }
-        dataRequire(p.stringPropertyNames() == setOf("schema", "version", "sha256", "confirmedSha256", "enabled", "pendingDelete"), "Invalid data selection fields")
-        dataRequire(p.getProperty("schema") == "1", "Invalid data selection schema")
+        val common = setOf("schema", "version", "sha256", "confirmedSha256", "enabled", "pendingDelete")
+        val skill = when (p.getProperty("schema")) {
+            "1" -> {
+                dataRequire(p.stringPropertyNames() == common, "Invalid data selection fields")
+                null
+            }
+            "2" -> {
+                dataRequire(p.stringPropertyNames() == common + setOf("repository", "commit", "path"), "Invalid skill selection fields")
+                GitHubSkillChoice(p.getProperty("repository"), p.getProperty("commit"), p.getProperty("path"))
+            }
+            else -> throw PluginPackageException("Invalid data selection schema")
+        }
         fun flag(key: String): Boolean = when (p.getProperty(key)) {
             "true" -> true
             "false" -> false
@@ -53,16 +65,21 @@ internal class PluginDataStateStore(filesDir: File) {
         }
         val version = p.getProperty("version").toLongOrNull()
             ?: throw PluginPackageException("Invalid selected version")
-        val state = PluginDataState(version, p.getProperty("sha256"), p.getProperty("confirmedSha256"), flag("enabled"), flag("pendingDelete"))
-        validate(state)
+        val state = PluginDataState(version, p.getProperty("sha256"), p.getProperty("confirmedSha256"), flag("enabled"), flag("pendingDelete"), skill)
+        validate(id, state)
         return state
     }
 
     fun write(id: String, state: PluginDataState) {
-        validate(state)
+        validate(id, state)
         claim(id)
         writePluginProperties(pluginPath(root, id), "selection.properties", Properties().apply {
-            setProperty("schema", "1")
+            setProperty("schema", if (state.githubSkill == null) "1" else "2")
+            state.githubSkill?.let {
+                setProperty("repository", it.repository)
+                setProperty("commit", it.commit)
+                setProperty("path", it.path)
+            }
             setProperty("version", state.version.toString())
             setProperty("sha256", state.sha256)
             setProperty("confirmedSha256", state.confirmedSha256)
@@ -71,7 +88,8 @@ internal class PluginDataStateStore(filesDir: File) {
         })
     }
 
-    private fun validate(state: PluginDataState) {
+    private fun validate(id: String, state: PluginDataState) {
+        state.githubSkill?.let { dataRequire(state.version > 0 && it.pluginId == id, "Invalid skill origin") }
         dataRequire(state.version >= 0, "Invalid data version")
         if (state.version == 0L) {
             dataRequire(state.sha256.isEmpty() && state.confirmedSha256.isEmpty() && !state.enabled, "Invalid uninstalled selection")

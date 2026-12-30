@@ -44,6 +44,11 @@ internal data class GitHubSkillChoice(val repository: String, val commit: String
     }
 
     val label: String get() = listOf(repository, path).filter { it.isNotEmpty() }.joinToString("/")
+    val pluginId: String get() {
+        val identity = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(label.toByteArray()).take(16).joinToString("") { "%02x".format(it) }
+        return SkillDataZipBuilder.normalizePluginId("skill.github", "selected_$identity")
+    }
     val relativeUrl: String get() = listOf(repository, commit, path, "SKILL.md").filter { it.isNotEmpty() }.joinToString("/")
 }
 

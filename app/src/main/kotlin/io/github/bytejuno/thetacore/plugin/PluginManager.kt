@@ -991,11 +991,18 @@ internal class PluginManager(context: Context,
     }
 
     /** Direct no-prompt data ZIP install entry for local development and Agent self-extension. */
-    suspend fun installDataDirect(zipFile: File): ManagedDataRecord = installDataFile(zipFile, newOnly = false)
+    suspend fun installDataDirect(zipFile: File): ManagedDataRecord = installDataFile(zipFile, null)
 
-    suspend fun installNewSkill(zipFile: File): ManagedDataRecord = installDataFile(zipFile, newOnly = true)
+    suspend fun previousSkill(choice: GitHubSkillChoice): PreviousSkill? = operation {
+        restoreInternal()
+        if (skipDataLoading || choice.pluginId in crashSuspects) throw SkillUpdateConflict()
+        dataInventory.selectedSkill(choice)?.let { withContext(Dispatchers.IO) { dataCatalog.previousSkill(it) } }
+    }
 
-    private suspend fun installDataFile(zipFile: File, newOnly: Boolean): ManagedDataRecord = operation {
+    suspend fun installReviewedSkill(zipFile: File, review: GitHubSkillReview): ManagedDataRecord =
+        installDataFile(zipFile, review)
+
+    private suspend fun installDataFile(zipFile: File, review: GitHubSkillReview?): ManagedDataRecord = operation {
         restoreInternal()
         dataRequire(!dataRecoveryBlocked, "Data recovery mode; importing unavailable", PluginFailureReason.DATA_RECOVERY)
         dataRequire(!stageCleanup.hasPending, "Import cleanup pending; use Retry import cleanup", PluginFailureReason.IMPORT_CLEANUP_PENDING)
@@ -1008,23 +1015,25 @@ internal class PluginManager(context: Context,
             )
         }
         try {
-            if (newOnly) {
-                dataRequire(dataInventory.none { it.id == staged.manifest.id }, "Skill package already installed")
-            }
+            if (review != null && staged.sha256 != review.digest) throw SkillUpdateConflict()
             marketRevocations.recover(staged.manifest.id, ::disableMarketPlugin)
             themeLifecycle.reconcile(dataCatalog, dataInventory, dataPlugins, staged.manifest.id)
+            if (review != null && (skipDataLoading || staged.manifest.id in crashSuspects ||
+                dataInventory.selectedSkill(review.choice) != review.previous?.selection)
+            ) throw SkillUpdateConflict()
         } catch (error: Throwable) {
             withPluginCleanup(cleanup = { withContext(Dispatchers.IO) { dataCatalog.discard(staged) } }) { throw error }
         }
-        installStagedDataInternal(staged, staged.sha256, acknowledged = true)
+        installStagedDataInternal(staged, review?.digest ?: staged.sha256, acknowledged = true, review = review)
     }
 
     private suspend fun installStagedDataInternal(
         staged: StagedPluginData,
         digest: String,
         acknowledged: Boolean,
+        review: GitHubSkillReview? = null,
     ): ManagedDataRecord {
-        val selected = withContext(Dispatchers.IO) { dataCatalog.install(staged, digest, acknowledged) }
+        val selected = withContext(Dispatchers.IO) { dataCatalog.install(staged, digest, acknowledged, review) }
         if (stageCleanup.hasPending) failures += "Data installed; import cleanup pending; use Retry import cleanup"
         val record = if (selected.manifest.id in crashSuspects) withContext(Dispatchers.IO) {
             dataCatalog.managementRecord(selected.manifest.id, crashQuarantined = true)
