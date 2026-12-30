@@ -126,6 +126,7 @@ internal class ChatControls(
         require(images.size <= MAX_USER_IMAGES_PER_MESSAGE && documents.size <= DocumentLimits.PER_MESSAGE)
         require(receipt == null || receipt.sessionId == session)
         val runningExecution = executionOf(session)
+        if (expectedExecution != null && runningExecution != expectedExecution) return@operation
         val item = QueuedChatMessage(UUID.randomUUID().toString(), session, text,
             images.map { PendingUserImage(it.localId, it.mimeType, it.bytes) }, documents.toList(), receipt,
             runningExecution, interrupt)

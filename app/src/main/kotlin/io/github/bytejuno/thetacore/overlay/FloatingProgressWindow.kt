@@ -39,7 +39,7 @@ internal class FloatingProgressWindow(
     private val context: Context,
     private val stop: (FloatingTask) -> Unit,
     private val open: () -> Unit,
-    private val supplement: ((String) -> Unit)? = null,
+    private val supplement: ((FloatingSupplement) -> Unit)? = null,
     private val onWindowLost: () -> Unit = {},
     private val onOutsideTouch: () -> Unit = {},
 ) {
@@ -189,6 +189,7 @@ internal class FloatingProgressWindow(
         snapAnimator?.cancel()
         snapAnimator = null
         val previous = view ?: return
+        previous.retireSupplement()
         previous.animate().cancel()
         val manager = host?.manager
         view = null

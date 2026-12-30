@@ -24,6 +24,7 @@ import io.github.bytejuno.thetacore.chat.AndroidChatTaskPresence
 import io.github.bytejuno.thetacore.chat.ChatSessionOwner
 import io.github.bytejuno.thetacore.chat.ChatState
 import io.github.bytejuno.thetacore.chat.OutputTaskProgress
+import io.github.bytejuno.thetacore.chat.acceptsTaskSupplement
 import io.github.bytejuno.thetacore.chat.chatOutcome
 import io.github.bytejuno.thetacore.chat.messageCopyText
 import io.github.bytejuno.thetacore.screen.ScreenCaptureVisibilityHook
@@ -372,7 +373,7 @@ internal class FloatingProgressRuntime(private val host: Application,
         val monitorSession = displayedTask?.taskId?.let(chat.monitorSessions::get)
         sessionId = monitorSession ?: chat.activeExecutionIds.entries.firstOrNull { it.value == displayedTask?.taskId }?.key
             ?: chat.sessionId
-        state.present(displayedTask, control?.second, canSupplement = displayedTask?.taskId == chat.executionId,
+        state.present(displayedTask, control?.second, canSupplement = chat.acceptsTaskSupplement(displayedTask?.taskId),
             monitoring = monitorSession != null)
         refreshSubtitle(chat)
     }
@@ -395,11 +396,15 @@ internal class FloatingProgressRuntime(private val host: Application,
         state.subtitle(line)
     }
 
-    private fun supplement(text: String) {
-        val current = chat().state.value
+    private fun supplement(request: FloatingSupplement) {
+        val owner = chat()
+        val current = owner.state.value
         val sid = current.sessionId ?: return
-        if (state.task?.taskId != current.executionId || !current.active) return
-        chat().controls.enqueue(sid, text, emptyList(), emptyList(), null, interrupt = true)
+        val displayed = state.task ?: return
+        if (!displayed.canSupplement || displayed.taskId != request.executionId || sessionId != sid ||
+            !current.acceptsTaskSupplement(request.executionId)) return
+        owner.controls.enqueue(sid, request.text, emptyList(), emptyList(), null,
+            interrupt = true, expectedExecution = request.executionId)
     }
 
     private fun stop(task: FloatingTask) {

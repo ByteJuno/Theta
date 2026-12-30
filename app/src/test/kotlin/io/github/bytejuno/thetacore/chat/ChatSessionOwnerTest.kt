@@ -2368,6 +2368,32 @@ class ChatSessionOwnerTest {
         } finally { f.close(); root.deleteRecursively() }
     }
 
+    @Test fun staleSupplementCannotInterruptAnotherExecutionInTheSameSession() = runBlocking {
+        val root = Files.createTempDirectory("chat-stale-supplement").toFile()
+        val release = CompletableDeferred<Unit>()
+        val model = provider(false, release)
+        val f = fixture(root, AtomicInteger(), model)
+        try {
+            val owner = f.owner
+            owner.open().join()
+            owner.send("running").join()
+            await { owner.state.value.draft == "hello" }
+            val current = owner.state.value
+            val execution = requireNotNull(current.executionId)
+            assertTrue(current.acceptsTaskSupplement(execution))
+            owner.controls.enqueue(requireNotNull(current.sessionId), "old draft", emptyList(), emptyList(), null,
+                interrupt = true, expectedExecution = "previous-$execution").join()
+            assertEquals(execution, owner.state.value.executionId)
+            assertTrue(owner.state.value.active)
+            assertNull(owner.state.value.queued)
+            release.complete(Unit)
+            await { !owner.state.value.active }
+            assertEquals(1, model.requests)
+            assertEquals(1L, owner.state.value.acceptedMessages)
+            assertTrue(f.failures.toString(), f.failures.isEmpty())
+        } finally { release.complete(Unit); f.close(); root.deleteRecursively() }
+    }
+
     @Test fun userStopPausesManagedQueueAndLateSteerCannotRestartIt() = runBlocking {
         val root = Files.createTempDirectory("chat-queue-stop").toFile()
         val release = CompletableDeferred<Unit>()
@@ -2672,6 +2698,11 @@ class ChatSessionOwnerTest {
             f.owner.open().join(); f.owner.send("tool").join()
             await { f.owner.state.value.records.values.any { it.pending != null } }
             val old = f.owner.state.value.records.values.single()
+            val waiting = f.owner.state.value
+            f.owner.controls.enqueue(requireNotNull(waiting.sessionId), "stale supplement", emptyList(), emptyList(), null,
+                interrupt = true, expectedExecution = requireNotNull(waiting.executionId)).join()
+            assertNull(f.owner.state.value.queued)
+            assertEquals(old.pending, f.host.ledger.get(old.callId)!!.pending)
             f.owner.controls.enqueue(f.owner.state.value.sessionId!!, "instead", emptyList(), emptyList(), null, true).join()
             await { f.owner.state.value.acceptedMessages == 2L && !f.owner.state.value.active }
             assertEquals(2L, f.owner.state.value.acceptedMessages)
