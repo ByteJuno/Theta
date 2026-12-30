@@ -180,9 +180,10 @@ internal fun SubagentTaskRow(number: Int, row: Subtask, stop: (() -> Unit)?,
         TaskStage.COMPLETED -> R.string.chat_tool_complete
         TaskStage.CANCELLED -> R.string.subagents_cancelled
         TaskStage.PAUSED -> R.string.subagents_paused
-        TaskStage.FAILED -> R.string.subagents_failure
+        TaskStage.FAILED -> if (row.blockedBy != null) R.string.subagent_not_started else R.string.subagents_failure
     }
     val tint = when {
+        row.blockedBy != null -> colors.onSurfaceVariant
         row.problem -> colors.error
         row.stage == TaskStage.QUEUED -> colors.onSurfaceVariant
         row.active -> colors.primary
@@ -237,7 +238,15 @@ internal fun SubagentTaskRow(number: Int, row: Subtask, stop: (() -> Unit)?,
                 Text(strings.get(R.string.subagent_reason_preview), style = MaterialTheme.typography.labelMedium,
                     color = colors.onSurfaceVariant)
             }
-            if (row.problem && row.reason.isNotBlank()) SelectionContainer {
+            if (row.blockedBy != null) {
+                val explanation = when (row.blockedBy.status) {
+                    io.github.bytejuno.thetacore.sdk.SubagentStatus.PAUSED -> R.string.subagent_dependency_paused
+                    io.github.bytejuno.thetacore.sdk.SubagentStatus.CANCELLED -> R.string.subagent_dependency_cancelled
+                    else -> R.string.subagent_dependency_failed
+                }
+                Text(strings.get(explanation, row.blockedBy.number), style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant)
+            } else if (row.problem && row.reason.isNotBlank()) SelectionContainer {
                 Text(row.reason, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
             }
             if (row.outputTruncated || row.output.isNotBlank()) {

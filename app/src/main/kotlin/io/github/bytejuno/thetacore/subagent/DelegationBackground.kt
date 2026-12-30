@@ -86,6 +86,7 @@ internal fun BuiltinSubagents.manage(session: String, action: String, id: String
                 add(buildJsonObject {
                     put("task_number", index + 1); put("status", row.stage.name); put("steps", row.steps)
                     row.waitingForTask?.let { put("waitingForTask", it) }
+                    row.blockedBy?.let { put("blockedByTask", it.number) }
                     put("tools", row.tools)
                     if (row.reasonTruncated) put("reasonTruncated", true)
                     put("reason", row.reason)

@@ -2,6 +2,7 @@ package io.github.bytejuno.thetacore.chat
 
 import io.github.bytejuno.thetacore.agent.ledger.InvocationRecord
 import io.github.bytejuno.thetacore.agent.ledger.Status
+import io.github.bytejuno.thetacore.sdk.SubagentStatus
 import io.github.bytejuno.thetacore.subagent.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow
@@ -75,7 +76,19 @@ internal suspend fun subagentHistory(session: String, record: InvocationRecord,
         val metrics = result["activity"] as? JsonObject
         val reason = result.text("reason")
         val reasonPreview = reason.take(2048).dropLastWhile { it.isHighSurrogate() }
+        // Do not infer a skipped task from model text or an old receipt with no host marker.
+        val blocked = (metrics?.get("blockedByTask") as? JsonPrimitive)?.takeUnless { it.isString }
+            ?.intOrNull?.takeIf { number ->
+                number in 1..i && phase == TaskStage.FAILED && result["sessionId"] == JsonPrimitive("") &&
+                    result["output"] == JsonPrimitive("") && result["steps"] == JsonPrimitive(0) &&
+                    (task?.get("depends_on") as? JsonArray)?.contains(JsonPrimitive(number)) == true
+            }?.let { number ->
+                val upstream = (results[number - 1] as? JsonObject)?.text("status")
+                SubagentStatus.entries.firstOrNull { it.name == upstream && it != SubagentStatus.COMPLETED }
+                    ?.let { DependencyBlock(number, it) }?.takeIf { it.reason == reason }
+            }
         Subtask(prompt = task?.text("prompt").orEmpty().take(8192), stage = phase,
+            blockedBy = blocked,
             readonly = (metrics?.get("readonly") as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull,
             inheritedTurns = (metrics?.get("inheritedTurns") as? JsonPrimitive)?.takeUnless { it.isString }
                 ?.intOrNull?.takeIf { it in 0..40 },
