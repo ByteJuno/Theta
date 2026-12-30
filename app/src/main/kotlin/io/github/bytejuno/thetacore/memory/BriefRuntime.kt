@@ -6,7 +6,6 @@ import io.github.bytejuno.thetacore.ThetaApplication
 import io.github.bytejuno.thetacore.agent.protocol.ContentPart
 import io.github.bytejuno.thetacore.agent.protocol.Role
 import io.github.bytejuno.thetacore.calendar.AndroidAgendaStore
-import io.github.bytejuno.thetacore.calendar.displayInstant
 import io.github.bytejuno.thetacore.chat.documentExportText
 import io.github.bytejuno.thetacore.notification.NotificationRuntime
 import io.github.bytejuno.thetacore.web.*
@@ -73,12 +72,12 @@ internal suspend fun ThetaApplication.checkBriefings(manual: Boolean = false): B
                         }
                     }
                     BriefSource.NOTIFICATION -> NotificationRuntime.history(this@checkBriefings).recent(40)?.forEach {
-                        signals.add(BriefSignal(source, it.postedAtEpochMs, it.appName + " · " + it.title))
+                        signals.add(policy.notificationSignal(it, zone))
                     }
                     BriefSource.CALENDAR -> {
                         val agenda = AndroidAgendaStore(this@checkBriefings)
                         if (agenda.permitted(false)) agenda.instances(now, now + 86_400_000L, 50, "").forEach {
-                            signals.add(BriefSignal(source, displayInstant(it.start, it.allDay, zone), it.title))
+                            signals.add(policy.calendarSignal(it, zone))
                         }
                     }
                 }

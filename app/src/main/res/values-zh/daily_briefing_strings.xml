@@ -12,6 +12,10 @@
     <string name="focus_calendar_hint">未来 24 小时的日程标题，需在设备权限中开启日历读取。</string>
     <string name="focus_notification">通知标题</string>
     <string name="focus_notification_hint">需开启通知读取，仅取最近的应用名称和通知标题。</string>
+    <string name="focus_compare_times">核对通知与日程时间</string>
+    <string name="focus_compare_times_hint">选中这两个来源后，在本机比对通知标题中明确的时间段和非全天日程。匹配时保存双方的时间段，开启模型整理后会一并发送。</string>
+    <string name="focus_overlap">时间有重叠，请核对是否为同一安排。</string>
+    <string name="focus_time_range">%1$s · %2$s 至 %3$s</string>
     <string name="focus_coloros">小布记忆</string>
     <string name="focus_coloros_hint">需要 Root、ColorOS 插件 1.6.0 或更高版本，并开启记忆搜索工具和闪记记忆库桥接。每 6 小时最多读取 5 条近期标题和摘要。开启模型整理后，匹配的摘录会发给当前模型。</string>
     <string name="focus_memory">近期更新的记忆</string>
