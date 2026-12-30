@@ -16,6 +16,14 @@ internal enum class TaskStage { QUEUED, RUNNING, COMPLETED, PAUSED, FAILED, CANC
 internal enum class SupplementState { AVAILABLE, QUEUED, INCLUDED, DISCARDED }
 internal enum class LiveNoteState { AVAILABLE, WAITING, SUBMITTED, DISCARDED }
 
+/** Only the scheduler can establish that a worker was skipped before admission. */
+internal data class DependencyBlock(val number: Int, val status: SubagentStatus) {
+    val reason get() = "DEPENDENCY_NOT_COMPLETED #$number: ${status.name}"
+}
+
+internal class SkippedChild(val block: DependencyBlock) : SubagentRunResult by
+    io.github.bytejuno.thetacore.sdk.subagentRunResult("", "", SubagentStatus.FAILED, "", block.reason)
+
 internal data class Subtask(
     val prompt: String,
     val model: String? = null,
@@ -36,6 +44,7 @@ internal data class Subtask(
     val outputTruncated: Boolean = false,
     val reasonTruncated: Boolean = false,
     val waitingForTask: Int? = null,
+    val blockedBy: DependencyBlock? = null,
 ) {
     val active get() = stage == TaskStage.RUNNING || stage == TaskStage.QUEUED
     val problem get() = !active && stage != TaskStage.COMPLETED
@@ -214,6 +223,7 @@ internal class TaskProgress(private var state: Subtask, val taskIndex: Int = 0, 
             SupplementState.QUEUED -> SupplementState.DISCARDED
             else -> it.supplement
         }, childId = result.sessionId.ifBlank { it.childId }, steps = result.steps, currentTool = null, waitingForTask = null,
+            blockedBy = (result as? SkippedChild)?.block,
             output = preview, outputTruncated = preview.length < output.length,
             reason = reason, reasonTruncated = reason.length < result.reason.length) }
         return TrackedResult(result, completed)
@@ -232,5 +242,6 @@ internal class TrackedResult(result: SubagentRunResult, private val row: Subtask
         row.liveNote?.let { put("liveNote", it.name) }
         row.readonly?.let { put("readonly", it) }
         row.inheritedTurns?.let { put("inheritedTurns", it) }
+        row.blockedBy?.let { put("blockedByTask", it.number) }
     }
 }

@@ -115,6 +115,37 @@ class SubagentCardTest {
         }
     }
 
+    @Test fun skippedChildShowsTheDirectCauseWithoutReplacingAnOrdinaryFailure() {
+        val block = DependencyBlock(1, io.github.bytejuno.thetacore.sdk.SubagentStatus.PAUSED)
+        val child = Subtask("核对结果", stage = TaskStage.FAILED, reason = block.reason, blockedBy = block)
+        live.value = listOf(Subtask("查找来源", stage = TaskStage.PAUSED), child)
+        show {
+            text("未启动").assertIsDisplayed()
+            text("任务 1 已暂停，暂未提供所需结果。").assertIsDisplayed()
+            text(block.reason).assertDoesNotExist()
+            live.value = listOf(child.copy(blockedBy = null))
+            settle()
+            text("未启动").assertDoesNotExist()
+            text(block.reason).assertIsDisplayed()
+        }
+    }
+
+    @Test fun historyNeedsAConsistentEarlierTaskAndHostMarkerForSkippedLabels() = runBlocking<Unit> {
+        val record = done()
+        val result = requireNotNull(record.result)
+        val payload = """{"results":[{"status":"CANCELLED"},{"status":"FAILED","steps":0,"sessionId":"","output":"","reason":"DEPENDENCY_NOT_COMPLETED #1: CANCELLED","activity":{"blockedByTask":1}}]}"""
+        val dependencies = """{"tasks":[{"prompt":"a"},{"prompt":"b","depends_on":[1]}]}"""
+        suspend fun decode(data: String, args: String = dependencies) = subagentHistory("s", record.copy(executionArgs = args, result = result.copy(
+            text = "[structured JSON]\n$data")), null).last().blockedBy
+        assertEquals(DependencyBlock(1, io.github.bytejuno.thetacore.sdk.SubagentStatus.CANCELLED), decode(payload))
+        assertNull(decode(payload, this@SubagentCardTest.args))
+        for (bad in listOf(payload.replace("\"blockedByTask\":1", ""), payload.replace("Task\":1", "Task\":2"),
+            payload.replace("Task\":1", "Task\":\"1\""), payload.replace("steps\":0", "steps\":1"),
+            payload.replaceFirst("CANCELLED", "COMPLETED"), payload.replace("#1: CANCELLED", "#1: PAUSED"))) {
+            assertNull(decode(bad))
+        }
+    }
+
     @Test fun reasonPreviewIsLabeledOnlyWhileTruncated() {
         val row = tasks[2].copy(reasonTruncated = true)
         live.value = listOf(row)

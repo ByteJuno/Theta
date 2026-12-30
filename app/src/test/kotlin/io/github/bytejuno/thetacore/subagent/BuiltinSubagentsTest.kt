@@ -385,10 +385,25 @@ class BuiltinSubagentsTest {
                 assertEquals(setOf("task0", "task3"), started)
                 assertEquals(listOf(status, SubagentStatus.FAILED, SubagentStatus.FAILED, SubagentStatus.COMPLETED), outcomes.map { it.status })
                 assertEquals("DEPENDENCY_NOT_COMPLETED #1: $status", outcomes[1].reason)
+                val rows = runtime.batches("home").getValue("batch")
+                assertEquals(listOf(null, DependencyBlock(1, status), DependencyBlock(2, SubagentStatus.FAILED), null),
+                    rows.map { it.blockedBy })
+                assertTrue(rows.all { it.waitingForTask == null })
+                val metrics = (outcomes[1] as TrackedResult).metrics()
+                assertEquals(1, metrics.getValue("blockedByTask").jsonPrimitive.int)
+                val detail = requireNotNull(runtime.manage("home", "status", "batch", 3).structured)
+                    .jsonObject.getValue("tasks").jsonArray.single().jsonObject
+                assertEquals(2, detail.getValue("blockedByTask").jsonPrimitive.int)
                 assertTrue(outcomes[2].sessionId.isEmpty())
                 assertEquals(SubagentActivity(), runtime.activity.value)
             }
         }
+    }
+
+    @Test fun childSuppliedFailureTextCannotMarkItselfAsSkipped() {
+        val tracker = TaskProgress(Subtask("test")) {}
+        tracker.finish(subagentRunResult("", "", SubagentStatus.FAILED, "", "DEPENDENCY_NOT_COMPLETED #1: PAUSED"))
+        assertNull(tracker.snapshot().blockedBy)
     }
 
     @Test fun stricterBudgetAndTemplateSettingsAreRetained() {

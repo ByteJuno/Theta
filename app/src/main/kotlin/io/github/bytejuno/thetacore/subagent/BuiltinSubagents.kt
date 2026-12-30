@@ -171,8 +171,8 @@ internal class BuiltinSubagents(
                             val outputs = upstream.map { (number, receipt) ->
                                 if (!receipt.isCompleted) tracker.awaitingTask(number)
                                 val result = receipt.await()
-                                if (result.status != SubagentStatus.COMPLETED) return@run subagentRunResult(
-                                    "", "", SubagentStatus.FAILED, "", "DEPENDENCY_NOT_COMPLETED #$number: ${result.status.name}")
+                                if (result.status != SubagentStatus.COMPLETED) return@run SkippedChild(
+                                    DependencyBlock(number, result.status))
                                 number to result.outputText
                             }
                             if (upstream.isNotEmpty()) tracker.awaitingTask(null)
