@@ -5,10 +5,14 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
@@ -35,15 +39,22 @@ private fun ScopedReferenceSuggestions(draft: ChatDraftSnapshot, source: Referen
         return
     }
     var kind by remember { mutableStateOf(ReferenceKind.FILE) }
-    var folder by remember { mutableStateOf("") }
-    val path = if (kind == ReferenceKind.FILE) folder else ""
+    // A typed directory takes precedence over a previous tap. Keep other tabs' queries verbatim.
+    val parent = token.query.substringBeforeLast('/', "")
+    val leaf = token.query.substringAfterLast('/')
+    var location by remember(draft.text.take(token.start), parent) { mutableStateOf<ReferenceLocation?>(null) }
+    val files = kind == ReferenceKind.FILE
+    val path = if (files) location?.path ?: parent else ""
+    val query = if (files) leaf.removePrefix(location?.consumed.orEmpty()) else token.query
+    val invalid = files && !validReferencePath(token.query)
     var selected by remember(draft.text, kind, path) { mutableStateOf<ReferenceChoice?>(null) }
     var results by remember(draft.text, kind, path) { mutableStateOf<List<ReferenceChoice>?>(null) }
     var failed by remember(draft.text, kind, path) { mutableStateOf(false) }
-    LaunchedEffect(draft.text, kind, path) {
+    LaunchedEffect(draft.text, kind, path, query) {
+        if (invalid) return@LaunchedEffect
         delay(150)
         try {
-            results = withContext(Dispatchers.IO) { source.search(kind, token.query, path) }
+            results = withContext(Dispatchers.IO) { source.search(kind, query, path) }
         } catch (cancel: CancellationException) { throw cancel }
         catch (_: Exception) { failed = true }
     }
@@ -54,14 +65,14 @@ private fun ScopedReferenceSuggestions(draft: ChatDraftSnapshot, source: Referen
                     label = strings.get(tab.title))
             }
         }
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = if (compact) 76.dp else 134.dp)) {
-            if (path.isNotEmpty()) item {
-                ThetaTextButton(onClick = { folder = path.substringBeforeLast('/', "") }) {
-                    Text(strings.get(R.string.ref_folder, path), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
+        if (path.isNotEmpty() && !invalid) {
+            ReferenceBreadcrumbs(path) { location = ReferenceLocation(it, leaf) }
+        }
+        val listState = key(kind, path, query) { rememberLazyListState() }
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = if (compact) 76.dp else 134.dp), state = listState) {
             if (results.isNullOrEmpty()) item {
                 Text(strings.get(when {
+                    invalid -> R.string.ref_invalid_path
                     failed -> R.string.ref_failed
                     results == null -> R.string.ref_loading
                     else -> R.string.ref_empty
@@ -69,9 +80,18 @@ private fun ScopedReferenceSuggestions(draft: ChatDraftSnapshot, source: Referen
             }
             items(results.orEmpty()) { choice ->
                 Text(choice.label, Modifier.fillMaxWidth().clickable {
-                    if (choice.folder != null) folder = choice.folder else selected = choice
+                    if (choice.folder == null) {
+                        selected = choice
+                    } else {
+                        // Consume a matched directory name, but preserve a file search while drilling
+                        // through unrelated folders (for example searching for note inside docs).
+                        val name = choice.folder.substringAfterLast('/')
+                        val consumed = if (name.contains(query, ignoreCase = true)) leaf else location?.consumed.orEmpty()
+                        location = ReferenceLocation(choice.folder, consumed)
+                    }
                 }.padding(horizontal = 10.dp, vertical = 10.dp),
-                    style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    style = MaterialTheme.typography.bodyMedium, maxLines = 1,
+                    overflow = if (files) TextOverflow.StartEllipsis else TextOverflow.Ellipsis)
             }
         }
     }
@@ -81,6 +101,29 @@ private fun ScopedReferenceSuggestions(draft: ChatDraftSnapshot, source: Referen
             val caption = referenceCaption(kind, title) { strings.get(R.string.ref_caption, title, choice.label) }
             append(draft.text, referenceDocument(caption, text))
             selected = null
+        }
+    }
+}
+
+private data class ReferenceLocation(val path: String, val consumed: String)
+
+@Composable
+private fun ReferenceBreadcrumbs(path: String, navigate: (String) -> Unit) {
+    val strings = uiStrings()
+    val scroll = rememberScrollState()
+    LaunchedEffect(path, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
+    Row(Modifier.fillMaxWidth().horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) {
+        val label = MaterialTheme.typography.labelLarge
+        val link = MaterialTheme.colorScheme.primary
+        val padding = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
+        Text(strings.get(R.string.ref_folder, strings.get(R.string.ref_root)),
+            Modifier.clickable { navigate("") }.then(padding), color = link, style = label)
+        val parts = remember(path) { referenceBreadcrumbs(path) }
+        parts.forEach { (name, target) ->
+            Icon(painterResource(R.drawable.ic_chat_chevron_down), null, Modifier.size(14.dp).rotate(-90f),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (target == path) Text(name, padding, style = label)
+            else Text(name, Modifier.clickable { navigate(target) }.then(padding), color = link, style = label)
         }
     }
 }

@@ -10,5 +10,7 @@
     <string name="ref_cancel">取消</string>
     <string name="ref_attach">引用摘录</string>
     <string name="ref_folder">↑ %1$s</string>
+    <string name="ref_root">根目录</string>
+    <string name="ref_invalid_path">请使用相对路径，例如 docs/指南。</string>
     <string name="ref_caption">%1$s · %2$s</string>
 </resources>
