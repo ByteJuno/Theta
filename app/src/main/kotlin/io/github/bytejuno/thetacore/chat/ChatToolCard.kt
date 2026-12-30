@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.chat.markdown.chatStepStyle
 import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.agent.protocol.*
@@ -143,10 +144,10 @@ internal fun ToolCard(
                             append(label)
                             val start = label.indexOf(title)
                             if (start >= 0) addStyle(SpanStyle(color = if (running) colors.primary else colors.onSurface,
-                                fontWeight = FontWeight.Medium), start, start + title.length)
+                                fontWeight = FontWeight.SemiBold), start, start + title.length)
                         },
                         Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
+                        style = MaterialTheme.typography.bodyMedium.chatStepStyle(),
                         color = colors.onSurfaceVariant,
                         maxLines = 1,
                         softWrap = false,
@@ -209,7 +210,7 @@ internal fun ToolCard(
                     Text(
                         if (compactIssue && argPreview != null) formatTimelineToolTitle(title, argPreview) else title,
                         Modifier.weight(1f),
-                        style = if (compactIssue) MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp) else MaterialTheme.typography.titleSmall,
+                        style = if (compactIssue) MaterialTheme.typography.bodyMedium.chatStepStyle() else MaterialTheme.typography.titleSmall,
                         color = colors.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

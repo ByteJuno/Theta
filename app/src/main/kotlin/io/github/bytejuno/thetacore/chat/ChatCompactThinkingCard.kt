@@ -31,8 +31,8 @@ import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.chat.markdown.chatStepStyle
 import io.github.bytejuno.thetacore.agent.protocol.ContentPart
 import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
@@ -174,7 +174,7 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
                     Icon(painterResource(headerIcon), null, Modifier.size(15.dp).graphicsLayer { alpha = pulse }, tint = tint)
                 }
                 Text(taskTitle ?: summary, Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp, lineHeight = 19.sp),
+                    style = MaterialTheme.typography.bodyMedium.chatStepStyle(),
                     color = tint, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 if (!requiresAction) ThetaExpandChevron(expanded, Modifier.padding(end = 4.dp).size(14.dp))
             }
@@ -354,7 +354,7 @@ private fun RepeatedCalls(calls: List<ContentPart.ToolCall>, snapshot: ChatUiSna
             Text(
                 repeatedTitle(calls.first(), calls.size, snapshot.chat),
                 Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
+                style = MaterialTheme.typography.bodyMedium.chatStepStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

@@ -6,7 +6,7 @@
     <string name="task_archive_channel_off">Keep results in Task Center only. Open results from task details or notifications.</string>
     <string name="task_archive_isolated">Task Center only</string>
     <string name="task_archive_channels">Scheduled tasks</string>
-    <string name="task_archive_hint">Search task names or summaries</string>
+    <string name="task_archive_hint">Search names or summaries</string>
     <string name="task_archive_empty">No archived results yet</string>
     <string name="task_archive_more">Show more results</string>
     <string name="task_archive_all">All task results</string>

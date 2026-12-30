@@ -70,7 +70,7 @@
     <string name="automation_pick_zone">Choose time zone</string>
     <string name="automation_zone_device">Device default (%1$s)</string>
     <string name="automation_zone_custom">Custom IANA time zone</string>
-    <string name="automation_next_preview">Next run preview: %1$s</string>
+    <string name="automation_next_preview">Upcoming runs</string>
     <string name="automation_next_preview_invalid">Choose a valid future date, time, and time zone to preview the next run.</string>
     <string name="automation_delay_short">Android may delay background runs to save battery.</string>
     <string name="automation_dst_toggle">Time zone &amp; daylight-saving rules</string>

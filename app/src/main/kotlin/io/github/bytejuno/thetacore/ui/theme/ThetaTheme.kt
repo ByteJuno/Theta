@@ -72,31 +72,27 @@ internal val LocalEnableBlur = staticCompositionLocalOf { true }
 
 internal val ColorScheme.disabledContentColor: Color get() = onSurface.copy(alpha = .56f)
 
-private val ThetaTypography = Typography(
-    headlineSmall = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 24.sp, lineHeight = 32.sp),
-    titleLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 28.sp),
-    titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp),
-    titleSmall = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp),
-    bodyLarge = TextStyle(fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 24.5.sp),
-    bodyMedium = TextStyle(fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 22.sp),
-    bodySmall = TextStyle(fontWeight = FontWeight.Normal, fontSize = 12.5.sp, lineHeight = 18.sp),
-    labelLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp),
-    labelMedium = TextStyle(fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp),
-    labelSmall = TextStyle(fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 14.sp),
+private fun readingStyle(size: Float, height: Float, weight: FontWeight = FontWeight.Normal) = TextStyle(
+    fontSize = size.sp,
+    lineHeight = (size * height).sp,
+    fontWeight = weight,
+    letterSpacing = 0.sp,
+    lineHeightStyle = EditorialLineHeightStyle,
 )
 
-private val HyperTypography = Typography(
-    headlineMedium = TextStyle(fontWeight = FontWeight.Medium, fontSize = 30.sp, lineHeight = 38.sp),
-    headlineSmall = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 24.sp, lineHeight = 32.sp),
-    titleLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 28.sp),
-    titleMedium = TextStyle(fontWeight = FontWeight.Medium, fontSize = 17.sp, lineHeight = 23.sp),
-    titleSmall = TextStyle(fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 21.sp),
-    bodyLarge = TextStyle(fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 24.sp),
-    bodyMedium = TextStyle(fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 21.sp),
-    bodySmall = TextStyle(fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 18.sp),
-    labelLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp),
-    labelMedium = TextStyle(fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 17.sp),
-    labelSmall = TextStyle(fontWeight = FontWeight.Medium, fontSize = 11.5.sp, lineHeight = 15.sp),
+private val ThetaTypography = Typography(
+    headlineLarge = readingStyle(26f, 1.3f, FontWeight.SemiBold),
+    headlineMedium = readingStyle(22f, 1.3f, FontWeight.SemiBold),
+    headlineSmall = readingStyle(20f, 1.35f, FontWeight.SemiBold),
+    titleLarge = readingStyle(18f, 1.4f, FontWeight.SemiBold),
+    titleMedium = readingStyle(16f, 1.45f, FontWeight.SemiBold),
+    titleSmall = readingStyle(14f, 1.45f, FontWeight.SemiBold),
+    bodyLarge = readingStyle(16f, 1.65f),
+    bodyMedium = readingStyle(14f, 1.55f),
+    bodySmall = readingStyle(13f, 1.5f),
+    labelLarge = readingStyle(14f, 1.4f, FontWeight.SemiBold),
+    labelMedium = readingStyle(12f, 1.4f, FontWeight.SemiBold),
+    labelSmall = readingStyle(11.5f, 1.4f),
 )
 
 // Material effects springs are critically damped; use their matching speeds for spatial motion too.
@@ -157,7 +153,7 @@ internal fun ThetaTheme(systemDark: Boolean = isSystemInDarkTheme(), manager: io
         // Compose's platform MotionDurationScale remains in charge (including system scale 0).
         MaterialTheme(
             colorScheme = colors,
-            typography = if (tokens.hyper) HyperTypography else ThetaTypography,
+            typography = ThetaTypography,
             shapes = themeShapes(tokens.uiStyle, tokens.cornerScale),
             motionScheme = if (tokens.hyper) HyperMotion else MotionScheme.expressive(),
         ) {

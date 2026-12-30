@@ -216,7 +216,7 @@ internal fun GoalSheet(state: ChatState, save: (ChatGoal?) -> Unit, runGoal: ((C
                 ThetaTextButton(onClick = { details = !details }) {
                     Text(strings.get(R.string.task_history_title)); ThetaExpandChevron(details)
                 }
-                if (details) TaskTrailRows(state.taskTrail)
+                if (details) TaskTrailRows(state.taskTrail, showTitle = false)
             }
             if (goal != null && editable && editing && importedPlan == null) {
                 ThetaDivider()

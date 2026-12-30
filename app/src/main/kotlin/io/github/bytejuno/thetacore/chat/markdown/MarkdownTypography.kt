@@ -10,10 +10,12 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import io.github.bytejuno.thetacore.ui.theme.EditorialLineHeightStyle
 import io.github.bytejuno.thetacore.ui.theme.ThetaMonospace
+import io.github.bytejuno.thetacore.ui.theme.tabularNums
 
 /** Android's system sans keeps CJK fallback and the user's device typeface.
  * Use the same metrics in prompts, streaming text and completed replies. */
@@ -22,6 +24,16 @@ internal fun TextStyle.chatBodyStyle() = copy(
     fontWeight = FontWeight.Normal,
     fontSize = 16.sp,
     lineHeight = 26.4.sp,
+    letterSpacing = 0.sp,
+    lineHeightStyle = EditorialLineHeightStyle,
+    lineBreak = LineBreak.Paragraph,
+)
+
+internal fun TextStyle.chatStepStyle() = copy(
+    fontFamily = FontFamily.SansSerif,
+    fontSize = 14.sp,
+    lineHeight = 21.7.sp,
+    fontWeight = FontWeight.Normal,
     letterSpacing = 0.sp,
     lineHeightStyle = EditorialLineHeightStyle,
 )
@@ -56,14 +68,13 @@ internal class ThetaMarkdownStyle(
 
     fun inlineCodeSpan(): SpanStyle = SpanStyle(
         fontFamily = ThetaMonospace,
-        fontSize = if (tone == MarkdownTone.Answer) 14.sp else 12.5.sp,
+        fontSize = 0.875.em,
         letterSpacing = 0.sp,
-        background = inlineCodeBackground,
         color = strongInk,
     )
 
     fun boldSpan(): SpanStyle = SpanStyle(
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.SemiBold,
         color = strongInk,
     )
 
@@ -105,50 +116,34 @@ internal fun resolveThetaMarkdownStyle(
     val answer = tone == MarkdownTone.Answer
     val isDark = surface.luminance() < 0.5f
     val ink = onSurface.copy(alpha = 1f)
-    // Five-tier ink density derived from normalized pure ink.
-    val strongInk = ink.copy(alpha = if (answer) 0.95f else if (isDark) 0.80f else 0.74f)
-    val bodyInk = ink.copy(alpha = if (answer) (if (isDark) 0.90f else 0.92f) else (if (isDark) 0.74f else 0.68f))
-    val quoteInk = ink.copy(alpha = if (answer) (if (isDark) 0.80f else 0.76f) else (if (isDark) 0.62f else 0.52f))
-    val secondaryInk = ink.copy(alpha = if (answer) (if (isDark) 0.65f else 0.52f) else (if (isDark) 0.54f else 0.44f))
-    val markerInk = ink.copy(alpha = if (answer) (if (isDark) 0.54f else 0.44f) else (if (isDark) 0.48f else 0.40f))
+    val strongInk = if (answer) ink else ink.copy(alpha = 0.86f)
+    val bodyInk = ink.copy(alpha = if (answer) 0.94f else 0.76f)
+    val quoteInk = ink.copy(alpha = if (answer) 0.78f else 0.70f)
+    val secondaryInk = ink.copy(alpha = if (answer) 0.70f else 0.66f)
+    val markerInk = ink.copy(alpha = if (answer) 0.64f else 0.60f)
 
-    val prose = baseBody.chatBodyStyle().copy(color = bodyInk)
-    val body = if (answer) prose else prose.copy(fontSize = 14.sp, lineHeight = 22.sp)
-    // Chinese sans-serif glyphs render SemiBold very close to Regular; Bold pulls clear hierarchy.
-    val headings = if (answer) {
-        listOf(
-            body.copy(fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp, color = strongInk),
-            body.copy(fontSize = 18.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.1).sp, color = strongInk),
-            body.copy(fontSize = 16.5.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = TextUnit.Unspecified, color = strongInk),
-            body.copy(fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = TextUnit.Unspecified, color = strongInk),
-        )
-    } else {
-        listOf(
-            body.copy(fontSize = 14.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = TextUnit.Unspecified, color = strongInk),
-            body.copy(fontSize = 13.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = TextUnit.Unspecified, color = strongInk),
-        )
-    }
+    val scale = if (answer) 1f else 0.9f
+    val prose = baseBody.chatBodyStyle()
+    val body = prose.copy(fontSize = prose.fontSize * scale, lineHeight = prose.lineHeight * scale, color = bodyInk)
+    fun heading(size: Float, height: Float = 1.45f) = body.copy(
+        lineBreak = LineBreak.Heading,
+        fontSize = (size * scale).sp,
+        lineHeight = (size * height * scale).sp,
+        fontWeight = FontWeight.SemiBold,
+        color = strongInk,
+    )
+    val headings = listOf(heading(20f, 1.4f), heading(18f, 1.4f), heading(16.5f), heading(16f), heading(15f), heading(15f))
     val code = baseBody.copy(
         fontFamily = ThetaMonospace,
-        fontSize = 13.sp,
-        lineHeight = 20.2.sp,
+        fontSize = (13f * scale).sp,
+        lineHeight = (20.15f * scale).sp,
+        fontWeight = FontWeight.Normal,
         letterSpacing = 0.sp,
         color = bodyInk,
         lineHeightStyle = EditorialLineHeightStyle,
     )
-    val tableHeader = baseLabel.copy(
-        fontSize = 13.5.sp,
-        lineHeight = 20.sp,
-        fontWeight = FontWeight.Bold,
-        color = strongInk,
-        lineHeightStyle = EditorialLineHeightStyle,
-    )
-    val tableBody = prose.copy(
-        fontSize = 14.sp,
-        lineHeight = 21.sp,
-        color = bodyInk,
-        lineHeightStyle = EditorialLineHeightStyle,
-    )
+    val tableBody = baseLabel.chatStepStyle().tabularNums().copy(color = bodyInk)
+    val tableHeader = tableBody.copy(fontWeight = FontWeight.SemiBold, color = strongInk)
     return ThetaMarkdownStyle(
         tone = tone,
         isDark = isDark,
@@ -164,12 +159,12 @@ internal fun resolveThetaMarkdownStyle(
         markerInk = markerInk,
         ruleColor = ink.copy(alpha = if (isDark) 0.14f else 0.10f),
         borderColor = ink.copy(alpha = if (isDark) 0.12f else 0.08f),
-        quoteBarColor = primary.copy(alpha = 0.55f),
+        quoteBarColor = ink.copy(alpha = if (isDark) 0.30f else 0.22f),
         codeBackground = if (isDark) surfaceContainerLow else surfaceContainerLowest,
-        codeHeaderBackground = ink.copy(alpha = if (isDark) 0.06f else 0.035f),
-        inlineCodeBackground = ink.copy(alpha = if (isDark) 0.10f else 0.06f),
-        tableHeaderBackground = ink.copy(alpha = if (isDark) 0.07f else 0.04f),
-        tableStripeBackground = ink.copy(alpha = if (isDark) 0.035f else 0.02f),
+        codeHeaderBackground = ink.copy(alpha = if (isDark) 0.10f else 0.075f),
+        inlineCodeBackground = ink.copy(alpha = if (isDark) 0.115f else 0.07f),
+        tableHeaderBackground = ink.copy(alpha = if (isDark) 0.10f else 0.075f),
+        tableStripeBackground = ink.copy(alpha = if (isDark) 0.055f else 0.035f),
         linkColor = primary,
     )
 }

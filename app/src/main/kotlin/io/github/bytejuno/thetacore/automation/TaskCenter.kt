@@ -188,6 +188,16 @@ private fun TaskMessage(error: Int?, feedback: Int?) {
 }
 
 @Composable
+private fun TaskScheduleLine(task: ScheduledTask) {
+    val style = MaterialTheme.typography.bodySmall.tabularNums()
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(task.scheduleOrTriggerLabel(uiStrings()), style = style, color = muted)
+        if (!task.isEventDriven) Text(task.schedule.zone, style = style, color = muted)
+    }
+}
+
+@Composable
 private fun TaskRow(task: ScheduledTask, busy: Boolean, controls: TaskControls, open: () -> Unit) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
@@ -199,28 +209,26 @@ private fun TaskRow(task: ScheduledTask, busy: Boolean, controls: TaskControls, 
                 horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(task.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(task.scheduleOrTriggerLabel(strings), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(strings.get(task.shortStatus()), style = MaterialTheme.typography.labelMedium, color = when {
+                            task.needsReview -> colors.error
+                            task.enabled || task.inProgress -> colors.primary
+                            else -> colors.onSurfaceVariant
+                        })
+                        Text(task.activeModel?.model ?: if (task.followDefault) strings.get(R.string.task_route_follow) else task.model.modelId,
+                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
                 ThetaSwitch(task.enabled, { controls.toggle(task, it) }, enabled = !busy && !task.expired &&
                     !task.notebookNeedsReview && (!task.inProgress || task.enabled),
                     modifier = Modifier.semantics { contentDescription = label })
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(strings.get(task.shortStatus()), style = MaterialTheme.typography.labelMedium, color = when {
-                    task.needsReview -> colors.error
-                    task.enabled || task.inProgress -> colors.primary
-                    else -> colors.onSurfaceVariant
-                })
-                Text(task.activeModel?.model ?: if (task.followDefault) strings.get(R.string.task_route_follow) else task.model.modelId,
-                    Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant)
-                ThetaRowArrow()
-            }
+            TaskScheduleLine(task)
             if (task.expired) Text(strings.get(R.string.task_center_expired), style = MaterialTheme.typography.bodySmall, color = colors.error)
             if (!task.isEventDriven && task.enabled) task.nextAt?.let {
-                Text(strings.get(R.string.automation_next, formattedInstant(it, task.schedule.zone)),
-                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                Text(strings.get(R.string.automation_next, formattedInstant(it, task.schedule.zone, includeZone = false)),
+                    style = MaterialTheme.typography.bodySmall.tabularNums(), color = colors.onSurfaceVariant)
             }
             val rowTrigger = task.trigger
             if (rowTrigger != null && (task.triggerCount > 0 || rowTrigger.maxTriggers != null)) {
@@ -232,7 +240,7 @@ private fun TaskRow(task: ScheduledTask, busy: Boolean, controls: TaskControls, 
                 )
             }
             if (task.summary.isNotBlank()) Text(taskPreview(task.summary), maxLines = 2, overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
         }
     }
 }
@@ -272,7 +280,7 @@ private fun TaskDetails(task: ScheduledTask, busy: Boolean, controls: TaskContro
         SettingsCard {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(task.name, style = MaterialTheme.typography.titleLarge)
-                Text(task.scheduleOrTriggerLabel(strings), color = colors.onSurfaceVariant)
+                TaskScheduleLine(task)
                 task.schedule.quiet?.let {
                     Text(strings.get(R.string.task_timing_quiet_label, it.start, it.end),
                         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
@@ -297,7 +305,10 @@ private fun TaskDetails(task: ScheduledTask, busy: Boolean, controls: TaskContro
                     } ?: strings.get(task.schedule.latePolicy().label)
                     Text(strings.get(R.string.task_center_run_info, strings.get(R.string.task_timing_delay), delayRule),
                         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                    if (task.enabled) task.nextAt?.let { Text(strings.get(R.string.automation_next, formattedInstant(it, task.schedule.zone))) }
+                    if (task.enabled) task.nextAt?.let {
+                        Text(strings.get(R.string.automation_next, formattedInstant(it, task.schedule.zone, includeZone = false)),
+                            style = MaterialTheme.typography.bodyMedium.tabularNums())
+                    }
                 }
                 if (expired) Text(strings.get(R.string.task_center_expired), color = colors.error)
                 val model = if (task.followDefault) strings.get(R.string.task_route_follow) else task.model.modelId

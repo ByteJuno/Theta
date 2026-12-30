@@ -2,6 +2,7 @@ package io.github.bytejuno.thetacore.chat.markdown
 
 import android.content.Context
 import android.content.Intent
+import android.icu.text.BreakIterator
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import io.github.bytejuno.thetacore.ui.theme.Corner
@@ -21,6 +22,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import io.github.bytejuno.thetacore.ui.theme.ThetaMonospace
+import io.github.bytejuno.thetacore.ui.theme.tabularNums
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -53,6 +63,7 @@ import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.MessageTextSize
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.uiStrings
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.withContext
@@ -107,21 +118,23 @@ internal fun MarkdownText(
 
 @Composable
 private fun MarkdownBlocks(blocks: List<MarkdownBlock>, mdStyle: ThetaMarkdownStyle, depth: Int = 0) {
+    var numberWidth = 0.dp
     blocks.forEachIndexed { index, block ->
         val prev = blocks.getOrNull(index - 1)
         val topSpacing = when {
             index == 0 -> 0.dp
-            depth > 0 || mdStyle.tone == MarkdownTone.Thinking -> 5.dp
-            block is MarkdownBlock.Paragraph && block.heading > 0 -> if (block.heading <= 2) 18.dp else 14.dp
+            block is MarkdownBlock.Rule || prev is MarkdownBlock.Rule -> 12.dp
+            block is MarkdownBlock.Paragraph && block.heading > 0 -> if (depth == 0) 16.dp else 10.dp
             prev is MarkdownBlock.Paragraph && prev.heading > 0 -> 6.dp
-            block is MarkdownBlock.ListEntry && prev is MarkdownBlock.ListEntry -> 6.dp
+            block is MarkdownBlock.ListEntry && prev is MarkdownBlock.ListEntry -> 3.dp
+            depth > 0 -> 4.dp
             block is MarkdownBlock.ListEntry || prev is MarkdownBlock.ListEntry -> 8.dp
-            else -> 10.dp
+            else -> 12.dp
         }
         if (topSpacing > 0.dp) Spacer(Modifier.height(topSpacing))
         when (block) {
             is MarkdownBlock.Paragraph -> MarkdownParagraph(block, mdStyle)
-            is MarkdownBlock.Code -> io.github.bytejuno.thetacore.chat.ChatCodeBlockCard(block)
+            is MarkdownBlock.Code -> io.github.bytejuno.thetacore.chat.ChatCodeBlockCard(block, mdStyle)
             is MarkdownBlock.Math -> LatexRenderer(block.source, display = true)
             is MarkdownBlock.Table -> MarkdownTable(block, mdStyle)
             // Draw the rail after layout: quoted tables use BoxWithConstraints and cannot
@@ -129,31 +142,47 @@ private fun MarkdownBlocks(blocks: List<MarkdownBlock>, mdStyle: ThetaMarkdownSt
             is MarkdownBlock.Quote -> Column(Modifier.fillMaxWidth().drawBehind {
                 val rail = 3.dp.toPx()
                 val x = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width - rail
-                drawRect(mdStyle.quoteBarColor, Offset(x, 0f), Size(rail, size.height))
+                drawRoundRect(mdStyle.quoteBarColor, Offset(x, 0f), Size(rail, size.height), CornerRadius(rail / 2))
             }.padding(start = if (depth < 4) 14.dp else 6.dp, top = 3.dp, bottom = 3.dp)) {
                 MarkdownBlocks(block.blocks, remember(mdStyle) { mdStyle.quoted() }, depth + 1)
             }
-            is MarkdownBlock.ListEntry -> Row(
-                Modifier.fillMaxWidth().padding(start = if (depth == 0) 2.dp else 0.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (depth < 4) ListMarker(block, mdStyle, compact = false)
-                Column(Modifier.weight(1f)) {
-                    if (depth >= 4) ListMarker(block, mdStyle, compact = true)
-                    MarkdownBlocks(block.blocks, mdStyle, depth + 1)
+            is MarkdownBlock.ListEntry -> {
+                // Measure once per numbered list. Tabular digits keep 9. and 10. on a shared edge.
+                if (block.numbered && (prev !is MarkdownBlock.ListEntry || !prev.numbered)) {
+                    var last = index
+                    while ((blocks.getOrNull(last + 1) as? MarkdownBlock.ListEntry)?.numbered == true) last++
+                    val marker = (blocks[last] as MarkdownBlock.ListEntry).marker
+                    val measured = rememberTextMeasurer().measure(marker, mdStyle.body.tabularNums(), softWrap = false)
+                    numberWidth = with(LocalDensity.current) { measured.size.width.toDp() }
+                }
+                val compactBullet = depth >= 4 && !block.numbered && block.checked == null
+                val stacked = depth >= 4 && !compactBullet
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (compactBullet) 4.dp else 7.dp)) {
+                    if (!stacked) ListMarker(block, mdStyle, numberWidth, compactBullet)
+                    Column(Modifier.weight(1f)) {
+                        if (stacked) ListMarker(block, mdStyle, 0.dp)
+                        MarkdownBlocks(block.blocks, mdStyle, depth + 1)
+                    }
                 }
             }
-            MarkdownBlock.Rule -> ThetaDivider(Modifier.padding(vertical = 8.dp), color = mdStyle.ruleColor)
+            MarkdownBlock.Rule -> ThetaDivider(color = mdStyle.ruleColor)
         }
     }
 }
 
+private val MarkdownBlock.ListEntry.numbered get() = marker.endsWith('.')
+
 @Composable
-private fun ListMarker(block: MarkdownBlock.ListEntry, style: ThetaMarkdownStyle, compact: Boolean) {
+private fun ListMarker(block: MarkdownBlock.ListEntry, style: ThetaMarkdownStyle, numberWidth: Dp, compact: Boolean = false) {
+    if (!block.numbered && block.checked == null) {
+        val height = with(LocalDensity.current) { style.body.lineHeight.toDp() }
+        Spacer(Modifier.size(if (compact) 6.dp else 14.dp, height).drawBehind { drawCircle(style.markerInk, 2.5.dp.toPx()) })
+        return
+    }
     val label = block.checked?.let { uiStrings().get(if (it) R.string.reply_task_checked else R.string.reply_task_unchecked) }
-    val width = if (compact) Modifier else Modifier.widthIn(min = 14.dp)
+    val width = Modifier.widthIn(min = if (block.numbered) numberWidth else 14.dp)
     Text(block.marker, if (label == null) width else width.clearAndSetSemantics { contentDescription = label },
-        style = if (compact) MaterialTheme.typography.labelSmall else style.body,
+        style = style.body.tabularNums(), textAlign = TextAlign.End, softWrap = false,
         color = when (block.checked) {
             true -> MaterialTheme.colorScheme.primary
             false -> style.secondaryInk
@@ -193,14 +222,82 @@ private fun rememberMarkdownAnnotatedString(runs: List<MarkdownRun>, mdStyle: Th
     }
 }
 
+private val chineseSentenceEndings = setOf('。', '！', '？')
+
+/** Keep a final Han character and its punctuation with the preceding phrase. */
+@Composable
+internal fun Modifier.keepChineseEnding(text: AnnotatedString, style: TextStyle): Modifier {
+    val source = text.text
+    if (source.length !in 10..80 || source.last() !in chineseSentenceEndings || '\n' in source ||
+        (2..5).any { source[source.length - it] !in '\u4e00'..'\u9fff' }) return this
+    val measurer = rememberTextMeasurer()
+    return layout { measurable, constraints ->
+        val width = constraints.maxWidth
+        val em = style.fontSize.toPx()
+        val target = if (constraints.hasBoundedWidth && width >= 10 * em) {
+            val result = measurer.measure(text, style, constraints = constraints)
+            if (result.lineCount in 2..3 && result.getLineStart(result.lineCount - 1) == source.length - 2) {
+                // The unused space before a wrap varies with the font and punctuation.
+                val suffix = source.length - 5
+                val word = BreakIterator.getWordInstance(Locale.CHINESE).apply { setText(source) }.preceding(suffix + 1)
+                val breakAt = if (word in (suffix - 2)..suffix) word else suffix
+                val end = result.getBoundingBox(breakAt).center.x.toInt()
+                val limit = end.coerceIn(constraints.minWidth, width)
+                val adjusted = measurer.measure(text, style, constraints = constraints.copy(maxWidth = limit))
+                if (adjusted.lineCount == result.lineCount) limit else width
+            } else width
+        } else width
+        val child = measurable.measure(constraints.copy(maxWidth = target))
+        layout(child.width, child.height) { child.placeRelative(0, 0) }
+    }
+}
+
+/** Paint code behind the original text so links, selection and line wrapping keep their offsets. */
+@Composable
+private fun MarkdownProse(
+    runs: List<MarkdownRun>,
+    mdStyle: ThetaMarkdownStyle,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+) {
+    val text = rememberMarkdownAnnotatedString(runs, mdStyle)
+    val prose = if (style == mdStyle.body) modifier.keepChineseEnding(text, style) else modifier
+    if (runs.none { it.style.code }) {
+        Text(text, prose, style = style)
+        return
+    }
+    var layout by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
+    Text(text, prose.drawWithCache {
+        val result = layout
+        val inset = 2.dp.toPx()
+        val radius = CornerRadius(4.dp.toPx())
+        val boxes = buildList {
+            if (result == null) return@buildList
+            for ((span, start, end) in text.spanStyles) {
+                if (span.fontFamily != ThetaMonospace || start >= end) continue
+                for (line in result.getLineForOffset(start)..result.getLineForOffset(end - 1)) {
+                    val from = maxOf(start, result.getLineStart(line))
+                    val to = minOf(end, result.getLineEnd(line))
+                    if (from >= to) continue
+                    val bounds = result.getPathForRange(from, to).getBounds()
+                    val gap = (bounds.height * 0.11f)
+                    add(androidx.compose.ui.geometry.Rect(bounds.left - inset, bounds.top + gap,
+                        bounds.right + inset, bounds.bottom - gap))
+                }
+            }
+        }
+        onDrawBehind {
+            for (box in boxes) drawRoundRect(mdStyle.inlineCodeBackground, box.topLeft, box.size, radius)
+        }
+    }, style = style, onTextLayout = { layout = it })
+}
+
 @Composable
 private fun MarkdownParagraph(block: MarkdownBlock.Paragraph, mdStyle: ThetaMarkdownStyle) {
     val modifier = if (block.heading > 0) Modifier.semantics { heading() } else Modifier
     val style = if (block.heading > 0) mdStyle.heading(block.heading) else mdStyle.body
-    val textColor = if (block.heading > 0) mdStyle.strongInk else mdStyle.bodyInk
     if (block.runs.none { it.latex != null }) {
-        val content = rememberMarkdownAnnotatedString(block.runs, mdStyle)
-        Text(content, modifier = modifier, color = textColor, style = style)
+        MarkdownProse(block.runs, mdStyle, style, modifier)
     } else {
         FlowRow(
             modifier = modifier.fillMaxWidth(),
@@ -210,7 +307,7 @@ private fun MarkdownParagraph(block: MarkdownBlock.Paragraph, mdStyle: ThetaMark
                 val latex = run.latex
                 if (latex != null) LatexRenderer(latex, display = false)
                 else if (run.text.isNotEmpty()) {
-                    Text(rememberMarkdownAnnotatedString(listOf(run), mdStyle), color = textColor, style = style)
+                    MarkdownProse(listOf(run), mdStyle, style)
                 }
             }
         }
@@ -227,7 +324,7 @@ private fun estimateVisualChars(cell: MarkdownTableCell): Float {
     return units
 }
 
-private fun tableColumnWidths(block: MarkdownBlock.Table): List<Dp> {
+private fun tableColumnWidths(block: MarkdownBlock.Table, fontSize: Dp): List<Dp> {
     val count = maxOf(block.headers.size, block.rows.maxOfOrNull { it.size } ?: 0)
     if (count == 0) return emptyList()
     return List(count) { col ->
@@ -238,7 +335,7 @@ private fun tableColumnWidths(block: MarkdownBlock.Table): List<Dp> {
         }
         val maxColDp = if (count == 2) 232 else 210
         val minColDp = if (count == 2) 84 else 88
-        (maxUnits * 8.5f + 24f).toInt().coerceIn(minColDp, maxColDp).dp
+        (fontSize * (maxUnits * 0.58f) + 24.dp).coerceIn(minColDp.dp, maxColDp.dp)
     }
 }
 
@@ -261,7 +358,8 @@ internal fun Modifier.markdownOverflow(state: ScrollState, color: Color, vertica
 
 @Composable
 private fun MarkdownTable(block: MarkdownBlock.Table, mdStyle: ThetaMarkdownStyle) {
-    val widths = remember(block) { tableColumnWidths(block) }
+    val fontSize = with(LocalDensity.current) { mdStyle.tableBody.fontSize.toDp() }
+    val widths = remember(block, fontSize) { tableColumnWidths(block, fontSize) }
     if (widths.isEmpty()) return
     val naturalWidth = widths.fold(0.dp) { acc, w -> acc + w }
     val background = if (mdStyle.isDark) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerLowest
@@ -300,12 +398,10 @@ private fun TableGrid(block: MarkdownBlock.Table, mdStyle: ThetaMarkdownStyle, w
                     val cell = block.headers.getOrNull(col)
                     Box(Modifier.weight(width.value).padding(horizontal = 12.dp, vertical = 8.dp)) {
                         if (cell != null) {
-                            Text(
-                                rememberMarkdownAnnotatedString(cell.runs, mdStyle),
-                                style = mdStyle.tableHeader,
-                                color = mdStyle.strongInk,
-                                textAlign = cell.alignment.toTextAlign(),
-                                modifier = Modifier.fillMaxWidth().semantics { heading() },
+                            MarkdownProse(
+                                cell.runs, mdStyle,
+                                mdStyle.tableHeader.copy(textAlign = cell.alignment.toTextAlign()),
+                                Modifier.fillMaxWidth().semantics { heading() },
                             )
                         }
                     }
@@ -325,12 +421,10 @@ private fun TableGrid(block: MarkdownBlock.Table, mdStyle: ThetaMarkdownStyle, w
                     val cell = row.getOrNull(col)
                     Box(Modifier.weight(width.value).padding(horizontal = 12.dp, vertical = 8.dp)) {
                         if (cell != null) {
-                            Text(
-                                rememberMarkdownAnnotatedString(cell.runs, mdStyle),
-                                style = mdStyle.tableBody,
-                                color = mdStyle.bodyInk,
-                                textAlign = cell.alignment.toTextAlign(),
-                                modifier = Modifier.fillMaxWidth(),
+                            MarkdownProse(
+                                cell.runs, mdStyle,
+                                mdStyle.tableBody.copy(textAlign = cell.alignment.toTextAlign()),
+                                Modifier.fillMaxWidth(),
                             )
                         }
                     }
@@ -356,10 +450,10 @@ private fun TableReader(block: MarkdownBlock.Table, style: ThetaMarkdownStyle, c
                 repeat(maxOf(block.headers.size, row.size)) { col ->
                     Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
                         block.headers.getOrNull(col)?.let {
-                            Text(rememberMarkdownAnnotatedString(it.runs, style), style = style.tableHeader, color = style.strongInk)
+                            MarkdownProse(it.runs, style, style.tableHeader)
                         }
                         row.getOrNull(col)?.let {
-                            Text(rememberMarkdownAnnotatedString(it.runs, style), style = style.tableBody, color = style.bodyInk)
+                            MarkdownProse(it.runs, style, style.tableBody)
                         }
                     }
                 }

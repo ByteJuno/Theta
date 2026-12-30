@@ -25,6 +25,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.em
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.chat.ChatApprovalSettings
 import io.github.bytejuno.thetacore.chat.ChatDraftSnapshot
@@ -96,7 +97,7 @@ class LiquidGlassAndTypographyTest {
         }
     }
 
-    @Test fun markdownStyleUsesFiveTierMonotonicInksBoldHeadingsAndJetBrainsMono() {
+    @Test fun markdownStyleUsesMonotonicInksSemiboldHeadingsAndJetBrainsMono() {
         for (dark in listOf(false, true)) {
             val scheme = hyperBrandScheme(dark)
             val style = resolveThetaMarkdownStyle(
@@ -120,12 +121,16 @@ class LiquidGlassAndTypographyTest {
             for ((higher, lower) in alphas.zipWithNext()) {
                 assertTrue("Expected monotonic ink alpha $higher > $lower (dark=$dark)", higher > lower)
             }
-            for (level in 1..4) {
-                assertEquals(FontWeight.Bold, style.heading(level).fontWeight)
+            val sizes = listOf(20.sp, 18.sp, 16.5.sp, 16.sp, 15.sp, 15.sp)
+            for (level in 1..6) {
+                assertEquals(sizes[level - 1], style.heading(level).fontSize)
+                assertEquals(FontWeight.SemiBold, style.heading(level).fontWeight)
                 assertEquals(EditorialLineHeightStyle, style.heading(level).lineHeightStyle)
                 assertEquals(style.strongInk, style.heading(level).color)
             }
-            assertEquals(FontWeight.Bold, style.boldSpan().fontWeight)
+            assertEquals(FontWeight.SemiBold, style.boldSpan().fontWeight)
+            assertEquals(0.875.em, style.inlineCodeSpan().fontSize)
+            assertEquals(style.tableBody.fontSize, style.tableHeader.fontSize)
             assertEquals(ThetaMonospace, style.inlineCodeSpan().fontFamily)
             assertEquals(ThetaMonospace, style.code.fontFamily)
             assertEquals(EditorialLineHeightStyle, style.body.lineHeightStyle)

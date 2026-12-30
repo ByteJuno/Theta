@@ -70,7 +70,7 @@
     <string name="automation_pick_zone">选择时区</string>
     <string name="automation_zone_device">跟随设备时区（%1$s）</string>
     <string name="automation_zone_custom">自定义 IANA 时区</string>
-    <string name="automation_next_preview">下次运行预览：%1$s</string>
+    <string name="automation_next_preview">运行时间预览</string>
     <string name="automation_next_preview_invalid">请先选择有效的未来日期、时间和时区以预览下次运行时间。</string>
     <string name="automation_delay_short">Android 可能因省电策略延迟后台任务的实际触发时间。</string>
     <string name="automation_dst_toggle">查看时区与夏令时规则</string>

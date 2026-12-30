@@ -6,7 +6,7 @@
     <string name="task_archive_channel_off">仅保存在定时任务中心，可从任务详情或通知预览结果。</string>
     <string name="task_archive_isolated">仅留在任务中心</string>
     <string name="task_archive_channels">定时任务</string>
-    <string name="task_archive_hint">搜索任务名称或结果摘要</string>
+    <string name="task_archive_hint">搜索名称或摘要</string>
     <string name="task_archive_empty">还没有归档的结果</string>
     <string name="task_archive_more">查看更多结果</string>
     <string name="task_archive_all">全部任务归档</string>
@@ -26,7 +26,7 @@
     <string name="task_timeline_promoted_badge">已收入对话</string>
     <string name="task_timeline_changed_badge">有重要变化</string>
     <string name="task_timeline_filter_all">全部</string>
-    <string name="task_timeline_filter_promoted">已转正</string>
+    <string name="task_timeline_filter_promoted">已收入对话</string>
     <string name="task_timeline_delete_item">删除归档记录</string>
     <string name="task_timeline_delete_confirm">确定删除这条定时归档记录吗？</string>
     <string name="task_group_label">归属分组</string>
