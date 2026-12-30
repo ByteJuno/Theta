@@ -38,4 +38,11 @@
     <string name="providers_connect">連線服務商</string>
     <string name="chat_message_actions">訊息操作</string>
     <string name="providers_model_source">%1$s · %2$s</string>
+    <string name="model_route_override">單獨設定此模型的通訊協定和位址</string>
+    <string name="model_route_url">模型基底網址</string>
+    <string name="model_route_help">留空沿用連線位址。只允許修改同一網站的路徑。</string>
+    <string name="model_route_invalid">請核對模型通訊協定和位址。網址的通訊協定、主機和連接埠須與連線一致，原生介面需要驗證。</string>
+    <string name="model_route_chat_only">Anthropic Messages 僅支援聊天，儲存後將關閉此模型的圖片生成。</string>
+    <string name="model_route_key">模型位址已變更，請在連線頁重新輸入 API 金鑰後再測試或儲存。</string>
+    <string name="model_route_label">%1$s · %2$s</string>
 </resources>

@@ -144,6 +144,48 @@ class ModelDirectoryTest {
         }
     }
 
+    @Test fun editModelRejectsForeignAddressAndResetsToConnectionDefaults() {
+        val routed = EnabledModel("test", protocolOverride = "openai-responses",
+            baseUrlOverride = "https://hub.example/alternate")
+        var updated: EnabledModel? = null
+        screen(content = {
+            ModelEditSheet(routed, "openai-chat", "Hub", "https://hub.example/v1",
+                io.github.bytejuno.thetacore.agent.provider.openai.OpenAiChatConfig.Compat(),
+                enabled = true, canProbe = true, probe = { error("no requests") }, close = {},
+                save = { updated = it }, remove = {}, saved = routed, reuseKey = true)
+        }) {
+            val address = rule.onNode(hasSetTextAction() and hasText("https://hub.example/alternate"))
+            address.performScrollTo().performTextReplacement("https://other.example/v1")
+            text("保存").assertIsNotEnabled()
+            rule.onNode(hasSetTextAction() and hasText("https://other.example/v1")).performTextReplacement("https://hub.example/v2")
+            capture("model-route-edited.png")
+            text("保存").assertIsEnabled()
+            text("测试模型").performScrollTo().assertIsNotEnabled()
+            text("单独设置此模型的协议和地址").performScrollTo().performClick()
+            text("保存").performClick()
+            assertNotNull(updated)
+            assertNull(updated?.baseUrlOverride)
+            assertNull(updated?.protocolOverride)
+        }
+    }
+
+    @Test fun modelSpecificAddressRemainsVisibleWhenReviewingTheBatch() {
+        val provider = communityProviders("""{"hub":{"name":"Hub","npm":"@ai-sdk/openai-compatible",
+            "api":"https://hub.example/v1","models":{"review":{"provider":{"npm":"@ai-sdk/openai",
+            "api":"https://hub.example/direct/v1"}}}}}""").single()
+        screen(content = {
+            RemoteModelImportSheet(ids = listOf("review"), added = emptySet(), protocol = provider.protocol,
+                providerName = provider.name, endpoint = provider.endpoint, enabled = true, close = {},
+                discovered = provider.models, community = provider, add = {})
+        }) {
+            val row = rule.onNode(isToggleable() and hasText("review"))
+            row.performScrollTo().assert(hasText("https://hub.example/direct/v1", substring = true)).performClick()
+            text("已选 1").performScrollTo().performClick()
+            row.performScrollTo().assert(hasText("https://hub.example/direct/v1", substring = true))
+            capture("community-model-route.png")
+        }
+    }
+
     @Test fun crossQuerySelectionReviewAndCapacityWith2048Models() {
         val ids = listOf("existing", "deepseek-v4.1-flash", "aurora-pro", "aurora-lite") + List(2044) { "model-$it" }
         var models = emptyList<String>()

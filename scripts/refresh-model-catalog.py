@@ -25,6 +25,10 @@ for key, provider in data.items():
     for mid, model in provider.get("models", {}).items():
         fields = ("id", "name", "limit", "modalities", "status", "reasoning", "release_date")
         item = {k: model[k] for k in fields if k in model}
+        if "provider" in model:
+            route = model["provider"]
+            item["provider"] = ({k: route[k] for k in ("npm", "api", "shape") if k in route}
+                                if isinstance(route, dict) else None)
         cost = model.get("cost")
         if isinstance(cost, dict) and "input" in cost and "output" in cost:
             item["cost"] = {k: cost[k] for k in ("input", "output")}

@@ -14,8 +14,11 @@ import java.util.zip.GZIPInputStream
 import kotlinx.serialization.json.*
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
-/** Metadata for reviewing this provider's offer, never a global price or a request override. */
-internal data class CatalogDetails(val price: ModelPrice?, val reasoning: Boolean?, val release: String?)
+/** Prices belong to this offer. Routing only applies when creating a new connection. */
+internal data class CatalogDetails(
+    val price: ModelPrice?, val reasoning: Boolean?, val release: String?,
+    val protocolOverride: String? = null, val baseUrlOverride: String? = null,
+)
 
 internal data class CommunityProvider(
     val id: String, val name: String, val endpoint: String, val protocol: String,
@@ -27,11 +30,17 @@ internal data class CommunityProvider(
             it.id.contains(query, true) || it.displayName?.contains(query, true) == true
         }
 
-    fun addTo(existing: List<EnabledModel>, selected: List<String>, levels: List<String>?): List<EnabledModel> {
+    fun addTo(existing: List<EnabledModel>, selected: List<String>, levels: List<String>?,
+        newConnection: Boolean = false): List<EnabledModel> {
         val known = existing.mapTo(hashSetOf()) { it.modelId }
         val imported = selected.distinct().filterNot { it in known }.map { id ->
             val entry = models.getValue(id)
-            buildImportedModel(id, entry, overrideReasoningLevels = levels)
+            val route = details[id]?.takeIf { newConnection }
+            val allowed = route?.protocolOverride?.let(::protocolReasoningLevelOptions)
+            val selectedLevels = if (allowed == null) levels else levels?.filter { it in allowed }?.ifEmpty { null }
+            buildImportedModel(id, entry, overrideReasoningLevels = selectedLevels).copy(
+                protocolOverride = route?.protocolOverride, baseUrlOverride = route?.baseUrlOverride,
+            )
         }
         require(existing.size + imported.size <= PROVIDER_MODEL_LIMIT)
         return existing + imported
@@ -61,6 +70,38 @@ private fun JsonObject.catalogDetails(): CatalogDetails {
     return CatalogDetails(price, reasoning, release)
 }
 
+private fun catalogAdapter(npm: String?) = when (npm) {
+    "@ai-sdk/anthropic" -> "anthropic"
+    "@ai-sdk/google" -> "gemini"
+    "@ai-sdk/openai" -> "openai-responses"
+    "@ai-sdk/openai-compatible" -> "openai-chat"
+    else -> null
+}
+
+private fun JsonObject.offer(protocol: String, endpoint: String): CatalogDetails? {
+    val details = catalogDetails()
+    val raw = get("provider") ?: return details
+    val provider = raw as? JsonObject ?: return null
+    if (listOf("npm", "api", "shape").any { it in provider && provider.str(it) == null }) return null
+    val adapter = provider.str("npm").orEmpty()
+    val base = if (adapter.isEmpty()) protocol else catalogAdapter(adapter) ?: return null
+    val shape = provider.str("shape")?.lowercase()
+    if (!shape.isNullOrEmpty() && shape != "responses" && shape != "completions") return null
+    val effective = if (hasCompatOptions(base)) when (shape) {
+        "responses" -> "openai-responses"
+        "completions" -> "openai-chat"
+        else -> base
+    } else base
+    val target = provider.str("api")?.takeIf { it.isNotEmpty() }?.let {
+        if (!modelEndpointAllowed(endpoint, it)) return null
+        it.toHttpUrlOrNull()?.toString()?.trimEnd('/') ?: return null
+    }
+    if ((effective != protocol || target != null && target != endpoint) &&
+        io.github.bytejuno.thetacore.agent.provider.gemini.VertexEndpoint.parse(endpoint) != null) return null
+    return details.copy(protocolOverride = effective.takeUnless { it == protocol },
+        baseUrlOverride = target?.takeUnless { it == endpoint })
+}
+
 internal fun communityProviders(raw: String): List<CommunityProvider> {
     val presets = BuiltinProviderPresets.all.associateBy { it.id }
     return Json.parseToJsonElement(raw).jsonObject.entries.mapNotNull provider@{ (id, value) ->
@@ -71,13 +112,7 @@ internal fun communityProviders(raw: String): List<CommunityProvider> {
             "moonshotai-cn" -> "moonshot"
             else -> id
         }]?.takeUnless { it.category == BuiltinProviderCategory.LOCAL }
-        val protocol = when (p.str("npm")) {
-            "@ai-sdk/anthropic" -> "anthropic"
-            "@ai-sdk/google" -> "gemini"
-            "@ai-sdk/openai" -> "openai-responses"
-            "@ai-sdk/openai-compatible" -> "openai-chat"
-            else -> preset?.protocol ?: return@provider null
-        }
+        val protocol = catalogAdapter(p.str("npm")) ?: preset?.protocol ?: return@provider null
         // Never copy auth, headers, query strings or provider-supplied request bodies.
         // Regional APIs can have the same name, so prefer an explicit directory endpoint.
         val endpoint = (p.str("api") ?: preset?.baseUrl)?.toHttpUrlOrNull() ?: return@provider null
@@ -97,7 +132,7 @@ internal fun communityProviders(raw: String): List<CommunityProvider> {
             if (output != null && JsonPrimitive("text") !in output) continue
             val input = modes?.get("input") as? JsonArray
             val limit = m["limit"] as? JsonObject
-            details[mid] = m.catalogDetails()
+            details[mid] = m.offer(protocol, url) ?: continue
             models[mid] = DiscoveredModel(mid, m.str("name")?.takeIf(::validProfileDisplayName),
                 limit?.number("context")?.takeIf { it in 1024..10_000_000 },
                 limit?.number("output")?.takeIf { it > 0 }, input?.contains(JsonPrimitive("image")))

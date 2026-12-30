@@ -153,7 +153,7 @@ internal fun resolveModelBrand(
     ?: resolveProviderBrand(protocol, baseUrl, providerName, noAuth)
 
 internal fun resolveModelBrand(connection: ProviderConnection, model: EnabledModel): LlmBrand =
-    resolveModelBrand(model.modelId, model.label, connection.displayName, connection.baseUrl, connection.protocol, connection.noAuth)
+    resolveModelBrand(model.modelId, model.label, connection.displayName, model.endpointFor(connection), model.protocolFor(connection), connection.noAuth)
 
 internal fun resolveModelBrand(catalog: ProviderCatalog, ref: ModelRef?): LlmBrand {
     if (ref == null) return LlmBrand.GENERIC

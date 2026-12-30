@@ -168,6 +168,10 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
         showSecret = false
         fetched = emptyList()
     }
+    val savedModels = remember(editor) { editor?.models.orEmpty().associateBy { it.modelId } }
+    val reuseKey = !form.noAuth && secret.isEmpty() && editor != null
+    val needsRouteKey = reuseKey && models.any { it.needsNewKey(form.endpoint.trim(), savedModels[it.modelId]) }
+    val routesValid = models.all { it.routeAllowed(protocol, form.endpoint.trim(), form.noAuth) }
     val connectionValid = (vertex == null || vertex.endpoint != null) && headerValidation.headers != null && versionValid && providerExtraValid && form.canTest(secret)
     LaunchedEffect(form.endpoint, secret, protocol, headers, version, form.noAuth) {
         testCount = null; testFailure = null
@@ -218,7 +222,7 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                     }
                 } else {
                     val canSave = editable && models.isNotEmpty() && form.endpoint.isNotBlank() &&
-                        form.profileName.isNotBlank() && connectionValid
+                        form.profileName.isNotBlank() && connectionValid && routesValid && !needsRouteKey
                     SettingsHeaderTextAction(strings.get(R.string.chat_save), enabled = canSave, emphasized = true) {
                         operate {
                             val connection = form.draftConnection(protocol, requireNotNull(headerValidation.headers), version, providerEnabled, providerExtraBody)
@@ -357,11 +361,16 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                                     }
                                 }
                                 if (vertex == null) ProviderProtocolChoice(protocol, editable) {
-                                    protocol = it; fetched = emptyList()
-                                    if (it in setOf(ProviderTemplateProtocol.ANTHROPIC.wire, ProviderTemplateProtocol.GEMINI.wire)) {
+                                    if (protocol != it && isNativeProtocol(it)) {
                                         form = form.copy(noAuth = false)
-                                        models = models.map { model -> model.copy(chat = true, image = false) }
+                                        val chatOnly = it == ProviderTemplateProtocol.ANTHROPIC.wire
+                                        models = models.map { model ->
+                                            if (model.protocolOverride != null) model
+                                            else model.forProtocolChange(it).copy(chat = model.chat || chatOnly, image = model.image && !chatOnly)
+                                        }
                                     }
+                                    protocol = it
+                                    fetched = emptyList()
                                 }
                                 SettingsCard {
                                     Column(Modifier.fillMaxWidth().padding(LocalThetaThemeTokens.current.pageInset),
@@ -482,6 +491,10 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                                 )
                             }
                             EditorTab.MODELS -> {
+                                if (needsRouteKey || !routesValid) {
+                                    Text(strings.get(if (routesValid) R.string.model_route_key else R.string.model_route_invalid),
+                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                }
                                 SettingsSectionTitle(strings.get(R.string.providers_fetch_section_title))
                                 SettingsCard {
                                     Column(Modifier.fillMaxWidth().padding(LocalThetaThemeTokens.current.pageInset),
@@ -587,6 +600,7 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
         }
         ModelEditSheet(model, protocol, form.profileName, form.endpoint, form.providerCompat(), editable,
             canProbe = connectionValid && form.profileName.isNotBlank(),
+            noAuth = form.noAuth, allowOverrides = vertex == null, saved = savedModels[id], reuseKey = reuseKey,
             suggestedContextWindow = resolveAutoContextWindow(model.modelId, fetched.firstOrNull { it.id == model.modelId }),
             resolvedPrice = resolvedPrice,
             hasCustomPrice = hasCustomPrice,

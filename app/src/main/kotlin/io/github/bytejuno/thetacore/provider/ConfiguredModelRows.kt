@@ -133,9 +133,12 @@ private fun ConfiguredModelRow(model: EnabledModel, catalog: ProviderCatalog, pr
             click()
         }.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (batch) ThetaCheckbox(model.modelId in selected, null, enabled = enabled)
-            else LlmBrandBadge(resolveModelBrand(model.modelId, model.label, providerName, endpoint, protocol, noAuth), size = 30.dp)
+            else LlmBrandBadge(resolveModelBrand(model.modelId, model.label, providerName, model.baseUrlOverride ?: endpoint, model.protocolOverride ?: protocol, noAuth), size = 30.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(model.label, style = MaterialTheme.typography.titleSmall)
+                if (model.protocolOverride != null || model.baseUrlOverride != null) {
+                    ModelRouteLabel(model.protocolOverride ?: protocol, model.baseUrlOverride ?: endpoint)
+                }
                 if (model.alias != null) Text(model.modelId, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     (model.contextWindow ?: inferKnownContextWindow(model.modelId))?.let {
