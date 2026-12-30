@@ -70,7 +70,8 @@ private class BrowserActTool(private val bridge: BrowserBridge) : Tool {
     override val id = "browser_act"
     override val spec = ToolSpec(
         name = "browser_act",
-        description = "Interact with the built-in shared browser: click, fill, scroll, back, forward, reload, wait, takeover, or use select_option (one of value, label or index), set_checked (checked), wait_for_selector (selector, timeoutMs) and handle_dialog (dialogId, accept). Confirm and prompt acceptance requires the user. Use a CSS selector or a snapshot elementIndex for controls.",
+        description = "Interact with the built-in shared browser: click, fill, scroll, back, forward, reload, wait, takeover, or use select_option (one of value, label or index), set_checked (checked), wait_for_selector (selector, timeoutMs), " +
+            "wait_for (one of selector, text, role and/or name, urlContains; state defaults to visible; optional stableMs and timeoutMs) and handle_dialog (dialogId, accept). Confirm and prompt acceptance requires the user. Use a CSS selector or a snapshot elementIndex for controls.",
         inputSchema = buildJsonObject {
             put("type", "object")
             put("additionalProperties", false)
@@ -78,7 +79,7 @@ private class BrowserActTool(private val bridge: BrowserBridge) : Tool {
                 putJsonObject("action") {
                     put("type", "string")
                     putJsonArray("enum") {
-                        listOf("click", "fill", "type", "scroll", "back", "forward", "reload", "wait", "takeover", "select_option", "set_checked", "wait_for_selector", "handle_dialog").forEach { add(JsonPrimitive(it)) }
+                        listOf("click", "fill", "type", "scroll", "back", "forward", "reload", "wait", "takeover", "select_option", "set_checked", "wait_for_selector", "wait_for", "handle_dialog").forEach { add(JsonPrimitive(it)) }
                     }
                 }
                 putJsonObject("selector") { put("type", "string") }
@@ -97,6 +98,14 @@ private class BrowserActTool(private val bridge: BrowserBridge) : Tool {
                 putJsonObject("label") { put("type", "string") }
                 putJsonObject("index") { put("type", "integer"); put("minimum", 0) }
                 putJsonObject("timeoutMs") { put("type", "integer"); put("minimum", 100); put("maximum", 20_000) }
+                for (key in listOf("role", "name", "urlContains")) {
+                    putJsonObject(key) { put("type", "string"); put("maxLength", if (key == "role") 64 else 2048) }
+                }
+                putJsonObject("state") {
+                    put("type", "string")
+                    putJsonArray("enum") { BrowserCondition.states.forEach { add(JsonPrimitive(it)) } }
+                }
+                putJsonObject("stableMs") { put("type", "integer"); put("minimum", 0); put("maximum", 3000) }
                 putJsonObject("dialogId") { put("type", "integer"); put("minimum", 1) }
                 putJsonObject("accept") { put("type", "boolean") }
             }
@@ -128,13 +137,13 @@ private class BrowserActTool(private val bridge: BrowserBridge) : Tool {
             return@runBrowserTool ToolResult(invalid.message.orEmpty(), isError = true, effect = ToolEffect.NONE)
         }
         val cueKind = when (req.action) {
-            "wait_for_selector" -> BrowserCueKind.SNAPSHOT
+            "wait_for_selector", "wait_for" -> BrowserCueKind.SNAPSHOT
             "select_option", "set_checked" -> BrowserCueKind.FILL
             "scroll" -> BrowserCueKind.SCROLL
             "fill", "type" -> BrowserCueKind.FILL
             else -> BrowserCueKind.CLICK
         }
-        val effect = if (req.action == "wait_for_selector") ToolEffect.NONE else ToolEffect.APPLIED
+        val effect = if (req.action == "wait_for_selector" || req.action == "wait_for") ToolEffect.NONE else ToolEffect.APPLIED
         val page = try {
             withBrowserStage(bridge, env, cueKind) { bridge.act(req) }
         } catch (cancel: CancellationException) { throw cancel }
