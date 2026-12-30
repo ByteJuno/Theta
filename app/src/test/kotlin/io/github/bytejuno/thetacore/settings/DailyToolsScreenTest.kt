@@ -97,7 +97,7 @@ class DailyToolsScreenTest {
             rule.onNodeWithText("src/note.txt").performClick()
             waitText("before")
             waitText("after")
-            rule.onNodeWithText(activity.getString(R.string.changes_list)).performClick()
+            rule.onNodeWithContentDescription(activity.getString(R.string.changes_list)).performClick()
             waitText(activity.getString(R.string.changes_scope, CHANGE_HISTORY_LIMIT))
             assertEquals("after\n", file.readText())
         }

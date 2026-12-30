@@ -40,6 +40,7 @@ import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaBottomSheet
 import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
 import io.github.bytejuno.thetacore.ui.theme.ThetaSearchField
+import io.github.bytejuno.thetacore.ui.theme.ThetaSheetHeader
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
@@ -125,7 +126,7 @@ internal fun ModelPriceEditSheet(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(strings.get(R.string.usage_price_edit_title), style = MaterialTheme.typography.titleLarge)
+                    ThetaSheetHeader(strings.get(R.string.usage_price_edit_title), onDismiss)
                     Text(modelId, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (resolved != null) {
@@ -273,25 +274,10 @@ private fun ReferencePricePickerContent(
             .testTag(UsageUiKeys.PRICE_SHEET),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(strings.get(R.string.usage_price_ref_picker_title), style = MaterialTheme.typography.titleLarge)
-                Text(
-                    targetModelId,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            ThetaTextButton(onClick = onBack) {
-                Text(strings.get(R.string.usage_price_ref_back))
-            }
-        }
+        ThetaSheetHeader(strings.get(R.string.usage_price_ref_picker_title), onBack, back = true,
+            navigationLabel = strings.get(R.string.usage_price_ref_back))
+        Text(targetModelId, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
         Column(
             modifier = Modifier
                 .weight(1f, fill = false)

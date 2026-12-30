@@ -75,9 +75,7 @@ internal fun ConfiguredModelRows(models: List<EnabledModel>, catalog: ProviderCa
     ThetaBottomSheet(onDismissRequest = ::close, skipPartiallyExpanded = true) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                itemVerticalAlignment = Alignment.CenterVertically) {
-                Text(strings.get(R.string.model_directory_manage, visible.size), style = MaterialTheme.typography.titleLarge)
+            ThetaSheetHeader(strings.get(R.string.model_directory_manage, visible.size), ::close) {
                 ThetaFilterChip(batch, { batch = !batch; select(emptySet()) }, strings.get(R.string.model_batch_select), enabled = enabled)
             }
             if (!reviewing) DirectorySearch(query, enabled) { query = it }

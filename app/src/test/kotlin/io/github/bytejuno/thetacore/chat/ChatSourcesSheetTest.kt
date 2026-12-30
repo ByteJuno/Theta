@@ -97,7 +97,7 @@ class ChatSourcesSheetTest {
         rule.onNodeWithContentDescription("用内置浏览器阅读").performScrollTo().assertIsDisplayed()
         rule.onNodeWithContentDescription("在浏览器打开").assertIsDisplayed()
         capture("sources-narrow.png")
-        text("关闭").assertIsDisplayed()
+        rule.onNodeWithContentDescription("关闭").assertIsDisplayed()
         rule.onNodeWithContentDescription("用内置浏览器阅读").performClick()
         rule.waitForIdle()
         assertEquals(rows[2].url, backend.url)

@@ -29,6 +29,7 @@ import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
 import io.github.bytejuno.thetacore.ui.theme.ThetaChoiceIndicator
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
+import io.github.bytejuno.thetacore.ui.theme.ThetaSheetHeader
 import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
@@ -73,7 +74,7 @@ internal fun ProviderModelSheet(
                 contentPadding = PaddingValues(vertical = 2.dp),
             ) {
                 if (header != null) item(key = -1) { header() }
-                if (header == null) item { Text(strings.get(purpose.title), style = MaterialTheme.typography.titleLarge) }
+                if (header == null) item { ThetaSheetHeader(strings.get(purpose.title), close) }
                 if (searchable || query.isNotEmpty()) item(key = -2) {
                     ThetaSearchField(query, { query = it }, strings.get(R.string.providers_search))
                 }

@@ -75,7 +75,7 @@ internal fun RemoteModelImportSheet(
     ThetaBottomSheet(onDismissRequest = close, skipPartiallyExpanded = true) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(community?.name ?: strings.get(R.string.model_remote_title), style = MaterialTheme.typography.titleLarge)
+            ThetaSheetHeader(community?.name ?: strings.get(R.string.model_remote_title), close)
             if (!reviewing) DirectorySearch(query, enabled, R.string.chat_models_filter) { query = it }
             LazyColumn(Modifier.weight(1f, fill = false).then(if (hyper) Modifier.overScrollVertical() else Modifier),
                 state = list, verticalArrangement = Arrangement.spacedBy(4.dp)) {

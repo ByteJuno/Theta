@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.settings.SettingsCard
+import io.github.bytejuno.thetacore.ui.theme.ThetaActionGroup
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
@@ -50,7 +51,7 @@ internal fun ScheduledRecoveryCards(state: ChatState, resolve: (String, String, 
                     Text(strings.get(R.string.automation_uncertainty_recorded))
                 SelectionContainer { Text(record.input.argsJson) }
                 record.result?.let { SelectionContainer { Text(it.text) } }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ThetaActionGroup {
                     ThetaSecondaryButton(onClick = { confirmation = RecoveryResolution.VERIFIED_CLEAR }) {
                         Text(strings.get(R.string.chat_verified_clear))
                     }

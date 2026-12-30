@@ -146,7 +146,7 @@ class QuickModelSettingsTest {
             text("Start workflow").assertIsNotEnabled()
             text("Save").assertIsDisplayed()
             capture("ball-compact", true)
-            text("Cancel").performClick()
+            rule.onNodeWithContentDescription("Close").assertIsDisplayed().performClick()
             assertTrue(dismissed)
         } finally { controller.pause().stop().destroy() }
     }

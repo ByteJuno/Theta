@@ -47,7 +47,7 @@ import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 private val TextButtonPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
 
-/** Lowest-emphasis action. Material ink and pill in one style, Miuix sink and squircle in the other. */
+/** Compact secondary action. Use the foreground tint only for deliberate emphasis, e.g. stop. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ThetaTextButton(
@@ -60,14 +60,18 @@ internal fun ThetaTextButton(
 ) {
     val colors = MaterialTheme.colorScheme
     val tokens = LocalThetaThemeTokens.current
-    val active = if (contentColor == Color.Unspecified) colors.primary else contentColor
+    val active = if (contentColor == Color.Unspecified) colors.onSurface else contentColor
+    val surface = active.copy(alpha = if (active == colors.onSurface) 0.065f else 0.10f)
+    val inactive = colors.onSurface.copy(alpha = 0.04f)
     if (!tokens.hyper) {
-        TextButton(
+        FilledTonalButton(
             onClick = onClick,
             shapes = ButtonDefaults.shapes(),
             modifier = modifier,
             enabled = enabled,
-            colors = ButtonDefaults.textButtonColors(contentColor = active, disabledContentColor = colors.disabledContentColor),
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = surface, contentColor = active,
+                disabledContainerColor = inactive, disabledContentColor = colors.disabledContentColor),
             contentPadding = contentPadding,
             content = content,
         )
@@ -83,8 +87,8 @@ internal fun ThetaTextButton(
             minHeight = 40.dp,
             insideMargin = contentPadding,
             colors = MiuixButtonDefaults.buttonColors(
-                color = Color.Transparent,
-                disabledColor = Color.Transparent,
+                color = surface,
+                disabledColor = inactive,
                 contentColor = active,
                 disabledContentColor = colors.disabledContentColor,
             ),

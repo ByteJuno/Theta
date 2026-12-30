@@ -85,11 +85,9 @@ private fun StorySheet(original: CharacterChat, starting: Boolean, dismiss: () -
     val valid = remember(edited) { runCatching { edited.checked() }.isSuccess }
     ThetaBottomSheet(onDismissRequest = { if (!busy) dismiss() }, skipPartiallyExpanded = true) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (starting) original.card.name else strings.get(if (append == null) R.string.character_story
-                    else R.string.character_story_add), Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+            ThetaSheetHeader(if (starting) original.card.name else strings.get(if (append == null) R.string.character_story
+                else R.string.character_story_add), dismiss, enabled = !busy,
+                navigationLabel = strings.get(R.string.cancel)) {
                 if (!busy) tools()
             }
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
@@ -124,10 +122,8 @@ private fun StorySheet(original: CharacterChat, starting: Boolean, dismiss: () -
                     color = if (valid) colors.onSurfaceVariant else colors.error)
             }
             if (!valid || error != 0) Text(strings.get(if (!valid) R.string.character_invalid else error), color = colors.error)
-            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ThetaTextButton(onClick = dismiss, enabled = !busy) { Text(strings.get(R.string.cancel)) }
-                ThetaPrimaryButton(modifier = Modifier.weight(1f), enabled = !busy && valid && (starting || edited != original),
+            ThetaPrimaryButton(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                enabled = !busy && valid && (starting || edited != original),
                     onClick = {
                         if (busy) return@ThetaPrimaryButton
                         busy = true
@@ -139,7 +135,6 @@ private fun StorySheet(original: CharacterChat, starting: Boolean, dismiss: () -
                             finally { busy = false }
                         }
                     }) { Text(strings.get(if (starting) R.string.character_start else R.string.chat_save)) }
-            }
         }
     }
 }

@@ -79,7 +79,8 @@ internal fun CharacterMemorySheet(item: LocalCharacter, actions: CharacterLibrar
     val ready = original != null && !busy
     ThetaBottomSheet(onDismissRequest = { if (!busy) close() }, skipPartiallyExpanded = true) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 16.dp)) {
-            Text(strings.get(R.string.story_memory_title, item.card.name), style = MaterialTheme.typography.titleLarge)
+            ThetaSheetHeader(strings.get(R.string.story_memory_title, item.card.name), close, enabled = !busy,
+                navigationLabel = strings.get(R.string.cancel))
             if (busy) ThetaLinearProgress(Modifier.fillMaxWidth())
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -96,26 +97,24 @@ internal fun CharacterMemorySheet(item: LocalCharacter, actions: CharacterLibrar
                     if (found.isEmpty()) Text(strings.get(R.string.story_memory_none))
                     found.forEach { (line, text) -> Text(strings.get(R.string.story_memory_found, line, text)) }
                 }
-                FlowRow {
+                ThetaActionGroup {
                     ThetaTextButton(onClick = { exporter.launch(MEMORY_FILE) },
                         enabled = ready && !original?.content.isNullOrEmpty() && draft == original?.content) {
                         Text(strings.get(R.string.story_memory_export))
                     }
-                    ThetaTextButton(onClick = { confirm = true }, enabled = ready && !original?.content.isNullOrEmpty()) {
-                        Text(strings.get(R.string.story_memory_clear), color = colors.error)
+                    ThetaTextButton(onClick = { confirm = true }, enabled = ready && !original?.content.isNullOrEmpty(),
+                        contentColor = colors.error) {
+                        ThetaActionLabel(strings.get(R.string.story_memory_clear), R.drawable.ic_chat_delete)
                     }
                 }
             }
             if (!valid) Text(strings.get(R.string.story_memory_invalid), color = colors.error)
             if (feedback != 0) Text(strings.get(feedback),
                 color = if (feedback == R.string.story_memory_exported) colors.primary else colors.error)
-            Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                ThetaTextButton(onClick = close, enabled = !busy) { Text(strings.get(R.string.cancel)) }
-                ThetaPrimaryButton(onClick = {
-                    if (draft.isBlank() && !original?.content.isNullOrBlank()) confirm = true else save(false)
-                }, enabled = valid && ready) {
-                    Text(strings.get(R.string.story_memory_save))
-                }
+            ThetaPrimaryButton(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), onClick = {
+                if (draft.isBlank() && !original?.content.isNullOrBlank()) confirm = true else save(false)
+            }, enabled = valid && ready) {
+                Text(strings.get(R.string.story_memory_save))
             }
         }
     }

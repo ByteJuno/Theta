@@ -10,7 +10,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -20,7 +19,7 @@ import io.github.bytejuno.thetacore.notification.TaskChannel
 import io.github.bytejuno.thetacore.settings.*
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaPageActive
 import io.github.bytejuno.thetacore.ui.theme.ThetaBottomSheet
-import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaSheetHeader
 import io.github.bytejuno.thetacore.uiStrings
 
 @Composable
@@ -44,10 +43,7 @@ internal fun TaskHealthSheet(tasks: List<ScheduledTask>, dismiss: () -> Unit) {
     ThetaBottomSheet(onDismissRequest = dismiss, skipPartiallyExpanded = true) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(strings.get(R.string.task_health_title), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                ThetaTextButton(onClick = dismiss) { Text(strings.get(R.string.close)) }
-            }
+            ThetaSheetHeader(strings.get(R.string.task_health_title), dismiss)
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val count = tasks.count { it.enabled }

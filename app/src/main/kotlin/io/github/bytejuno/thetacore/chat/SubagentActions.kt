@@ -6,7 +6,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
@@ -44,14 +43,12 @@ internal fun DelegationDraft(append: (String) -> Boolean, back: () -> Unit) {
     var fork by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(strings.get(R.string.subagents_delegate), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-            ThetaTextButton(back) { Text(strings.get(R.string.back)) }
-        }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ThetaFilterChip(!parallel, { parallel = false }, strings.get(R.string.subagents_single))
-            ThetaFilterChip(parallel, { parallel = true }, strings.get(R.string.subagents_split))
-        }
+        ThetaSheetHeader(strings.get(R.string.subagents_delegate), back, back = true)
+        ThetaSegmentedTabs(
+            labels = listOf(strings.get(R.string.subagents_single), strings.get(R.string.subagents_split)),
+            selectedIndex = if (parallel) 1 else 0, onSelect = { parallel = it == 1 },
+            contentPadding = PaddingValues(0.dp), compact = true,
+        )
         ThetaTextField(task, { task = it; failed = false }, Modifier.fillMaxWidth(), minLines = 3, maxLines = 6,
             placeholder = { Text(strings.get(if (parallel) R.string.subagents_split_hint else R.string.subagents_single_hint)) })
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -60,8 +57,9 @@ internal fun DelegationDraft(append: (String) -> Boolean, back: () -> Unit) {
         }
         if (readonly) Text(strings.get(R.string.delegate_readonly_hint), style = MaterialTheme.typography.bodySmall)
         if (fork) Text(strings.get(R.string.delegate_fork_hint), style = MaterialTheme.typography.bodySmall)
-        Text(strings.get(R.string.subagents_review), style = MaterialTheme.typography.bodySmall)
-        ThetaTextButton(onClick = {
+        Text(strings.get(R.string.subagents_review), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        ThetaPrimaryButton(modifier = Modifier.fillMaxWidth(), onClick = {
             val template = if (parallel) R.string.subagents_split_prompt else R.string.subagents_single_prompt
             val instructions = buildList {
                 if (readonly) add(strings.get(R.string.delegate_readonly_request))
@@ -69,7 +67,7 @@ internal fun DelegationDraft(append: (String) -> Boolean, back: () -> Unit) {
                 add(strings.get(template, task.trim()))
             }
             failed = !append(instructions.joinToString('\n'.toString()))
-        }, enabled = task.isNotBlank()) { Text(strings.get(R.string.subagents_add)) }
+        }, enabled = task.isNotBlank()) { ThetaActionLabel(strings.get(R.string.subagents_add), R.drawable.ic_chat_edit) }
         if (failed) Text(strings.get(R.string.subagents_draft_failed), color = MaterialTheme.colorScheme.error)
     }
 }

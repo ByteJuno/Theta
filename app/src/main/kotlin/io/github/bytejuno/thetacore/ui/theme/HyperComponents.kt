@@ -1215,13 +1215,13 @@ internal fun ThetaPairedActions(
     labels: List<String>,
     modifier: Modifier = Modifier,
     horizontalPadding: Dp = 24.dp,
+    labelStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleMedium,
     actions: @Composable (Modifier) -> Unit,
 ) {
     val measurer = rememberTextMeasurer()
-    val style = MaterialTheme.typography.titleMedium
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val halfWidth = with(LocalDensity.current) { ((maxWidth - 8.dp) / 2 - horizontalPadding * 2).roundToPx() }
-        val stacked = labels.size > 1 && labels.any { measurer.measure(it, style).size.width > halfWidth }
+        val stacked = labels.size > 1 && labels.any { measurer.measure(it, labelStyle).size.width > halfWidth }
         if (stacked) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { actions(Modifier.fillMaxWidth()) }
         } else {
@@ -1264,7 +1264,8 @@ internal fun ThetaBottomSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     skipPartiallyExpanded: Boolean = false,
-    horizontalInset: Dp = 16.dp,
+    // WindowBottomSheet already supplies a 24 dp gutter. Avoid adding a second inset.
+    horizontalInset: Dp = if (LocalThetaThemeTokens.current.hyper) 0.dp else 20.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     when (LocalThetaThemeTokens.current.uiStyle) {

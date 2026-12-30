@@ -20,10 +20,10 @@ import io.github.bytejuno.thetacore.root.RootRuntime
 import io.github.bytejuno.thetacore.screen.ThetaAccessibilityService
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaPageActive
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
-import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaSheetHeader
 import io.github.bytejuno.thetacore.ui.theme.ThetaSubpageTransition
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.launch
@@ -224,7 +224,7 @@ private fun DeviceSectionDirectory(current: DeviceSection, dismiss: () -> Unit, 
     ThetaBottomSheet(onDismissRequest = dismiss, skipPartiallyExpanded = true) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()
             .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(strings.get(R.string.access_directory), style = MaterialTheme.typography.titleLarge)
+            ThetaSheetHeader(strings.get(R.string.access_directory), dismiss)
             SettingsItemGroup(DeviceSection.entries.size) { index ->
                 val item = DeviceSection.entries[index]
                 SettingsRadioRow(strings.get(item.label), current == item) { choose(item) }

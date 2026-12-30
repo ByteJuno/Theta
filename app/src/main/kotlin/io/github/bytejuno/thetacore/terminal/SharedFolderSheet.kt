@@ -128,12 +128,10 @@ internal fun SharedFolderSheet(store: SharedFolders, snapshot: FolderSnapshot, s
     ThetaBottomSheet(onDismissRequest = { if (!busy) dismiss() }, skipPartiallyExpanded = true) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding(),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(strings.get(R.string.shared_folders), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            ThetaSheetHeader(strings.get(R.string.shared_folders), dismiss, enabled = !busy) {
                 ThetaIconButton(onClick = { issue = null; refresh() }, enabled = !busy) {
                     Icon(painterResource(R.drawable.ic_chat_refresh), strings.get(R.string.mcp_refresh))
                 }
-                ThetaTextButton(onClick = dismiss, enabled = !busy) { Text(strings.get(R.string.cancel)) }
             }
             if (snapshot.rows.size > 5) ThetaSearchField(
                 query = query,

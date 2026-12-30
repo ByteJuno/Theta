@@ -9,7 +9,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
@@ -60,10 +59,7 @@ internal fun ChatContextSheet(state: ChatState, actions: ChatUiActions, stats: C
     ThetaBottomSheet(onDismissRequest = close, skipPartiallyExpanded = true) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.88f).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(strings.get(R.string.chat_context_usage_title), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                ThetaTextButton(onClick = close) { Text(strings.get(R.string.chat_close)) }
-            }
+            ThetaSheetHeader(strings.get(R.string.chat_context_usage_title), close)
             ThetaSegmentedTabs(InsightTab.entries.map { strings.get(it.title) }, tab.ordinal,
                 { tab = InsightTab.entries[it] }, contentPadding = PaddingValues(0.dp))
             val body = Modifier.fillMaxWidth().weight(1f)

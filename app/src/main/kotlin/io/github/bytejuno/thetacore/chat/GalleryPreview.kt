@@ -98,7 +98,7 @@ internal fun GalleryPreview(source: GallerySource, items: List<GeneratedImageGal
                                 ThetaTonalButton({ export(true) }, Modifier.weight(1f), enabled = available) { Text(strings.get(R.string.gallery_share)) }
                             }
                             if (actions != null) {
-                                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                ThetaActionGroup {
                                     if (actions.attach != null && draftId != null && actions.sessionId == draftId) {
                                         ThetaTextButton(onClick = {
                                             actions.attach.invoke { withContext(Dispatchers.IO) { source.read(item) } }

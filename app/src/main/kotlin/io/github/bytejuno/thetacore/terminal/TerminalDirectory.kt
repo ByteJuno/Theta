@@ -5,7 +5,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
@@ -73,9 +72,8 @@ internal fun TerminalDirectory(rows: List<TerminalSessionInfo>, selected: String
     ThetaBottomSheet(dismiss, skipPartiallyExpanded = true) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding(),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(strings.get(R.string.console_sessions), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                ThetaTextButton(onClick = { choose(null) }) { Text(strings.get(R.string.console_fresh)) }
+            ThetaSheetHeader(strings.get(R.string.console_sessions), dismiss) {
+                ThetaSheetAction(strings.get(R.string.console_fresh), R.drawable.ic_chat_attach) { choose(null) }
             }
             ThetaSearchField(query, { query = it.take(256) }, strings.get(R.string.console_query))
             SettingsFilterBar(TerminalFilter.entries, filter, { option ->

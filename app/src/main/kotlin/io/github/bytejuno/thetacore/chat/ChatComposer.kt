@@ -467,17 +467,7 @@ internal fun ChatComposerContent(
                             color = colors.onSecondaryContainer,
                             modifier = Modifier.weight(1f),
                         )
-                        val dismissSource = remember { MutableInteractionSource() }
-                        if (tokens.hyper) {
-                            Box(Modifier.heightIn(min = 48.dp).hyperPressScale(true, dismissSource)
-                                .clickable(role = Role.Button, interactionSource = dismissSource, indication = null,
-                                    onClick = actions.dismissPluginNotice).padding(horizontal = 12.dp),
-                                contentAlignment = Alignment.Center) {
-                                Text(strings.get(R.string.chat_close), color = colors.onSecondaryContainer)
-                            }
-                        } else ThetaTextButton(onClick = actions.dismissPluginNotice) {
-                            Text(strings.get(R.string.chat_close))
-                        }
+                        ThetaSheetNavigation(actions.dismissPluginNotice, label = strings.get(R.string.chat_close))
                     }
                 }
             }

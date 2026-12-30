@@ -98,6 +98,48 @@ class HyperComponentsExpressiveTest {
     }
 
     @Test
+    @Config(qualifiers = "en-w320dp-h640dp-mdpi")
+    fun sheetCommandsBalancePeersAndStackLongLabelsWithoutLosingActions() {
+        for (style in UiStyle.entries) {
+            var clicked = ""
+            screen(style, dark = style == UiStyle.MATERIAL3, {
+                Column {
+                    ThetaSheetHeader("Tasks", { clicked = "close" }, navigationLabel = "Dismiss")
+                    ThetaActionGroup {
+                        for (label in listOf("Edit", "Copy", "Move", "Stop")) {
+                            ThetaTextButton({ clicked = label }, enabled = label != "Stop") { Text(label) }
+                        }
+                    }
+                    CompositionLocalProvider(LocalDensity provides Density(1f, 1.6f)) {
+                        ThetaActionGroup {
+                            ThetaTextButton({ clicked = "save" }) { Text("Save as a separate draft") }
+                            ThetaTextButton({ clicked = "cancel" }) { Text("Cancel") }
+                        }
+                    }
+                }
+            }) {
+                fun bounds(label: String) = rule.onNodeWithText(label).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                val edit = bounds("Edit")
+                val copy = bounds("Copy")
+                val move = bounds("Move")
+                val stop = bounds("Stop")
+                assertEquals(edit.width, copy.width, 1f)
+                assertTrue(edit.right < copy.left && edit.bottom < move.top && move.right < stop.left)
+                assertEquals(edit.left, move.left, 1f)
+                rule.onNodeWithText("Stop").assertIsNotEnabled()
+                val save = bounds("Save as a separate draft")
+                val cancel = bounds("Cancel")
+                assertTrue(save.bottom < cancel.top && save.width > edit.width)
+                assertEquals(save.width, cancel.width, 1f)
+                rule.onNodeWithText("Save as a separate draft").performClick()
+                rule.runOnIdle { assertEquals("save", clicked) }
+                rule.onNodeWithContentDescription("Dismiss").assertIsDisplayed().performClick()
+                rule.runOnIdle { assertEquals("close", clicked) }
+            }
+        }
+    }
+
+    @Test
     fun primaryButtonAndBottomSheetDisplayInAllShells() {
         for (style in UiStyle.entries) for (dark in listOf(false, true)) {
             var clicks = 0

@@ -226,7 +226,7 @@ class SessionGroupDrawerTest {
             result().assertIsDisplayed().performClick()
             rule.runOnIdle { assertEquals("id49", moved) }
             icon(R.string.group_switch).performClick()
-            rule.onNodeWithText(activity.getString(R.string.drawer_manage_groups)).performClick()
+            icon(R.string.drawer_manage_groups).performClick()
             input().performTextReplacement("50")
             result().assertIsDisplayed().performClick()
             input().performTextReplacement("新名称")
@@ -311,7 +311,7 @@ class SessionGroupDrawerTest {
             rule.runOnIdle { assertEquals("folder", rows.single().groupId) }
             choose("Work")
             icon(R.string.group_switch).performClick()
-            text(R.string.drawer_manage_groups).performClick()
+            icon(R.string.drawer_manage_groups).performClick()
             rule.onNodeWithContentDescription(activity.getString(R.string.session_group_delete_named, "Work")).performClick()
             rule.onNodeWithText(activity.getString(R.string.session_group_delete_message, "Work")).assertIsDisplayed()
             rule.onNode(hasText(activity.getString(R.string.session_group_delete)) and hasClickAction()).performClick()

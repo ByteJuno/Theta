@@ -30,9 +30,9 @@ internal fun WorkspaceChangesSheet(changes: WorkspaceChanges, directory: String,
     ThetaBottomSheet(onDismissRequest = dismiss, skipPartiallyExpanded = true) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (change != null) ThetaSheetNavigation({ selected = null }, back = true, label = strings.get(R.string.changes_list))
                 Text(strings.get(R.string.workspace_changes), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                if (change != null) ThetaTextButton(onClick = { selected = null }) { Text(strings.get(R.string.changes_list)) }
-                ThetaTextButton(onClick = dismiss) { Text(strings.get(R.string.close)) }
+                ThetaSheetNavigation(dismiss)
             }
             key(directory, change) {
                 var diff by remember { mutableStateOf<LineDiff?>(null) }

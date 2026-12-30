@@ -4,7 +4,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.VisualTransformation
 import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
-import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaActionGroup
 import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.toggleable
@@ -142,7 +142,7 @@ internal fun McpScreen(host: ThetaApplication, close: () -> Unit) {
                 SettingsCard {
                     Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(strings.get(R.string.mcp_error), color = colors.error, style = MaterialTheme.typography.bodySmall)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ThetaActionGroup {
                             ThetaTextButton(enabled = !busy, onClick = { action {
                                 host.mcp.reload(); presets = host.plugins.activeMcpPresets()
                             } }) { Text(strings.get(R.string.mcp_retry)) }
@@ -202,7 +202,7 @@ internal fun McpScreen(host: ThetaApplication, close: () -> Unit) {
                                 onCheckedChange = { checked -> action { host.mcp.enable(c.id, checked) } })
                         }
                         if (c.authorized) Text(strings.get(R.string.mcp_oauth_connected), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ThetaActionGroup {
                             if (c.usesOAuth()) {
                                 ThetaTextButton(enabled = !busy && !recoveryBlocked, onClick = { action {
                                     context.openMcpLogin(host.mcp.beginLogin(c.id, c.name, c.url, c.oauthClient.orEmpty()))

@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -63,14 +64,15 @@ internal fun CommunityModelPicker(existing: List<EnabledModel>?, close: () -> Un
     ThetaBottomSheet(onDismissRequest = close, skipPartiallyExpanded = true) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(strings.get(R.string.community_title), style = MaterialTheme.typography.titleLarge)
+            ThetaSheetHeader(strings.get(R.string.community_title), close)
             Text(strings.get(if (existing == null) R.string.community_hint else R.string.community_append),
                 style = MaterialTheme.typography.bodySmall)
             DirectorySearch(query, true, R.string.community_filter) { query = it }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(strings.get(R.string.community_count, matches.size), style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(vertical = 12.dp))
-                ThetaTextButton(enabled = !loading, onClick = { reload++ }) { Text(strings.get(R.string.community_refresh)) }
+                    modifier = Modifier.weight(1f).padding(vertical = 12.dp))
+                ThetaTextButton(enabled = !loading, onClick = { reload++ }) { ThetaActionLabel(strings.get(R.string.community_refresh), R.drawable.ic_chat_refresh) }
             }
             catalog?.let { loaded ->
                 val date = remember(loaded.updatedAt) {
