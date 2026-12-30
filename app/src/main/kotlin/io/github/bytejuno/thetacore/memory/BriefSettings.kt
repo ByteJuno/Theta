@@ -227,7 +227,7 @@ internal fun BriefSettings(host: ThetaApplication, back: () -> Unit) {
                     } }, enabled = !busy && error == null, modifier = Modifier.fillMaxWidth(),
                 ) { Text(strings.get(R.string.focus_save)) }
                 ThetaSecondaryButton(onClick = { runAction {
-                    if (host.checkBriefings() == null) R.string.focus_no_updates else R.string.focus_updated
+                    if (host.checkBriefings(manual = true) == null) R.string.focus_no_updates else R.string.focus_updated
                 } }, enabled = !busy && candidate == policy && policy.enabled, modifier = Modifier.fillMaxWidth()) {
                     Text(strings.get(R.string.focus_check))
                 }
@@ -241,7 +241,9 @@ internal fun BriefSettings(host: ThetaApplication, back: () -> Unit) {
             SettingsCard {
                 removals.forEachIndexed { index, plan ->
                     if (index > 0) SettingsCardDivider()
-                    SettingsLink(plan.title, strings.get(R.string.focus_topic_note_count, plan.briefingIds.size, plan.research.size),
+                    val count = strings.get(R.string.focus_topic_note_count, plan.briefingIds.size, plan.research.size)
+                    val reduced = plan.savedTopicNames.isNotEmpty() && book.repeatedlyIgnored(plan.title)
+                    SettingsLink(plan.title, if (reduced) strings.get(R.string.focus_reduced, count) else count,
                         enabled = !busy && candidate == policy) { confirmTopic = plan }
                 }
             }

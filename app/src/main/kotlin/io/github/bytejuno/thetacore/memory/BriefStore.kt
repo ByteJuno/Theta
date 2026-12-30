@@ -180,7 +180,14 @@ internal fun BriefBook.canRun(time: Long, zone: ZoneId): Boolean {
         (local.toLocalDate().toString() != day || used < policy.budget)
 }
 
-internal fun BriefBook.candidate(input: List<BriefSignal>, now: Long): Brief? {
+/** Notes are persisted newest first. A blank topic is a catch-all, never a user preference. */
+internal fun BriefBook.repeatedlyIgnored(topic: String): Boolean {
+    val key = topic.briefTopicKey().ifBlank { return false }
+    val latest = notes.asSequence().filter { it.topic.briefTopicKey() == key }.take(2).toList()
+    return latest.size == 2 && latest.all { it.status == BriefStatus.IGNORED }
+}
+
+internal fun BriefBook.candidate(input: List<BriefSignal>, now: Long, manual: Boolean = false): Brief? {
     val recent = input.filter { it.source in policy.sources && briefSafe(it.text) &&
         (if (it.source == BriefSource.CALENDAR) it.time in now..(now + 24 * HOUR)
          else it.time in (now - 24 * HOUR)..now) }
@@ -194,6 +201,7 @@ internal fun BriefBook.candidate(input: List<BriefSignal>, now: Long): Brief? {
     for ((topic, rows) in groups) {
         val fresh = rows.filterNot { it.identity() in seen }
         if (fresh.isEmpty()) continue
+        if (!manual && repeatedlyIgnored(topic) && fresh.none { it.source == BriefSource.CHAT }) continue
         val selected = (fresh.distinctBy { it.source } + fresh).distinct().take(6)
         val key = selected.map { it.identity().toString() }.sorted().joinToString("\u0000")
         val digest = MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
@@ -338,6 +346,7 @@ internal class BriefStore(dir: File) {
         research: suspend (String) -> List<BriefSignal> = { emptyList() },
         allowed: suspend (BriefSource) -> Boolean = { true },
         suppresses: (String) -> Boolean = { false },
+        manual: Boolean = false,
         complete: suspend (String) -> String,
     ): Brief? = runLock.withLock {
         val initial = read()
@@ -359,9 +368,14 @@ internal class BriefStore(dir: File) {
         val topics = allTopics.filterNot(suppresses)
         if (topics.isEmpty() && allTopics.isNotEmpty()) return@withLock null
         val local = original.copy(policy = original.policy.copy(topics = topics))
-            .candidate(collected.filter { it.source in permitted }, now)
-        val query = if (BriefSource.WEB in original.policy.sources && topics.isNotEmpty())
-            (local?.topic ?: topics[original.cursor % topics.size]).takeIf(::briefSafe) else null
+            .candidate(collected.filter { it.source in permitted }, now, manual)
+        // Keep rotating over the original list. A skipped topic must not be searched as a fallback.
+        val query = if (BriefSource.WEB in original.policy.sources && topics.isNotEmpty()) {
+            val candidate = local?.topic ?: topics.indices.asSequence()
+                .map { topics[(original.cursor + it) % topics.size] }
+                .firstOrNull { manual || !original.repeatedlyIgnored(it) }
+            candidate?.takeIf(::briefSafe)
+        } else null
         if (local == null && query == null) return@withLock null
         val day = Instant.ofEpochMilli(now).atZone(zone).toLocalDate().toString()
         val reserved = update { book ->

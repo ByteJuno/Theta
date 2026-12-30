@@ -53,6 +53,7 @@
     <string name="focus_today">Used today · %1$d of %2$d</string>
     <string name="focus_timestamp">%1$s · %2$s</string>
     <string name="focus_manage_topics">Remove a topic</string>
+    <string name="focus_reduced">%1$s · Ignored twice. Automatic updates pause until you mention this topic in a new chat message. You can still check manually.</string>
     <string name="focus_topic_note_count">Briefings %1$d · Notes %2$d</string>
     <string name="focus_remove_topic">Remove topic</string>
     <string name="focus_remove_topic_help">Remove this topic, %1$d briefings and %2$d notes from this device? Original records, exports and chat messages will remain.</string>
