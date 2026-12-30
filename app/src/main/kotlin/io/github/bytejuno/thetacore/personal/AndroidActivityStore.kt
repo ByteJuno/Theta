@@ -46,11 +46,18 @@ internal class AndroidActivityStore(private val app: Context) : ActivityStore {
             query.kind.isUsage -> {
                 val manager = checkNotNull(app.getSystemService(UsageStatsManager::class.java))
                 // Look back to account for an app already visible when the requested window began.
-                val events = checkNotNull(manager.queryEvents(start - 3600000L, end))
+                val durations = query.kind == ActivityKind.USAGE
+                val events = checkNotNull(manager.queryEvents(if (durations) start - 3600000L else start, end))
                 val changes = sequence {
                     val event = Event()
                     while (events.getNextEvent(event)) {
                         val time = event.timeStamp
+                        if (!durations) {
+                            if (event.eventType == Event.ACTIVITY_RESUMED) {
+                                event.packageName?.let { yield(UsageChange(it, time, true)) }
+                            }
+                            continue
+                        }
                         when (event.eventType) {
                             Event.ACTIVITY_RESUMED, Event.ACTIVITY_PAUSED, Event.ACTIVITY_STOPPED ->
                                 event.packageName?.let {

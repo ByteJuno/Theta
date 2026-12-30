@@ -12,6 +12,8 @@
     <string name="activity_oxygen">最近一次血氧飽和度</string>
     <string name="activity_review">將過去 %2$d 小時的「%1$s」發給當前對話和模型？</string>
     <string name="activity_limit">\n最多 %1$d 個應用。</string>
+    <string name="activity_package_only">\n僅限此應用程式套件名稱 · %1$s</string>
+    <string name="activity_event_limit">\n最多 %1$d 筆進入前景的紀錄，包含重複項目。在同一應用程式內切換畫面也可能產生新紀錄。</string>
     <string name="activity_health">健康資料共享 · 需要 Android 14 或更高版本</string>
     <string name="activity_health_policy">Theta 僅在確認後按所選時段讀取獲准的健康指標，將彙總值或最近一次血氧值交給當前對話和模型。不會寫入健康資料共享，也不會在背景採集。可在系統設定中撤銷權限。已有對話需要單獨刪除，模型服務商可能保留已傳送的結果。</string>
     <string name="activity_privacy">健康資料使用說明</string>
