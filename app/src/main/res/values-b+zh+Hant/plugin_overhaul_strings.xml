@@ -62,7 +62,7 @@
     <string name="plugins_filter_scripts">指令碼</string>
     <string name="script_workbench_title">指令碼工作臺</string>
     <string name="script_workbench_empty_title">暫無指令碼外掛</string>
-    <string name="script_workbench_empty_desc">無需編譯 APK，可直接建立熱過載 .sh / .py / .js 工具或匯入指令碼 ZIP 包。</string>
+    <string name="script_workbench_empty_desc">無需編譯 APK，可直接建立支援熱重載的 .sh / .py / .js 工具或匯入指令碼 ZIP 包。</string>
     <string name="script_workbench_new">新建指令碼</string>
     <string name="script_workbench_import">匯入指令碼</string>
     <string name="script_workbench_ask_ai">讓 AI 建立</string>
@@ -74,7 +74,7 @@
     <string name="script_editor_name_hint">字母開頭，支援字母、數字、_ 或 -（如 fetch_weather）</string>
     <string name="script_editor_desc_label">功能描述</string>
     <string name="script_editor_code_label">指令碼原始碼</string>
-    <string name="script_editor_save">儲存並熱過載</string>
+    <string name="script_editor_save">儲存並熱重載</string>
     <string name="script_editor_invalid_name">名稱須匹配 [a-zA-Z][a-zA-Z0-9_-]{0,63}</string>
     <string name="script_run_title">測試執行：%1$s</string>
     <string name="script_run_args_label">JSON 引數</string>
@@ -86,7 +86,7 @@
     <string name="script_run_status_err">執行失敗</string>
     <string name="script_run_output_empty">（空）</string>
     <string name="plugin_detail_tool_fallback">工具 %1$d</string>
-    <string name="script_ai_create_prompt">請使用 script_write 建立一個本地熱過載指令碼外掛（也可先用 script_list 查看已有指令碼）。如果需要我確認具體功能請先問我，寫完後請執行測試確認可用。</string>
+    <string name="script_ai_create_prompt">請使用 script_write 建立一個支援熱重載的本機指令碼外掛（也可先用 script_list 查看已有指令碼）。如果需要我確認具體功能請先問我，寫完後請執行測試確認可用。</string>
     <string name="plugin_detail_providers_count">模型提供商：%1$d</string>
     <string name="plugin_detail_subagents_count">子 Agent 模板：%1$d</string>
     <string name="plugin_detail_sessions_count">外部會話分組：%1$d</string>
