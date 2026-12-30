@@ -108,4 +108,10 @@ These entries match the modules and included build in [settings.gradle.kts](sett
 
 ## License
 
-[MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) (all repository modules including `sdk/`, `agent-core/`, and `app/` remain MITNC-1.0; per [docs/DESIGN.md](docs/DESIGN.md), the host may include separate-process GPL / LGPL tools and compliant LGPL libraries with full notice/source obligations without linking GPL libraries in-process, while AGPL and unlicensed code remain prohibited). Written from scratch; does not copy code from Eta.
+This repository uses a split open-source license model:
+
+- **Host application and core runtime** (`app/`, `agent-core/`, `plugin-scanner/`, and all other repository files unless otherwise noted): licensed under the [**GNU General Public License v3.0 or later (GPL-3.0-or-later)**](LICENSE).
+- **Plugin SDK, Gradle build plugin, and samples** (`sdk/`, `build-logic/`, `samples/`): licensed under the [**Apache License, Version 2.0 (Apache-2.0)**](sdk/LICENSE) (see [sdk/LICENSE](sdk/LICENSE), [build-logic/LICENSE](build-logic/LICENSE), and [samples/LICENSE](samples/LICENSE)).
+- **GPLv3 Section 7 Additional Permission (Plugin Interface Exception)**: As a special additional permission under Section 7 of the GNU GPLv3, independent third-party plugins (dex, Hook, script, or data plugins) that communicate with the Theta host solely through the public interfaces in `sdk/` may be distributed under any license of the author's choice (open-source or proprietary) without being subject to GPLv3 copyleft. Modifications and redistributions of the host modules (`app/`, `agent-core/`, `plugin-scanner/`) remain strictly subject to `GPL-3.0-or-later`.
+
+See [docs/DESIGN.md](docs/DESIGN.md) for third-party dependency boundaries (compatible with Apache-2.0 / MIT / BSD / LGPL and separate-process GPL tools; `GPL-2.0-only`, AGPL, unlicensed, and noncommercial code remain prohibited). Written from scratch; does not copy code from Eta.

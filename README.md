@@ -112,4 +112,10 @@ Debug 安装包位于 `app/build/outputs/apk/debug/app-debug.apk`。未配置正
 
 ## 许可证
 
-[MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)（主仓各模块含 `sdk/`、`agent-core/`、`app/` 均保持 MITNC-1.0；宿主按 [docs/DESIGN.md](docs/DESIGN.md) 的合规规则允许引入独立进程执行的 GPL / LGPL 组件及合规 LGPL 库并履行对应披露与源码义务，不在同进程直接链接 GPL 库，仍禁止 AGPL 与无许可证代码）。本项目全新编写，不复制 Eta 的代码。
+本仓库采用分层开源协议：
+
+- **宿主应用与核心内核**（`app/`、`agent-core/`、`plugin-scanner/` 及仓库其余代码）：采用 [**GNU General Public License v3.0 or later (GPL-3.0-or-later)**](LICENSE)。
+- **插件 SDK、构建插件与示例**（`sdk/`、`build-logic/`、`samples/`）：采用 [**Apache License 2.0 (Apache-2.0)**](sdk/LICENSE)（见 [sdk/LICENSE](sdk/LICENSE)、[build-logic/LICENSE](build-logic/LICENSE)、[samples/LICENSE](samples/LICENSE)）。
+- **GPLv3 第 7 条插件接口附加许可（Plugin Interface Exception）**：根据 GNU GPLv3 第 7 条，Theta 明确授予附加许可——仅通过 `sdk/` 公开接口与宿主通信的独立第三方插件（含 dex / Hook / 脚本 / 数据插件），不受宿主 `GPL-3.0-or-later` 的传染条款约束，作者可自由选择任意开源或闭源协议发布；但对宿主 `app/`、`agent-core/`、`plugin-scanner/` 本身的修改与再分发仍须遵守 `GPL-3.0-or-later`。
+
+第三方依赖与组件合规边界见 [docs/DESIGN.md](docs/DESIGN.md)（兼容 Apache-2.0 / MIT / BSD / LGPL 及独立进程 GPL 工具，禁止 `GPL-2.0-only`、AGPL、无许可证与非商业代码）。本项目全新编写，不复制 Eta 的代码。
