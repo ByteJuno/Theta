@@ -2,6 +2,7 @@ package io.github.bytejuno.thetacore.voice
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -102,8 +103,8 @@ internal fun RecordingStorageSettings(back: () -> Unit) {
             }
         }
         if (message != 0) SettingsHintText(strings.get(message))
-        FlowRow {
-            ThetaTextButton(enabled = enabled, onClick = { perform {
+        ThetaActionGroup {
+            ThetaPrimaryButton(enabled = enabled, onClick = { perform {
                 val next = OssTarget(bucket.trim(), region.trim(), prefix.trim().trim('/'), international)
                 val keys = if (inputs.all { it.isBlank() }) null else OssKeys(
                     inputs[0].trim(), inputs[1].trim(), inputs[2].trim(), inputs[3].trim())
@@ -112,7 +113,8 @@ internal fun RecordingStorageSettings(back: () -> Unit) {
                 clearKeys()
                 message = R.string.oss_saved
             } }) { Text(strings.get(R.string.oss_save)) }
-            if (saved != null) ThetaTextButton(enabled = enabled && !pending, onClick = { remove = true }) {
+            if (saved != null) ThetaTextButton(enabled = enabled && !pending,
+                contentColor = MaterialTheme.colorScheme.error, onClick = { remove = true }) {
                 Text(strings.get(R.string.oss_remove))
             }
         }

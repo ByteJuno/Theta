@@ -113,10 +113,7 @@ internal fun ReplySourcesSheet(sources: List<ReplySource>, read: ((String) -> Un
     ThetaBottomSheet(onDismissRequest = close, skipPartiallyExpanded = true) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(strings.get(R.string.sources_count, visible.size), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                ThetaTextButton(onClick = close) { Text(strings.get(R.string.chat_close)) }
-            }
+            ThetaSheetHeader(strings.get(R.string.sources_count, visible.size), close)
             if (sources.size > 5) ThetaSearchField(
                 query = query,
                 onQueryChange = { query = it; list.requestScrollToItem(0) },

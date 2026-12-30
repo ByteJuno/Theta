@@ -55,6 +55,7 @@ import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
 import io.github.bytejuno.thetacore.settings.UnclippedVerticalScroll
 import io.github.bytejuno.thetacore.settings.settingsContentInset
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaActionGroup
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaRowArrow
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
@@ -161,10 +162,7 @@ internal fun PluginDetailScreen(
                         }
                     }
                     SettingsCardDivider(insetStart = 0.dp)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
+                    ThetaActionGroup {
                         ThetaTonalButton(
                             enabled = !plugin.busy && !plugin.pendingDelete,
                             onClick = { onToggle(plugin) },
@@ -375,7 +373,7 @@ internal fun PluginDetailScreen(
                                 slotStatus?.lastError?.takeIf { it.isNotBlank() }?.let { err ->
                                     Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                                 }
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ThetaActionGroup {
                                     if (slotStatus?.state in setOf(
                                             HookRuntimeState.QUARANTINED,
                                             HookRuntimeState.CIRCUIT_OPEN,
@@ -400,10 +398,7 @@ internal fun PluginDetailScreen(
                             }
                         }
                         SettingsCardDivider(insetStart = 0.dp)
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
+                        ThetaActionGroup {
                             ThetaPrimaryButton(
                                 enabled = !plugin.busy && !plugin.pendingDelete,
                                 onClick = { onPublishEmbeddedHook(plugin) },

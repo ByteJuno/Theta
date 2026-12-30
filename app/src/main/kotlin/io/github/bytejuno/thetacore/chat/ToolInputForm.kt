@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.plugin.ToolInputRequest
+import io.github.bytejuno.thetacore.ui.theme.ThetaActionGroup
 import io.github.bytejuno.thetacore.ui.theme.ThetaCheckbox
 import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
@@ -52,7 +53,7 @@ internal fun ToolInputForm(request: ToolInputRequest, respond: (JsonObject?) -> 
             }
         }
         if (definitions != null && answer == null) Text(strings.get(R.string.tool_input_invalid))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ThetaActionGroup {
             ThetaPrimaryButton(enabled = !submitted && answer != null, onClick = { submitted = true; respond(answer) }) {
                 Text(strings.get(R.string.tool_input_send))
             }

@@ -100,10 +100,7 @@ internal fun ProjectFolderPicker(initial: String, dismiss: () -> Unit, roots: Li
     ThetaBottomSheet(onDismissRequest = dismiss, skipPartiallyExpanded = true) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding(),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(strings.get(R.string.project_choose), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                ThetaTextButton(onClick = dismiss) { Text(strings.get(R.string.cancel)) }
-            }
+            ThetaSheetHeader(strings.get(R.string.project_choose), dismiss)
             Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { editing = true }.padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(current?.path ?: path.ifEmpty { strings.get(R.string.files_root) }, Modifier.weight(1f),
@@ -111,7 +108,7 @@ internal fun ProjectFolderPicker(initial: String, dismiss: () -> Unit, roots: Li
                     maxLines = 3, overflow = TextOverflow.Ellipsis)
                 Icon(painterResource(R.drawable.ic_chat_edit), strings.get(R.string.project_path), tint = colors.primary)
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            ThetaActionGroup {
                 ThetaTextButton(onClick = { path = "" }, enabled = path.isNotEmpty()) { Text(strings.get(R.string.drawer_workspace)) }
                 roots.orEmpty().drop(1).forEachIndexed { index, volume ->
                     ThetaTextButton(onClick = { path = volume.path }, enabled = current != volume) {

@@ -38,6 +38,7 @@ import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
 import io.github.bytejuno.thetacore.settings.settingsContentInset
 import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaActionGroup
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
@@ -641,7 +642,7 @@ private fun EnvironmentCard(environment: HostEnvironmentStatus, expanded: Boolea
             }
         }
         ThetaExpandable(expanded) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ThetaActionGroup {
                 ThetaTextButton(onClick = onRefresh) { Text(strings.get(R.string.plugin_env_refresh)) }
                 if (!environment.accessibilityEnabled) ThetaTextButton(onClick = onOpenAccessibility) {
                     Text(strings.get(R.string.plugin_env_open_accessibility))

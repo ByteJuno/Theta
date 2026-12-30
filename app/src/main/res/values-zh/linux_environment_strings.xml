@@ -30,4 +30,10 @@
     <string name="linux_empty_dir">没有可显示的文件</string>
     <string name="linux_folder">%1$s/</string>
     <string name="linux_file">%1$s · %2$d B</string>
+    <string name="linux_terminal_selection">终端默认环境</string>
+    <string name="linux_browse_selection">只读浏览，不切换终端环境</string>
+    <string name="linux_remove_named">移除 %1$s</string>
+    <string name="linux_replace_named">重新安装会永久删除 %1$s 中的现有文件，其他环境不受影响。</string>
+    <string name="linux_install_hint">各发行版分别保存文件，自定义镜像共用一个独立环境。安装后，终端默认使用新环境。</string>
+    <string name="linux_no_selection">未选择环境</string>
 </resources>

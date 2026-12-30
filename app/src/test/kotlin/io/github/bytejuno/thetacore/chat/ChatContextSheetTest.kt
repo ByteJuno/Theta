@@ -114,7 +114,7 @@ class ChatContextSheetTest {
             text("重试").performClick()
             text("复制摘要").performScrollTo().assertIsDisplayed()
             text("压缩上下文").assertIsDisplayed()
-            text("关闭").assertIsDisplayed()
+            rule.onNodeWithContentDescription("关闭").assertIsDisplayed()
             capture("context-narrow.png")
             assertEquals(2, reads)
         }

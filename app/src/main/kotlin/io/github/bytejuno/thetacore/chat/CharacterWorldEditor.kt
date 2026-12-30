@@ -84,10 +84,7 @@ internal fun WorldTestSheet(story: CharacterChat, close: () -> Unit) {
     }
     ThetaBottomSheet(onDismissRequest = close, skipPartiallyExpanded = true) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(strings.get(R.string.character_world_title), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                ThetaTextButton(onClick = close) { Text(strings.get(R.string.chat_close)) }
-            }
+            ThetaSheetHeader(strings.get(R.string.character_world_title), close)
             LazyColumn(Modifier.fillMaxWidth().heightIn(min = 360.dp).weight(1f, fill = false),
                 verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 12.dp)) {
                 item {

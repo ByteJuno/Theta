@@ -2,7 +2,6 @@ package io.github.bytejuno.thetacore.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -10,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -20,9 +20,11 @@ import io.github.bytejuno.thetacore.terminal.DEFAULT_LINUX_PROFILES
 import io.github.bytejuno.thetacore.terminal.LinuxEnvironmentManager
 import io.github.bytejuno.thetacore.terminal.LinuxEnvironmentState
 import io.github.bytejuno.thetacore.terminal.LinuxFilePage
+import io.github.bytejuno.thetacore.terminal.LinuxInstallation
 import io.github.bytejuno.thetacore.terminal.LinuxMountsActive
 import io.github.bytejuno.thetacore.terminal.LinuxPackage
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaActionGroup
 import io.github.bytejuno.thetacore.ui.theme.ThetaConfirmDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
@@ -82,24 +84,68 @@ internal fun LinuxPackageActions(
 }
 
 @Composable
-internal fun LinuxFileBrowser(manager: LinuxEnvironmentManager, state: LinuxEnvironmentState) {
+internal fun LinuxInstallation.label(): String =
+    DEFAULT_LINUX_PROFILES.firstOrNull { it.id == distribution.profile }?.displayName
+        ?: uiStrings().get(R.string.linux_custom_image)
+
+@Composable
+internal fun LinuxSelector(
+    state: LinuxEnvironmentState,
+    enabled: Boolean,
+    onSelect: (LinuxInstallation) -> Unit,
+    onRemove: () -> Unit,
+) {
     val strings = uiStrings()
-    val name = DEFAULT_LINUX_PROFILES.firstOrNull { it.defaultArchiveUrl == state.archiveUrl }?.displayName
-        ?: strings.get(R.string.linux_custom_image)
-    var path by remember(state) { mutableStateOf(emptyList<String>()) }
+    SettingsSectionTitle(strings.get(R.string.linux_terminal_selection))
+    SettingsCard {
+        state.installations.forEachIndexed { index, item ->
+            if (index > 0) SettingsCardDivider()
+            SettingsRadioRow(
+                label = item.label(),
+                selected = item == state.active,
+                enabled = enabled,
+                onClick = { if (item != state.active) onSelect(item) },
+            )
+        }
+        state.active?.let { current ->
+            ThetaTextButton(enabled = enabled, onClick = onRemove) {
+                Text(strings.get(R.string.linux_remove_named, current.label()), color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun LinuxFileBrowser(manager: LinuxEnvironmentManager, state: LinuxEnvironmentState) {
+    if (state.installations.isEmpty()) return
+    var selected by remember(state.installations, state.selected) {
+        mutableStateOf(state.active ?: state.installations.first())
+    }
+    if (state.installations.size > 1) {
+        SettingsSectionTitle(uiStrings().get(R.string.linux_browse_selection))
+        SettingsFilterBar(state.installations, selected, { it.label() }) { selected = it }
+    }
+    key(selected) { LinuxDirectoryView(manager, selected) }
+}
+
+@Composable
+private fun LinuxDirectoryView(manager: LinuxEnvironmentManager, installation: LinuxInstallation) {
+    val strings = uiStrings()
+    val name = installation.label()
+    var path by remember { mutableStateOf(emptyList<String>()) }
     var page by remember(path) { mutableStateOf(0) }
     var reload by remember { mutableStateOf(0) }
     var release by remember { mutableStateOf(false) }
-    var data by remember(state, path, page, reload) { mutableStateOf<LinuxFilePage?>(null) }
-    var failure by remember(state, path, page, reload) { mutableStateOf<Int?>(null) }
+    var data by remember(path, page, reload) { mutableStateOf<LinuxFilePage?>(null) }
+    var failure by remember(path, page, reload) { mutableStateOf<Int?>(null) }
 
-    LaunchedEffect(state, path, page, reload) {
+    LaunchedEffect(path, page, reload) {
         try {
             if (release) {
                 release = false
-                manager.releaseMounts()
+                manager.releaseMounts(installation)
             }
-            data = manager.browse(path, page)
+            data = manager.browse(path, page, installation)
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: LinuxMountsActive) {
@@ -113,7 +159,7 @@ internal fun LinuxFileBrowser(manager: LinuxEnvironmentManager, state: LinuxEnvi
         Column(Modifier.fillMaxWidth().padding(LocalThetaThemeTokens.current.pageInset),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(strings.get(R.string.linux_files_hint), style = MaterialTheme.typography.bodySmall)
-            FlowRow {
+            ThetaActionGroup {
                 if (path.isNotEmpty()) ThetaTextButton(onClick = { path = path.dropLast(1) }) {
                     Text(strings.get(R.string.linux_up))
                 }

@@ -16,6 +16,7 @@ import io.github.bytejuno.thetacore.plugin.script.ManagedScriptEntry
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsEmptyStateCard
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
+import io.github.bytejuno.thetacore.ui.theme.ThetaActionGroup
 import io.github.bytejuno.thetacore.ui.theme.ThetaConfirmDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
@@ -157,11 +158,7 @@ internal fun ScriptPluginsSection(
                 overflow = TextOverflow.Ellipsis,
             )
             SettingsCardDivider(insetStart = 0.dp)
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
+            ThetaActionGroup {
                 ThetaTextButton(onClick = { onToggle(entry) }) {
                     Text(
                         strings.get(

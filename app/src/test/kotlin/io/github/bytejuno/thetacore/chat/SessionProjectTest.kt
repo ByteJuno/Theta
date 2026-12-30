@@ -196,7 +196,7 @@ class SessionProjectTest {
                     openGuides()
                     waitForText("AGENTS.md")
                     text("标注海拔。").assertIsNotEnabled()
-                    text("取消").performClick()
+                    rule.onNodeWithContentDescription("返回").performClick()
                     waitForText("从文件导入说明")
                     edit.assertTextContains(expected)
                     assertTrue(saves.isEmpty())

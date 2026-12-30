@@ -63,7 +63,7 @@ class ChatFollowUpsTest {
                     }
                 }
             } })
-            rule.waitUntil(10000) { rule.onAllNodesWithText("关闭").fetchSemanticsNodes().isNotEmpty() }
+            rule.waitUntil(10000) { rule.onAllNodesWithContentDescription("关闭").fetchSemanticsNodes().isNotEmpty() }
             test()
         } finally { controller.pause().stop().destroy() }
     }

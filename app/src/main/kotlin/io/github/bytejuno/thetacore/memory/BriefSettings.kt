@@ -77,7 +77,7 @@ internal fun HomeBriefingCard(store: BriefStore, edit: (String) -> Unit) {
     }
     BriefCard(note, compact = true) {
         if (failed) Text(strings.get(R.string.focus_error), color = MaterialTheme.colorScheme.error)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        ThetaActionGroup {
             ThetaTextButton(onClick = { respond(BriefStatus.IGNORED) }, enabled = !busy) { Text(strings.get(R.string.focus_ignore)) }
             ThetaTextButton(onClick = { respond(BriefStatus.OPENED) }, enabled = !busy) { Text(strings.get(R.string.focus_continue)) }
         }
@@ -258,15 +258,15 @@ internal fun BriefSettings(host: ThetaApplication, back: () -> Unit) {
         }
         book.notes.filter { it.topic.contains(filter, ignoreCase = true) }.forEach { note ->
             BriefCard(note, compact = false) {
-                Row {
+                ThetaActionGroup {
                     if (note.status != BriefStatus.ARCHIVED) {
                         ThetaTextButton(onClick = { runAction {
                             store.mark(note.id, BriefStatus.ARCHIVED, System.currentTimeMillis())
                             null
                         } }, enabled = !busy) { Text(strings.get(R.string.focus_archive)) }
                     }
-                    ThetaTextButton(onClick = { confirm = note.id }, enabled = !busy) {
-                        Text(strings.get(R.string.focus_delete), color = MaterialTheme.colorScheme.error)
+                    ThetaTextButton(onClick = { confirm = note.id }, enabled = !busy, contentColor = MaterialTheme.colorScheme.error) {
+                        Text(strings.get(R.string.focus_delete))
                     }
                 }
             }

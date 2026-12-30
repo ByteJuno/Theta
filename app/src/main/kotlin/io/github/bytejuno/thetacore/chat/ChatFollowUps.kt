@@ -67,11 +67,7 @@ internal fun FollowUpSheet(chat: ChatState, actions: ChatUiActions, route: ChatM
     ThetaBottomSheet(onDismissRequest = { if (!busy) close() }, skipPartiallyExpanded = true) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(strings.get(R.string.queue_title, count, MAX_COMPOSER_FOLLOW_UPS), Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleLarge)
-                ThetaTextButton(close, enabled = !busy) { Text(strings.get(R.string.chat_close)) }
-            }
+            ThetaSheetHeader(strings.get(R.string.queue_title, count, MAX_COMPOSER_FOLLOW_UPS), close, enabled = !busy)
             LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), state = listState,
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
@@ -84,7 +80,7 @@ internal fun FollowUpSheet(chat: ChatState, actions: ChatUiActions, route: ChatM
                     }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (head?.held == true && !chat.active && head.entry != null && valid && editing == null && text.isEmpty()) item {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThetaActionGroup {
                         ThetaTextButton(onClick = { close(); actions.sendQueue() }) { Text(strings.get(R.string.queue_next)) }
                         if (chat.followUps.isNotEmpty()) actions.resumeQueue?.let { resume ->
                             ThetaTextButton(onClick = { close(); resume() }) { Text(strings.get(R.string.queue_resume)) }
@@ -143,7 +139,7 @@ internal fun FollowUpSheet(chat: ChatState, actions: ChatUiActions, route: ChatM
                                     }
                                 }
                             }
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            ThetaActionGroup {
                                 ThetaTextButton({ editing = entry; text = entry.text; failure = null }, enabled = enabled) {
                                     Text(strings.get(R.string.queue_edit))
                                 }
@@ -173,11 +169,11 @@ internal fun FollowUpSheet(chat: ChatState, actions: ChatUiActions, route: ChatM
             issue?.let { Text(strings.get(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             ThetaTextField(text, { text = it; failure = null }, enabled = !busy, modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text(strings.get(R.string.queue_hint)) }, maxLines = 4, isError = over)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            ThetaActionGroup {
                 if (editing != null) ThetaTextButton({ clear() }, enabled = !busy) { Text(strings.get(R.string.cancel)) }
                 val full = editing == null && count >= MAX_COMPOSER_FOLLOW_UPS
                 val content = text.isNotBlank() || !stale && (editing?.attachments ?: 0) > 0
-                ThetaTonalButton(onClick = {
+                ThetaPrimaryButton(onClick = {
                     if (canSaveDraft) {
                         if (actions.appendQueueEdit(text)) close() else failure = R.string.queue_recall_failed
                     } else {
@@ -186,8 +182,7 @@ internal fun FollowUpSheet(chat: ChatState, actions: ChatUiActions, route: ChatM
                             else items.map { if (it == old) old.copy(text = text) else it }
                         submit(next, reset = true)
                     }
-                }, enabled = !busy && !over && content && (canSaveDraft || valid && !stale && !full && (editing != null || canAdd)),
-                    modifier = Modifier.weight(1f)) {
+                }, enabled = !busy && !over && content && (canSaveDraft || valid && !stale && !full && (editing != null || canAdd))) {
                     Text(strings.get(when {
                         canSaveDraft -> R.string.queue_save_draft
                         full -> R.string.queue_full

@@ -6,7 +6,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
@@ -14,8 +13,9 @@ import io.github.bytejuno.thetacore.UiStrings
 import io.github.bytejuno.thetacore.settings.*
 import io.github.bytejuno.thetacore.ui.theme.ThetaBottomSheet
 import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
-import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.uiStrings
+import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaSheetHeader
 
 internal fun TaskToolScope.historyLabel(strings: UiStrings): String {
     if (groups == null || groups.size < 2) return summary(strings)
@@ -53,17 +53,9 @@ internal fun TaskToolSheet(initial: TaskToolScope, dismiss: () -> Unit, apply: (
     ThetaBottomSheet(onDismissRequest = dismiss, skipPartiallyExpanded = true) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(strings.get(R.string.task_tools_title), style = MaterialTheme.typography.titleLarge)
-                    if (custom) Text(strings.get(R.string.task_tools_count, selected.size), color = MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.bodySmall)
-                }
-                ThetaTextButton(onClick = dismiss) { Text(strings.get(R.string.cancel)) }
-                ThetaTextButton(onClick = { apply(selection) }) {
-                    Text(strings.get(R.string.task_tools_confirm))
-                }
-            }
+            ThetaSheetHeader(strings.get(R.string.task_tools_title), dismiss)
+            if (custom) Text(strings.get(R.string.task_tools_count, selected.size), color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.bodySmall)
             Column(Modifier.weight(1f, fill = false).verticalScroll(scroll),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -87,6 +79,9 @@ internal fun TaskToolSheet(initial: TaskToolScope, dismiss: () -> Unit, apply: (
                         TaskToolGroup.DEVICE_ACTION, TaskToolGroup.SCREEN_READ, TaskToolGroup.SCREEN_INPUT,
                         TaskToolGroup.TERMINAL, TaskToolGroup.ROOT), selected) { names = it }
                 }
+            }
+            ThetaPrimaryButton(onClick = { apply(selection) }, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                Text(strings.get(R.string.task_tools_confirm))
             }
         }
     }

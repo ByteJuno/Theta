@@ -98,7 +98,7 @@ private fun ReferencePreview(choice: ReferenceChoice, dismiss: () -> Unit, confi
     }
     ThetaBottomSheet(onDismissRequest = dismiss, skipPartiallyExpanded = true) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(choice.label, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            ThetaSheetHeader(choice.label, dismiss, navigationLabel = strings.get(R.string.ref_cancel))
             Text(strings.get(R.string.ref_preview), style = MaterialTheme.typography.bodySmall)
             val info = preview
             if (info == null) Text(strings.get(if (failed) R.string.ref_failed else R.string.ref_loading))
@@ -109,11 +109,9 @@ private fun ReferencePreview(choice: ReferenceChoice, dismiss: () -> Unit, confi
                 ThetaTextField(value = info.text, onValueChange = { if (it.length <= 64_000) preview = info.copy(text = it) },
                     modifier = Modifier.fillMaxWidth().weight(1f, fill = false), minLines = 3, maxLines = 10)
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                ThetaTextButton(onClick = dismiss) { Text(strings.get(R.string.ref_cancel)) }
-                ThetaTonalButton(enabled = !info?.text.isNullOrBlank(), onClick = { confirm(preview?.text.orEmpty()) }) {
-                    Text(strings.get(R.string.ref_attach))
-                }
+            ThetaPrimaryButton(enabled = !info?.text.isNullOrBlank(), modifier = Modifier.fillMaxWidth(),
+                onClick = { confirm(preview?.text.orEmpty()) }) {
+                ThetaActionLabel(strings.get(R.string.ref_attach), R.drawable.ic_chat_attach)
             }
         }
     }

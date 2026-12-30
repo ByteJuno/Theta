@@ -60,12 +60,12 @@ internal fun MemoryBlockEditor(title: String, text: String, original: String?, l
                 }
             }
         }
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ThetaActionGroup {
             ThetaPrimaryButton({ save(if (conflict) latest else original, text) },
                 enabled = !busy && loaded && dirty && !overLimit) {
                 Text(strings.get(if (conflict) R.string.memory_keep_draft else R.string.memory_save))
             }
-            if (dirty) ThetaTextButton({ discard = DiscardTarget.EXIT }, enabled = !busy) { Text(strings.get(R.string.memory_doc_discard)) }
+            if (dirty) ThetaTextButton({ discard = DiscardTarget.EXIT }, enabled = !busy, contentColor = colors.error) { Text(strings.get(R.string.memory_doc_discard)) }
         }
     }
     discard?.let { target ->

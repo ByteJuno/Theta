@@ -682,17 +682,13 @@ private fun ArchivedTaskPreviewBanner(
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
             )
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            ThetaActionGroup {
                 if (canOpenTimeline) {
                     ThetaTextButton(onClick = onOpenTimeline) {
                         Text(strings.get(R.string.task_timeline_open_timeline))
                     }
                 }
-                ThetaTextButton(onClick = onPromote) {
+                ThetaTonalButton(onClick = onPromote) {
                     Text(strings.get(R.string.task_timeline_promote))
                 }
             }
@@ -711,12 +707,7 @@ internal fun ReplyArchiveSheet(state: ChatState, actions: ChatUiActions, close: 
     LaunchedEffect(state.hasReplyArchive) { if (!state.hasReplyArchive) close() }
     ThetaBottomSheet(onDismissRequest = close, skipPartiallyExpanded = true) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(strings.get(R.string.chat_reply_archive), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                ThetaTextButton(enabled = enabled, onClick = { target = null; confirming = true }) {
-                    Text(strings.get(R.string.chat_reply_clear), color = MaterialTheme.colorScheme.error)
-                }
-            }
+            ThetaSheetHeader(strings.get(R.string.chat_reply_archive), close)
             LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), contentPadding = PaddingValues(bottom = 16.dp)) {
                 item {
                     Text(strings.get(R.string.chat_reply_archive_notice), style = MaterialTheme.typography.bodySmall,
@@ -726,7 +717,8 @@ internal fun ReplyArchiveSheet(state: ChatState, actions: ChatUiActions, close: 
                     if (index > 0) SettingsCardDivider(insetStart = 0.dp)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(strings.get(replyReason(reply.reason)), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-                        ThetaTextButton(enabled = enabled, onClick = { target = reply.sequence; confirming = true }) {
+                        ThetaTextButton(enabled = enabled, contentColor = MaterialTheme.colorScheme.error,
+                            onClick = { target = reply.sequence; confirming = true }) {
                             Text(strings.get(R.string.chat_reply_delete))
                         }
                     }
@@ -739,7 +731,15 @@ internal fun ReplyArchiveSheet(state: ChatState, actions: ChatUiActions, close: 
                     }
                 }
                 if (state.olderJournal != null) item {
-                    ThetaTextButton(enabled = enabled, onClick = actions.olderReplies) { Text(strings.get(R.string.chat_reply_older)) }
+                    ThetaTextButton(enabled = enabled, onClick = actions.olderReplies, modifier = Modifier.fillMaxWidth()) {
+                        Text(strings.get(R.string.chat_reply_older))
+                    }
+                }
+                item {
+                    ThetaTextButton(enabled = enabled, onClick = { target = null; confirming = true },
+                        modifier = Modifier.fillMaxWidth(), contentColor = MaterialTheme.colorScheme.error) {
+                        ThetaActionLabel(strings.get(R.string.chat_reply_clear), R.drawable.ic_chat_delete)
+                    }
                 }
             }
         }

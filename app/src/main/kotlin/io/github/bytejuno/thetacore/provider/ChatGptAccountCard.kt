@@ -11,10 +11,13 @@ import androidx.core.net.toUri
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
 import io.github.bytejuno.thetacore.settings.*
+import io.github.bytejuno.thetacore.ui.theme.ThetaActionGroup
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
+import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.*
+import androidx.compose.material3.MaterialTheme
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -70,7 +73,7 @@ internal fun ChatGptAccountCard(host: ThetaApplication, enabled: Boolean) {
                     account.count == 0 -> strings.get(R.string.plan_no_models)
                     else -> strings.get(R.string.plan_count, account.count)
                 }))
-                FlowRow {
+                ThetaActionGroup {
                     ThetaTextButton(enabled = enabled && !busy, onClick = { login(account.id) }) {
                         Text(strings.get(R.string.plan_reconnect))
                     }
@@ -78,7 +81,7 @@ internal fun ChatGptAccountCard(host: ThetaApplication, enabled: Boolean) {
                         ThetaTextButton(enabled = enabled && !busy, onClick = {
                             perform { sessions.refreshModels(account.id) }
                         }) { Text(strings.get(R.string.plan_models)) }
-                        ThetaTextButton(enabled = enabled && !busy, onClick = {
+                        ThetaTextButton(enabled = enabled && !busy, contentColor = MaterialTheme.colorScheme.error, onClick = {
                             perform { if (!sessions.signOut(account.id)) error = R.string.plan_remote }
                         }) { Text(strings.get(R.string.plan_sign_out)) }
                     }
@@ -88,7 +91,7 @@ internal fun ChatGptAccountCard(host: ThetaApplication, enabled: Boolean) {
                 ThetaLinearProgress()
                 if (canCancel) ThetaTextButton(onClick = { pending?.cancel() }) { Text(strings.get(R.string.plan_cancel)) }
             } else {
-                ThetaTextButton(enabled = enabled, onClick = { login(null) }) { Text(strings.get(R.string.plan_sign_in)) }
+                ThetaPrimaryButton(enabled = enabled, onClick = { login(null) }, modifier = Modifier.fillMaxWidth()) { Text(strings.get(R.string.plan_sign_in)) }
             }
             if (error != 0) SettingsHintText(strings.get(error))
         }

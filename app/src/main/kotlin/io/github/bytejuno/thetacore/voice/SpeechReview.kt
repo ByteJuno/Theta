@@ -156,12 +156,12 @@ internal fun SpeechReviewDialog(
                 ThetaTextField(value = edited, onValueChange = { if (it.length <= 32_000) edited = it },
                     modifier = Modifier.fillMaxWidth(), enabled = !busy, maxLines = 8)
                 Text(strings.get(R.string.file_voice_proofread_hint), style = MaterialTheme.typography.bodySmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ThetaActionGroup {
                     ThetaTextButton(onClick = ::proofread, enabled = !busy && edited.length in 2..4000) {
-                        Text(strings.get(R.string.file_voice_proofread))
+                        ThetaActionLabel(strings.get(R.string.file_voice_proofread), R.drawable.ic_chat_edit)
                     }
                     ThetaTextButton(onClick = { edited = original.orEmpty(); error = null }, enabled = !busy && edited != original) {
-                        Text(strings.get(R.string.file_voice_restore))
+                        ThetaActionLabel(strings.get(R.string.file_voice_restore), R.drawable.ic_chat_refresh)
                     }
                 }
                 if (!fits) Text(strings.get(R.string.voice_draft_full), color = MaterialTheme.colorScheme.error)

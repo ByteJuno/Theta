@@ -143,11 +143,7 @@ internal fun ProjectEditor(group: SessionGroup, save: SaveProject, startWithGuid
             return@ThetaBottomSheet
         }
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(strings.get(R.string.project_settings), Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                ThetaTextButton(onClick = dismiss, enabled = !saving) { Text(strings.get(R.string.chat_close)) }
-            }
+            ThetaSheetHeader(strings.get(R.string.project_settings), dismiss, enabled = !saving)
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(group.name, color = colors.primary, style = MaterialTheme.typography.titleMedium,

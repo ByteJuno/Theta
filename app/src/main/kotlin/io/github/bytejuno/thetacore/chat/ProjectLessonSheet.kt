@@ -39,15 +39,14 @@ internal fun ProjectLessonSheet(session: String, group: SessionGroup, source: St
     var expanded by remember(group) { mutableStateOf(false) }
     ThetaBottomSheet(onDismissRequest = { if (!saving) close() }, skipPartiallyExpanded = true) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+            ThetaSheetHeader(strings.get(R.string.lesson_target, target.name), close, enabled = !saving,
+                navigationLabel = strings.get(R.string.cancel))
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(strings.get(R.string.lesson_target, target.name), style = MaterialTheme.typography.titleLarge)
                 Text(strings.get(R.string.lesson_scope), style = MaterialTheme.typography.bodyMedium)
                 if (group.instructions.isNotBlank()) {
-                    ThetaTextButton(onClick = { expanded = !expanded }) {
-                        Text(strings.get(if (expanded) R.string.lesson_hide_instructions else R.string.lesson_show_instructions))
-                        ThetaExpandChevron(expanded)
-                    }
+                    ThetaDisclosureRow(strings.get(if (expanded) R.string.lesson_hide_instructions
+                        else R.string.lesson_show_instructions), expanded) { expanded = !expanded }
                     if (expanded) SelectionContainer {
                         Text(group.instructions, Modifier.fillMaxWidth().heightIn(max = 140.dp).verticalScroll(rememberScrollState()),
                             style = MaterialTheme.typography.bodySmall)
@@ -87,9 +86,8 @@ internal fun ProjectLessonSheet(session: String, group: SessionGroup, source: St
                     }) { Text(strings.get(R.string.lesson_review_latest, group.name)) }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ThetaTextButton(onClick = close, enabled = !saving) { Text(strings.get(R.string.cancel)) }
-                ThetaPrimaryButton(modifier = Modifier.weight(1f), enabled = valid && !saving && !stale, onClick = {
+            ThetaPrimaryButton(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                enabled = valid && !saving && !stale, onClick = {
                     if (saving || conflict || target != group || !valid) return@ThetaPrimaryButton
                     val expected = target
                     val draft = note
@@ -102,7 +100,6 @@ internal fun ProjectLessonSheet(session: String, group: SessionGroup, source: St
                         finally { saving = false }
                     }
                 }) { Text(strings.get(R.string.lesson_confirm)) }
-            }
         }
     }
 }

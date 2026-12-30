@@ -69,10 +69,11 @@ internal fun ModelEditSheet(original: EnabledModel, providerProtocol: String, pr
                 .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     LlmBrandBadge(resolveModelBrand(model.modelId, model.label, providerName, overrideUrl ?: endpoint, protocol), size = 32.dp)
-                    Column {
+                    Column(Modifier.weight(1f)) {
                         Text(strings.get(R.string.model_edit_title), style = MaterialTheme.typography.titleLarge)
                         Text(model.modelId, style = MaterialTheme.typography.bodySmall)
                     }
+                    ThetaSheetNavigation(close)
                 }
                 ThetaTextField(alias, { alias = it }, enabled = editable, isError = !aliasValid, modifier = Modifier.fillMaxWidth(),
                     label = { Text(strings.get(R.string.providers_alias)) })
@@ -276,7 +277,7 @@ internal fun ModelEditSheet(original: EnabledModel, providerProtocol: String, pr
                         )
                     }
                 }
-                ThetaSecondaryButton(enabled = editable && canProbe && !needsKey && candidate != null, onClick = {
+                ThetaSecondaryButton(modifier = Modifier.fillMaxWidth(), enabled = editable && canProbe && !needsKey && candidate != null, onClick = {
                     val draft = candidate ?: return@ThetaSecondaryButton
                     probing = true; result = null
                     scope.launch {
@@ -287,7 +288,7 @@ internal fun ModelEditSheet(original: EnabledModel, providerProtocol: String, pr
                     }
                 }) { Text(strings.get(if (probing) R.string.model_probe_testing else R.string.model_probe_test)) }
                 result?.let { ProbeResultCard(it) }
-                ThetaTextButton(enabled = editable, onClick = remove, modifier = Modifier.heightIn(min = 48.dp),
+                ThetaTextButton(enabled = editable, onClick = remove, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     contentColor = MaterialTheme.colorScheme.error) {
                     Text(strings.get(R.string.providers_remove_model))
                 }

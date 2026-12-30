@@ -84,7 +84,7 @@ class ContextInsightsTest {
             rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Verified digest 2"))
             rule.onNodeWithText("Verified digest 2").assertIsDisplayed()
             rule.onNodeWithText("Verified digest 1").assertDoesNotExist()
-            rule.onNodeWithText(activity.getString(R.string.chat_close)).performClick()
+            rule.onNode(hasContentDescription(activity.getString(R.string.close)) and hasAnyAncestor(isDialog())).performClick()
             rule.mainClock.advanceTimeBy(850)
             rule.waitForIdle()
             rule.onNodeWithText("No usage reported yet").assertExists()

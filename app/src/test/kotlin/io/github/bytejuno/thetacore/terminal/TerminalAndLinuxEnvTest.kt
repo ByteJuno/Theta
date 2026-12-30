@@ -596,6 +596,121 @@ class TerminalAndLinuxEnvTest {
         }
     }
 
+    private fun distributionArchive(name: String, tool: String = "sh"): String {
+        val archive = tempFolder.newFile("$name.tar")
+        createTar(archive, listOf(TarEntry("bin/$tool", content = name), TarEntry("etc/issue", content = name)), false)
+        return archive.toURI().toString()
+    }
+
+    @Test fun distributionsCoexistAcrossRestartsAndBrowsingDoesNotSwitchTerminal(): Unit = runBlocking {
+        val base = tempFolder.newFolder("multi")
+        val manager = LinuxEnvironmentManager(base)
+        val roots = DEFAULT_LINUX_PROFILES.map { profile ->
+            manager.installFromUrl(profile.id, distributionArchive(profile.id)).active!!
+        }
+        assertEquals(3, roots.map { it.location }.distinct().size)
+        val restored = LinuxEnvironmentManager(base)
+        assertEquals(roots.last(), restored.state.value.active)
+        assertEquals(roots, restored.state.value.installations)
+        roots.forEach { item ->
+            assertEquals(item.profileId, restored.browse(listOf("etc", "issue"), installation = item).text)
+            assertEquals(roots.last().profileId, restored.findToolBinary("sh")!!.readText())
+        }
+        restored.activate(roots.first())
+        assertEquals(roots.first(), LinuxEnvironmentManager(base).state.value.active)
+        assertEquals(roots.first().profileId, restored.findToolBinary("sh")!!.readText())
+        restored.remove(roots.first())
+        assertFalse(restored.info().installed)
+        assertFalse(LinuxEnvironmentManager(base).info().installed)
+        assertEquals(roots.drop(1), restored.state.value.installations)
+        assertEquals(roots[1].profileId, restored.browse(listOf("etc", "issue"), installation = roots[1]).text)
+        restored.activate(roots[1])
+        assertEquals(roots[1].profileId, restored.info().profile)
+    }
+
+    @Test fun distributionsPreserveLegacyPathAndRefuseStaleActions(): Unit = runBlocking {
+        val legacy = installedManager("legacy-distro")
+        val original = legacy.rootfsDirectory
+        val profile = DEFAULT_LINUX_PROFILES.first()
+        File(original.parentFile, "metadata.json").writeText(buildJsonObject {
+            put("profileId", profile.id)
+            put("archiveUrl", profile.defaultArchiveUrl)
+        }.toString())
+        val old = legacy.refresh().active!!
+        assertEquals(LinuxLocation.ALPINE, old.distribution)
+        val debian = legacy.installFromUrl("debian-trixie", distributionArchive("debian")).active!!
+        assertEquals("shell", File(original, "bin/sh").readText())
+        assertThrows(IllegalStateException::class.java) { runBlocking { legacy.remove(old) } }
+        assertThrows(IllegalStateException::class.java) { legacy.acquireContainer(old).close() }
+        legacy.acquireContainer(debian).use {
+            assertThrows(IllegalStateException::class.java) { runBlocking { legacy.activate(old) } }
+            assertThrows(IllegalStateException::class.java) { runBlocking { legacy.browse(emptyList(), installation = old) } }
+        }
+        legacy.setRecoverySuspended(true)
+        assertThrows(IllegalStateException::class.java) { runBlocking { legacy.activate(old) } }
+        legacy.setRecoverySuspended(false)
+        legacy.activate(old)
+        assertEquals(original, legacy.rootfsDirectory)
+        assertEquals("shell", legacy.findToolBinary("sh")!!.readText())
+        val reviewed = legacy.state.value.installations
+        val update = distributionArchive("alpine-update")
+        legacy.installFromUrl(profile.id, update, expectedInstallations = reviewed)
+        assertEquals(2, legacy.state.value.installations.size)
+        assertEquals(original, legacy.rootfsDirectory)
+        assertEquals("alpine-update", legacy.findToolBinary("sh")!!.readText())
+        assertEquals(LinuxLocation.ALPINE, legacy.state.value.active!!.distribution)
+        assertThrows(IllegalStateException::class.java) { runBlocking { legacy.activate(old) } }
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { legacy.installFromUrl(profile.id, update, expectedInstallations = reviewed) }
+        }
+        assertEquals("debian", legacy.browse(listOf("etc", "issue"), installation = debian).text)
+    }
+
+    @Test fun distributionsKeepCustomArchivesSeparateAndUseOnlyFixedDirectories(): Unit = runBlocking {
+        val base = tempFolder.newFolder("multi-custom")
+        val env = LinuxEnvironmentManager(base)
+        val unknown = env.installFromUrl("../../foreign", distributionArchive("custom")).active!!
+        assertEquals(LinuxLocation.CUSTOM, unknown.location)
+        assertEquals(File(base, "env-custom/rootfs"), env.rootfsDirectory)
+        val alpine = env.installFromUrl("alpine-minirootfs", distributionArchive("alpine")).active!!
+        val marker = linuxMountMarker(File(unknown.location.parent(base), "rootfs"))
+        marker.createNewFile()
+        assertThrows(LinuxMountsActive::class.java) { runBlocking { env.browse(emptyList(), installation = unknown) } }
+        assertEquals("alpine", env.browse(listOf("etc", "issue"), installation = alpine).text)
+        assertTrue(marker.delete())
+        env.installFromUrl("custom", distributionArchive("custom2"))
+        assertEquals(2, env.state.value.installations.size)
+        assertEquals("custom2", env.browse(listOf("etc", "issue")).text)
+        assertEquals("alpine", env.browse(listOf("etc", "issue"), installation = alpine).text)
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { env.browse(emptyList(), installation = unknown) }
+        }
+    }
+
+    @Test fun distributionsRefuseSymlinkedStorage(): Unit = runBlocking {
+        requireSymlinks()
+        val base = tempFolder.newFolder("multi-link")
+        val outside = tempFolder.newFolder("outside-multi")
+        File(outside, "rootfs").mkdirs()
+        File(outside, "rootfs/keep").writeText("keep")
+        Files.createSymbolicLink(File(base, "env-alpine").toPath(), outside.toPath())
+        val env = LinuxEnvironmentManager(base)
+        assertTrue(env.state.value.installations.isEmpty())
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { env.installFromUrl("alpine-minirootfs", distributionArchive("unsafe")) }
+        }
+        assertEquals("keep", File(outside, "rootfs/keep").readText())
+        assertFalse(File(outside, "metadata.json").exists())
+    }
+
+    @Test fun distributionsResolveMirrorsByPinnedDigestAndOtherImagesAsCustom() {
+        DEFAULT_LINUX_PROFILES.forEach {
+            assertEquals(it.id, linuxArchiveProfile(it.defaultArchiveUrl, null))
+            assertEquals(it.id, linuxArchiveProfile("https://test.invalid", it.defaultSha256!!.uppercase()))
+        }
+        assertEquals("custom", linuxArchiveProfile("https://test.invalid", null))
+    }
+
     @Test
     fun removeAndReplacementUnmountFirstAndRefuseFailuresOrActiveContainers() = runBlocking {
         val archive = File(tempFolder.root, "remove.tar")

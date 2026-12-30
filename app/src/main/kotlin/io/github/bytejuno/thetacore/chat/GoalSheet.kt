@@ -112,10 +112,7 @@ internal fun GoalSheet(state: ChatState, save: (ChatGoal?) -> Unit, runGoal: ((C
                 .verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(strings.get(R.string.goal_title), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                ThetaTextButton(onClick = close) { Text(strings.get(R.string.chat_close)) }
-            }
+            ThetaSheetHeader(strings.get(R.string.goal_title), close)
             Column(Modifier.fillMaxWidth().background(colors.primaryContainer.copy(alpha = 0.42f), thetaShape(Corner.CARD))
                 .padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(when {
@@ -200,7 +197,7 @@ internal fun GoalSheet(state: ChatState, save: (ChatGoal?) -> Unit, runGoal: ((C
                         Text(strings.get(R.string.goal_resume))
                     }
                 }
-                if (goal != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (goal != null) ThetaActionGroup {
                     if (!editing) ThetaTextButton(onClick = { editing = true }) { Text(strings.get(R.string.goal_edit)) }
                     if (!editing && goal.phase == GoalPhase.ACTIVE) ThetaTextButton(onClick = { commit(GoalPhase.PAUSED) }) {
                         Text(strings.get(R.string.goal_pause))
@@ -213,14 +210,12 @@ internal fun GoalSheet(state: ChatState, save: (ChatGoal?) -> Unit, runGoal: ((C
                 }
             }
             if (state.taskTrail.isNotEmpty()) {
-                ThetaTextButton(onClick = { details = !details }) {
-                    Text(strings.get(R.string.task_history_title)); ThetaExpandChevron(details)
-                }
+                ThetaDisclosureRow(strings.get(R.string.task_history_title), details) { details = !details }
                 if (details) TaskTrailRows(state.taskTrail, showTitle = false)
             }
             if (goal != null && editable && editing && importedPlan == null) {
                 ThetaDivider()
-                ThetaTextButton(onClick = { confirm = true }, contentColor = colors.error) { Text(strings.get(R.string.goal_clear)) }
+                ThetaTextButton(onClick = { confirm = true }, modifier = Modifier.fillMaxWidth(), contentColor = colors.error) { Text(strings.get(R.string.goal_clear)) }
             }
         }
         if (showSave) ThetaPrimaryButton(
