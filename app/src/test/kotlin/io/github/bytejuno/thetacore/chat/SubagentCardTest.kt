@@ -102,6 +102,34 @@ class SubagentCardTest {
         text("子任务进度").assertDoesNotExist()
     }
 
+    @Test fun smallBatchSearchesPastThePreviewAndKeepsOriginalNumbersUnderFilters() {
+        live.value = listOf(tasks.first(), tasks[1].copy(output = "其他结果 Needle"),
+            tasks[2].copy(output = "长结果".repeat(200) + "Needle"))
+        show {
+            text("需关注 1").performClick()
+            settle()
+            rule.onNode(hasSetTextAction()).performTextReplacement(" needle ")
+            settle()
+            text("任务 3").assertIsDisplayed()
+            text("任务 2").assertDoesNotExist()
+            rule.onNode(hasSetTextAction()).performTextReplacement("不存在的结果")
+            settle()
+            text("任务 3").assertDoesNotExist()
+        }
+    }
+
+    @Test fun shrinkingBatchKeepsSearchUntilTheQueryIsCleared() = show {
+        rule.onNode(hasSetTextAction()).performTextReplacement("64 期")
+        settle()
+        live.value = tasks.take(5)
+        settle()
+        text("任务 1").assertDoesNotExist()
+        rule.onNode(hasSetTextAction()).performTextClearance()
+        settle()
+        rule.onNode(hasSetTextAction()).assertDoesNotExist()
+        text("任务 1").assertIsDisplayed()
+    }
+
     @Test fun queuedChildShowsItsUpstreamNumberUntilItJoinsTheNormalQueue() {
         val child = Subtask("核对结果", waitingForTask = 1)
         live.value = listOf(tasks.first(), child)

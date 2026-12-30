@@ -84,6 +84,14 @@ private fun BatchBar(rows: List<Subtask>) {
 
 private enum class TaskFilter { ALL, ACTIVE, ISSUES }
 
+// A conservative proxy for overflow in the five-line preview, without measuring offscreen rows.
+private const val LongTaskResultChars = 512
+
+private fun Subtask.matchesTaskQuery(term: String): Boolean =
+    term.isEmpty() || prompt.contains(term, ignoreCase = true) ||
+        model?.contains(term, ignoreCase = true) == true || reason.contains(term, ignoreCase = true) ||
+        output.contains(term, ignoreCase = true)
+
 @Composable
 internal fun SubagentSheet(rows: List<Subtask>, loading: Boolean, raw: String, args: String, close: () -> Unit, stop: ((Int) -> Unit)? = null) {
     val strings = uiStrings()
@@ -107,8 +115,7 @@ internal fun SubagentSheet(rows: List<Subtask>, loading: Boolean, raw: String, a
                 TaskFilter.ISSUES -> row.problem
                 TaskFilter.ALL -> true
             }
-            show && (term.isEmpty() || listOfNotNull(row.prompt, row.model, row.reason, row.output)
-                .any { it.contains(term, ignoreCase = true) })
+            show && row.matchesTaskQuery(term)
         }
     }
     fun choose(value: TaskFilter) { selected = value; list.requestScrollToItem(0) }
@@ -124,7 +131,10 @@ internal fun SubagentSheet(rows: List<Subtask>, loading: Boolean, raw: String, a
                     style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 BatchBar(rows)
             }
-            if (rows.size > 5) ThetaSearchField(
+            // Keep the clear action available if a live batch shrinks during a search.
+            val searchable = query.isNotEmpty() || rows.size > 5 ||
+                (rows.size > 1 && rows.any { it.output.length >= LongTaskResultChars })
+            if (searchable) ThetaSearchField(
                 query = query,
                 onQueryChange = { query = it; list.requestScrollToItem(0) },
                 placeholder = strings.get(R.string.subagents_find),
