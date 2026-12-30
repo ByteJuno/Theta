@@ -19,8 +19,8 @@ def verify(root, repository):
     assert text('artifactId') == 'theta-sdk'
     assert text('version') == '0.1.0-SNAPSHOT'
     assert text('packaging') == 'aar'
-    assert text('licenses/license/name') == 'MIT + NO CLAUDE License (MITNC-1.0)'
-    assert text('licenses/license/url') == 'https://github.com/the-shop/mitnc/blob/main/LICENSE'
+    assert text('licenses/license/name') == 'The Apache License, Version 2.0'
+    assert text('licenses/license/url') == 'https://www.apache.org/licenses/LICENSE-2.0.txt'
     assert text('developers/developer/id') == 'ByteJuno'
     for field in ('name', 'description', 'url', 'scm/url', 'scm/connection', 'scm/developerConnection'):
         text(field)
@@ -59,7 +59,7 @@ def verify(root, repository):
     }.items():
         installed = published / ('theta-sdk-0.1.0-SNAPSHOT' + suffix)
         assert installed.is_file() and installed.read_bytes() == original.read_bytes(), installed
-    print('SDK publication verified: io.github.bytejuno.theta:theta-sdk:0.1.0-SNAPSHOT; MITNC-1.0; API scopes; sources; AAR')
+    print('SDK publication verified: io.github.bytejuno.theta:theta-sdk:0.1.0-SNAPSHOT; Apache-2.0; API scopes; sources; AAR')
 
 
 if __name__ == '__main__':
