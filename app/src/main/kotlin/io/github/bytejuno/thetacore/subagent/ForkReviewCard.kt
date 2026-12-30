@@ -42,6 +42,8 @@ internal fun ForkReviewCard(review: ForkReview?, answer: (JsonObject?) -> Unit) 
             visible = false
             answer(review.confirm(selected))
         }, dismissLabel = strings.get(R.string.fork_cancel)) {
+        Text(strings.get(R.string.fork_share_size, review.recipients.size, review.selectedCharacters(selected)),
+            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item { Text(strings.get(R.string.fork_help), style = MaterialTheme.typography.bodySmall) }
