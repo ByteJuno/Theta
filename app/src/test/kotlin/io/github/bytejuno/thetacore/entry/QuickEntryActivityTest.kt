@@ -3,6 +3,7 @@ package io.github.bytejuno.thetacore.entry
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.*
@@ -126,6 +127,68 @@ class QuickEntryActivityTest {
         job.cancel()
         await { job.isCompleted }
         budget.close(); store.close()
+    }
+
+    @Test fun quickAssistantHandsOffAnOrdinaryTaskBeforeStopAndRetractsOnReturn() {
+        holdModel = true
+        val runtime = host.floatingProgress
+        runtime.install()
+        val changes = mutableListOf<Boolean>()
+        runtime.observeForeground { changes += it }
+        val controller = Robolectric.buildActivity(QuickAskActivity::class.java,
+            QuickEntryContract.shortcutIntent(host)).setup().visible()
+        try {
+            val quick = controller.get()
+            val instrumentation = android.app.Instrumentation()
+            await { quick.assistantId != null }
+            changes.clear()
+            instrumentation.callActivityOnUserLeaving(quick)
+            assertTrue(changes.isEmpty())
+            runBlocking { owner.send("working").join() }
+            await { owner.state.value.active }
+            pump()
+            instrumentation.callActivityOnUserLeaving(quick)
+            instrumentation.callActivityOnUserLeaving(quick)
+            assertEquals(listOf(false), changes)
+            controller.pause().resume()
+            assertEquals(listOf(false, true), changes)
+            instrumentation.callActivityOnUserLeaving(quick)
+            assertEquals(listOf(false, true, false), changes)
+            controller.pause().stop()
+            assertFalse(changes.last())
+        } finally {
+            controller.destroy()
+            runBlocking { owner.stop().join() }
+            await { !owner.state.value.active }
+        }
+    }
+
+    @Test fun expansionAndAttachmentPickersSkipTheEarlyHomeSignal() {
+        val quick = Robolectric.buildActivity(QuickAskActivity::class.java,
+            QuickEntryContract.shortcutIntent(host)).setup()
+        try {
+            for (pending in listOf(false, true)) {
+                val full = fullChatIntent(quick.get(), pending)
+                assertNotEquals(0, full.flags and Intent.FLAG_ACTIVITY_NO_USER_ACTION)
+                assertEquals(pending, full.getBooleanExtra(QuickEntryContract.PENDING_SHARE, false))
+            }
+            fun <I, O> checkPicker(contract: androidx.activity.result.contract.ActivityResultContract<I, O>, input: I) {
+                val original = contract.createIntent(host, input)
+                val picker = contract.composerPicker()
+                val actual = picker.createIntent(host, input)
+                assertTrue(original.filterEquals(actual))
+                assertEquals(original.flags or Intent.FLAG_ACTIVITY_NO_USER_ACTION, actual.flags)
+                assertEquals(contract.parseResult(android.app.Activity.RESULT_CANCELED, null),
+                    picker.parseResult(android.app.Activity.RESULT_CANCELED, null))
+            }
+            checkPicker(ActivityResultContracts.OpenDocument(), arrayOf("text/plain"))
+            checkPicker(ActivityResultContracts.TakePicturePreview(), null)
+            checkPicker(ActivityResultContracts.PickMultipleVisualMedia(3),
+                androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            val uri = android.net.Uri.parse("content://fixture/selection")
+            assertEquals(uri, ActivityResultContracts.OpenDocument().composerPicker()
+                .parseResult(android.app.Activity.RESULT_OK, Intent().setData(uri)))
+        } finally { quick.pause().stop().destroy() }
     }
 
     @Test fun manualShortcutUsesATranslucentFullScreenHostAndLetsTheKeyboardResizeIt() {

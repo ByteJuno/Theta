@@ -58,7 +58,7 @@ internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resum
         withContext(Dispatchers.IO) { runCatching { host.approvalSettings.ensureLoaded() } }
     }
     val photoPickerLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickMultipleVisualMedia(MAX_USER_IMAGES_PER_MESSAGE),
+        ActivityResultContracts.PickMultipleVisualMedia(MAX_USER_IMAGES_PER_MESSAGE).composerPicker(),
     ) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
         val id = pickerSession
@@ -93,7 +93,7 @@ internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resum
             if (loaded.second && drafts.isLiveDraft(id, target)) target.error = R.string.chat_image_invalid
         }
     }
-    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview().composerPicker()) { bitmap ->
         if (bitmap == null) return@rememberLauncherForActivityResult
         val id = pickerSession
         uiScope.launch {

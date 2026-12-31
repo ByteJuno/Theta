@@ -20,6 +20,8 @@ internal fun fullChatIntent(
 ) = Intent(activity, MainActivity::class.java).setAction(QuickEntryContract.ACTION_FULL_CHAT).apply {
     if (pendingShare) putExtra(QuickEntryContract.PENDING_SHARE, true)
     else addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    // Expanding the assistant stays in Theta, including the return path for a pending share.
+    addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION)
     if (!initialText.isNullOrEmpty()) putExtra(QuickEntryContract.EXTRA_INITIAL_TEXT, initialText)
     if (autoSend) putExtra(QuickEntryContract.EXTRA_AUTO_SEND, true)
     if (autoStartVoice) putExtra(QuickEntryContract.EXTRA_AUTO_START_VOICE, true)
