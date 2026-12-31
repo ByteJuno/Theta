@@ -30,6 +30,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
     onPluginsData: (() -> Unit)? = null,
     onDiscoverMagpie: (() -> Unit)? = null,
     onOpenPluginPage: ((io.github.bytejuno.thetacore.sdk.SettingsPage) -> Unit)? = null,
+    remote: RemoteRoute? = null,
     gallery: () -> Unit, camera: () -> Unit, files: () -> Unit) {
     val owner = host.chat
     val requestNotifications = rememberChatNotificationRequest()
@@ -94,9 +95,11 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
             error = composer.error,
             documents = composer.documents.filterNot { activeSubmit.clearsDocument(it.id) },
             importing = composer.importing,
+            reviewing = composer.review != null,
         )
     } else {
-        ChatDraftSnapshot(composer.input, composer.images.toList(), composer.error, composer.documents.toList(), composer.importing)
+        ChatDraftSnapshot(composer.input, composer.images.toList(), composer.error, composer.documents.toList(),
+            composer.importing, reviewing = composer.review != null)
     }
     val routes = VirtualDisplayRuntime.controlRoutes
     val screenTargets by routes.active.collectAsState()
@@ -118,7 +121,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
     fun liveComposer() = state.sessionId == liveState().sessionId && drafts.isLiveDraft(state.sessionId, composer)
     fun sendDirectText(rawText: String) {
         val id = state.sessionId ?: return
-        if (!locked() && liveComposer() && rawText.isNotBlank()) {
+        if (!locked() && liveComposer() && composer.review == null && rawText.length <= COMPOSER_TEXT_LIMIT && rawText.isNotBlank()) {
             if (quick != null && route == null) { settings.open(SettingsDestination.PROVIDERS); return }
             tailAnchorToken++
             launchTask {
@@ -129,9 +132,10 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         }
     }
     fun executeSlashCommand(command: SlashCommand, args: String) {
+        if (composer.review != null) return
         val session = state.sessionId ?: return
         val version = composer.textVersion
-        fun current() = drafts.isLiveDraft(session, composer) &&
+        fun current() = composer.review == null && drafts.isLiveDraft(session, composer) &&
             composer.matchesSlashInvocation(session, liveState().sessionId, version)
         val currentDraft = composer.input
         val cmdCtx = createSlashCommandContext(
@@ -158,6 +162,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         scope.launch { try { block() } finally { operating = false } }
     }
     fun sendComposer(allowSlash: Boolean) {
+        if (composer.review != null) return
         if (!locked() && state.sessionId != null && liveComposer()) {
             val text = composer.input
             if (allowSlash && quick == null && parseComposerCommand(text)?.name != null) return
@@ -247,7 +252,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         deleteReplies = { if (state.sessionId == owner.state.value.sessionId) owner.deleteReplies(it) },
         olderReplies = { owner.olderReplies() }, continueSavedStep = { tailAnchorToken++; launchTask { owner.continueSavedStep() } },
         edit = { text ->
-            if (!composer.transferring && liveComposer()) composer.edit(text)
+            if (!composer.transferring && composer.review == null && liveComposer()) composer.edit(text)
         }, removeImage = { id -> if (!draftLocked() && liveComposer()) {
             composer.images = composer.images.filterNot { it.localId == id }; composer.error = null
         } },
@@ -272,7 +277,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         } },
         commandCurrent = { text ->
             val live = liveState()
-            !draftLocked() && liveComposer() && composer.input == text && live.executionId == state.executionId &&
+            !draftLocked() && liveComposer() && composer.review == null && composer.input == text && live.executionId == state.executionId &&
                 live.active == state.active && live.chatGoal == state.chatGoal && live.interruptedGoal == state.interruptedGoal
         },
         resumeGoalRun = state.chatGoal?.takeIf { it.phase == GoalPhase.PAUSED &&
@@ -367,7 +372,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
                 scope.launch { composer.attachHistoryImage(::liveComposer, load) }
             }
         },
-        queue = { interrupt -> if (!draftLocked() && state.sessionId != null && liveComposer()) {
+        queue = { interrupt -> if (!draftLocked() && composer.review == null && state.sessionId != null && liveComposer()) {
             val screenModel = screenOverride(composer.input)
             val queueRoute = if (screenModel != null) screenModel.catalog(modelState.catalog).quickRoute() else route
             if (screenModel != null && queueRoute == null) rejected(R.string.screen_fast_model_missing)
@@ -468,8 +473,9 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
     val waitingForDraft = wakeupRequest != null && (!wakeupResumed || state.loading || operating || composer.importing ||
         state.queued != null || (state.pending && !state.active) || modelState.saving || persona.state.busy ||
         (wakeupRequest.autoSend && modelState.loading))
-    LaunchedEffect(wakeupRequest?.id, state.sessionId, waitingForDraft) {
+    LaunchedEffect(wakeupRequest?.id, state.sessionId, waitingForDraft, remote == null) {
         val request = wakeupRequest ?: return@LaunchedEffect
+        if (remote != null) { remote.close(); return@LaunchedEffect }
         val session = state.sessionId ?: return@LaunchedEffect
         if (wakeupSession.value == null) wakeupSession.value = session
         if (session != wakeupSession.value) {
@@ -489,7 +495,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         latestOnWakeupConsumed()
     }
     val destination = settings.navigation.current
-    val chatVisible = destination == null && io.github.bytejuno.thetacore.ui.theme.LocalThetaPageActive.current
+    val chatVisible = remote == null && destination == null && io.github.bytejuno.thetacore.ui.theme.LocalThetaPageActive.current
     ChatSessionNavigation(owner, state.sessionId, chatVisible)
     CompositionLocalProvider(LocalToolInputDrafts provides toolInputDrafts,
         LocalUsagePricing provides host.usagePricing,
@@ -497,9 +503,14 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
             io.github.bytejuno.thetacore.memory.MemoryNoticePill(host, state.sessionId) { settings.open(SettingsDestination.MEMORY) }
         }) {
         io.github.bytejuno.thetacore.voice.ChatVoicePlayback(state, chatVisible,
-            allowAutomatic = quick == null && activeCustomSurface == null) {
+            allowAutomatic = remote == null && quick == null && activeCustomSurface == null) {
             SettingsRouteMotion(settings.navigation) { page ->
                 if (page == null && quick != null) io.github.bytejuno.thetacore.entry.QuickEntrySurface(snapshot, actions, quick, autoStartVoiceToken)
+                else if (page == null && remote != null) {
+                    if (!inRecoveryMode && io.github.bytejuno.thetacore.ui.theme.LocalThetaPageActive.current) {
+                        RemoteSessionPage(remote, snapshot, actions)
+                    } else if (inRecoveryMode) LaunchedEffect(Unit) { remote.close() }
+                }
                 else if (page == null && activeCustomSurface != null) CustomChatSurfaceHost(
                     ownerPluginId = activeCustomSurface.first,
                     surface = activeCustomSurface.second,
@@ -558,6 +569,9 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
                 }
             }
         }
+    }
+    if (chatVisible && state.sessionId != null && error == null) ComposerTextReviewSheet(composer) {
+        liveComposer() && !draftLocked() && liveState().canEditComposer()
     }
     val strings = uiStrings()
     error?.let {
@@ -626,5 +640,5 @@ internal fun canDeliverAssistantSpeech(
 ): Boolean = live.sessionId == assistantId && live.acceptedMessages == accepted &&
     !live.active && !live.pending && !live.loading && live.queued == null && live.recovery == null &&
     live.toolInputs.isEmpty() && live.checkpoint == null && !draft.importing &&
-    draft.textVersion == textVersion && draft.input.isEmpty() &&
+    draft.review == null && draft.textVersion == textVersion && draft.input.isEmpty() &&
     draft.images.isEmpty() && draft.documents.isEmpty()

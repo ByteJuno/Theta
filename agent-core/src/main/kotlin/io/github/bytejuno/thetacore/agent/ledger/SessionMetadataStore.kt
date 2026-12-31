@@ -106,6 +106,19 @@ class SessionMetadataStore(private val database: AgentDatabase) {
         id
     }
 
+    /** Only an ID allocated for this attempt can be revoked on failure. */
+    suspend fun openNewComposer(quick: Boolean, open: suspend (String) -> Unit): String {
+        val id = newComposer(quick)
+        try {
+            open(id)
+            return id
+        } catch (failure: Throwable) {
+            try { database.abandonUnopenedComposer(id) }
+            catch (cleanup: Exception) { failure.addSuppressed(cleanup) }
+            throw failure
+        }
+    }
+
     private fun composerKind(id: String): Boolean? = database.access {
         database.emptyComposers[id]?.quick ?: database.connection.prepare("SELECT quick FROM chat_drafts WHERE session_id=?").use {
             it.bindText(1, id)

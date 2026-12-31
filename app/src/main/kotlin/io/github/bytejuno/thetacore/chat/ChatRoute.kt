@@ -25,7 +25,7 @@ internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resum
     onOpenExternalSession: (io.github.bytejuno.thetacore.sdk.ExternalSessionGroup, String) -> Unit = { _, _ -> },
     onOpenPluginPage: ((io.github.bytejuno.thetacore.sdk.SettingsPage) -> Unit)? = null,
     wakeupRequest: io.github.bytejuno.thetacore.entry.WakeupRequest? = null,
-    onWakeupConsumed: () -> Unit = {}) {
+    onWakeupConsumed: () -> Unit = {}, remote: RemoteRoute? = null) {
     val context = LocalContext.current
     val owner = remember(host) { host.chat }
     val launchTask = rememberChatTaskLauncher(host)
@@ -69,8 +69,8 @@ internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resum
     val session = state.sessionId
     val execution = state.executionId
     var frame by remember(owner, session, execution, state.active) { mutableStateOf<ChatStreamFrame?>(null) }
-    LaunchedEffect(owner, session, execution, state.active, resumed) {
-        if (resumed && state.active && session != null && execution != null) {
+    LaunchedEffect(owner, session, execution, state.active, resumed, remote == null) {
+        if (resumed && remote == null && state.active && session != null && execution != null) {
             while (true) {
                 frame = owner.streamFrame(session, execution)
                 kotlinx.coroutines.delay(16L)
@@ -150,6 +150,12 @@ internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resum
             }
         }
     }
+    // Android requires the declared camera permission even for ACTION_IMAGE_CAPTURE.
+    val photoPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted && remote == null && pickerSession == state.sessionId) {
+            runCatching { cameraLauncher.launch(null) }.onFailure { composer.error = R.string.chat_image_invalid }
+        } else if (!granted) composer.error = R.string.pair_camera_unavailable
+    }
     LaunchedEffect(owner, quick?.assistantId) { if (quick?.assistantId == null) owner.open() }
     var wasResumed by remember { mutableStateOf(resumed) }
     LaunchedEffect(drafts, resumed) {
@@ -160,12 +166,12 @@ internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resum
     }
     val files = rememberDocumentPicker(drafts, state.sessionId, owner)
     ChatRouteSurface(host, drafts, state, composer, frame?.text.orEmpty(), frame?.reasoning.orEmpty(), modelSelection, modelState, approvalSettings,
-        launchTask, onPlugins, quick, onOpenExternalSession = onOpenExternalSession,
+        launchTask, onPlugins, quick, onOpenExternalSession = onOpenExternalSession, remote = remote,
         wakeupRequest = wakeupRequest, wakeupResumed = resumed, onWakeupConsumed = onWakeupConsumed,
         onPluginsData = onPluginsData,
         onDiscoverMagpie = onDiscoverMagpie,
         onOpenPluginPage = onOpenPluginPage,
         gallery = { composer.error = null; pickerSession = state.sessionId
             photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-        camera = { composer.error = null; pickerSession = state.sessionId; cameraLauncher.launch(null) }, files = files)
+        camera = { composer.error = null; pickerSession = state.sessionId; photoPermission.launch(android.Manifest.permission.CAMERA) }, files = files)
 }

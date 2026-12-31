@@ -109,8 +109,8 @@ internal fun MiuixChatTopBar(
     val colors = MaterialTheme.colorScheme
     val activeRef = snapshot.models.catalog.bindings.activeChatModelRef
     val model = snapshot.models.catalog.availableChatModel()
-    val modelLabel = model?.label ?: strings.get(if (snapshot.models.loading) R.string.chat_models_loading else R.string.chat_profile_unconfigured)
-    val roleTitle = chatTopBarRoleTitle(snapshot, strings.get(R.string.app_name))
+    val modelLabel = snapshot.remote?.label ?: model?.label ?: strings.get(if (snapshot.models.loading) R.string.chat_models_loading else R.string.chat_profile_unconfigured)
+    val roleTitle = snapshot.remote?.state?.title?.takeIf { it.isNotBlank() } ?: chatTopBarRoleTitle(snapshot, strings.get(R.string.app_name))
     Row(
         modifier = Modifier
             .chatHeaderRow()
@@ -129,7 +129,7 @@ internal fun MiuixChatTopBar(
                     tint = colors.onSurface,
                 )
             }
-            if (!sidebarDockedOpen) BackgroundChatBadge(snapshot.chat)
+            if (!sidebarDockedOpen && snapshot.remote == null) BackgroundChatBadge(snapshot.chat)
         }
         // Muse-style minimal floating title: role on top (defaulting to Theta), smaller model below.
         Box(
@@ -137,7 +137,7 @@ internal fun MiuixChatTopBar(
             contentAlignment = Alignment.Center,
         ) {
             val source = remember { MutableInteractionSource() }
-            val enabledModel = !snapshot.models.loading && !snapshot.models.saving && !snapshot.persona.busy
+            val enabledModel = snapshot.remote != null || (!snapshot.models.loading && !snapshot.models.saving && !snapshot.persona.busy)
             Row(
                 modifier = Modifier
                     .thetaPress(enabledModel, source)
@@ -161,7 +161,7 @@ internal fun MiuixChatTopBar(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (model != null) LlmBrandBadge(resolveModelBrand(snapshot.models.catalog, activeRef), size = 12.dp, framed = false)
+                        if (snapshot.remote == null && model != null) LlmBrandBadge(resolveModelBrand(snapshot.models.catalog, activeRef), size = 12.dp, framed = false)
                         Text(
                             text = modelLabel,
                             modifier = Modifier.weight(1f, fill = false),
@@ -190,7 +190,9 @@ internal fun ChatTopBarActions(snapshot: ChatUiSnapshot, actions: ChatUiActions,
     val hyper = LocalThetaThemeTokens.current.hyper
     val open = LocalOpenInspector.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (hyper) 6.dp else 0.dp)) {
-        NewConversationButton(chatShellSessionEnabled(snapshot), strings.get(R.string.chat_new), backdrop, actions.newSession)
+        if (snapshot.remote == null || snapshot.remote.create != null) {
+            NewConversationButton(snapshot.remote != null || chatShellSessionEnabled(snapshot), strings.get(R.string.chat_new), backdrop, actions.newSession)
+        }
         if (open != null) {
             val counts = rememberBoardCounts(snapshot.chat.sessionId, actions.subagentReports)
             val status = counts.description()

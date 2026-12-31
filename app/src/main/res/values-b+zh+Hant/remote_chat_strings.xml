@@ -1,0 +1,8 @@
+<resources>
+    <string name="remote_read_only">唯讀</string>
+    <string name="remote_answer">提交回答</string>
+    <string name="remote_failure">遠端操作失敗，請確認工作階段狀態後再重試。</string>
+    <string name="remote_outline">對話大綱</string>
+    <string name="remote_separator">" · "</string>
+    <string name="remote_settings">工作階段設定</string>
+</resources>

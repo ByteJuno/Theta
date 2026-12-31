@@ -157,8 +157,10 @@ replay clears all saved flows. Tool calls and results remain in chat history.
   Live Updates. When you go Home from chat or the quick assistant during an ordinary
   run, Theta requests the system indicator before the activity stops. Returning cancels
   the early request. Opening the full chat, photo picker, camera or document picker
-  does not issue an early request. Screen control and approvals keep their existing
-  display rules. Android decides whether to promote the notification and animate it.
+  does not issue an early request. The Home gesture checks current screen ownership
+  and the active run’s approval and recovery records, even if the progress window
+  still shows the previous status. Android decides whether to promote the notification
+  and animate it.
 
 - **Background virtual display (Root / Shizuku)**: Runs target apps on an isolated
   background virtual display so automated tasks do not interrupt the user on Display 0.

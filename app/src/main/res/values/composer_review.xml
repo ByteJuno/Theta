@@ -1,0 +1,9 @@
+<resources>
+    <string name="composer_review_title">Review long text</string>
+    <string name="composer_review_hint">Shorten the text to use it as your message, or move all the text below to a document and clear the message field. Neither option sends it. Cancel to keep your original draft.</string>
+    <string name="composer_review_count">Message: %1$d / %2$d · Some symbols count twice.</string>
+    <string name="composer_review_split">This edit exceeds the document limit (%1$d). Paste a smaller section here.</string>
+    <string name="composer_review_changed">The draft changed. Copy any edits you want to keep, then reopen the draft.</string>
+    <string name="composer_review_replace">Use as message</string>
+    <string name="composer_review_attach">Move all text to a document</string>
+</resources>

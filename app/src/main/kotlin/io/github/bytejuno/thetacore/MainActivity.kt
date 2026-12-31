@@ -204,7 +204,7 @@ private fun ThetaCoreApp(
     val drafts = io.github.bytejuno.thetacore.chat.rememberChatComposerDrafts(application.chat)
     val scope = rememberCoroutineScope()
     var openPage by remember { mutableStateOf<SettingsPage?>(null) }
-    var openExternalSession by remember { mutableStateOf<Pair<ExternalSessionGroup, String>?>(null) }
+    var openExternalSession by remember { mutableStateOf<Pair<ExternalSessionGroup, String>?>(null, androidx.compose.runtime.referentialEqualityPolicy()) }
     val requests = remember(manager) { PluginImportRequests(manager::closeImport) }
     DisposableEffect(requests) { onDispose { requests.cancel() } }
     var dataPage by remember { mutableStateOf<ManagedPluginData?>(null) }
@@ -433,7 +433,7 @@ private fun ThetaCoreApp(
                     HostPluginPageContainer(onBack = { leavePage() }) {
                         activePage.Content()
                     }
-                } else if (activeExternalSession != null) {
+                } else if (activeExternalSession != null && activeExternalSession.first !is io.github.bytejuno.thetacore.sdk.RemoteSessionProvider) {
                     HostPluginPageContainer(onBack = { leavePage() }) {
                         activeExternalSession.first.SessionDetail(activeExternalSession.second) { leavePage() }
                     }
@@ -442,8 +442,20 @@ private fun ThetaCoreApp(
                     io.github.bytejuno.thetacore.ui.theme.ThetaHostRoutes(showPlugins, hostStateHolder) { plugins ->
                         if (!plugins) {
                             androidx.compose.runtime.key(fullChatRequest) {
+                                val remote = activeExternalSession?.let { selection ->
+                                    val provider = selection.first as? io.github.bytejuno.thetacore.sdk.RemoteSessionProvider
+                                        ?: return@let null
+                                    io.github.bytejuno.thetacore.chat.RemoteRoute(
+                                        provider, selection.second, close = { leavePage() },
+                                        current = {
+                                            pageLease.ownsPage && openExternalSession === selection &&
+                                                manager.plugins.any { plugin -> plugin.externalSessionGroups.any { it === provider } }
+                                        },
+                                    )
+                                }
                                 io.github.bytejuno.thetacore.chat.ChatScreen(
                                     host = application,
+                                    remote = remote,
                                     drafts = drafts,
                                     resumed = resumed && !showPlugins,
                                     wakeupRequest = pendingScriptPrompt ?: wakeupRequest,

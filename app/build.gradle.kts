@@ -148,6 +148,9 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach 
 }
 
 dependencies {
+    // Decode pairing codes locally, including on devices without Play Services.
+    implementation("com.google.zxing:core:3.5.3")
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0") { isTransitive = false }
     // Bundled Chinese and Latin recognition. No Play Services download or remote OCR.
     implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
     implementation(libs.shizuku.api) // MIT; explicit permission and non-daemon UserService.

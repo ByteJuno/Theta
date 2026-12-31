@@ -193,6 +193,42 @@ class QuickEntryActivityTest {
         } finally { quick.pause().stop().destroy() }
     }
 
+    @Test fun floatingNewChatDoesNotReopenTheCurrentProjectOrSaveAnEmptyConversation() {
+        runBlocking {
+            owner.sessions.createGroup("Work").join()
+            owner.sessions.selectGroup(SessionGroupFilter.Group(owner.state.value.groups.single().id)).join()
+            owner.newSession().join()
+        }
+        val work = requireNotNull(owner.state.value.sessionId)
+        assertNotNull(store.sessionPreview(work).groupId)
+        owner.composerDrafts[work].edit("project only")
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true)
+        val ball = host.quickFloatingBall
+        ball.install()
+        try {
+            ball.setEnabled(true)
+            pump()
+            (ball.view as android.widget.LinearLayout).getChildAt(0).performLongClick()
+            val menu = requireNotNull(ball.wheel)
+            val action = io.github.bytejuno.thetacore.overlay.BallCommand.NEW
+            menu.getChildAt(menu.commands.indexOf(action) * 2).performClick()
+            val intent = requireNotNull(shadowOf(host).nextStartedActivity)
+            ball.dismissPanel()
+            val window = Robolectric.buildActivity(MainActivity::class.java, intent).setup().visible()
+            renderedView = window.get().window.decorView
+            try {
+                await { owner.state.value.sessionId != null && owner.state.value.sessionId != work }
+                val fresh = requireNotNull(owner.state.value.sessionId)
+                assertTrue(store.sessionMetadata.isQuickDraft(fresh))
+                assertNull(store.sessionPreview(fresh).groupId)
+                assertEquals("", owner.composerDrafts[fresh].input)
+                assertEquals("project only", owner.composerDrafts[work].input)
+                assertFalse(store.sessionMetadata.hasSession(fresh))
+                assertTrue(store.sessionIds().isEmpty())
+            } finally { window.pause().stop().destroy() }
+        } finally { ball.destroy() }
+    }
+
     @Test fun manualShortcutUsesATranslucentFullScreenHostAndLetsTheKeyboardResizeIt() {
         val controller = Robolectric.buildActivity(QuickAskActivity::class.java, QuickEntryContract.shortcutIntent(host)).setup()
         try {
@@ -959,6 +995,8 @@ class QuickEntryActivityTest {
     fun expandedCameraResultSurvivesRecreation() = cameraAcrossRecreation(true)
 
     private fun cameraAcrossRecreation(expanded: Boolean) {
+        val camera = android.Manifest.permission.CAMERA
+        if (expanded) shadowOf(host).grantPermissions(camera) else shadowOf(host).denyPermissions(camera)
         val intent = Intent(host, MainActivity::class.java).apply {
             if (expanded) action = QuickEntryContract.ACTION_FULL_CHAT
         }
@@ -974,6 +1012,16 @@ class QuickEntryActivityTest {
             compose.waitUntil(5_000) { compose.onAllNodes(attachment).fetchSemanticsNodes().isNotEmpty() }
             compose.onNode(attachment).assertIsEnabled().performClick()
             compose.onNodeWithText(host.getString(R.string.chat_image_take_photo)).performClick()
+            if (!expanded) {
+                val permission = requireNotNull(shadowOf(first.get()).nextStartedActivityForResult)
+                assertEquals("android.content.pm.action.REQUEST_PERMISSIONS", permission.intent.action)
+                assertArrayEquals(arrayOf(camera),
+                    permission.intent.getStringArrayExtra("android.content.pm.extra.REQUEST_PERMISSIONS_NAMES"))
+                shadowOf(host).grantPermissions(camera)
+                first.get().onRequestPermissionsResult(permission.requestCode, arrayOf(camera),
+                    intArrayOf(android.content.pm.PackageManager.PERMISSION_GRANTED))
+            }
+            compose.waitForIdle()
             val started = requireNotNull(shadowOf(first.get()).nextStartedActivityForResult)
             requestCode = started.requestCode
             assertEquals(android.provider.MediaStore.ACTION_IMAGE_CAPTURE, started.intent.action)

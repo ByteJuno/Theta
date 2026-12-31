@@ -23,6 +23,48 @@ import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
 
 class ChatSessionOwnerTest {
+    @Test fun failedNewChatAndRevokedShortcutLeaveTheSelectedDraftAndPreviousChatAlone() = runBlocking {
+        val folder = Files.createTempDirectory("chat-rejected-selection").toFile()
+        val f = fixture(folder, AtomicInteger(), provider(false))
+        try {
+            val owner = f.owner
+            owner.open().join()
+            owner.send("original").join()
+            await { !owner.state.value.active }
+            val original = requireNotNull(owner.state.value.sessionId)
+            owner.sessions.createGroup("removed while opening").join()
+            val group = owner.state.value.groups.single().id
+            owner.sessions.selectGroup(SessionGroupFilter.Group(group)).join()
+            owner.newSession().join()
+            val current = requireNotNull(owner.state.value.sessionId)
+            assertNotEquals(original, current)
+            owner.composerDrafts[current].edit("unsent")
+            f.store.sessionMetadata.deleteGroup(group)
+            owner.newSession().join()
+            assertTrue(f.failures.single() is IllegalArgumentException)
+            assertEquals(current, owner.state.value.sessionId)
+            val restored = owner.assistantSession(fresh = true)
+            for (target in listOf(null, original, restored)) {
+                var checks = 0
+                try {
+                    owner.entrySessions.open(EntryRequest("", target)) { ++checks == 1 }
+                    fail("second admission must reject the entry")
+                } catch (_: EntryUnavailableException) { assertEquals(2, checks) }
+                assertEquals(0, owner.entrySessions.handleCount)
+                assertEquals(current, owner.state.value.sessionId)
+                assertEquals("unsent", owner.composerDrafts[current].input)
+                assertTrue(f.store.sessionMetadata.isQuickDraft(restored))
+                assertEquals(listOf(original), f.store.sessionIds())
+            }
+            val next = owner.wakeupSession("after-failure")
+            assertNotEquals(current, next)
+            assertNull(f.store.sessionPreview(next).groupId)
+            assertFalse(f.store.sessionMetadata.hasSession(next))
+            assertTrue(owner.state.value.messages.isEmpty())
+            assertEquals("unsent", owner.composerDrafts[current].input)
+        } finally { f.close(); folder.deleteRecursively() }
+    }
+
     @Test fun blankSessionsStayTransientUntilFirstAcceptedTurnAndShortcutsStaySeparate() = runBlocking {
         val root = Files.createTempDirectory("new-chat").toFile()
         val f = fixture(root, AtomicInteger(), provider(false))
@@ -2591,6 +2633,13 @@ class ChatSessionOwnerTest {
             val draft = owner.composerDrafts[session]
             draft.edit("second")
             draft.documents = listOf(ComposerDocument("d", "note.txt", "text/plain", 4, "body"))
+            draft.edit("long ".repeat(6_401))
+            assertFalse(owner.transferDraft(initial, draft))
+            assertFalse(owner.transferDraft(initial, draft, interrupt = true))
+            assertNull(owner.state.value.queued)
+            assertEquals("second", draft.input)
+            assertEquals("d", draft.documents.single().id)
+            draft.dismissReview(requireNotNull(draft.review))
             assertTrue(owner.transferDraft(initial, draft))
             assertEquals("", draft.input)
             assertTrue(draft.documents.isEmpty())

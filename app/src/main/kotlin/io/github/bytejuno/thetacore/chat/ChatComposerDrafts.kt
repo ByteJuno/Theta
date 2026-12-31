@@ -40,12 +40,29 @@ internal class ChatComposerDraft(
         get() = pickerImporting || entryImporting || transferring
         set(value) { pickerImporting = value }
     var error by mutableStateOf<Int?>(null)
+    // This is a proposal, not an accepted edit. Neither checkpoints nor send receipts own it.
+    var review by mutableStateOf<ComposerTextReview?>(null)
+        private set
 
     fun edit(text: String) {
-        if (text.length <= 32_000 && input != text) {
+        if (text.length > COMPOSER_TEXT_LIMIT) {
+            if (review == null) review = ComposerTextReview(textVersion, input, text)
+        } else if (input != text) {
             input = text
             textVersion = UUID.randomUUID().toString()
         }
+    }
+
+    fun dismissReview(expected: ComposerTextReview) {
+        if (review === expected) review = null
+    }
+
+    fun applyReview(expected: ComposerTextReview, asDocument: Boolean): Boolean {
+        if (!expected.canApplyTo(this, asDocument)) return false
+        if (asDocument) documents = documents + expected.document()
+        edit(if (asDocument) "" else expected.text)
+        review = null
+        return true
     }
 
     fun acknowledge(receipt: ChatDraftReceipt) {
@@ -120,7 +137,7 @@ internal class ChatComposerDrafts(private val store: () -> SessionComposerStore?
                 users[draft] = remaining
             } else {
                 users.remove(draft)
-                if (id != null && isLiveDraft(id, draft) && !draft.importing && draft.error == null &&
+                if (id != null && isLiveDraft(id, draft) && !draft.importing && draft.error == null && draft.review == null &&
                     draft.input.isEmpty() && draft.images.isEmpty() && draft.documents.isEmpty() &&
                     id !in pending && saved[id] == draft.identity() && store()?.isTransientComposer(id) == true) {
                     sessions.remove(id)
@@ -188,6 +205,7 @@ internal class ChatComposerDrafts(private val store: () -> SessionComposerStore?
     fun evict(id: String) {
         pending.remove(id)
         sessions.remove(id)?.let { draft ->
+            draft.review?.let(draft::dismissReview)
             draft.input = ""
             draft.images = emptyList()
             draft.documents = emptyList()

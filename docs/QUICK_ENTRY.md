@@ -75,6 +75,9 @@ system animations also pause the mascot.
 
 - Tap to open the menu by default. You can assign a question, screenshot or preset
   instead. A missing preset falls back to the menu.
+- **New chat** on the wheel opens a separate, ungrouped draft, even if a project
+  is selected. The request travels with the window launch and survives panel dismissal.
+  The in-app **New chat** action still keeps the selected project.
 - Double-tap to return to chat. Current requests take priority, followed by active
   executions and background monitors.
 - Hold and slide toward a wheel action, then release to choose. Slide back to the
