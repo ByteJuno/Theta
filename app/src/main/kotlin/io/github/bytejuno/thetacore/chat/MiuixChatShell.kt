@@ -82,18 +82,22 @@ internal fun MiuixChatShell(
                                 isAssistantStreamingText = snapshot.chat.draft.isNotEmpty(),
                                 modifier = Modifier.padding(horizontal = ChatComposerInset, vertical = ChatChromeGap),
                             )
-                            ChatGoalStrip(snapshot.chat, actions)
                             ThetaProgressiveBottomBarBackdrop(
                                 backdrop = stageBackdrop,
                                 backgroundColor = tokens.canvas,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Box(
-                                    Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = ReadingColumnWidth)
-                                        .navigationBarsPadding().padding(horizontal = ChatComposerInset, vertical = ChatChromeGap)
-                                        .semantics { contentDescription = strings.get(R.string.chat_shell_glass_bottom) },
-                                ) {
-                                    MiuixComposerCabin(compact, snapshot, actions, autoStartVoiceToken, openModel, glass = enableBlur, backdrop = stageBackdrop)
+                                // The glass layer extends above its measured top edge. Draw the goal
+                                // and the composer together so it cannot cover the bottom of the goal.
+                                Column(Modifier.fillMaxWidth()) {
+                                    ChatGoalStrip(snapshot.chat, actions)
+                                    Box(
+                                        Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = ReadingColumnWidth)
+                                            .navigationBarsPadding().padding(horizontal = ChatComposerInset, vertical = ChatChromeGap)
+                                            .semantics { contentDescription = strings.get(R.string.chat_shell_glass_bottom) },
+                                    ) {
+                                        MiuixComposerCabin(compact, snapshot, actions, autoStartVoiceToken, openModel, glass = enableBlur, backdrop = stageBackdrop)
+                                    }
                                 }
                             }
                         }
