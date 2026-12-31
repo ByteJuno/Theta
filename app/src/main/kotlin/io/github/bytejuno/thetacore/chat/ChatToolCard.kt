@@ -87,6 +87,7 @@ internal fun ToolCard(
     durationMillis: Long? = null,
     callNumber: Int? = null,
     settledIssue: Boolean = false,
+    onDisclosure: ((Boolean) -> Unit)? = null,
 ) {
     val strings = uiStrings()
     var expanded by rememberSaveable(call.binding.callId) { mutableStateOf(false) }
@@ -131,6 +132,7 @@ internal fun ToolCard(
                             interactionSource = rowSource, indication = if (hyper) null else ripple()) {
                             if (!expanded) onExpandItem()
                             expanded = !expanded
+                            onDisclosure?.invoke(expanded)
                         }
                         .heightIn(min = TimelineRowHeight)
                         .padding(vertical = 2.dp),

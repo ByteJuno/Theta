@@ -229,10 +229,17 @@ internal fun ChatStepTimeline(
     val isDark = colors.surface.luminance() < 0.5f
     val railColor = colors.onSurface.copy(alpha = if (isDark) 0.14f else 0.09f)
     val steps = if (rows == null) parts.filter(ContentPart::isTimelineContent) else parts
-    val groups = rows ?: workRows(steps, state)
+    // Track explicit disclosures only, never tool text. A new result must not fold a row
+    // the reader has open into a repeat or the automatically hidden earlier steps.
+    var reading by rememberSaveable(state.sessionId) { mutableStateOf(arrayListOf<String>()) }
+    var openGroups by rememberSaveable(state.sessionId) { mutableStateOf(arrayListOf<String>()) }
+    val pinned = remember(reading, openGroups) { (reading + openGroups).toSet() }
+    val groups = if (live && reading.isNotEmpty()) remember(steps, rows, reading, state.records, state.toolInputs, state.recoveries) {
+        workRows(steps, state, reading.toSet())
+    } else rows ?: workRows(steps, state)
     val numbered = !live && groups.singleOrNull()?.let { it.size > 1 } == true
     val allRows = if (numbered) steps.indices.map { WorkRow(it) } else groups
-    val earlier = if (live) earlierWorkRows(allRows, steps, state) else 0
+    val earlier = if (live) earlierWorkRows(allRows, steps, state, pinned) else 0
     var showEarlier by rememberSaveable(state.sessionId) { mutableStateOf(false) }
     val skipped = if (showEarlier) 0 else earlier
     val visibleRows = allRows.subList(skipped, allRows.size)
@@ -270,6 +277,7 @@ internal fun ChatStepTimeline(
                 is ContentPart.ToolCall -> if (alert) R.drawable.ic_chat_error else timelineToolIconRes(record?.input?.definition?.toolKey)
                 else -> R.drawable.ic_chat_task
             }
+            key(tool?.binding?.callId ?: row.first) {
             Row(
                 Modifier.fillMaxWidth().drawBehind {
                     val gutterPx = TimelineGutterWidth.toPx()
@@ -319,19 +327,28 @@ internal fun ChatStepTimeline(
                             MarkdownText(part.text.trim(), MarkdownTone.Thinking)
                         }
                         is ContentPart.Reasoning -> ChatReasoning(part.summary.orEmpty(), inline = true)
-                        is ContentPart.ToolCall -> key(part.binding.callId) {
+                        is ContentPart.ToolCall -> {
+                            val id = part.binding.callId
                             if (row.size == 1) TimelineCall(part, snapshot, actions, if (numbered) row.first + 1 else null,
-                                settledIssue = settled && issue)
+                                settledIssue = settled && issue, onDisclosure = { open ->
+                                    reading = reading.withDisclosure(id, open)
+                                })
                             else RepeatedCalls(steps.subList(row.first, row.first + row.size)
-                                .filterIsInstance<ContentPart.ToolCall>(), snapshot, actions)
+                                .filterIsInstance<ContentPart.ToolCall>(), snapshot, actions, id in openGroups) { open ->
+                                openGroups = openGroups.withDisclosure(id, open)
+                            }
                         }
                         else -> Unit
                     }
                 }
             }
+            }
         }
     }
 }
+
+private fun List<String>.withDisclosure(id: String, open: Boolean) =
+    ArrayList(filterNot { it == id }).apply { if (open) add(id) }
 
 @Composable
 private fun repeatedTitle(call: ContentPart.ToolCall, count: Int, state: ChatState): String {
@@ -341,12 +358,12 @@ private fun repeatedTitle(call: ContentPart.ToolCall, count: Int, state: ChatSta
 }
 
 @Composable
-private fun RepeatedCalls(calls: List<ContentPart.ToolCall>, snapshot: ChatUiSnapshot, actions: ChatUiActions) {
+private fun RepeatedCalls(calls: List<ContentPart.ToolCall>, snapshot: ChatUiSnapshot, actions: ChatUiActions,
+    open: Boolean, onDisclosure: (Boolean) -> Unit) {
     val strings = uiStrings()
-    var open by rememberSaveable(snapshot.chat.sessionId, calls.first().binding.callId) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().timelineToggle(open) { open = !open }
+            Modifier.fillMaxWidth().timelineToggle(open) { onDisclosure(!open) }
                 .heightIn(min = TimelineRowHeight),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -371,11 +388,11 @@ private fun RepeatedCalls(calls: List<ContentPart.ToolCall>, snapshot: ChatUiSna
 
 @Composable
 private fun TimelineCall(call: ContentPart.ToolCall, snapshot: ChatUiSnapshot, actions: ChatUiActions, number: Int?,
-    settledIssue: Boolean = false) {
+    settledIssue: Boolean = false, onDisclosure: ((Boolean) -> Unit)? = null) {
     val state = snapshot.chat
     val id = call.binding.callId
     ToolCard(call, state.records[id], state.toolProgress[id], state.toolInputs[id],
         state.recoveries[id], snapshot.approval.allowRootLongTerm, actions,
         inTimeline = true, durationMillis = state.timelineTiming?.durations?.get(id), callNumber = number,
-        settledIssue = settledIssue)
+        settledIssue = settledIssue, onDisclosure = onDisclosure)
 }
