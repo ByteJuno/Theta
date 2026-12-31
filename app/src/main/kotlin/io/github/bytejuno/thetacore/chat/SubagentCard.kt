@@ -315,15 +315,20 @@ private fun TaskControls(row: Subtask, send: ((String) -> Boolean)?, stop: (() -
     if (canSend && editing) {
         var note by remember { mutableStateOf("") }
         var attempted by remember { mutableStateOf<Boolean?>(null) }
+        val tooLong = note.length > SUBAGENT_NOTE_LIMIT
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(strings.get(if (live) R.string.live_note_hint else R.string.child_note_hint, SUBAGENT_NOTE_LIMIT),
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-            ThetaTextField(note, { if (it.length <= SUBAGENT_NOTE_LIMIT) note = it }, Modifier.fillMaxWidth(),
-                enabled = attempted == null, maxLines = 4)
+            // Reject the send, not the edit: a rejected paste could leave an old draft sendable.
+            ThetaTextField(note, { note = it }, Modifier.fillMaxWidth(),
+                enabled = attempted == null, maxLines = 4, isError = tooLong)
+            if (tooLong) Text(strings.get(R.string.child_note_too_long, note.length, SUBAGENT_NOTE_LIMIT),
+                style = MaterialTheme.typography.bodySmall, color = colors.error)
             if (attempted == null) ThetaPairedActions(listOf(strings.get(R.string.cancel), strings.get(R.string.child_note_send))) { button ->
                 ThetaTonalButton({ editing = false }, button) { Text(strings.get(R.string.cancel)) }
-                ThetaPrimaryButton(onClick = { if (attempted == null) attempted = send(note.trim()) },
-                    modifier = button, enabled = note.isNotBlank()) {
+                ThetaPrimaryButton(onClick = {
+                    if (attempted == null && note.length <= SUBAGENT_NOTE_LIMIT && note.isNotBlank()) attempted = send(note.trim())
+                }, modifier = button, enabled = !tooLong && note.isNotBlank()) {
                     Text(strings.get(R.string.child_note_send))
                 }
             } else Text(strings.get(when {
