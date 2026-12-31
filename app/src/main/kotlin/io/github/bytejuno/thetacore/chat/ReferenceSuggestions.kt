@@ -24,15 +24,17 @@ import kotlinx.coroutines.*
 
 @Composable
 internal fun ReferenceSuggestions(draft: ChatDraftSnapshot, source: ReferenceLookup,
-    compact: Boolean = false, append: (String, ComposerDocument) -> Unit) {
-    // Retire the whole picker (including its in-flight load and edited preview) on owner changes.
-    key(source) { ScopedReferenceSuggestions(draft, source, compact, append) }
+    compact: Boolean = false, token: ReferenceToken? = referenceToken(draft.text),
+    dismiss: (() -> Unit)? = null, append: (ReferenceSelection, ComposerDocument) -> Unit) {
+    if (token == null) return
+    // Owner changes also retire the in-flight request and edited preview.
+    key(source) { ScopedReferenceSuggestions(draft, source, compact, token, dismiss, append) }
 }
 
 @Composable
 private fun ScopedReferenceSuggestions(draft: ChatDraftSnapshot, source: ReferenceLookup,
-    compact: Boolean, append: (String, ComposerDocument) -> Unit) {
-    val token = remember(draft.text) { referenceToken(draft.text) } ?: return
+    compact: Boolean, token: ReferenceToken, dismiss: (() -> Unit)?,
+    append: (ReferenceSelection, ComposerDocument) -> Unit) {
     val strings = uiStrings()
     if (draft.documents.size >= DocumentLimits.PER_MESSAGE) {
         Text(strings.get(R.string.document_limit), style = MaterialTheme.typography.bodySmall)
@@ -47,10 +49,10 @@ private fun ScopedReferenceSuggestions(draft: ChatDraftSnapshot, source: Referen
     val path = if (files) location?.path ?: parent else ""
     val query = if (files) leaf.removePrefix(location?.consumed.orEmpty()) else token.query
     val invalid = files && !validReferencePath(token.query)
-    var selected by remember(draft.text, kind, path) { mutableStateOf<ReferenceChoice?>(null) }
-    var results by remember(draft.text, kind, path) { mutableStateOf<List<ReferenceChoice>?>(null) }
-    var failed by remember(draft.text, kind, path) { mutableStateOf(false) }
-    LaunchedEffect(draft.text, kind, path, query) {
+    var selected by remember(draft.text, token, kind, path) { mutableStateOf<ReferenceChoice?>(null) }
+    var results by remember(draft.text, token, kind, path) { mutableStateOf<List<ReferenceChoice>?>(null) }
+    var failed by remember(draft.text, token, kind, path) { mutableStateOf(false) }
+    LaunchedEffect(draft.text, token, kind, path, query) {
         if (invalid) return@LaunchedEffect
         delay(150)
         try {
@@ -59,16 +61,19 @@ private fun ScopedReferenceSuggestions(draft: ChatDraftSnapshot, source: Referen
         catch (_: Exception) { failed = true }
     }
     Column(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            source.kinds.forEach { tab ->
-                ThetaFilterChip(selected = kind == tab, onClick = { kind = tab },
-                    label = strings.get(tab.title))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                source.kinds.forEach { tab ->
+                    ThetaFilterChip(selected = kind == tab, onClick = { kind = tab },
+                        label = strings.get(tab.title))
+                }
             }
+            if (dismiss != null) ThetaSheetNavigation(dismiss, label = strings.get(R.string.chat_close))
         }
         if (path.isNotEmpty() && !invalid) {
             ReferenceBreadcrumbs(path) { location = ReferenceLocation(it, leaf) }
         }
-        val listState = key(kind, path, query) { rememberLazyListState() }
+        val listState = key(token, kind, path, query) { rememberLazyListState() }
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = if (compact) 76.dp else 134.dp), state = listState) {
             if (results.isNullOrEmpty()) item {
                 Text(strings.get(when {
@@ -99,7 +104,8 @@ private fun ScopedReferenceSuggestions(draft: ChatDraftSnapshot, source: Referen
         ReferencePreview(choice, dismiss = { selected = null }) { text ->
             val title = strings.get(kind.title)
             val caption = referenceCaption(kind, title) { strings.get(R.string.ref_caption, title, choice.label) }
-            append(draft.text, referenceDocument(caption, text))
+            val document = referenceDocument(caption, text)
+            append(ReferenceSelection(draft.text, token), document)
             selected = null
         }
     }

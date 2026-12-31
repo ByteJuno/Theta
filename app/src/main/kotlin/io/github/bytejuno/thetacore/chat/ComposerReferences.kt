@@ -13,17 +13,62 @@ import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.*
 
-internal data class ReferenceToken(val start: Int, val query: String)
+internal data class ReferenceToken(
+    val start: Int,
+    val query: String,
+    val end: Int = start + 1 + query.length,
+    val quoted: Boolean = false,
+)
 
-internal fun referenceToken(input: String): ReferenceToken? {
-    val at = input.lastIndexOf('@')
-    if (at < 0 || input.length - at > 129) return null
-    val before = input.getOrNull(at - 1)
-    if (before != null && (before.isDigit() || before in 'a'..'z' || before in 'A'..'Z' ||
-            before in "@._+-/")) return null
-    val query = input.substring(at + 1)
-    if (query.any { it.isWhitespace() || it.isISOControl() }) return null
-    return ReferenceToken(at, query)
+internal data class ReferenceSelection(val expected: String, val token: ReferenceToken) {
+    fun removeFrom(text: String): String? {
+        if (text != expected || referenceToken(text, token.end) != token) return null
+        return text.removeRange(token.start, token.end)
+    }
+}
+
+private const val MAX_REFERENCE_QUERY = 128
+
+/** Only the range left of a collapsed caret belongs to the active suggestion. */
+internal fun referenceToken(input: String, cursor: Int = input.length, selectionEnd: Int = cursor): ReferenceToken? {
+    if (cursor != selectionEnd || cursor !in 1..input.length) return null
+    if (cursor < input.length && input[cursor].isLowSurrogate() && input[cursor - 1].isHighSurrogate()) return null
+    val floor = (cursor - MAX_REFERENCE_QUERY - 1).coerceAtLeast(0)
+
+    // An unfinished quoted path may contain spaces. A quote or line break in
+    // earlier prose ends this scan, but a plain mention can still follow it.
+    for (i in cursor - 1 downTo floor) {
+        val ch = input[i]
+        if (ch.isISOControl()) break
+        if (ch != '"') continue
+        if (i > 0 && isReferenceTrigger(input[i - 1]) && validReferenceBoundary(input, i - 1)) {
+            return ReferenceToken(i - 1, input.substring(i + 1, cursor), cursor, quoted = true)
+        }
+        break
+    }
+    for (i in cursor - 1 downTo floor) {
+        val ch = input[i]
+        if (ch.isWhitespace() || ch.isISOControl() || ch in REFERENCE_BOUNDARY_PUNCTUATION) return null
+        if (isReferenceTrigger(ch)) {
+            if (!validReferenceBoundary(input, i)) return null
+            return ReferenceToken(i, input.substring(i + 1, cursor))
+        }
+    }
+    return null
+}
+
+private val REFERENCE_BOUNDARY_PUNCTUATION = setOf(
+    '(', '[', '{', '<', '\u0060', ',', ';', '!', '?', '\'', '"',
+    '，', '。', '、', '；', '：', '！', '？', '（', '）',
+    '【', '】', '《', '》', '「', '」', '『', '』', '“', '”', '‘', '’',
+)
+
+private fun isReferenceTrigger(ch: Char): Boolean = ch == '@' || ch == '＠'
+
+private fun validReferenceBoundary(input: String, index: Int): Boolean {
+    if (index == 0) return true
+    val before = input[index - 1]
+    return before.isWhitespace() || before in REFERENCE_BOUNDARY_PUNCTUATION
 }
 
 // Check the typed prefix before resolving it. WorkspaceBrowser also verifies each directory

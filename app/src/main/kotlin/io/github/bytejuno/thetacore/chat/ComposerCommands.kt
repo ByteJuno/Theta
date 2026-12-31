@@ -32,7 +32,7 @@ private data class CommandRow(
 private enum class CommandDialog { GOAL, REPLACE, STATUS, COMPACT }
 
 internal class ComposerCommands(
-    val intercept: Boolean, val canSubmit: Boolean,
+    val visible: Boolean, val intercept: Boolean, val canSubmit: Boolean,
     val trigger: () -> Unit, val submit: () -> Unit,
     val onKey: (KeyEvent) -> Boolean, val panel: @Composable (Modifier) -> Unit,
 )
@@ -179,7 +179,7 @@ internal fun rememberComposerCommands(
         null -> Unit
     }
     return ComposerCommands(
-        intercept = intercept, canSubmit = picked?.enabled == true,
+        visible = show, intercept = intercept, canSubmit = picked?.enabled == true,
         trigger = {
             if (text.isEmpty()) actions.edit(prefix)
             else if (input != null) hidden = !hidden

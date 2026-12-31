@@ -21,6 +21,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.verticalScroll
@@ -99,14 +103,26 @@ internal fun ChatComposerContent(
     val colors = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current
     val haptic = LocalHapticFeedback.current
-    val draft = snapshot.draft
     val state = snapshot.chat
+    val draft = snapshot.draft
+    // Keep selection in the UI projection so an @ reference can be completed in the
+    // middle of a sentence without treating the tail as part of the search query.
+    var editing by remember(state.sessionId) { mutableStateOf(TextFieldValue()) }
+    val field = if (editing.text == draft.text) editing
+        else TextFieldValue(draft.text, TextRange(draft.text.length))
+    if (editing != field) SideEffect { editing = field }
     val available = chatComposerAvailability(state, snapshot.models.saving || snapshot.persona.busy, draft)
     val edit = available.edit
     val attach = available.attach
     val screenTask = snapshot.screenTask
     val inputFocus = remember { FocusRequester() }
     val commands = rememberComposerCommands(snapshot, actions, openModel, quickFocus == null, edit, compact)
+    val mention = remember(field.text, field.selection) {
+        referenceToken(field.text, field.selection.start, field.selection.end)
+    }
+    var dismissed by remember(state.sessionId, actions.referenceSource, mention) { mutableStateOf(false) }
+    val showReferences = edit && actions.referenceSource != null && actions.addReference != null &&
+        mention != null && !dismissed && !commands.visible && !commands.intercept
     val goalPause = quickFocus == null && state.active && state.goalRound != null &&
         state.chatGoal?.phase == io.github.bytejuno.thetacore.agent.run.GoalPhase.ACTIVE &&
         actions.pauseGoalRun != null && actions.saveGoal != null
@@ -463,11 +479,13 @@ internal fun ChatComposerContent(
                     }
                 }
             }
-            if (edit && !draft.importing && actions.referenceSource != null && actions.addReference != null) {
-                key(state.sessionId, state.currentGroup?.workingDirectory, state.character != null) {
-                    if (referenceToken(draft.text) != null) {
-                        Box(Modifier.weight(1f, fill = false)) {
-                            ReferenceSuggestions(draft, actions.referenceSource, compact, actions.addReference)
+            if (showReferences) {
+                Box(Modifier.weight(1f, fill = false)) {
+                    ReferenceSuggestions(draft, actions.referenceSource, compact, mention, dismiss = { dismissed = true }) { selection, document ->
+                        if (editing.text == selection.expected && editing.selection == TextRange(selection.token.end)) {
+                            actions.addReference(selection, document)?.let { remaining ->
+                                editing = TextFieldValue(remaining, TextRange(selection.token.start))
+                            }
                         }
                     }
                 }
@@ -506,10 +524,6 @@ internal fun ChatComposerContent(
                     key(state.sessionId) {
                         // Keep IME composition and the selection while typing. A programmatic
                         // replacement (slash, skill, recalled draft) starts at its end.
-                        var editing by remember { mutableStateOf(TextFieldValue()) }
-                        val field = if (editing.text == draft.text) editing
-                            else TextFieldValue(draft.text, TextRange(draft.text.length))
-                        if (editing !== field) SideEffect { editing = field }
                         BasicTextField(
                             value = field,
                             onValueChange = { next ->
@@ -517,7 +531,12 @@ internal fun ChatComposerContent(
                                 editing = next
                                 if (changed) actions.edit(next.text)
                             },
-                            modifier = modifier.heightIn(min = 36.dp).focusRequester(inputFocus).onPreviewKeyEvent(commands.onKey),
+                            modifier = modifier.heightIn(min = 36.dp).focusRequester(inputFocus).onPreviewKeyEvent { event ->
+                                if (showReferences && event.key == Key.Escape && event.type == KeyEventType.KeyDown) {
+                                    dismissed = true
+                                    true
+                                } else commands.onKey(event)
+                            },
                             enabled = edit,
                             cursorBrush = SolidColor(colors.primary),
                             textStyle = inputStyle.copy(color = colors.onSurface),

@@ -102,7 +102,7 @@ class ReferenceSuggestionsTest {
         var attached: Pair<String, String>? = null
         screen(content = {
             ReferenceSuggestions(ChatDraftSnapshot(input.value, emptyList(), null), lookup, compact = true) { draft, doc ->
-                attached = draft to doc.text
+                attached = draft.expected to doc.text
             }
         }) {
             waitFor("Product Notes/")
@@ -119,6 +119,34 @@ class ReferenceSuggestionsTest {
             rule.waitUntil(6_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
             rule.onNodeWithText("引用摘录").performClick()
             assertEquals("@docs/" to "新文件", attached)
+        }
+    }
+
+    @Test fun switchingBetweenIdenticalMentionsRetiresTheEditedPreview() {
+        files.newFile("报告.md").writeText("原始摘录")
+        val lookup = localFiles()
+        val text = "@报告 和 @报告"
+        var cursor by mutableIntStateOf(3)
+        var attachment: Pair<String?, String>? = null
+        screen(content = {
+            ReferenceSuggestions(ChatDraftSnapshot(text, emptyList(), null), lookup, token = referenceToken(text, cursor)) { selection, doc ->
+                attachment = selection.removeFrom(text) to doc.text
+            }
+        }) {
+            fun preview() {
+                waitFor("报告.md")
+                rule.onNodeWithText("报告.md").performClick()
+                rule.waitUntil(6_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+                rule.onNode(hasSetTextAction()).assertTextContains("原始摘录")
+            }
+            preview()
+            rule.onNode(hasSetTextAction()).performTextReplacement("旧预览")
+            rule.runOnIdle { cursor = text.length }
+            rule.onNodeWithText("旧预览").assertDoesNotExist()
+            assertNull(attachment)
+            preview()
+            rule.onNodeWithText("引用摘录").performClick()
+            assertEquals("@报告 和 " to "原始摘录", attachment)
         }
     }
 
