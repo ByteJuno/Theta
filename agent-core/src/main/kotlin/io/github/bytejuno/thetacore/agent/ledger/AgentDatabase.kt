@@ -48,6 +48,17 @@ class AgentDatabase private constructor(
         if (id in emptyComposers) transaction { materializeComposerInTransaction(id) }
     }
 
+    // Only the allocator can abandon an unpublished ID. Do not revoke an existing
+    // editor or picker just because a second attempt to select its ID failed.
+    internal fun abandonUnopenedComposer(id: String) = access {
+        if (id in emptyComposers && id !in sessions && selectedComposer != id &&
+            id !in sessionOwnerPins && ownerPins == sessionOwnerPins.values.sum() &&
+            composerSubmissions.keys.none { it.first == id }) {
+            // Materialization removes the ID under this same monitor before writing any rows.
+            emptyComposers.remove(id)
+        }
+    }
+
     internal fun materializeComposerInTransaction(id: String) {
         val composer = emptyComposers.remove(id) ?: return
         check(!isSessionDeleted(id))

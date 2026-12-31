@@ -9,6 +9,74 @@ import java.nio.file.Files
 import kotlin.test.*
 
 class SessionMetadataStoreTest {
+    @Test fun failedOpeningRevokesOnlyTheUnpublishedComposerEvenWithAnotherChatRunning() = kotlinx.coroutines.runBlocking {
+        AgentDatabase.open(file(), BundledSQLiteDriver()).use { db ->
+            val metadata = SessionMetadataStore(db)
+            val drafts = SessionComposerStore(db)
+            SqliteRunHistory.create(db, "existing").use { existing ->
+                metadata.selectChat(existing.sessionId)
+                existing.beginRun()
+                try {
+                    for (quick in listOf(false, true)) {
+                        lateinit var allocated: String
+                        val failure = kotlinx.coroutines.CancellationException("cancel opening")
+                        assertSame(failure, assertFailsWith<kotlinx.coroutines.CancellationException> {
+                            metadata.openNewComposer(quick) { id ->
+                                allocated = id
+                                SqliteRunHistory.open(db, id).use {
+                                    assertTrue(metadata.isDraft(id))
+                                    assertEquals(quick, metadata.isQuickDraft(id))
+                                    throw failure
+                                }
+                            }
+                        })
+                        assertFalse(metadata.isDraft(allocated))
+                        assertFalse(db.isSessionDeleted(allocated))
+                        drafts.save(allocated, ComposerSnapshot("late", "late picker", emptyList()), emptyList())
+                        assertFalse(metadata.hasSession(allocated))
+                        assertEquals(existing.sessionId, metadata.selectedChat())
+                        assertEquals(listOf(existing.sessionId), db.sessionIds())
+                    }
+                } finally { existing.endRun() }
+            }
+        }
+    }
+
+    @Test fun failedOpeningPreservesMaterializedAttachmentsSelectionsAndOutstandingOwners() = kotlinx.coroutines.runBlocking {
+        AgentDatabase.open(file(), BundledSQLiteDriver()).use { db ->
+            val metadata = SessionMetadataStore(db)
+            val drafts = SessionComposerStore(db)
+            suspend fun retained(action: (String) -> Unit): String {
+                lateinit var allocated: String
+                assertFailsWith<IllegalStateException> {
+                    metadata.openNewComposer(quick = false) { id ->
+                        allocated = id
+                        action(id)
+                        error("failed after handoff")
+                    }
+                }
+                assertTrue(metadata.isDraft(allocated))
+                return allocated
+            }
+            val image = ComposerImage("photo", "image/png", byteArrayOf(1, 2, 3))
+            val saved = retained { drafts.save(it, ComposerSnapshot("v", "", listOf(image)), emptyList()) }
+            assertContentEquals(image.bytes, drafts.read(saved).images.single().bytes)
+            assertTrue(metadata.hasSession(saved))
+            assertFalse(metadata.isVisibleChat(saved))
+            val selected = retained(metadata::selectChat)
+            assertFalse(metadata.hasSession(selected))
+            lateinit var handle: SqliteRunHistory
+            retained { handle = SqliteRunHistory.open(db, it) }
+            handle.close()
+            lateinit var pending: java.io.Closeable
+            retained { pending = drafts.reserveSubmission(it, ComposerConsumption(setOf("pending"), emptySet())) }
+            pending.close()
+            val opened = metadata.openNewComposer(quick = true) {}
+            assertTrue(metadata.isQuickDraft(opened))
+            assertTrue(db.sessionIds().isEmpty())
+        }
+    }
+
     @Test fun taskArchiveMigratesLegacyChatsPaginatesAndOnlyPromotesAnExplicitSelection() {
         val path = file()
         val id = java.util.UUID.randomUUID().toString()
