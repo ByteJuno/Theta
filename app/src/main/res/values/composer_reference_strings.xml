@@ -13,4 +13,8 @@
     <string name="ref_root">Root folder</string>
     <string name="ref_invalid_path">Enter a relative path such as docs/guide.</string>
     <string name="ref_caption">%1$s · %2$s</string>
+    <string name="ref_mcp_tools">Tools (%1$d)</string>
+    <string name="ref_mcp_back">‹ All servers  ·  %1$s</string>
+    <string name="ref_mcp_hint">This reference does not run a tool or grant access.</string>
+    <string name="ref_mcp_changed">This server or tool has changed or is no longer available. Select it again.</string>
 </resources>

@@ -611,6 +611,56 @@ class McpIntegrationTest {
             else -> null
         }
 
+    @Test fun pickerHintsRespectUtf16BoundariesAndFlattenLineBreaks() {
+        assertEquals("a b", mcpReferenceHint("  a\r\n  b\t"))
+        val prefix = "A".repeat(159)
+        assertEquals(prefix, mcpReferenceHint(prefix + "📘"))
+        assertEquals(prefix + "X", mcpReferenceHint(prefix + "XYZ"))
+    }
+
+    @Test fun referencesUseOnlyFreshLocalMetadataAndNeverCreateRunsOrRequestRemoteWork() = runBlocking {
+        val requests = java.util.concurrent.CopyOnWriteArrayList<JsonObject>()
+        Server { request ->
+            requests += request
+            directoryResponse(request)
+        }.use { server -> Fixture().use { f ->
+            val dir = Files.createTempDirectory("theta-mcp-reference").toFile()
+            try {
+                val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+                val store = McpConnectionStore(dir, AesGcmSecretCipher("mcp") { key })
+                store.save(McpConnection("connection", "Local", server.url, true, "fake-secret", "X-API-Key"))
+                var allowed = true
+                val manager = McpManager(store, f.owner, dataAdmissionAllowed = { allowed })
+                manager.attach(f.catalog)
+                await { manager.connections.value.single().ready }
+                val initial = requests.size
+                val result = io.github.bytejuno.thetacore.chat.mcpReferences("MCP:Local/remote", manager::referenceServers)
+                val selected = result.single().tools.single()
+                assertEquals("Original", selected.hint)
+                assertEquals("MCP server: Local\nID: connection\nTool: remote\nKey: mcp/connection/remote", selected.load())
+                assertTrue(checkNotNull(selected.available).invoke())
+                assertEquals(0, f.gate.frozenRunCount)
+                assertEquals(initial, requests.size)
+                allowed = false
+                assertTrue(manager.referenceServers().isEmpty())
+                allowed = true
+                f.catalog.beginMcpRefresh("connection")
+                assertTrue(manager.referenceServers().isEmpty())
+                assertTrue(runCatching { selected.preview() }.isFailure)
+                manager.refresh("connection")
+                await { manager.connections.value.single().ready }
+                assertEquals(1, manager.referenceServers().size)
+                val expired = java.util.concurrent.atomic.AtomicBoolean()
+                f.gate.setFreshness("mcp/connection", f.catalog.mcpKeys("connection"), 0) { expired.set(true) }
+                assertTrue(manager.referenceServers().isEmpty())
+                assertFalse(expired.get())
+                manager.enable("connection", false)
+                assertTrue(manager.referenceServers().isEmpty())
+                assertTrue(requests.none { it["method"] == JsonPrimitive("tools/call") })
+            } finally { dir.deleteRecursively() }
+        } }
+    }
+
     @Test fun connectionDisableAndDeleteCancelHostInputAndRejectLateAnswers() = runBlocking {
         for (delete in listOf(false, true)) {
             val requests = java.util.concurrent.CopyOnWriteArrayList<JsonObject>()
