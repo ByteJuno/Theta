@@ -25,7 +25,8 @@ create private draft storage. Only the first committed message publishes the cha
 to history, search and recent conversations. Older saved chats are unchanged.
 
 Expanding an assistant keeps its draft and attachments. Follow-ups stay in the
-same chat. Rotation and share retries keep their original target, and task
+same chat. A second invocation creates a new draft even when Android reuses the
+same assistant window. Rotation and share retries keep their original target, and task
 notifications return to the specified task. Normal app launches retain the
 previous selection. Choosing New chat inside a project keeps that project.
 
