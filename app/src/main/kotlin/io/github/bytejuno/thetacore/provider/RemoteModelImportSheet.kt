@@ -68,11 +68,26 @@ internal fun RemoteModelImportSheet(
         selectedReasoningLevels = selectedReasoningLevels.filter { it in protocolLevels }
     }
     val results = remember(candidates, query, hideAdded, hideNonChat) { candidates.results(query, hideAdded, hideNonChat) }
-    val visible = if (reviewing) chosen else results
+    // Existing connections keep their own protocol, regardless of the catalog offer.
+    val routes = remember(community, appending, candidates, protocol) {
+        if (community == null || appending) emptyMap() else candidates.models.associateWith {
+            community.details[it]?.protocolOverride ?: protocol
+        }
+    }
+    val protocols = remember(routes) { routes.values.distinct() }
+    var filter by remember(routes) { mutableStateOf<String?>(null) }
+    val counts = remember(results, routes) { results.groupingBy { routes[it] }.eachCount() }
+    val visible = remember(reviewing, chosen, results, routes, filter) {
+        when {
+            reviewing -> chosen
+            filter == null -> results
+            else -> results.filter { routes[it] == filter }
+        }
+    }
     val selectable = remember(visible, added) { visible.filterNotTo(linkedSetOf()) { it in added } }
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     val remaining = candidates.capacity - selected.size
-    LaunchedEffect(query, hideAdded, hideNonChat, reviewing) { list.scrollToItem(0) }
+    LaunchedEffect(query, hideAdded, hideNonChat, reviewing, filter) { list.scrollToItem(0) }
     fun select(next: Set<String>) {
         if (next.size > candidates.capacity) return
         selected = next
@@ -92,6 +107,17 @@ internal fun RemoteModelImportSheet(
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ThetaFilterChip(hideAdded, { hideAdded = !hideAdded }, strings.get(R.string.model_remote_hide_added))
                         ThetaFilterChip(hideNonChat, { hideNonChat = !hideNonChat }, strings.get(R.string.model_remote_hide_non_chat))
+                    }
+                }
+                if (!reviewing && protocols.size > 1) item(key = -5) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ThetaFilterChip(filter == null, { filter = null },
+                            strings.get(R.string.community_all_protocols, results.size), enabled = enabled)
+                        protocols.forEach { value ->
+                            ThetaFilterChip(filter == value, { filter = value },
+                                strings.get(R.string.community_protocol_count, catalogProtocol(value), counts[value] ?: 0),
+                                enabled = enabled)
+                        }
                     }
                 }
                 item(key = -2) {

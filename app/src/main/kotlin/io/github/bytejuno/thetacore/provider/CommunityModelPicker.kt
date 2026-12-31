@@ -111,7 +111,7 @@ internal fun ModelRouteLabel(protocol: String, endpoint: String) {
 }
 
 @Composable
-private fun catalogProtocol(protocol: String): String {
+internal fun catalogProtocol(protocol: String): String {
     val strings = uiStrings()
     return when (protocol) {
         ProviderTemplateProtocol.OPENAI_CHAT.wire -> strings.get(R.string.responses_chat)
