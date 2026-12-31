@@ -396,6 +396,23 @@ internal class ChatSessionOwner(
         }
     }
 
+    // Only opaque, locally generated identifiers live here. A restored window can race
+    // the first selection, so bind its receipt under the same gate as the selection.
+    private val wakeupTargets = linkedMapOf<String, String>()
+
+    internal suspend fun wakeupSession(delivery: String): String = withContext(Dispatchers.IO) {
+        gate.withLock {
+            // Do not reselect an old chat if the user has since navigated away.
+            wakeupTargets[delivery]?.let { return@withLock it }
+            val store = requireNotNull((tools ?: service().also { tools = it }).sessionStore)
+            val id = store.sessionMetadata.newComposer(quick = true)
+            selectInternal(id)
+            wakeupTargets[delivery] = id
+            if (wakeupTargets.size > 16) wakeupTargets.remove(wakeupTargets.keys.first())
+            id
+        }
+    }
+
     /** Never derive an incoming request's destination from the currently displayed chat.
      * A restored share keeps its receipt target (including a deleted target). */
     suspend fun shortcutSession(requestId: String? = null, restored: String? = null,

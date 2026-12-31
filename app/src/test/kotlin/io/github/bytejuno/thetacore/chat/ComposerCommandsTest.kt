@@ -7,7 +7,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.unit.Density
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.protocol.*
@@ -31,6 +31,7 @@ import java.io.File
 @Config(application = Application::class, sdk = [33], qualifiers = "zh-w360dp-h760dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ComposerCommandsTest {
+    // Queue reference IO completions on the test UI dispatcher before querying the dialog.
     @get:Rule val rule = createEmptyComposeRule()
     private val goal = ChatGoal("整理明天的会议资料", "列出待办和负责人", plan = listOf(GoalItem("核对时间", done = true), GoalItem("列出待办")))
     private var chat by mutableStateOf(ChatState(sessionId = "current", loading = false))

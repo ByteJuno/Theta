@@ -66,6 +66,26 @@ class ChatSessionOwnerTest {
         } finally { f.close(); root.deleteRecursively() }
     }
 
+    @Test fun redeliveryUsesOnePrivateTargetAndNeverReselectsItAfterNavigation() = runBlocking {
+        val root = Files.createTempDirectory("wakeup-receipt").toFile()
+        val f = fixture(root, AtomicInteger(), provider(false))
+        try {
+            val owner = f.owner
+            owner.open().join()
+            val ids = List(4) { async { owner.wakeupSession("one") } }.awaitAll()
+            val first = ids.distinct().single()
+            assertEquals(first, owner.state.value.sessionId)
+            owner.composerDrafts[first].edit("only here")
+            val other = owner.wakeupSession("two")
+            assertNotEquals(first, other)
+            assertEquals(first, owner.wakeupSession("one"))
+            assertEquals(other, owner.state.value.sessionId)
+            assertEquals("", owner.composerDrafts[other].input)
+            assertEquals("only here", owner.composerDrafts[first].input)
+            assertTrue(f.store.sessionIds().isEmpty())
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
     @Test fun coldContinuationCanRecallTheSameChainWithoutReplayingThePlanOrLeakingToNextTurn() = runBlocking<Unit> {
         val root = Files.createTempDirectory("plan-resume").toFile()
         val turns = AtomicInteger()

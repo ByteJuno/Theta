@@ -3,6 +3,8 @@ package io.github.bytejuno.thetacore.entry
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -1020,6 +1022,40 @@ class QuickEntryActivityTest {
             assertEquals("old draft", owner.composerDrafts[session].input)
             assertTrue(store.sessionIds().isEmpty())
         } finally { controller.pause().stop().destroy(); renderedView = null }
+    }
+
+    @Test fun recreationBetweenSelectionAndPrefillKeepsTheChosenDraft() {
+        // Hold the acknowledgement in the caller to reproduce a saved request whose
+        // selection has already been published. The real route must not select twice.
+        var acknowledgements = 0
+        fun window(state: Bundle?) = Robolectric.buildActivity(ComponentActivity::class.java).apply {
+            create(state)
+            get().setContent {
+                ChatScreen(host, owner.composerDrafts, wakeupRequest = WakeupRequest(1),
+                    onWakeupConsumed = { acknowledgements++ }, onPlugins = {})
+            }
+            start()
+            if (state != null) restoreInstanceState(state)
+            resume().visible()
+            renderedView = get().window.decorView
+        }
+        val saved = Bundle()
+        val first = window(null)
+        val target: String
+        try {
+            await { acknowledgements == 1 }
+            target = requireNotNull(owner.state.value.sessionId)
+            assertNotEquals(session, target)
+            owner.composerDrafts[target].edit("edited here")
+            first.saveInstanceState(saved)
+        } finally { first.pause().stop().destroy(); renderedView = null }
+        val next = window(saved)
+        try {
+            await { acknowledgements == 2 }
+            assertEquals(target, owner.state.value.sessionId)
+            assertEquals("edited here", owner.composerDrafts[target].input)
+            assertTrue(store.sessionIds().isEmpty())
+        } finally { next.pause().stop().destroy(); renderedView = null }
     }
 
     @Test fun pendingEmptyFullChatStillStartsFreshAfterRecreation() = restoreBeforeChatIsReady(null)
