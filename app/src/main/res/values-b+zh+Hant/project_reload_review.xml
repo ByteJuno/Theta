@@ -1,0 +1,7 @@
+<resources>
+    <string name="project_reload_review">核對已儲存的設定</string>
+    <string name="project_reload_warning">載入下方版本會捨棄尚未儲存的專案指令和資料夾選擇。</string>
+    <string name="project_reload_discard">捨棄修改並載入</string>
+    <string name="project_reload_keep">繼續編輯</string>
+    <string name="project_reload_empty">暫無專案指令</string>
+</resources>
