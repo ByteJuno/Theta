@@ -1,0 +1,138 @@
+name: Sign PC Agents
+
+on:
+  workflow_dispatch:
+
+# Release updates require a reviewed change to both pins. No user-supplied
+# repository, ref, artifact or command is accepted by this workflow.
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PLUGIN_COMMIT: 44eac077fdb6c9a55f2ce48f289931693875996b
+  PAYLOAD_SHA256: 36f13cf111ad986fcdbc84585c2241d9bcfde8fea107785138c793702a9b9e8e
+
+jobs:
+  build:
+    if: github.repository == 'ByteJuno/Theta' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: ByteJuno/theta-plugin-pc-agents
+          ref: ${{ env.PLUGIN_COMMIT }}
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: 39698654f1dbc8a4e6030d59960af786a6a399eb
+          path: theta-host
+          persist-credentials: false
+      - uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: android-actions/setup-android@40fd30fb8d7440372e1316f5d1809ec01dcd3699 # v4
+        with:
+          packages: ""
+      - name: Test and scan without release credentials
+        run: |
+          test "$(git rev-parse HEAD)" = "$PLUGIN_COMMIT"
+          sdkmanager "platforms;android-37.0" "platforms;android-37.2" "build-tools;37.0.0"
+          (cd theta-host && bash gradlew --no-daemon :sdk:publishToMavenLocal)
+          bash gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease
+          apk="$PWD/app/build/outputs/apk/release/app-release.apk"
+          (cd theta-host && bash gradlew --no-daemon :plugin-scanner:run --args="$apk")
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: pc-agents-candidate-${{ github.run_attempt }}
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    needs: build
+    if: github.repository == 'ByteJuno/Theta' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    # No repository checkout, Gradle, plugin scripts or shared cache on this runner.
+    steps:
+      - uses: android-actions/setup-android@40fd30fb8d7440372e1316f5d1809ec01dcd3699 # v4
+        with:
+          packages: "build-tools;37.0.0"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pc-agents-candidate-${{ github.run_attempt }}
+          path: candidate
+      - name: Verify the reviewed PC Agents payload
+        run: |
+          tools="$ANDROID_HOME/build-tools/37.0.0"
+          apk=candidate/app-release.apk
+          "$tools/apksigner" verify "$apk"
+          "$tools/aapt2" dump badging "$apk" > badging.txt
+          grep -F "package: name='io.github.bytejuno.theta.plugin.pcagents' versionCode='4' versionName='0.3.0'" badging.txt
+          python3 -I - <<'PY'
+          import hashlib, json, os, zipfile
+          with zipfile.ZipFile("candidate/app-release.apk") as apk:
+              names = apk.namelist()
+              if len(set(names)) != len(names):
+                  raise SystemExit("Duplicate APK entries")
+              manifest = json.loads(apk.read("assets/theta-plugin.json"))
+              expected = dict(id="io.github.bytejuno.theta.plugin.pcagents", version="0.3.0",
+                              versionCode=4, type="dex", apiLevel=2)
+              if any(manifest.get(k) != v for k, v in expected.items()):
+                  raise SystemExit("Unexpected plugin manifest")
+              # Hash every file, including the AGP source revision, independent of
+              # the runner-specific debug signature and ZIP timestamps.
+              payload = hashlib.sha256()
+              for name in sorted(names):
+                  payload.update(name.encode() + b"\0" + hashlib.sha256(apk.read(name)).digest())
+              if payload.hexdigest() != os.environ["PAYLOAD_SHA256"]:
+                  raise SystemExit("APK differs from reviewed payload")
+          PY
+      - name: Sign only the verified APK and check the historical certificate
+        env:
+          STORE_B64: ${{ secrets.THETA_RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.THETA_RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.THETA_RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.THETA_RELEASE_KEY_PASSWORD }}
+        run: |
+          umask 077
+          store="$(mktemp "$RUNNER_TEMP/pc-agents.XXXXXXXX")"
+          trap 'rm -f "$store"' EXIT
+          printf '%s' "$STORE_B64" | base64 -d > "$store"
+          signer="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          "$signer" sign --ks "$store" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD \
+            --out pc-agents.apk candidate/app-release.apk
+          "$signer" verify --print-certs pc-agents.apk \
+            | grep -Fi 'certificate SHA-256 digest: 5c612fb62001fdee47abc453e5b774a35b49f9091146438a8c6aa38b4e003533'
+          sha256sum pc-agents.apk
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: pc-agents-signed-${{ github.run_attempt }}
+          path: pc-agents.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  attest:
+    needs: sign
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pc-agents-signed-${{ github.run_attempt }}
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: pc-agents.apk
+          create-storage-record: false
