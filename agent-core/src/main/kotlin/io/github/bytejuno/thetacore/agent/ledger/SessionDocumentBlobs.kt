@@ -38,6 +38,7 @@ class SessionDocumentBlobs(private val database: AgentDatabase) {
         val ref = blob.ref
         if (session != null) {
             require(!database.isSessionDeleted(session))
+            database.materializeComposer(session)
             require(db.prepare("SELECT 1 FROM sessions WHERE session_id=?").use { it.bindText(1, session); it.step() })
         }
         rejectQuarantined(ref)

@@ -267,7 +267,7 @@ class ChatEntrySessionsTest {
             var checks = 0
             unavailable { f.owner.entrySessions.open(EntryRequest("first")) { ++checks == 1 } }
             assertSame(before, f.owner.state.value)
-            assertEquals(listOf(before.sessionId), f.store.sessionIds())
+            assertTrue(f.store.sessionIds().isEmpty())
             assertEquals(0, f.requests.get())
             f.owner.send("still bound").join()
             assertEquals(1L, f.owner.state.value.acceptedMessages)
@@ -396,7 +396,7 @@ class ChatEntrySessionsTest {
             unavailable { f.owner.entrySessions.open(EntryRequest("", "missing")) }
             assertEquals(original, f.owner.state.value.sessionId)
             unavailable { f.owner.entrySessions.open(EntryRequest("hello")) }
-            assertEquals(listOf(original), f.store.sessionIds())
+            assertTrue(f.store.sessionIds().isEmpty())
             assertEquals(original, f.owner.state.value.sessionId)
             f.store.createHistory("other").close()
             unavailable { f.owner.entrySessions.open(EntryRequest("hello", "other")) }
@@ -463,6 +463,21 @@ class ChatEntrySessionsTest {
             unavailable { entry.send("revoked") }
             unavailable { f.owner.entrySessions.open(EntryRequest("revoked")) { false } }
             assertEquals(0, f.requests.get())
+            entry.close()
+        } finally { f.close() }
+    }
+
+    @Test fun openingWithoutTextIsPrivateUntilFirstEntryMessage() = runBlocking {
+        val f = Fixture(); f.initialize()
+        try {
+            val entry = f.owner.entrySessions.open(EntryRequest(""))
+            val id = requireNotNull(f.owner.state.value.sessionId)
+            assertTrue(f.store.sessionIds().isEmpty())
+            assertFalse(f.store.sessionMetadata.hasSession(id))
+            entry.send("first")
+            assertEquals(listOf(id), f.store.sessionIds())
+            assertEquals(id, f.owner.state.value.sessions.single().sessionId)
+            assertEquals(id, f.store.initialChatId())
             entry.close()
         } finally { f.close() }
     }

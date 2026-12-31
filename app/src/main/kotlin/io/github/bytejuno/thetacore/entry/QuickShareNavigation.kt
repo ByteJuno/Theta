@@ -17,7 +17,9 @@ internal fun fullChatIntent(
     initialText: String? = null,
     autoSend: Boolean = false,
     autoStartVoice: Boolean = false,
+    startNew: Boolean = false,
 ) = Intent(activity, MainActivity::class.java).setAction(QuickEntryContract.ACTION_FULL_CHAT).apply {
+    if (startNew) putExtra(QuickEntryContract.START_NEW, true)
     if (pendingShare) putExtra(QuickEntryContract.PENDING_SHARE, true)
     else addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     if (!initialText.isNullOrEmpty()) putExtra(QuickEntryContract.EXTRA_INITIAL_TEXT, initialText)

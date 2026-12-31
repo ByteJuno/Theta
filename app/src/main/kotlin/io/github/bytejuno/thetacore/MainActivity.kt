@@ -151,10 +151,11 @@ class MainActivity : ComponentActivity() {
         if (intent.action == Intent.ACTION_VIEW) incoming = intent.data
         if (intent.action == io.github.bytejuno.thetacore.entry.QuickEntryContract.ACTION_FULL_CHAT) {
             fullChatRequest++
-            io.github.bytejuno.thetacore.entry.QuickEntryContract.extractWakeupRequest(
+            pendingWakeup = io.github.bytejuno.thetacore.entry.QuickEntryContract.extractWakeupRequest(
                 intent = intent,
                 requestId = ++wakeupSeq,
-            )?.let { pendingWakeup = it }
+            ) ?: if (intent.getBooleanExtra(io.github.bytejuno.thetacore.entry.QuickEntryContract.START_NEW, false))
+                io.github.bytejuno.thetacore.entry.WakeupRequest(wakeupSeq) else null
         }
     }
 }

@@ -182,7 +182,7 @@
                 <data android:scheme="thetacore-oauth" android:host="mcp" android:path="/callback" />
             </intent-filter>
         </activity>
-        <activity android:name=".entry.QuickAskActivity" android:exported="false"
+        <activity android:name=".entry.QuickAskActivity" android:exported="false" android:launchMode="singleTop"
             android:taskAffinity="${applicationId}.assistant" android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.ThetaCore.QuickAsk" android:excludeFromRecents="true"
             android:label="@string/quick_label" />

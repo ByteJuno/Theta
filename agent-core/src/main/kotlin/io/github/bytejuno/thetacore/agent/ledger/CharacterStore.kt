@@ -240,10 +240,12 @@ class CharacterStore internal constructor(private val db: AgentDatabase) {
         chat.checked()
         val snapshot = encode(chat.card)
         require(!db.isSessionDeleted(sessionId) && forSession(sessionId) == null)
-        require(db.connection.prepare("SELECT 1 FROM sessions WHERE session_id=? AND revision=0").use {
+        require(sessionId in db.emptyComposers || db.connection.prepare("SELECT 1 FROM sessions WHERE session_id=? AND revision=0").use {
             it.bindText(1, sessionId); it.step()
         })
         db.transaction {
+            // Keep the snapshot with its private draft. A greeting is not a submitted turn.
+            db.materializeComposerInTransaction(sessionId)
             db.connection.prepare("INSERT INTO character_chats(session_id,character_id,snapshot,user_name,user_description,greeting,notes) VALUES(?,?,?,?,?,?,?)").use { q ->
                 listOf(sessionId, chat.characterId, snapshot, chat.userName, chat.userDescription, chat.greeting, chat.notes)
                     .forEachIndexed { index, value -> q.bindText(index + 1, value) }

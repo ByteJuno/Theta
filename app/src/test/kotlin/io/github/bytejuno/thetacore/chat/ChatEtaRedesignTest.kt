@@ -10,7 +10,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
+import androidx.compose.ui.graphics.asAndroidBitmap
+import io.github.bytejuno.thetacore.entry.QuickEntryControls
+import io.github.bytejuno.thetacore.entry.QuickEntrySurface
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.*
@@ -209,9 +213,12 @@ class ChatEtaRedesignTest {
         rule.runOnIdle {
             assertEquals(activity.getString(R.string.chat_welcome_card_1_prompt), pickedSuggestion)
         }
-        // Quick reasoning effort chip changes effort level.
-        rule.onNodeWithText(activity.getString(R.string.chat_reasoning_chip_level, "Medium")).assertIsDisplayed().performClick()
+        val modelButton = rule.onNodeWithContentDescription(activity.getString(R.string.chat_composer_model, "o3-mini"))
+        modelButton.assertIsDisplayed().assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,
+            activity.getString(R.string.chat_reasoning_chip_cd, "Medium"))).performClick()
         rule.onNodeWithText("High").assertIsDisplayed().performClick()
+        rule.onNode(hasContentDescription(activity.getString(R.string.close)) and hasAnyAncestor(isDialog())).performClick()
+        rule.waitUntil(5000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
         rule.runOnIdle {
             assertEquals("high", selectedLevel)
             chatState = chatState.copy(
@@ -547,12 +554,9 @@ class ChatEtaRedesignTest {
                 val strings = io.github.bytejuno.thetacore.uiStrings()
                 shellLabel = strings.terminalModeLabel(TerminalMode.SHELL)
                 Column {
-                    ChatThinkingEffortChip(
-                        currentLevel = "medium",
-                        choices = listOf("none", "off", "low", "medium", "high", "xhigh"),
-                        enabled = true,
-                        onSelect = { selectedLevel = it },
-                    )
+                    ModelEffortOptions("o3-mini", "medium",
+                        listOf(null, "none", "off", "low", "medium", "high", "xhigh"),
+                        enabled = true, select = { selectedLevel = it })
                     ChatReasoningNotice(
                         io.github.bytejuno.thetacore.agent.provider.openai.ReasoningLevelAdjustment("none", null),
                     )
@@ -566,15 +570,107 @@ class ChatEtaRedesignTest {
         assertEquals("本机 Shell", shellLabel)
         assertEquals(R.string.subagents_high, reasoningResource("High"))
         assertEquals(R.string.subagents_none, reasoningResource("OFF"))
-        rule.onNodeWithText("思考 · 中").assertIsDisplayed()
+        rule.onNodeWithText("思考强度").assertIsDisplayed()
+        rule.onNodeWithText("中").assertIsDisplayed()
+        rule.onNodeWithText("默认").assertIsDisplayed()
         rule.onNodeWithText("Medium", substring = true).assertDoesNotExist()
         rule.onNodeWithText("此模型不支持“关闭”思考档位，本次运行使用“模型默认”。").assertIsDisplayed()
         rule.onNodeWithText("此模型不支持“极高”思考档位，本次运行使用“高”。").assertIsDisplayed()
-        rule.onNodeWithText("思考 · 中").performClick()
         rule.onNodeWithText("低").assertIsDisplayed()
         rule.onNodeWithText("高").assertIsDisplayed()
         rule.onAllNodesWithText("关闭").assertCountEquals(2)
         rule.onNodeWithText("超高").assertIsDisplayed().performClick()
         rule.runOnIdle { assertEquals("xhigh", selectedLevel) }
+    }
+
+    private fun menuSnapshot(): ChatUiSnapshot {
+        val models = listOf(EnabledModel("plain", reasoningLevels = emptyList()),
+            EnabledModel("o3-mini", reasoningLevels = listOf("none", "low", "high"),
+                parameters = OpenAiParameters(reasoningLevel = "low")))
+        val catalog = ProviderCatalog(listOf(ConfiguredProvider(
+            ProviderConnection("p", "OpenAI", "https://example.invalid", protocol = "openai-responses"), models)),
+            ModelBindings(ModelRef("p", "plain")))
+        return ChatUiSnapshot(ChatState(loading = false, sessionId = "s"), ModelSelectionState(catalog),
+            ChatApprovalSettings(), ChatPersonaState(busy = false), "", ChatDraftSnapshot("Draft", emptyList(), null), 0)
+    }
+
+    private fun captureMenu(name: String, dialog: Boolean = false) {
+        val dir = System.getenv("THETA_UI_EVIDENCE") ?: return
+        val node = if (dialog) rule.onNode(isDialog()) else rule.onRoot()
+        java.io.File(dir, "$name.png").apply { parentFile.mkdirs() }.outputStream().use {
+            check(node.captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+        }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "zh-w360dp-h800dp-mdpi")
+    fun sameSheetSwitchesModelAndEffortAndKeepsTheDraft() = withActivity { activity, view ->
+        var current by mutableStateOf(menuSnapshot())
+        val selections = mutableListOf<String?>()
+        val callbacks = actions().copy(
+            selectModel = { ref ->
+                val catalog = current.models.catalog
+                current = current.copy(models = ModelSelectionState(catalog.copy(bindings = ModelBindings(ref))))
+            },
+            selectReasoningLevel = { level ->
+                selections.add(level)
+                val catalog = current.models.catalog
+                current = current.copy(models = ModelSelectionState(
+                    QuickModelChoice(effort = level).catalog(catalog)))
+            })
+        view.setContent { ThetaTheme { DefaultChatSurface(current, callbacks) } }
+        rule.onNodeWithContentDescription(activity.getString(R.string.chat_composer_model, "plain"))
+            .assertIsDisplayed().performClick()
+        rule.onNodeWithText("思考强度").assertDoesNotExist()
+        rule.onNodeWithText("o3-mini").assertIsDisplayed().performClick()
+        rule.onNodeWithText("思考强度").assertIsDisplayed()
+        rule.onNodeWithText("关闭").performClick()
+        rule.onNodeWithText("默认").performClick()
+        rule.onNodeWithText("高").performClick()
+        rule.runOnIdle { assertEquals(listOf("none", null, "high"), selections) }
+        captureMenu("model-sheet-zh", dialog = true)
+        rule.onNode(hasContentDescription(activity.getString(R.string.close)) and hasAnyAncestor(isDialog())).performClick()
+        rule.waitUntil(5000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
+        val button = rule.onNodeWithContentDescription(activity.getString(R.string.chat_composer_model, "o3-mini"))
+        button.assertIsDisplayed().assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,
+            activity.getString(R.string.chat_reasoning_chip_cd, "高")))
+        rule.onNodeWithContentDescription(activity.getString(R.string.chat_reasoning_chip_cd, "高")).assertDoesNotExist()
+        rule.onNodeWithText("Draft").assertIsDisplayed()
+        captureMenu("model-button-zh")
+        button.performClick()
+        rule.onNodeWithText("plain").performClick()
+        rule.waitUntil(5000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithContentDescription(activity.getString(R.string.chat_composer_model, "plain")).assertIsDisplayed()
+        rule.onNodeWithText("思考强度").assertDoesNotExist()
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "zh-w360dp-h800dp-mdpi")
+    fun quickEntryFollowsEffectiveModelAndKeepsFailedSaveVisible() = withActivity(UiStyle.HYPER) { activity, view ->
+        val base = menuSnapshot()
+        val catalog = base.models.catalog.copy(bindings = ModelBindings(ModelRef("p", "o3-mini")))
+        var current by mutableStateOf(base.copy(models = ModelSelectionState(catalog), quickChoice = QuickModelChoice()))
+        val attempts = mutableListOf<String?>()
+        val callbacks = actions().copy(followChatModel = {}, selectReasoningLevel = { level ->
+            attempts.add(level)
+            current = current.copy(models = ModelSelectionState(catalog, saving = true))
+        })
+        view.setContent { ThetaTheme {
+            QuickEntrySurface(current, callbacks, QuickEntryControls({}, {}, {}, false))
+        } }
+        val button = rule.onNodeWithContentDescription(activity.getString(R.string.quick_model_title))
+        button.assertIsDisplayed().assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,
+            activity.getString(R.string.chat_reasoning_chip_cd, "低")))
+        captureMenu("model-quick-zh")
+        button.performClick()
+        rule.onNodeWithText("思考强度").assertIsDisplayed()
+        rule.onNodeWithText(activity.getString(R.string.subagents_follow)).assertIsDisplayed()
+        rule.onNodeWithText("高").assertIsEnabled().performClick()
+        rule.onNodeWithText("低").assertIsNotEnabled()
+        rule.runOnIdle {
+            assertEquals(listOf("high"), attempts)
+            current = current.copy(models = ModelSelectionState(catalog, error = R.string.providers_switch_failed))
+        }
+        rule.onNodeWithText(activity.getString(R.string.providers_switch_failed)).assertIsDisplayed()
+        rule.onNodeWithText("高").assertIsEnabled()
+        captureMenu("model-quick-error-zh", dialog = true)
     }
 }

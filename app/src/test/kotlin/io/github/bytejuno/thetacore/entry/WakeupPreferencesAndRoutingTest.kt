@@ -80,6 +80,7 @@ class WakeupPreferencesAndRoutingTest {
                 assertTrue(activity.isFinishing)
                 val forwarded = shadowOf(activity).nextStartedActivity
                 assertEquals(QuickEntryContract.ACTION_FULL_CHAT, forwarded.action)
+                assertTrue(forwarded.getBooleanExtra(QuickEntryContract.START_NEW, false))
                 assertNull(QuickEntryContract.extractWakeupRequest(forwarded, 1))
             } finally { controller.destroy() }
         } finally { store.save(original) }
@@ -101,6 +102,7 @@ class WakeupPreferencesAndRoutingTest {
                 assertNotNull(forwarded)
                 assertEquals(MainActivity::class.java.name, forwarded.component?.className)
                 assertEquals(QuickEntryContract.ACTION_FULL_CHAT, forwarded.action)
+                assertTrue(forwarded.getBooleanExtra(QuickEntryContract.START_NEW, false))
                 assertEquals("remind me at 8", forwarded.getStringExtra(QuickEntryContract.EXTRA_INITIAL_TEXT))
                 assertTrue(forwarded.getBooleanExtra(QuickEntryContract.EXTRA_AUTO_SEND, false))
                 assertTrue(forwarded.getBooleanExtra(QuickEntryContract.EXTRA_AUTO_START_VOICE, false))

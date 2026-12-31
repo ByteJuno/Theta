@@ -86,6 +86,20 @@ class QuickEntryLayoutTest {
     @Test @Config(qualifiers = "zh-rCN-w320dp-h640dp-mdpi")
     fun chineseLargeTextDarkWindowPreservesMainActions() = checkLayout(1.5f, true)
 
+    @Test fun sharePromptEndsOnAcceptanceAndStaysGoneAfterRestoringTheSentChat() {
+        val ready = QuickEntryControls({}, {}, {}, false, message = R.string.quick_share_ready)
+        val draft = ChatState(loading = false, sessionId = "share", acceptedMessages = 7L)
+        assertSame(ready, ready.feedbackFor(draft, 7L))
+        assertSame(ready, ready.feedbackFor(draft.copy(pending = true), 7L))
+        assertNull(ready.feedbackFor(draft.copy(acceptedMessages = 8L), 7L))
+        val restored = draft.copy(acceptedMessages = 0L,
+            messages = listOf(message(MessageRole.USER, textPart("Sent share"))))
+        assertNull(ready.feedbackFor(restored, 0L))
+        val failure = ready.copy(message = R.string.quick_share_session_unavailable, retry = {})
+        assertSame(failure, failure.feedbackFor(restored, 0L))
+        assertSame(ready, ready.feedbackFor(draft.copy(sessionId = "other", acceptedMessages = 8L), 8L))
+    }
+
     @Test fun assistantProjectionKeepsTheOriginalLedgerOffsetsAndOnlyTheRequestedTurns() {
         val history = listOf(message(MessageRole.USER, textPart("Old question")),
             message(MessageRole.ASSISTANT, textPart("Old answer")),

@@ -13,6 +13,7 @@ import kotlinx.coroutines.*
 internal suspend fun captureQuickAttachment(service: HostToolExecutionService, sessionId: String,
     validate: (ByteArray) -> ValidatedUserImage = ::validateAndDecodeAndroidUserImage): PendingUserImage =
     withContext(Dispatchers.IO) {
+        service.sessionStore?.sessionMetadata?.prepareCapture(sessionId)
         val run = "quick-screen-${UUID.randomUUID()}"
         val call = UUID.randomUUID().toString()
         try {

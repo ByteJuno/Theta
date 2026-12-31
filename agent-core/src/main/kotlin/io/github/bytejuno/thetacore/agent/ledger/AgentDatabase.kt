@@ -36,6 +36,36 @@ class AgentDatabase private constructor(
     @Volatile private var closed = false
     @Volatile private var uncertain = false
     private val sessions = mutableSetOf<String>()
+    // Empty composers have an identity for pickers and async callbacks, but no SQLite rows.
+    // Only IDs issued here can be materialized. Never upsert an arbitrary stale/deleted ID.
+    internal class EmptyComposer(val quick: Boolean, var groupId: String? = null)
+    // A displayed page, entry handle or pending picker keeps its original ID alive.
+    // Abandoning an untouched page does not retain an ever-growing list of IDs.
+    internal val emptyComposers = java.util.WeakHashMap<String, EmptyComposer>()
+    internal var selectedComposer: String? = null
+
+    internal fun materializeComposer(id: String) = access {
+        if (id in emptyComposers) transaction { materializeComposerInTransaction(id) }
+    }
+
+    internal fun materializeComposerInTransaction(id: String) {
+        val composer = emptyComposers.remove(id) ?: return
+        check(!isSessionDeleted(id))
+        io.github.bytejuno.thetacore.agent.run.SqliteRunHistory.insertEmptyHistory(this, id) {}
+        connection.prepare("INSERT INTO chat_drafts(session_id,quick) VALUES(?,?)").use {
+            it.bindText(1, id); it.bindLong(2, if (composer.quick) 1L else 0L); it.step()
+        }
+        composer.groupId?.let { group ->
+            connection.prepare("UPDATE sessions SET group_id=? WHERE session_id=?").use {
+                it.bindText(1, group); it.bindText(2, id); it.step()
+            }
+        }
+        if (!composer.quick && selectedComposer == id) {
+            connection.prepare("INSERT OR REPLACE INTO chat_selection(slot,session_id) VALUES(1,?)").use {
+                it.bindText(1, id); it.step()
+            }
+        }
+    }
     internal val composerSubmissions = mutableMapOf<Pair<String, String>, Int>()
     private var ledgerBound = false
     private var ownerPins = 0
@@ -92,7 +122,7 @@ class AgentDatabase private constructor(
         }
     }
     internal fun markSessionDeleted(id: String) = connection.prepare("INSERT INTO deleted_sessions(session_id) VALUES(?)").use {
-        it.bindDeletionKey(id); it.step(); Unit
+        it.bindDeletionKey(id); it.step(); emptyComposers.remove(id); Unit
     }
     @Synchronized internal fun checkSessionDeletion(id: String) {
         ready()
@@ -137,6 +167,7 @@ class AgentDatabase private constructor(
         connection.prepare("""SELECT session_id FROM sessions WHERE (? IS NULL OR session_id < ?)
             AND session_id NOT IN (SELECT session_id FROM delegated_sessions)
             AND session_id NOT IN (SELECT session_id FROM assistant_draft)
+            AND session_id NOT IN (SELECT session_id FROM chat_drafts)
             AND session_id NOT IN (SELECT session_id FROM task_archives WHERE opened=0)
             ORDER BY session_id DESC LIMIT ?""").use { q ->
             if (before == null) { q.bindNull(1); q.bindNull(2) }
@@ -158,6 +189,7 @@ class AgentDatabase private constructor(
         connection.prepare("""SELECT session_id FROM sessions WHERE session_id NOT IN (SELECT session_id FROM deleted_sessions)
             AND session_id NOT IN (SELECT session_id FROM delegated_sessions)
             AND session_id NOT IN (SELECT session_id FROM assistant_draft)
+            AND session_id NOT IN (SELECT session_id FROM chat_drafts)
             AND session_id NOT IN (SELECT session_id FROM task_archives)
             ORDER BY updated_at DESC,session_id DESC LIMIT ?""").use { rows ->
             rows.bindLong(1, limit.toLong())
@@ -167,7 +199,7 @@ class AgentDatabase private constructor(
 
     companion object {
         const val FILE_NAME = "agent.db"
-        const val SCHEMA_VERSION = 27
+        const val SCHEMA_VERSION = 28
         private const val APPLICATION_ID = 0x54485441
         // On POSIX, closing ANY descriptor of a locked file can drop this process's lock.
         // Reject duplicate instances before even opening a second descriptor.

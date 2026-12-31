@@ -250,6 +250,10 @@ class QuickModelSettingsTest {
             settle()
             text(activity.getString(R.string.subagents_follow)).performScrollTo().assertIsEnabled().performClick()
             settle()
+            text(activity.getString(R.string.chat_model_effort)).performScrollTo().assertIsDisplayed()
+            rule.onNode(hasContentDescription(activity.getString(R.string.close)) and hasAnyAncestor(isDialog()))
+                .performScrollTo().performClick()
+            settle()
             text("Standard").assertIsDisplayed()
             assertNull(quick.choice.value.model)
         } finally { controller.pause().stop().destroy() }

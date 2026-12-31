@@ -44,14 +44,12 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlin.math.roundToInt
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.provider.ChatModelAccess
 import io.github.bytejuno.thetacore.provider.quickRoute
 import io.github.bytejuno.thetacore.provider.chatModelAccess
-import io.github.bytejuno.thetacore.provider.availableChatModel
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
@@ -577,22 +575,9 @@ internal fun ChatComposerContent(
                             }
                         }
                         if (openModel != null) {
-                            val configured = snapshot.models.catalog.availableChatModel()?.label
-                            val label = configured ?: strings.get(R.string.quick_model_choose)
-                            val canChoose = !available.stop && edit && !snapshot.models.loading
-                            val description = strings.get(R.string.chat_composer_model, label)
-                            Row(Modifier.widthIn(max = 112.dp).heightIn(min = 48.dp).clip(CircleShape)
-                                .clickable(enabled = canChoose, role = Role.Button, onClick = openModel)
-                                .semantics { contentDescription = description }.padding(horizontal = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(label, Modifier.weight(1f, fill = false).clearAndSetSemantics {},
-                                    color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (canChoose) Icon(painterResource(R.drawable.ic_chat_chevron_down), null,
-                                    Modifier.size(13.dp), tint = colors.onSurfaceVariant)
-                            }
+                            ComposerModelButton(snapshot, enabled = !available.stop && edit && !snapshot.models.loading,
+                                onClick = openModel)
                         }
-                        ComposerReasoningControl(snapshot, actions, composerTopInWindowPx.intValue)
                     }
                     val effectiveStats = state.contextStats
                     val window = snapshot.contextWindow
@@ -613,35 +598,6 @@ internal fun ChatComposerContent(
                 }
             }
         }
-}
-
-@Composable
-internal fun ComposerReasoningControl(snapshot: ChatUiSnapshot, actions: ChatUiActions, boundaryPx: Int) {
-    val activeRef = snapshot.models.catalog.bindings.activeChatModelRef
-    val activeProvider = snapshot.models.catalog.providers.firstOrNull { it.connection.providerId == activeRef?.providerId }
-    val activeModel = snapshot.models.catalog.availableChatModel()
-    val reasoningChoices = remember(activeProvider?.connection?.protocol, activeModel?.protocolOverride, activeModel?.modelId, activeModel?.reasoningLevels, activeModel?.parameters?.reasoningLevel) {
-        if (activeProvider == null || activeModel == null) {
-            emptyList()
-        } else {
-            availableReasoningChoices(
-                protocol = activeModel.protocolFor(activeProvider.connection),
-                modelId = activeModel.modelId,
-                configured = activeModel.reasoningLevels,
-                currentLevel = activeModel.parameters.reasoningLevel,
-            )
-        }
-    }
-    val available = chatComposerAvailability(snapshot.chat, snapshot.models.saving || snapshot.persona.busy, snapshot.draft)
-    if (reasoningChoices.size > 1) {
-        ChatThinkingEffortChip(
-            currentLevel = activeModel?.parameters?.reasoningLevel,
-            choices = reasoningChoices,
-            enabled = !available.stop && available.edit,
-            onSelect = actions.selectReasoningLevel,
-            aboveBoundaryWindowPx = boundaryPx,
-        )
-    }
 }
 
 @Composable

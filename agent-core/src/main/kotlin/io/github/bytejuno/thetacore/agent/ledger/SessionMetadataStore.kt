@@ -32,6 +32,10 @@ internal fun createSessionMetadataSchema(db: SQLiteConnection) {
     ) WITHOUT ROWID""")
     db.execute("CREATE INDEX IF NOT EXISTS delegated_parent ON delegated_sessions(parent_id)")
     createTaskArchiveSchema(db)
+    db.execute("""CREATE TABLE IF NOT EXISTS chat_drafts (
+        session_id TEXT PRIMARY KEY NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
+        quick INTEGER NOT NULL CHECK(quick IN (0,1))
+    ) WITHOUT ROWID""")
     // One durable composer outside the drawer. A committed first turn releases this slot.
     db.execute("""CREATE TABLE IF NOT EXISTS assistant_draft (
         slot INTEGER PRIMARY KEY CHECK(slot=1),
@@ -96,6 +100,25 @@ class SessionMetadataStore(private val database: AgentDatabase) {
         }
     }
 
+    fun newComposer(quick: Boolean): String = database.access {
+        val id = "${System.currentTimeMillis()}-${java.util.UUID.randomUUID()}"
+        database.emptyComposers[id] = AgentDatabase.EmptyComposer(quick)
+        id
+    }
+
+    private fun composerKind(id: String): Boolean? = database.access {
+        database.emptyComposers[id]?.quick ?: database.connection.prepare("SELECT quick FROM chat_drafts WHERE session_id=?").use {
+            it.bindText(1, id)
+            if (it.step()) it.getLong(0) != 0L else null
+        }
+    }
+
+    fun isDraft(id: String) = composerKind(id) != null || assistantDraft() == id
+    fun isQuickDraft(id: String) = composerKind(id) == true || assistantDraft() == id
+
+    /** A capture must have a durable target for interrupted tool recovery. */
+    fun prepareCapture(id: String) = database.materializeComposer(id)
+
     fun assistantDraft(): String? = database.access {
         database.connection.prepare("SELECT session_id FROM assistant_draft WHERE slot=1").use {
             if (it.step()) it.getText(0) else null
@@ -111,7 +134,13 @@ class SessionMetadataStore(private val database: AgentDatabase) {
 
     /** Opening an older chat or viewing an archived task run must not promote, mutate activity time, pinning or group. */
     fun selectChat(id: String) = database.access {
-        if (selectedChat() == id || assistantDraft() == id) return@access
+        if (isQuickDraft(id)) return@access
+        if (id in database.emptyComposers) {
+            database.selectedComposer = id
+            return@access
+        }
+        database.selectedComposer = null
+        if (selectedChat() == id) return@access
         requireSession(id)
         require(!isDelegated(id))
         database.transaction {
@@ -154,8 +183,11 @@ class SessionMetadataStore(private val database: AgentDatabase) {
         }
     }
 
-    /** Membership belongs to a durable session, independent of the drawer's current filter. */
+    /** Membership belongs to a composer or saved session, independent of the current filter. */
     fun groupForSession(sessionId: String): SessionGroup? = database.access {
+        database.emptyComposers[sessionId]?.let { composer ->
+            return@access composer.groupId?.let { id -> listGroups().find { it.id == id } }
+        }
         database.connection.prepare("""SELECT g.group_id,g.name,g.sort_order,g.created_at,g.instructions,g.working_directory
             FROM sessions s JOIN session_groups g ON s.group_id=g.group_id WHERE s.session_id=?""").use { q ->
             q.bindText(1, sessionId)
@@ -274,6 +306,7 @@ class SessionMetadataStore(private val database: AgentDatabase) {
                 it.step()
             }
         }
+        database.emptyComposers.values.forEach { if (it.groupId == groupId) it.groupId = null }
         Unit
     }
 
@@ -283,15 +316,17 @@ class SessionMetadataStore(private val database: AgentDatabase) {
         val ids = sessionIds.toList()
         require(ids.isNotEmpty())
         require(groupId == null || listGroups().any { it.id == groupId })
-        ids.forEach(::requireSession)
-        database.transaction {
-            ids.forEach {
+        val (temporary, saved) = ids.partition { it in database.emptyComposers }
+        saved.forEach(::requireSession)
+        if (saved.isNotEmpty()) database.transaction {
+            saved.forEach {
                 writeMembership(it, groupId)
                 database.connection.prepare("UPDATE task_archives SET opened=1 WHERE session_id=? AND opened=0").use { q ->
                     q.bindText(1, it); q.step()
                 }
             }
         }
+        temporary.forEach { database.emptyComposers.getValue(it).groupId = groupId }
     }
 
     private fun writeMembership(sessionId: String, groupId: String?) {
@@ -309,6 +344,7 @@ class SessionMetadataStore(private val database: AgentDatabase) {
     }
 
     private fun requireSession(id: String) {
+        database.materializeComposer(id)
         require(!database.isSessionDeleted(id))
         require(database.connection.prepare("SELECT 1 FROM sessions WHERE session_id=?").use { it.bindText(1, id); it.step() })
     }
@@ -354,6 +390,7 @@ class SessionMetadataStore(private val database: AgentDatabase) {
         }
     }
     internal fun metadata(id: String): SessionPreview = database.access {
+        database.emptyComposers[id]?.let { return@access SessionPreview(id, null, groupId = it.groupId) }
         database.connection.prepare("SELECT ${textColumn("custom_title", SESSION_TITLE_LIMIT * 4)}, ${integerColumn("pinned")}, ${textColumn("group_id", 36)}, ${integerColumn("updated_at")} FROM sessions WHERE session_id=?").use {
             it.bindText(1, id)
             if (!it.step()) SessionPreview(id, null) else SessionPreview(id, null,
@@ -367,6 +404,7 @@ class SessionMetadataStore(private val database: AgentDatabase) {
         database.connection.prepare("""SELECT group_id, revision FROM sessions WHERE session_id=?
             AND session_id NOT IN (SELECT session_id FROM delegated_sessions)
             AND session_id NOT IN (SELECT session_id FROM assistant_draft)
+            AND session_id NOT IN (SELECT session_id FROM chat_drafts)
             AND session_id NOT IN (SELECT session_id FROM task_archives WHERE opened=0)""").use { q ->
             q.bindText(1, id)
             if (!q.step()) return@access null
@@ -441,6 +479,7 @@ class SessionMetadataStore(private val database: AgentDatabase) {
             WHERE (? IS NULL OR pinned < ? OR (pinned = ? AND session_id < ?))
             AND session_id NOT IN (SELECT session_id FROM delegated_sessions)
             AND session_id NOT IN (SELECT session_id FROM assistant_draft)
+            AND session_id NOT IN (SELECT session_id FROM chat_drafts)
             AND session_id NOT IN (SELECT session_id FROM task_archives WHERE opened=0)
             $membership ORDER BY pinned DESC, session_id DESC $pageLimit""").use { q ->
             if (before == null) q.bindNull(1) else q.bindText(1,before)

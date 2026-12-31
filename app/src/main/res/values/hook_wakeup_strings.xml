@@ -23,7 +23,7 @@
     <string name="wakeup_destination_quick_ask">Transparent assistant screen</string>
     <string name="wakeup_destination_quick_ask_desc">Ask a new question over any app. Chats appear in history after you send. Unsent drafts are kept separately.</string>
     <string name="wakeup_destination_full_chat">Main page</string>
-    <string name="wakeup_destination_full_chat_desc">Open Theta to browse your history and continue the conversation.</string>
+    <string name="wakeup_destination_full_chat_desc">Start a new conversation on the main page. It appears in history after you send.</string>
     <string name="wakeup_auto_voice_title">Auto-start voice dictation on wakeup</string>
     <string name="wakeup_auto_voice_desc">Start speech input automatically when woken via ACTION_ASSIST if microphone permission is granted; otherwise fall back to text input.</string>
     <string name="status_hook_quarantine_reset">Cleared quarantine marker for %1$s. Restart the target process or reboot to retry loading.</string>

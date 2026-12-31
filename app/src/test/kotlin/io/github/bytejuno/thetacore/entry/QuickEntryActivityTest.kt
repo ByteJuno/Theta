@@ -145,7 +145,152 @@ class QuickEntryActivityTest {
         } finally { controller.pause().stop().destroy() }
     }
 
-    @Test fun selectedTextIsAppendedOnceWithoutSendingCapturingOrChangingTheSource() {
+    @Test fun repeatingTheSameWorkflowStartsCleanButRecreationKeepsItsEdits() {
+        owner.composerDrafts[session].edit("main page draft")
+        val shortcut = QuickEntryContract.shortcutIntent(host, "explain this")
+        val saved = Bundle()
+        fun launch(state: Bundle? = null): String {
+            val controller = Robolectric.buildActivity(QuickAskActivity::class.java, Intent(shortcut))
+            if (state == null) controller.setup().visible()
+            else controller.create(state).start().restoreInstanceState(state).resume().visible()
+            renderedView = controller.get().window.decorView
+            try {
+                await { controller.get().assistantId != null }
+                val id = requireNotNull(controller.get().assistantId)
+                await { owner.composerDrafts[id].input.isNotEmpty() }
+                assertNotEquals(session, id)
+                assertEquals(if (state == null) "explain this" else "edited locally", owner.composerDrafts[id].input)
+                assertEquals(session, owner.state.value.sessionId)
+                assertTrue(owner.composerDrafts[id].images.isEmpty())
+                assertEquals(0L, owner.state.value.acceptedMessages)
+                if (state == null && saved.isEmpty) {
+                    owner.composerDrafts[id].edit("edited locally")
+                    controller.saveInstanceState(saved)
+                }
+                return id
+            } finally {
+                controller.pause().stop().destroy()
+                renderedView = null
+            }
+        }
+        val first = launch()
+        assertEquals(first, launch(saved))
+        assertNotEquals(first, launch())
+        assertEquals("edited locally", store.composerDrafts.read(first).text)
+        assertEquals("main page draft", owner.composerDrafts[session].input)
+        assertTrue(store.sessionIds().isEmpty())
+    }
+
+    @Test fun singleTopVoiceWakeupAndWorkflowReplaceTheDraftEvenWhenAndroidReusesTheWindow() {
+        val component = android.content.ComponentName(host, QuickAskActivity::class.java)
+        assertEquals(android.content.pm.ActivityInfo.LAUNCH_SINGLE_TOP,
+            host.packageManager.getActivityInfo(component, 0).launchMode)
+        fun voice(text: String) = buildVoiceAssistWakeupIntent(host, Bundle().apply { putCharSequence(Intent.EXTRA_TEXT, text) })
+        val controller = Robolectric.buildActivity(QuickAskActivity::class.java, voice("first")).setup().visible()
+        renderedView = controller.get().window.decorView
+        try {
+            fun awaitText(text: String): String {
+                await { controller.get().assistantId?.let { owner.composerDrafts[it].input == text } == true }
+                return requireNotNull(controller.get().assistantId)
+            }
+            val first = awaitText("first")
+            owner.composerDrafts[first].edit("unsent change")
+            controller.newIntent(voice("second"))
+            val second = awaitText("second")
+            assertNotEquals(first, second)
+            controller.newIntent(QuickEntryContract.shortcutIntent(host, "workflow"))
+            val third = awaitText("workflow")
+            assertNotEquals(second, third)
+            assertEquals("unsent change", owner.composerDrafts[first].input)
+            assertEquals("second", owner.composerDrafts[second].input)
+            assertEquals(session, owner.state.value.sessionId)
+            assertTrue(store.sessionIds().isEmpty())
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun newIntentDuringCaptureCannotAttachThePreviousScreenOrReportItsError() {
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        captureReply = {
+            entered.complete(Unit)
+            release.await()
+            error("Old capture failed")
+        }
+        val controller = Robolectric.buildActivity(QuickAskActivity::class.java, Intent(Intent.ACTION_ASSIST)).setup().visible()
+        renderedView = controller.get().window.decorView
+        try {
+            await { controller.get().assistantId != null }
+            val first = requireNotNull(controller.get().assistantId)
+            val draft = owner.composerDrafts[first]
+            draft.edit("keep first")
+            QuickAskActivity::class.java.getDeclaredMethod("capture").apply { isAccessible = true }.invoke(controller.get())
+            await { entered.isCompleted }
+            controller.newIntent(QuickEntryContract.shortcutIntent(host, "fresh entry"))
+            release.complete(Unit)
+            await { !draft.importing && controller.get().assistantId?.let { owner.composerDrafts[it].input == "fresh entry" } == true }
+            val second = requireNotNull(controller.get().assistantId)
+            assertNotEquals(first, second)
+            assertEquals("keep first", draft.input)
+            assertTrue(owner.composerDrafts[second].images.isEmpty())
+            assertNull(entryMessage(controller.get()))
+            assertEquals(View.VISIBLE, controller.get().window.decorView.visibility)
+            assertTrue(store.sessionIds().isEmpty())
+        } finally { release.complete(Unit); controller.pause().stop().destroy() }
+    }
+
+    @Test fun repeatedShareInTheSameWindowGetsANewReceiptAndNeverReusesTheOldText() {
+        fun share(text: String) = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        val controller = Robolectric.buildActivity(QuickAskActivity::class.java, share("alpha")).setup().visible()
+        renderedView = controller.get().window.decorView
+        try {
+            await { entryMessage(controller.get()) == R.string.quick_share_ready }
+            val first = requireNotNull(owner.state.value.sessionId)
+            controller.newIntent(share("beta"))
+            await { owner.state.value.sessionId != first && entryMessage(controller.get()) == R.string.quick_share_ready }
+            val second = requireNotNull(owner.state.value.sessionId)
+            assertEquals("alpha", store.composerDrafts.read(first).text)
+            assertEquals("beta", store.composerDrafts.read(second).text)
+            assertTrue(store.sessionIds().isEmpty())
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun independentSharesNeverBorrowAnActiveChatOrThePreviousShare() {
+        holdModel = true
+        runBlocking { owner.send("existing task").join() }
+        await { owner.state.value.active }
+        val execution = requireNotNull(owner.state.value.executionId)
+        owner.composerDrafts[session].edit("next follow-up")
+        fun share(text: String): String {
+            val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+            val controller = Robolectric.buildActivity(QuickAskActivity::class.java, intent).setup().visible()
+            renderedView = controller.get().window.decorView
+            try {
+                await { entryMessage(controller.get()) == R.string.quick_share_ready }
+                val target = requireNotNull(owner.state.value.sessionId)
+                assertNotEquals(session, target)
+                assertTrue(owner.state.value.messages.isEmpty())
+                assertFalse(owner.state.value.active)
+                assertTrue(session in owner.state.value.activeSessionIds)
+                assertEquals(text, owner.composerDrafts[target].input)
+                assertEquals(listOf(session), store.sessionIds())
+                return target
+            } finally {
+                controller.pause().stop().destroy()
+                renderedView = null
+            }
+        }
+        try {
+            val first = share("first selection")
+            assertNotEquals(first, share("second selection"))
+            assertEquals("first selection", store.composerDrafts.read(first).text)
+            assertEquals("next follow-up", owner.composerDrafts[session].input)
+        } finally {
+            runBlocking { owner.stop(execution).join() }
+            await { session !in owner.state.value.activeSessionIds }
+        }
+    }
+
+    @Test fun selectedTextGetsItsOwnComposerWithoutSendingCapturingOrChangingTheSource() {
         owner.composerDrafts[session].edit("Before")
         val selected = Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain")
             .putExtra(Intent.EXTRA_PROCESS_TEXT, "Selected").putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, false)
@@ -155,16 +300,44 @@ class QuickEntryActivityTest {
         val saved = Bundle()
         first.saveInstanceState(saved)
         first.start().resume()
-        await { store.composerDrafts.read(session).text == "Before\nSelected" }
+        await { entryMessage(first.get()) == R.string.quick_share_ready }
+        val target = requireNotNull(owner.state.value.sessionId)
+        assertNotEquals(session, target)
+        assertEquals("Selected", store.composerDrafts.read(target).text)
         first.pause().stop().destroy()
         val second = Robolectric.buildActivity(QuickAskActivity::class.java, selected).create(saved).start().restoreInstanceState(saved).resume()
         try {
             repeat(10) { pump() }
-            assertEquals("Before\nSelected", owner.composerDrafts[session].input)
+            assertEquals(target, owner.state.value.sessionId)
+            assertEquals("Selected", owner.composerDrafts[target].input)
+            assertEquals("Before", owner.composerDrafts[session].input)
+            assertTrue(owner.state.value.sessions.isEmpty())
             assertTrue(owner.composerDrafts[session].images.isEmpty())
             assertEquals(0L, owner.state.value.acceptedMessages)
             assertNull(shadowOf(second.get()).resultIntent)
         } finally { second.pause().stop().destroy() }
+    }
+
+    @Test fun lostEphemeralShareTargetStartsFreshInsteadOfBorrowingSelectedChat() {
+        val saved = Bundle().apply {
+            putString("entry_session", "uncommitted-before-process-death")
+            putBoolean("entry_temporary", true)
+            putString("share_request_id", "fresh-recovery")
+        }
+        owner.composerDrafts[session].edit("old context")
+        val intent = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "recovered")
+        val window = Robolectric.buildActivity(QuickAskActivity::class.java, intent)
+            .create(saved).start().restoreInstanceState(saved).resume().visible()
+        renderedView = window.get().window.decorView
+        try {
+            await { entryMessage(window.get()) == R.string.quick_share_ready }
+            val id = requireNotNull(store.composerDrafts.sharedImportSession("fresh-recovery"))
+            assertNotEquals(session, id)
+            assertEquals(id, owner.state.value.sessionId)
+            assertEquals("recovered", owner.composerDrafts[id].input)
+            assertEquals("old context", owner.composerDrafts[session].input)
+            assertTrue(store.sessionIds().isEmpty())
+        } finally { window.pause().stop().destroy() }
     }
 
     @Test fun staleSavedStateDoesNotReplayCompletedActivityShare() {
@@ -173,13 +346,18 @@ class QuickEntryActivityTest {
         val saved = Bundle()
         first.saveInstanceState(saved)
         first.start().resume()
-        await { store.composerDrafts.read(session).text == "shared once" }
+        await { entryMessage(first.get()) == R.string.quick_share_ready }
+        val target = requireNotNull(owner.state.value.sessionId)
+        assertNotEquals(session, target)
+        assertEquals("shared once", store.composerDrafts.read(target).text)
         first.pause().stop().destroy()
         val second = Robolectric.buildActivity(QuickAskActivity::class.java, intent).create(saved).start().restoreInstanceState(saved).resume()
         try {
             repeat(10) { pump() }
-            assertEquals("shared once", owner.composerDrafts[session].input)
-            assertEquals("shared once", store.composerDrafts.read(session).text)
+            assertEquals(target, owner.state.value.sessionId)
+            assertEquals("shared once", owner.composerDrafts[target].input)
+            assertEquals("shared once", store.composerDrafts.read(target).text)
+            assertEquals("", store.composerDrafts.read(session).text)
             assertEquals(0L, owner.state.value.acceptedMessages)
         } finally { second.pause().stop().destroy() }
     }
@@ -197,7 +375,7 @@ class QuickEntryActivityTest {
                 first.create().start().resume()
                 await { entryMessage(first.get()) == R.string.quick_share_ready }
                 first.saveInstanceState(saved)
-                assertEquals(session, saved.getString("entry_session"))
+                assertEquals(owner.state.value.sessionId, saved.getString("entry_session"))
                 assertTrue(saved.getBoolean("share_consumed"))
             } else {
                 // create() starts receiveShare immediately; PAUSED only controls the main
@@ -217,6 +395,9 @@ class QuickEntryActivityTest {
                 first.start().resume()
                 await { entryMessage(first.get()) == R.string.quick_share_ready }
             }
+            val previous = session
+            session = requireNotNull(owner.state.value.sessionId)
+            assertNotEquals(previous, session)
             assertEquals("shared then deleted", store.composerDrafts.read(session).text)
         } finally { first.pause().stop().destroy() }
         val request = requireNotNull(saved.getString("share_request_id"))
@@ -243,7 +424,8 @@ class QuickEntryActivityTest {
         val first = Robolectric.buildActivity(QuickAskActivity::class.java, intent).setup()
         val saved = Bundle()
         try {
-            await { owner.composerDrafts[session].importing }
+            await { owner.state.value.sessionId != session && owner.composerDrafts[owner.state.value.sessionId].importing }
+            session = requireNotNull(owner.state.value.sessionId)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(11))
             await { importJob(first.get())?.isCompleted == true }
             assertEquals(R.string.quick_share_invalid, entryMessage(first.get()))
@@ -301,6 +483,7 @@ class QuickEntryActivityTest {
         } else first.destroy()
         // A pending Activity has already selected a target but may not have committed the share.
         if (!completed) saved.putString("entry_session", session)
+        else session = requireNotNull(store.composerDrafts.sharedImportSession(requireNotNull(saved.getString("share_request_id"))))
         runBlocking { owner.newSession().join() }
         val other = requireNotNull(owner.state.value.sessionId)
         val second = Robolectric.buildActivity(QuickAskActivity::class.java, intent).create(saved).start().restoreInstanceState(saved).resume()
@@ -427,7 +610,10 @@ class QuickEntryActivityTest {
         owner.composerDrafts[session].edit(original)
         owner.composerDrafts.checkpoint()
         val intent = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "incoming")
-        val quick = Robolectric.buildActivity(QuickAskActivity::class.java, intent).setup()
+        // A retry is bound to a previous import target. A brand new share must never append here.
+        val prior = Bundle().apply { putString("entry_session", session) }
+        val quick = Robolectric.buildActivity(QuickAskActivity::class.java, intent)
+            .create(prior).start().restoreInstanceState(prior).resume()
         val saved = Bundle()
         try {
             await { importJob(quick.get())?.isCompleted == true }
@@ -626,6 +812,27 @@ class QuickEntryActivityTest {
             assertTrue("The restored Activity must recognize the original result request", dispatched)
             assertEquals("A returned photo must reach its original composer after recreation", 1, images)
         } finally { restored.pause().stop().destroy() }
+    }
+
+    @Test fun fullWakeupReplacesPreviousContextButExpansionDoesNot() {
+        owner.composerDrafts[session].edit("earlier draft")
+        val first = Robolectric.buildActivity(MainActivity::class.java,
+            Intent(host, MainActivity::class.java).setAction(QuickEntryContract.ACTION_FULL_CHAT)
+                .putExtra(QuickEntryContract.EXTRA_INITIAL_TEXT, "new request")).setup().visible()
+        renderedView = first.get().window.decorView
+        try {
+            await { owner.state.value.sessionId != session && owner.composerDrafts[owner.state.value.sessionId].input == "new request" }
+            val target = requireNotNull(owner.state.value.sessionId)
+            assertEquals("earlier draft", owner.composerDrafts[session].input)
+            assertTrue(store.sessionIds().isEmpty())
+            first.newIntent(fullChatIntent(first.get(), pendingShare = false))
+            repeat(10) { pump() }
+            assertEquals(target, owner.state.value.sessionId)
+            first.newIntent(fullChatIntent(first.get(), pendingShare = false, startNew = true))
+            await { owner.state.value.sessionId != target }
+            assertEquals("", owner.composerDrafts[owner.state.value.sessionId].input)
+            assertTrue(store.sessionIds().isEmpty())
+        } finally { first.pause().stop().destroy() }
     }
 
     @Test fun restoredExpansionDoesNotOverrideLaterPluginNavigation() {

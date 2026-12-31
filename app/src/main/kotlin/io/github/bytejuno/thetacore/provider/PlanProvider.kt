@@ -40,7 +40,7 @@ internal fun planProviderId(id: String) = "plan.$id"
 
 /** Kept outside the editable connection and the SDK. Only the fixed Responses endpoint gets a bearer. */
 internal class PlanProvider(
-    registration: String, label: String, models: List<EnabledModel>,
+    private val registration: String, label: String, models: List<EnabledModel>,
     private val streams: PlanStreams = PlanStreams(), private val access: suspend () -> String,
 ) {
     val id = planProviderId(registration)
@@ -48,11 +48,27 @@ internal class PlanProvider(
         ProviderConnection(providerId = id, displayName = label, baseUrl = PLAN_API, protocol = "plugin", noAuth = true),
         models.toList(),
     )
+    fun withEfforts(levels: Map<String, String?>): PlanProvider {
+        if (levels.isEmpty()) return this
+        val models = configured.models.map { item ->
+            val level = levels[item.modelId]
+            if (item.modelId !in levels || (level != null && item.reasoningLevels?.contains(level) == false)) item
+            else item.withSelectedReasoningLevel(level)
+        }
+        return PlanProvider(registration, configured.connection.displayName, models, streams, access)
+    }
+
     fun snapshot(model: String): OpenAiRunSnapshot? {
+        val info = configured.models.singleOrNull { it.modelId == model } ?: return null
+        return snapshot(model, info.parameters.reasoningLevel)
+    }
+
+    fun snapshot(model: String, effort: String?): OpenAiRunSnapshot? {
         val info = configured.models.singleOrNull { it.modelId == model } ?: return null
         val config = OpenAiResponsesConfig(id, PLAN_API, setOf(model))
         return OpenAiRunSnapshot(
-            settings = OpenAiProviderSettings(providerId = id, baseUrl = PLAN_API, model = model),
+            settings = OpenAiProviderSettings(providerId = id, baseUrl = PLAN_API, model = model,
+                parameters = anthropicParameters(info.parameters, effort = effort), reasoningLevels = info.reasoningLevels),
             credentials = Credentials { access() },
             protocol = "openai-responses",
             customProvider = { reader ->
