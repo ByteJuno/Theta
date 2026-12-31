@@ -142,6 +142,9 @@ internal fun ColumnScope.ChatSessionDrawer(
     var collapsedGroups by remember(drawerPrefs, open) {
         mutableStateOf(drawerPrefs.collapsed())
     }
+    var expandedExternalGroups by remember(drawerPrefs, open) {
+        mutableStateOf(drawerPrefs.expandedExternalGroups())
+    }
     var enabledShortcuts by remember(drawerPrefs, open) {
         mutableStateOf(drawerPrefs.enabledShortcuts())
     }
@@ -602,30 +605,21 @@ internal fun ColumnScope.ChatSessionDrawer(
                         group.groupTitle.contains(filter, ignoreCase = true)
                 }
             if (filter.isNotEmpty() && visibleItems.isEmpty() && !groupState.loading && !groupState.failed) return@forEach
+            val collapsed = !searchActive && group.id !in expandedExternalGroups
+            val activeCount = visibleItems.count { it.active || it.attention }
+            val hasAttention = visibleItems.any { it.attention }
             item(key = externalRowKey(groupKey, ExternalRowKind.HEADER)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        group.groupTitle,
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.onSurfaceVariant,
-                    )
-                    ThetaTextButton(
-                        onClick = { externalRefreshSeq++ },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                        modifier = Modifier.heightIn(min = 44.dp),
-                    ) {
-                        Text(
-                            strings.get(R.string.external_sessions_refresh),
-                            style = MaterialTheme.typography.labelSmall,
-                        )
-                    }
-                }
+                DrawerExternalGroupHeader(
+                    label = group.groupTitle,
+                    collapsed = collapsed,
+                    itemCount = visibleItems.size,
+                    activeCount = activeCount,
+                    hasAttention = hasAttention,
+                    onRefresh = { externalRefreshSeq++ },
+                    toggle = { expandedExternalGroups = drawerPrefs.toggleExternalGroup(group.id) },
+                )
             }
+            if (collapsed) return@forEach
             if (groupState.loading && visibleItems.isEmpty()) {
                 item(key = externalRowKey(groupKey, ExternalRowKind.LOADING)) {
                     Text(
@@ -1046,6 +1040,96 @@ private fun DrawerGroupHeader(
             Modifier.size(16.dp).rotate(thetaDisclosureAngle(collapsed)),
             tint = colors.onSurfaceVariant,
         )
+    }
+}
+
+@Composable
+private fun DrawerExternalGroupHeader(
+    label: String,
+    collapsed: Boolean,
+    itemCount: Int,
+    activeCount: Int,
+    hasAttention: Boolean,
+    onRefresh: () -> Unit,
+    toggle: () -> Unit,
+) {
+    val strings = uiStrings()
+    val colors = MaterialTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
+    val action = strings.get(if (collapsed) R.string.drawer_expand_group else R.string.drawer_collapse_group, label)
+    val runningState = if (activeCount > 0) strings.get(R.string.drawer_group_running_state, activeCount) else null
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier
+                .weight(1f)
+                .thetaPress(true, source)
+                .clip(thetaShape(Corner.CONTROL))
+                .clickable(
+                    interactionSource = source,
+                    indication = if (LocalThetaThemeTokens.current.hyper) null else ripple(),
+                    role = SemanticsRole.Button,
+                    onClickLabel = action,
+                    onClick = toggle,
+                )
+                .semantics {
+                    if (runningState != null) stateDescription = runningState
+                }
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val accentColor = when {
+                hasAttention -> colors.error
+                activeCount > 0 -> colors.primary
+                else -> colors.onSurfaceVariant
+            }
+            Icon(
+                thetaIconPainter(R.drawable.ic_drawer_plugins),
+                null,
+                Modifier.size(19.dp),
+                tint = accentColor,
+            )
+            Text(
+                label,
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (hasAttention || activeCount > 0) {
+                Box(Modifier.size(6.dp).background(accentColor, CircleShape))
+            }
+            if (itemCount > 0) {
+                Text(
+                    itemCount.toString(),
+                    style = MaterialTheme.typography.labelSmall.tabularNums(),
+                    color = accentColor,
+                )
+            }
+            Icon(
+                thetaIconPainter(R.drawable.ic_chat_chevron_down),
+                null,
+                Modifier.size(16.dp).rotate(thetaDisclosureAngle(collapsed)),
+                tint = colors.onSurfaceVariant,
+            )
+        }
+        if (!collapsed) {
+            ThetaTextButton(
+                onClick = onRefresh,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                modifier = Modifier.heightIn(min = 44.dp),
+            ) {
+                Text(
+                    strings.get(R.string.external_sessions_refresh),
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+        }
     }
 }
 

@@ -562,10 +562,13 @@ class ChatReadingDesignTest {
                 }
             }
             rule.onNodeWithContentDescription(activity.getString(R.string.chat_open_drawer)).performClick()
-            rule.waitUntil(5000) {
-                rule.onAllNodesWithText("osaka-lab").fetchSemanticsNodes().isNotEmpty()
-            }
             rule.onNodeWithText("HAPI").assertIsDisplayed()
+            rule.onNodeWithText("osaka-lab").assertDoesNotExist()
+            rule.waitUntil(5000) {
+                rule.onAllNodesWithText("1").fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.onNodeWithText("HAPI").performClick()
+            rule.onNodeWithText(activity.getString(R.string.external_sessions_refresh)).assertIsDisplayed()
             rule.onNodeWithText("osaka-lab").assertIsDisplayed().performClick()
             rule.waitUntil(5000) { opened != null }
             assertEquals("s-1", opened?.second)
