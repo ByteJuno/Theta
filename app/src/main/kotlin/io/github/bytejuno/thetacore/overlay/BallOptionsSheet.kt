@@ -48,15 +48,6 @@ internal fun BallShortcutPanel(host: ThetaApplication, resumed: Boolean) {
     if (!resumed || command == null) return
     val strings = uiStrings()
     when (command) {
-        BallCommand.NEW -> {
-            val chat by host.chat.state.collectAsState()
-            LaunchedEffect(chat.loading) {
-                if (!chat.loading && ball.panel.value == BallCommand.NEW) {
-                    ball.dismissPanel()
-                    host.chat.newSession()
-                }
-            }
-        }
         BallCommand.SETTINGS -> {
             val store = remember(host) { QuickWorkflowPresets(host) }
             EditBallOptions(ball, store, remember(store) { store.read() }, ball::dismissPanel)

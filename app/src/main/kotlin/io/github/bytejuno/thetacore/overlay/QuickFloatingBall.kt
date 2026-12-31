@@ -578,10 +578,14 @@ internal class QuickFloatingBall(
 
     private fun openChat(command: BallCommand? = null) {
         state.collapse()
-        mutablePanel.value = command
+        // The receiving window must know this is a fresh request before it shows a composer.
+        // Only the switcher and settings need an in-process sheet.
+        mutablePanel.value = command?.takeIf { it == BallCommand.SWITCH || it == BallCommand.SETTINGS }
         val chat = (application as? ThetaApplication)?.chat?.state?.value
         val relevant = if (command == null) chat?.ballSession() else null
-        runCatching { application.startActivity(floatingTaskIntent(application, relevant)) }
+        val intent = floatingTaskIntent(application, relevant)
+        if (command == BallCommand.NEW) intent.putExtra(QuickEntryContract.START_NEW, true)
+        runCatching { application.startActivity(intent) }
             .onFailure {
                 dismissPanel()
                 Toast.makeText(application, R.string.quick_ball_launch_failed, Toast.LENGTH_SHORT).show()
