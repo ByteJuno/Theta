@@ -23,6 +23,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
@@ -175,18 +176,21 @@ internal fun ThetaMascot(modifier: Modifier = Modifier, active: Boolean = false)
 
 @Composable
 internal fun ThetaMascotCanvas(dark: Boolean, modifier: Modifier, frame: () -> ThetaMascotPose) {
-    val bodyColor = if (dark) Color.White else ThetaMascotBlue
-    val eyesColor = if (dark) ThetaMascotBlue else Color.White
     val bodyPath = remember { buildThetaMascotBodyPath() }
     Canvas(modifier = modifier) {
         // Read the frame only in the draw phase. The slot, hit target and neighbours stay put.
-        val pose = frame()
-        val scale = minOf(size.width / 80f, size.height / 80f)
-        val dx = (size.width - 80f * scale) / 2f
-        val dy = (size.height - 80f * scale) / 2f
+        drawThetaMascot(dark, bodyPath, frame())
+    }
+}
+
+internal fun DrawScope.drawThetaMascot(dark: Boolean, bodyPath: Path, pose: ThetaMascotPose) {
+    val bodyColor = if (dark) Color.White else ThetaMascotBlue
+    val eyesColor = if (dark) ThetaMascotBlue else Color.White
+    val scale = minOf(size.width / 80f, size.height / 80f)
+    val dx = (size.width - 80f * scale) / 2f
+    val dy = (size.height - 80f * scale) / 2f
+    withTransform({ translate(dx, dy); scale(scale, scale, Offset.Zero) }) {
         withTransform({
-            translate(dx, dy)
-            scale(scale, scale, Offset.Zero)
             translate(0f, pose.translateY)
             rotate(pose.tilt, Offset(40f, 51f))
             scale(pose.scaleX, pose.scaleY, Offset(40f, 73f))
@@ -224,7 +228,7 @@ internal fun ThetaMascotCanvas(dark: Boolean, modifier: Modifier, frame: () -> T
                 }
             }
         }
-        if (pose.sparkle > 0f) withTransform({ translate(dx, dy); scale(scale, scale, Offset.Zero) }) {
+        if (pose.sparkle > 0f) {
             fun glint(x: Float, y: Float, radius: Float) {
                 val r = radius * pose.sparkle
                 val color = ThetaMascotBulb.copy(alpha = pose.sparkle)

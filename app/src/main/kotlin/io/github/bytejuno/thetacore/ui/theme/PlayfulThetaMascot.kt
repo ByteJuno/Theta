@@ -23,6 +23,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.uiStrings
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlin.math.PI
@@ -99,9 +100,46 @@ internal fun mascotRoutine(spot: MascotSpot, active: Boolean) = when {
     else -> homeMoves
 }
 
+/** One drawable's clock. Cancelling a move also restores its silhouette before the next one. */
+internal class MascotAnimation {
+    var pose by mutableStateOf(ThetaMascotPose())
+        private set
+
+    suspend fun play(spot: MascotSpot, active: Boolean, taps: Int, motion: Float) {
+        try {
+            if (taps > 0) {
+                val reaction = reactions[(taps - 1) % reactions.size]
+                val direction = if (taps % 2 == 0) -1f else 1f
+                Animatable(0f).animateTo(1f, tween(reaction.duration, easing = LinearEasing)) {
+                    pose = mascotGesture(reaction, value, direction)
+                }
+                delay(if (active) 500L else 2400L)
+            }
+            val moves = mascotRoutine(spot, active)
+            var index = if (spot == MascotSpot.ABOUT && !active && taps == 0) moves.lastIndex else taps % moves.size
+            while (currentCoroutineContext().isActive) {
+                val move = moves[index]
+                val direction = if (index % 2 == 0) 1f else -1f
+                val start = withInfiniteAnimationFrameNanos { it }
+                do {
+                    val elapsed = withInfiniteAnimationFrameNanos { it } - start
+                    val progress = elapsed / (move.duration * motion * 1_000_000f)
+                    pose = mascotGesture(move, progress, direction)
+                } while (progress < 1f)
+                // Sleep between gestures instead of driving a permanent frame clock.
+                delay(if (active) 650L else if (spot == MascotSpot.DRAWER) 3400L else 2600L)
+                index = (index + 1) % moves.size
+            }
+        } finally {
+            pose = ThetaMascotPose()
+        }
+    }
+}
+
 /** Only prominent, standalone mascots opt in. Old replies and icons inside controls remain quiet. */
 @Composable
-internal fun PlayfulThetaMascot(spot: MascotSpot, modifier: Modifier, active: Boolean = false) {
+internal fun PlayfulThetaMascot(spot: MascotSpot, modifier: Modifier, active: Boolean = false,
+    animation: MascotAnimation = remember { MascotAnimation() }) {
     val dark = MaterialTheme.colorScheme.surface.luminance() < .5f
     val motion = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
@@ -116,35 +154,9 @@ internal fun PlayfulThetaMascot(spot: MascotSpot, modifier: Modifier, active: Bo
     }
     val label = uiStrings().get(R.string.mascot_play)
     var taps by remember(spot, active, motion) { mutableIntStateOf(0) }
-    val frame = remember(spot) { mutableStateOf(ThetaMascotPose()) }
-    LaunchedEffect(spot, active, taps, motion) {
-        frame.value = ThetaMascotPose()
-        if (taps > 0) {
-            val reaction = reactions[(taps - 1) % reactions.size]
-            val direction = if (taps % 2 == 0) -1f else 1f
-            Animatable(0f).animateTo(1f, tween(reaction.duration, easing = LinearEasing)) {
-                frame.value = mascotGesture(reaction, value, direction)
-            }
-        }
-        val moves = mascotRoutine(spot, active)
-        var index = if (spot == MascotSpot.ABOUT && !active && taps == 0) moves.lastIndex else taps % moves.size
-        // Sleep between gestures instead of driving a permanent frame clock on the home page.
-        if (taps > 0) delay(if (active) 500L else 2400L)
-        while (isActive) {
-            val move = moves[index]
-            val direction = if (index % 2 == 0) 1f else -1f
-            val start = withInfiniteAnimationFrameNanos { it }
-            do {
-                val elapsed = withInfiniteAnimationFrameNanos { it } - start
-                val progress = elapsed / (move.duration * motion * 1_000_000f)
-                frame.value = mascotGesture(move, progress, direction)
-            } while (progress < 1f)
-            delay(if (active) 650L else if (spot == MascotSpot.DRAWER) 3400L else 2600L)
-            index = (index + 1) % moves.size
-        }
-    }
+    LaunchedEffect(animation, spot, active, taps, motion) { animation.play(spot, active, taps, motion) }
     val interactive = slot.clickable(interactionSource = null, indication = null, role = Role.Button) {
         taps++
     }.semantics { contentDescription = label }
-    ThetaMascotCanvas(dark, interactive.graphicsLayer {}) { frame.value }
+    ThetaMascotCanvas(dark, interactive.graphicsLayer {}) { animation.pose }
 }

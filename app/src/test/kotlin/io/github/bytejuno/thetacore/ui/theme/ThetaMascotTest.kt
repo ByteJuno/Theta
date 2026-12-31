@@ -12,10 +12,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
-import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import org.junit.Assert.assertEquals
@@ -124,22 +128,42 @@ class ThetaMascotTest {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {
             val activity = controller.get()
+            val animation = MascotAnimation()
             var activePage by mutableStateOf(true)
             var busy by mutableStateOf(false)
             activity.setContentView(ComposeView(activity).apply { setContent {
                 ThetaTheme { CompositionLocalProvider(LocalThetaPageActive provides activePage) {
-                    PlayfulThetaMascot(MascotSpot.WELCOME, Modifier.size(72.dp), active = busy)
+                    PlayfulThetaMascot(MascotSpot.WELCOME, Modifier.size(72.dp), active = busy, animation = animation)
                 } }
             } })
             val mascot = rule.onNodeWithContentDescription(activity.getString(R.string.mascot_play))
             val bounds = mascot.assertIsDisplayed().assertHasClickAction().fetchSemanticsNode().boundsInRoot
             rule.mainClock.autoAdvance = false
-            mascot.performClick()
+            mascot.performTouchInput { click() }
+            rule.runOnIdle { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications() }
             rule.mainClock.advanceTimeBy(300)
-            val midHop = mascot.captureToImage().asAndroidBitmap()
+            val midHop = rule.runOnIdle { animation.pose }
+            assertTrue("Tap must produce a lifted, sparkling pose: $midHop", midHop.translateY < -1f && midHop.sparkle > .5f)
             rule.mainClock.advanceTimeBy(800)
-            val after = mascot.captureToImage().asAndroidBitmap()
-            assertTrue(!midHop.sameAs(after))
+            val after = rule.runOnIdle { animation.pose }
+            assertEquals(ThetaMascotPose(), after)
+            // The test animation clock does not drive Android's window compositor. Draw the
+            // sampled frames with the real renderer into independent native bitmaps instead.
+            fun pixels(pose: ThetaMascotPose, dark: Boolean): IntArray {
+                val bitmap = Bitmap.createBitmap(80, 80, Bitmap.Config.ARGB_8888)
+                val canvas = androidx.compose.ui.graphics.Canvas(bitmap.asImageBitmap())
+                CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, canvas, Size(80f, 80f)) {
+                    drawThetaMascot(dark, buildThetaMascotBodyPath(), pose)
+                }
+                return IntArray(80 * 80).also { bitmap.getPixels(it, 0, 80, 0, 0, 80, 80) }
+            }
+            for (dark in listOf(false, true)) {
+                val up = pixels(midHop, dark)
+                val rest = pixels(after, dark)
+                assertTrue(up.indices.count { up[it] != rest[it] } > 200)
+                assertTrue(Color.alpha(up[40 * 80 + 40]) > 230)
+                assertEquals(Color.TRANSPARENT, up.first())
+            }
             assertEquals(bounds, mascot.fetchSemanticsNode().boundsInRoot)
             rule.mainClock.autoAdvance = true
             rule.runOnIdle { activePage = false }
