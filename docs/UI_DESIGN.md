@@ -203,6 +203,7 @@ Miuix 设置目录用文字、摘要与箭头排列常规入口，保留服务�
    - **详情页与混合 Hook 管理**：卡片展示名称、版本、状态徽标与能力标签，点击进入独立插件详情页；混合 Dex+Hook APK 在卡片与详情页内提供一键发布/更新内嵌 Hook、实时运行态（`ACTIVE` / `PENDING_RESTART` / `SCOPE_MISSING` / `QUARANTINED` 等）与隔离重置；
    - **脚本工作台**：管理 `type: "script"` ZIP 包与本地热重载单文件脚本，内置脚本编辑器、启停开关与“让 AI 帮我写脚本”入口；
    - **可折叠环境与 Hook 诊断**：折叠展示无障碍 / Shizuku / Root / LSPosed 状态、刷新快捷跳转、单一免责提示与 Hook 运行日志导出。
+   - **图标与动效**：两套主题共用无边框的功能图标，保留插件上传的品牌图标。名称、状态和操作上下分层，窄屏按需换行。导入菜单、诊断区和技术详情复用全局按压及展开动画，关闭时立即停止接收操作。筛选和文件切换只使用新内容。
 2. **S1/S2 自动化回归脚本兼容性红线（强制遵守）**
    - `scripts/emulator-test.py`、`scripts/lifecycle-acceptance.py` 与受保护的 `scripts/verify-signatures.sh`（调用 `scripts/signature-acceptance.py`）依赖 `uiautomator` 节点文本匹配：
      - **抽屉导航入口**：先查屏幕是否已有 `Plugins and diagnostics`，否则通过抽屉菜单图标 `content-desc` 打开抽屉再点击 `Plugins and diagnostics`，并确保恢复模式（`--ez skip_plugins true`）继续直达插件恢复界面。

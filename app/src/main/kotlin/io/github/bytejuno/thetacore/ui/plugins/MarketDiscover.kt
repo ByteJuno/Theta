@@ -1,7 +1,5 @@
 package io.github.bytejuno.thetacore.ui.plugins
 
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.Alignment
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -13,35 +11,37 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.UiText
-import io.github.bytejuno.thetacore.settings.SettingsCardDivider
-import io.github.bytejuno.thetacore.settings.settingsContentInset
-import io.github.bytejuno.thetacore.ui.theme.ThetaActionGroup
-import io.github.bytejuno.thetacore.ui.theme.ThetaActionLabel
-import io.github.bytejuno.thetacore.ui.theme.ThetaSearchField
-import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
-import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.plugin.market.*
 import io.github.bytejuno.thetacore.sdk.THETA_API_LEVEL
-import io.github.bytejuno.thetacore.ui.theme.Corner
+import io.github.bytejuno.thetacore.settings.SettingsCardDivider
+import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
+import io.github.bytejuno.thetacore.settings.settingsContentInset
 import io.github.bytejuno.thetacore.ui.theme.EditorialLineHeightStyle
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaActionGroup
+import io.github.bytejuno.thetacore.ui.theme.ThetaActionLabel
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaSearchField
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
-import io.github.bytejuno.thetacore.ui.theme.thetaCorner
-import top.yukonga.miuix.kmp.utils.overScrollVertical
-import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import io.github.bytejuno.thetacore.ui.theme.thetaSelectionMotion
+import io.github.bytejuno.thetacore.uiStrings
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.CoroutineStart
+import top.yukonga.miuix.kmp.utils.overScrollVertical
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 internal enum class MarketFocus(val pluginId: String, val title: Int) {
     MAGPIE(io.github.bytejuno.thetacore.plugin.MAGPIE_ID, R.string.magpie_title);
@@ -162,11 +162,14 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
     ) {
         if (notices.isNotEmpty()) item { Column { MarketNotices(notices, reenable) } }
         if (source == null) item {
-            PluginCard {
-                Text(stringResource(if (isCustomSource) R.string.market_invalid else R.string.market_empty_title), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.market_empty_detail))
-                ThetaTonalButton(onClick = configure) { Text(stringResource(R.string.market_configure)) }
-            }
+            PluginEmptyState(
+                R.drawable.ic_drawer_plugins,
+                title = stringResource(if (isCustomSource) R.string.market_invalid else R.string.market_empty_title),
+                message = stringResource(R.string.market_empty_detail),
+                actionLabel = stringResource(R.string.market_configure),
+                actionEnabled = !staging,
+                onAction = configure,
+            )
         } else item {
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 4.dp),
@@ -266,11 +269,14 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
                     }
                 }
             }
-            if (entries.isEmpty()) item { Text(stringResource(R.string.market_no_matches)) }
+            if (entries.isEmpty() && !loading) item {
+                PluginEmptyState(R.drawable.ic_chat_search, stringResource(R.string.market_no_matches))
+            }
             items(entries, key = { it.id }) { entry ->
                 val installed = inventory.find { it.id == entry.id }
                 MarketListing(entry, displayIndex.reviewModel, installed, index != null && !blocked && !expired && !loading && !staging && failure == null,
-                    stage, { openMarketLink(context, it) }, pluginStats = stats[entry.id])
+                    stage, { openMarketLink(context, it) }, pluginStats = stats[entry.id],
+                    modifier = Modifier.thetaSelectionMotion(Triple(focus, filter, sortOrder)))
             }
         }
     }
@@ -292,7 +298,9 @@ private fun MarketSortOrder.label() = when (this) {
 
 @Composable
 private fun MarketListing(entry: MarketPluginEntry, model: MarketReviewModel, installed: MarketInventoryItem?, available: Boolean,
-    stage: (String, Long) -> Unit, open: (String) -> Boolean, pluginStats: MarketPluginStats? = null) {
+    stage: (String, Long) -> Unit, open: (String) -> Boolean, pluginStats: MarketPluginStats? = null,
+    modifier: Modifier = Modifier,
+) {
     // Prefer the latest installable version. If every compatible version was withdrawn, explain why.
     val version = remember(entry) {
         val compatible = entry.versions.filter { it.apiLevel <= THETA_API_LEVEL }
@@ -316,43 +324,11 @@ private fun MarketListing(entry: MarketPluginEntry, model: MarketReviewModel, in
     val displayName = remember(entry, pluginStats, strings.locale) { entry.localizedName(pluginStats, strings.locale) }
     val displaySummary = remember(entry, pluginStats, strings.locale) { entry.localizedSummary(pluginStats, strings.locale) }
     val actionable = available && action in listOf(R.string.install, R.string.market_update)
-    val actionPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
-    PluginCard {
+    PluginCard(modifier) {
         PluginPackageHeading(
             title = displayName,
             subtitle = stringResource(R.string.market_by, entry.author),
             icon = PluginIconSpec(entry.id, entry.type, preview = pluginStats?.iconBase64),
-            trailing = {
-                if (actionable) {
-                    ThetaPrimaryButton(
-                        onClick = { version?.let { stage(entry.id, it.versionCode) } },
-                        enabled = true,
-                        cornerRadius = thetaCorner(Corner.CONTROL),
-                        contentPadding = actionPadding,
-                    ) {
-                        Text(
-                            stringResource(action),
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
-                } else {
-                    ThetaTonalButton(
-                        onClick = {},
-                        enabled = false,
-                        cornerRadius = thetaCorner(Corner.CONTROL),
-                        contentPadding = actionPadding,
-                    ) {
-                        Text(
-                            stringResource(action),
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
-                }
-            },
         )
         Text(
             displaySummary,
@@ -367,6 +343,9 @@ private fun MarketListing(entry: MarketPluginEntry, model: MarketReviewModel, in
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             PluginBadge(stringResource(entry.type.label()))
+            if (action !in listOf(R.string.install, R.string.market_update)) {
+                SettingsStatusBadge(stringResource(action), positive = action == R.string.market_installed)
+            }
             if (version != null) {
                 Text(
                     stringResource(R.string.market_version, version.version),
@@ -432,6 +411,12 @@ private fun MarketListing(entry: MarketPluginEntry, model: MarketReviewModel, in
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+            if (action == R.string.install || action == R.string.market_update) {
+                ThetaPrimaryButton(
+                    onClick = { version?.let { stage(entry.id, it.versionCode) } },
+                    enabled = actionable,
+                ) { ThetaActionLabel(stringResource(action), R.drawable.ic_chat_attach) }
             }
             ThetaActionGroup {
                 ThetaTextButton(

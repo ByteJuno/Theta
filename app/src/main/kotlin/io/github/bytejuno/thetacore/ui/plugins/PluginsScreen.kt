@@ -1,10 +1,10 @@
 package io.github.bytejuno.thetacore.ui.plugins
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -16,8 +16,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import io.github.bytejuno.thetacore.*
@@ -30,25 +28,29 @@ import io.github.bytejuno.thetacore.plugin.market.MarketVersionEntry
 import io.github.bytejuno.thetacore.plugin.script.ManagedScriptEntry
 import io.github.bytejuno.thetacore.sdk.SettingsPage
 import io.github.bytejuno.thetacore.sdk.THETA_API_LEVEL
+import io.github.bytejuno.thetacore.settings.LocalSettingsTopBarPadding
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsCodeBlock
 import io.github.bytejuno.thetacore.settings.SettingsHeaderTextAction
 import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
 import io.github.bytejuno.thetacore.settings.settingsContentInset
 import io.github.bytejuno.thetacore.ui.theme.Corner
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaPageActive
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaActionGroup
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
-import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
+import io.github.bytejuno.thetacore.ui.theme.ThetaLeadingIcon
 import io.github.bytejuno.thetacore.ui.theme.ThetaMenuItem
+import io.github.bytejuno.thetacore.ui.theme.ThetaMotionTarget
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSegmentedTabs
 import io.github.bytejuno.thetacore.ui.theme.ThetaSelectionFade
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
-import io.github.bytejuno.thetacore.ui.theme.thetaPress
+import io.github.bytejuno.thetacore.ui.theme.thetaFloatingEnter
+import io.github.bytejuno.thetacore.ui.theme.thetaFloatingExit
 import io.github.bytejuno.thetacore.ui.theme.thetaPopupSurfaceColors
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import top.yukonga.miuix.kmp.squircle.squircleSurface
@@ -330,25 +332,12 @@ internal fun PluginsScreen(
                             EnvironmentCard(hostEnvironment, environmentExpanded, { environmentExpanded = !environmentExpanded },
                                 onRefreshEnvironment, onOpenAccessibility)
                             PluginCard {
-                                val state = strings.get(if (hookExpanded) R.string.plugins_expanded else R.string.plugins_collapsed)
-                                val hookSource = remember { MutableInteractionSource() }
-                                Row(
-                                    Modifier.fillMaxWidth()
-                                        .thetaPress(true, hookSource)
-                                        .clickable(interactionSource = hookSource, indication = if (tokens.hyper) null else androidx.compose.material3.ripple()) { hookExpanded = !hookExpanded }
-                                        .heightIn(min = 48.dp)
-                                        .semantics { stateDescription = state },
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Text(
-                                        strings.get(if (hookExpanded) R.string.plugins_hide_hook else R.string.plugins_show_hook),
-                                        Modifier.weight(1f),
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.Medium,
-                                    )
-                                    ThetaExpandChevron(hookExpanded)
-                                }
+                                PluginDisclosureRow(
+                                    title = strings.get(if (hookExpanded) R.string.plugins_hide_hook else R.string.plugins_show_hook),
+                                    icon = R.drawable.ic_theta_hook,
+                                    expanded = hookExpanded,
+                                    onClick = { hookExpanded = !hookExpanded },
+                                )
                                 ThetaExpandable(hookExpanded, spacing = tokens.smallGap) {
                                     SettingsCardDivider(insetStart = 0.dp)
                                     io.github.bytejuno.thetacore.hook.HookDiagnosticsPanel(marketIcons = marketIcons)
@@ -361,55 +350,52 @@ internal fun PluginsScreen(
                 }
             }
             // An anchored in-tree dropdown keeps the list stationary and its scroll owner intact.
-            if (!discovering && (importing || staging)) {
-                BackHandler(enabled = importing && io.github.bytejuno.thetacore.ui.theme.LocalThetaPageActive.current) { importing = false }
-                val menuTopPad = io.github.bytejuno.thetacore.settings.LocalSettingsTopBarPadding.current.calculateTopPadding()
-                val menuModifier = Modifier.align(Alignment.TopEnd)
+            val showImportMenu = !discovering && (importing || staging)
+            BackHandler(enabled = showImportMenu && importing && LocalThetaPageActive.current) { importing = false }
+            val menuTopPad = LocalSettingsTopBarPadding.current.calculateTopPadding()
+            PluginImportMenuVisibility(
+                visible = showImportMenu,
+                modifier = Modifier.align(Alignment.TopEnd).zIndex(1f)
                     .padding(start = tokens.pageInset, end = tokens.pageInset, top = menuTopPad + 4.dp, bottom = 4.dp)
-                    .widthIn(max = 320.dp).fillMaxWidth().zIndex(1f)
-                val menuItems: @Composable ColumnScope.() -> Unit = {
-                    if (onPickSmart != null) {
-                        ThetaMenuItem(text = { Text(strings.get(R.string.import_smart)) }, onClick = onPickSmart,
-                            enabled = !staging, modifier = Modifier.heightIn(min = 48.dp))
-                        SettingsCardDivider(insetStart = 0.dp)
-                    }
-                    ThetaMenuItem(text = { Text(strings.get(R.string.import_code)) }, onClick = onPick,
-                        enabled = !staging, modifier = Modifier.heightIn(min = 48.dp))
-                    SettingsCardDivider(insetStart = 0.dp)
-                    ThetaMenuItem(text = { Text(strings.get(R.string.import_data)) }, onClick = onPickData,
-                        enabled = !staging && !dataRecoveryBlocked, modifier = Modifier.heightIn(min = 48.dp))
-                    SettingsCardDivider(insetStart = 0.dp)
-                    ThetaMenuItem(
-                        text = { Text(strings.get(R.string.skill_import_menu)) },
-                        onClick = { importing = false; showSkillImport = true },
-                        enabled = !staging && !dataRecoveryBlocked,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    )
-                    SettingsCardDivider(insetStart = 0.dp)
-                    if (staging) ThetaMenuItem(text = { Text(strings.get(R.string.cancel_reading)) }, onClick = onCancelReading)
-                    ThetaMenuItem(text = { Text(strings.get(R.string.retry_import_cleanup)) }, onClick = onRetryCleanup)
-                }
-                if (tokens.hyper) {
-                    val isDark = colors.surface.luminance() < 0.5f
-                    val popupColors = thetaPopupSurfaceColors(colors, isDark)
-                    WithSafeSquircle {
-                        Surface(
-                            modifier = menuModifier,
-                            shape = thetaShape(Corner.TILE),
-                            color = popupColors.container,
-                            border = BorderStroke(0.5.dp, popupColors.border),
-                            shadowElevation = if (isDark) 10.dp else 8.dp,
-                        ) {
-                            Column(content = menuItems)
+                    .widthIn(max = 320.dp).fillMaxWidth(),
+            ) {
+                ThetaMotionTarget(showImportMenu) {
+                    val menuItems: @Composable ColumnScope.() -> Unit = {
+                        if (onPickSmart != null) {
+                            PluginImportMenuItem(strings.get(R.string.import_smart), R.drawable.ic_chat_attach, !staging, onPickSmart)
                         }
+                        PluginImportMenuItem(strings.get(R.string.import_code), R.drawable.ic_theta_code, !staging, onPick)
+                        PluginImportMenuItem(strings.get(R.string.import_data), R.drawable.ic_theta_data, !staging && !dataRecoveryBlocked, onPickData)
+                        PluginImportMenuItem(strings.get(R.string.skill_import_menu), R.drawable.ic_settings_skills, !staging && !dataRecoveryBlocked) {
+                            importing = false
+                            showSkillImport = true
+                        }
+                        SettingsCardDivider(insetStart = 12.dp, insetEnd = 12.dp)
+                        if (staging) PluginImportMenuItem(strings.get(R.string.cancel_reading), R.drawable.ic_chat_stop, true, onCancelReading)
+                        PluginImportMenuItem(strings.get(R.string.retry_import_cleanup), R.drawable.ic_chat_refresh, true, onRetryCleanup)
                     }
-                } else Surface(
-                    menuModifier,
-                    shape = thetaShape(Corner.TILE),
-                    color = colors.surfaceContainerHigh,
-                    shadowElevation = 6.dp,
-                ) {
-                    Column(content = menuItems)
+                    if (tokens.hyper) {
+                        val isDark = colors.surface.luminance() < 0.5f
+                        val popupColors = thetaPopupSurfaceColors(colors, isDark)
+                        WithSafeSquircle {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = thetaShape(Corner.TILE),
+                                color = popupColors.container,
+                                border = BorderStroke(0.5.dp, popupColors.border),
+                                shadowElevation = if (isDark) 10.dp else 8.dp,
+                            ) {
+                                Column(Modifier.padding(vertical = 4.dp), content = menuItems)
+                            }
+                        }
+                    } else Surface(
+                        Modifier.fillMaxWidth(),
+                        shape = thetaShape(Corner.TILE),
+                        color = colors.surfaceContainerHigh,
+                        shadowElevation = 6.dp,
+                    ) {
+                        Column(Modifier.padding(vertical = 4.dp), content = menuItems)
+                    }
                 }
             }
         }
@@ -433,6 +419,7 @@ internal fun PluginsScreen(
                 selectedIndex = if (discovering) 1 else 0,
                 onSelect = {
                     discovering = it == 1
+                    importing = false
                     if (!discovering) focus = null
                 },
                 enabled = !staging,
@@ -540,6 +527,23 @@ internal fun PluginsScreen(
     }
 }
 
+@Composable
+private fun PluginImportMenuVisibility(visible: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+    val style = LocalThetaThemeTokens.current.uiStyle
+    AnimatedVisibility(visible, modifier, enter = thetaFloatingEnter(style), exit = thetaFloatingExit(style)) { content() }
+}
+
+@Composable
+private fun PluginImportMenuItem(label: String, icon: Int, enabled: Boolean, onClick: () -> Unit) {
+    ThetaMenuItem(
+        text = { Text(label) },
+        leadingIcon = { ThetaLeadingIcon(icon, enabled = enabled) },
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
 private sealed interface PluginsRoute {
     data object List : PluginsRoute
     data class Detail(val id: String) : PluginsRoute
@@ -595,32 +599,13 @@ private fun EnvironmentCard(environment: HostEnvironmentStatus, expanded: Boolea
     onRefresh: () -> Unit, onOpenAccessibility: () -> Unit) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
-    val tokens = LocalThetaThemeTokens.current
-    val source = remember { MutableInteractionSource() }
     PluginCard {
-        val state = strings.get(if (expanded) R.string.plugins_expanded else R.string.plugins_collapsed)
-        Row(
-            Modifier.fillMaxWidth()
-                .thetaPress(true, source)
-                .clickable(interactionSource = source, indication = if (tokens.hyper) null else androidx.compose.material3.ripple(), onClick = onToggle)
-                .heightIn(min = 48.dp)
-                .semantics { stateDescription = state },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                strings.get(R.string.plugin_env_host_title),
-                Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-            )
-            Text(
-                strings.get(if (expanded) R.string.plugins_collapse else R.string.plugins_expand),
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.primary,
-            )
-            ThetaExpandChevron(expanded)
-        }
+        PluginDisclosureRow(
+            title = strings.get(R.string.plugin_env_host_title),
+            icon = R.drawable.ic_drawer_settings,
+            expanded = expanded,
+            onClick = onToggle,
+        )
         for (key in HostRequirementKey.entries) {
             val label = when (key) {
                 HostRequirementKey.ACCESSIBILITY -> R.string.plugin_status_accessibility

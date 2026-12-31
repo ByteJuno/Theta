@@ -233,7 +233,7 @@ class MarketDiscoverTest {
             screenshot("zh-dark-withdrawal.png")
             reenable.performClick().assertDoesNotExist()
             rule.onNodeWithText("已审查此版本的源码").performScrollTo().assertIsDisplayed()
-            rule.onNodeWithText("已下架").performScrollTo().assertIsNotEnabled()
+            rule.onNodeWithText("已下架").performScrollTo().assertIsDisplayed().assertHasNoClickAction()
             rule.onNodeWithText(notice.reason).assertExists()
         }
     }

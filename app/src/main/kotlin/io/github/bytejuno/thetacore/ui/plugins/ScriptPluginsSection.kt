@@ -2,7 +2,6 @@ package io.github.bytejuno.thetacore.ui.plugins
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -14,17 +13,17 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.plugin.script.ManagedScriptEntry
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
-import io.github.bytejuno.thetacore.settings.SettingsEmptyStateCard
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.ui.theme.ThetaActionGroup
+import io.github.bytejuno.thetacore.ui.theme.ThetaActionLabel
 import io.github.bytejuno.thetacore.ui.theme.ThetaConfirmDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.uiStrings
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.Dispatchers
 
 /**
  * Displays installed compilation-free script ZIP packages and local hot-reload scripts.
@@ -86,16 +85,16 @@ internal fun ScriptPluginsSection(
             onDismiss = { deleting = null },
         )
     }
-    Row(
+    FlowRow(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
+        itemVerticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         SettingsSectionTitle(
             strings.get(if (showEmptyWorkbench) R.string.script_workbench_title else R.string.script_plugins_section_title),
         )
         ThetaTextButton(onClick = onRefresh) {
-            Text(strings.get(R.string.script_plugins_refresh))
+            ThetaActionLabel(strings.get(R.string.script_plugins_refresh), R.drawable.ic_chat_refresh)
         }
     }
     if (showEmptyWorkbench && (onCreateScript != null || onImportScript != null || onAskAiCreateScript != null)) {
@@ -105,12 +104,12 @@ internal fun ScriptPluginsSection(
         ) {
             onCreateScript?.let { action ->
                 ThetaPrimaryButton(onClick = action) {
-                    Text(strings.get(R.string.script_workbench_new))
+                    ThetaActionLabel(strings.get(R.string.script_workbench_new), R.drawable.ic_chat_new)
                 }
             }
             onImportScript?.let { action ->
                 ThetaSecondaryButton(onClick = action) {
-                    Text(strings.get(R.string.script_workbench_import))
+                    ThetaActionLabel(strings.get(R.string.script_workbench_import), R.drawable.ic_chat_attach)
                 }
             }
             onAskAiCreateScript?.let { action ->
@@ -121,68 +120,85 @@ internal fun ScriptPluginsSection(
         }
     }
     if (entries.isEmpty() && showEmptyWorkbench) {
-        SettingsEmptyStateCard(
-            R.drawable.ic_drawer_plugins,
+        PluginEmptyState(
+            R.drawable.ic_theta_script,
             strings.get(R.string.script_workbench_empty_title),
             strings.get(R.string.script_workbench_empty_desc),
         )
     }
     entries.forEach { entry ->
-        val displayName = if (entry.isZipPackage) {
-            io.github.bytejuno.thetacore.plugin.resolvePluginDisplayName(
-                entry.name, entry.locales, marketLocales[entry.id], strings.locale,
+        key(entry.path) { ScriptPluginCard(entry, marketIcons, marketLocales, onToggle, onEditScript,
+            onRunScript, { deleting = entry }, if (onRollbackScript != null && !rolling) ({ reverting = entry }) else null) }
+    }
+}
+
+@Composable
+private fun ScriptPluginCard(
+    entry: ManagedScriptEntry,
+    marketIcons: Map<String, String>,
+    marketLocales: Map<String, Map<String, io.github.bytejuno.thetacore.plugin.LocalizedPluginText>>,
+    onToggle: (ManagedScriptEntry) -> Unit,
+    onEditScript: ((ManagedScriptEntry) -> Unit)?,
+    onRunScript: ((ManagedScriptEntry) -> Unit)?,
+    onDelete: () -> Unit,
+    onRollback: (() -> Unit)?,
+) {
+    val strings = uiStrings()
+    val colors = MaterialTheme.colorScheme
+    val displayName = if (entry.isZipPackage) {
+        io.github.bytejuno.thetacore.plugin.resolvePluginDisplayName(
+            entry.name, entry.locales, marketLocales[entry.id], strings.locale,
+        )
+    } else entry.name
+    val displayDescription = if (entry.isZipPackage) {
+        io.github.bytejuno.thetacore.plugin.resolvePluginDisplaySummary(
+            entry.description, entry.locales, marketLocales[entry.id], strings.locale,
+        ).orEmpty()
+    } else entry.description
+    PluginCard {
+        PluginPackageHeading(displayName, entry.toolKey, PluginIconSpec.script(entry, preview = marketIcons[entry.id]))
+        PluginBadge(strings.get(if (entry.isZipPackage) R.string.script_plugins_kind_zip else R.string.script_plugins_kind_local))
+        entry.shadowedBy?.let { Text(strings.get(R.string.script_shadowed, it), color = colors.error) }
+        entry.versionCode?.let { Text(strings.get(R.string.script_current_version, it.toString())) }
+        if (displayDescription.isNotBlank()) {
+            Text(
+                text = displayDescription,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
             )
-        } else entry.name
-        val displayDescription = if (entry.isZipPackage) {
-            io.github.bytejuno.thetacore.plugin.resolvePluginDisplaySummary(
-                entry.description, entry.locales, marketLocales[entry.id], strings.locale,
-            ).orEmpty()
-        } else entry.description
-        PluginCard {
-            PluginPackageHeading(displayName, entry.toolKey, PluginIconSpec.script(entry, preview = marketIcons[entry.id]))
-            PluginBadge(strings.get(if (entry.isZipPackage) R.string.script_plugins_kind_zip else R.string.script_plugins_kind_local))
-            entry.shadowedBy?.let { Text(strings.get(R.string.script_shadowed, it), color = colors.error) }
-            entry.versionCode?.let { Text(strings.get(R.string.script_current_version, it.toString())) }
-            if (displayDescription.isNotBlank()) {
+        }
+        Text(
+            text = strings.get(R.string.script_plugins_path_label, entry.path),
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        SettingsCardDivider(insetStart = 0.dp)
+        ThetaActionGroup {
+            ThetaTextButton(onClick = { onToggle(entry) }) {
                 Text(
-                    text = displayDescription,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
+                    strings.get(
+                        if (entry.enabled) R.string.script_plugins_disable
+                        else R.string.script_plugins_enable,
+                    ),
                 )
             }
-            Text(
-                text = strings.get(R.string.script_plugins_path_label, entry.path),
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            SettingsCardDivider(insetStart = 0.dp)
-            ThetaActionGroup {
-                ThetaTextButton(onClick = { onToggle(entry) }) {
-                    Text(
-                        strings.get(
-                            if (entry.enabled) R.string.script_plugins_disable
-                            else R.string.script_plugins_enable,
-                        ),
-                    )
+            if (entry.rollbackCode != null && onRollback != null) {
+                ThetaTextButton(onClick = onRollback) { Text(strings.get(R.string.script_restore_version)) }
+            }
+            if (onRunScript != null && entry.enabled && entry.shadowedBy == null) {
+                ThetaTextButton(onClick = { onRunScript(entry) }) {
+                    Text(strings.get(R.string.script_workbench_run))
                 }
-                if (entry.rollbackCode != null && onRollbackScript != null && !rolling) {
-                    ThetaTextButton(onClick = { reverting = entry }) { Text(strings.get(R.string.script_restore_version)) }
+            }
+            if (!entry.isZipPackage && onEditScript != null) {
+                ThetaTextButton(onClick = { onEditScript(entry) }) {
+                    ThetaActionLabel(strings.get(R.string.script_workbench_edit), R.drawable.ic_chat_edit)
                 }
-                if (onRunScript != null && entry.enabled && entry.shadowedBy == null) {
-                    ThetaTextButton(onClick = { onRunScript(entry) }) {
-                        Text(strings.get(R.string.script_workbench_run))
-                    }
-                }
-                if (!entry.isZipPackage && onEditScript != null) {
-                    ThetaTextButton(onClick = { onEditScript(entry) }) {
-                        Text(strings.get(R.string.script_workbench_edit))
-                    }
-                }
-                ThetaTextButton(onClick = { deleting = entry }, contentColor = colors.error) {
-                    Text(strings.get(R.string.script_plugins_delete))
-                }
+            }
+            ThetaTextButton(onClick = onDelete, contentColor = colors.error) {
+                Text(strings.get(R.string.script_plugins_delete))
             }
         }
     }

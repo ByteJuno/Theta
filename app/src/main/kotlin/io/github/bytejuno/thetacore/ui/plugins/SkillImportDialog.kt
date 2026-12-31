@@ -14,16 +14,17 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.memory.MemoryUiKeys
 import io.github.bytejuno.thetacore.plugin.GitHubSkillChoice
 import io.github.bytejuno.thetacore.plugin.GitHubSkillReview
-import io.github.bytejuno.thetacore.plugin.SkillUpdateConflict
 import io.github.bytejuno.thetacore.plugin.ImportedSkillPreview
 import io.github.bytejuno.thetacore.plugin.PluginManager
 import io.github.bytejuno.thetacore.plugin.SkillSourceImporter
+import io.github.bytejuno.thetacore.plugin.SkillUpdateConflict
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsCodeBlock
 import io.github.bytejuno.thetacore.settings.SettingsHintText
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
+import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
@@ -241,13 +242,16 @@ internal fun SkillImportDialog(
 private fun SkillDocumentPreview(path: String, text: String, initiallyExpanded: Boolean = false) {
     var expanded by remember(path, text) { mutableStateOf(initiallyExpanded) }
     SettingsCardDivider()
-    ThetaSecondaryButton(
-        onClick = { expanded = !expanded },
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Text(uiStrings().get(if (expanded) R.string.skill_discovery_hide_document else R.string.skill_discovery_show_document, path))
+    val tokens = LocalThetaThemeTokens.current
+    Column(Modifier.padding(horizontal = tokens.pageInset)) {
+        PluginDisclosureRow(
+            title = uiStrings().get(if (expanded) R.string.skill_discovery_hide_document else R.string.skill_discovery_show_document, path),
+            icon = R.drawable.ic_chat_file,
+            expanded = expanded,
+            onClick = { expanded = !expanded },
+        )
+        ThetaExpandable(expanded) { SettingsCodeBlock(text) }
     }
-    if (expanded) SettingsCodeBlock(text)
 }
 
 @Composable

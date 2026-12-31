@@ -1,10 +1,8 @@
 package io.github.bytejuno.thetacore.ui.plugins
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -49,7 +47,6 @@ import io.github.bytejuno.thetacore.settings.MiuixSettingsShell
 import io.github.bytejuno.thetacore.settings.SettingsBackSurface
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsCodeBlock
-import io.github.bytejuno.thetacore.settings.SettingsReadingWidth
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
 import io.github.bytejuno.thetacore.settings.UnclippedVerticalScroll
@@ -57,7 +54,6 @@ import io.github.bytejuno.thetacore.settings.settingsContentInset
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaActionGroup
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
-import io.github.bytejuno.thetacore.ui.theme.ThetaRowArrow
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
@@ -138,7 +134,7 @@ internal fun PluginDetailScreen(
                             plugin.manifest.apiLevel,
                         ),
                         icon = PluginIconSpec.code(plugin, preview = marketIcons[plugin.manifest.id]),
-                        trailing = {
+                        metadata = {
                             SettingsStatusBadge(
                                 label = strings.get(plugin.status),
                                 positive = plugin.enabled && !plugin.pendingDelete,
@@ -223,10 +219,10 @@ internal fun PluginDetailScreen(
                             label = { Text(strings.get(R.string.assistant_routing_hint_label)) },
                             placeholder = { Text(strings.get(R.string.assistant_routing_hint_plugin_placeholder)) },
                         )
-                        Row(
+                        FlowRow(
                             Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            itemVerticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(
                                 strings.get(
@@ -237,7 +233,7 @@ internal fun PluginDetailScreen(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ThetaActionGroup {
                                 if (hintDraft.isNotEmpty() || savedHint.isNotEmpty()) {
                                     ThetaTextButton(
                                         enabled = !hintBusy && !plugin.pendingDelete,
@@ -294,25 +290,7 @@ internal fun PluginDetailScreen(
                     PluginCard {
                         plugin.pages.forEachIndexed { idx, page ->
                             if (idx > 0) SettingsCardDivider(insetStart = 0.dp)
-                            Row(
-                                Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                    .clickable { onOpenPage(page) }
-                                    .padding(vertical = tokens.smallGap),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(page.title, style = MaterialTheme.typography.titleSmall)
-                                    page.summary?.takeIf { it.isNotBlank() }?.let { summary ->
-                                        Text(
-                                            summary,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                                ThetaRowArrow()
-                            }
+                            PluginLinkRow(page.title, R.drawable.ic_drawer_settings, page.summary) { onOpenPage(page) }
                         }
                     }
                 }

@@ -271,6 +271,29 @@ class PluginsScreenTest {
         assertEquals(1, dataRemovals); assertEquals(0, dataToggles)
     }
 
+    @Test fun miuixImportMenuRetiresActionsDuringDismissal() = importMenuRetiresActions(UiStyle.HYPER)
+    @Test fun materialImportMenuRetiresActionsDuringDismissal() = importMenuRetiresActions(UiStyle.MATERIAL3)
+
+    private fun importMenuRetiresActions(style: UiStyle) = withScreen(style = style) {
+        click(R.string.plugin_import_menu)
+        rule.onNodeWithText(text(R.string.import_code)).assertHasClickAction()
+        val toggle = rule.onNodeWithText(text(R.string.plugin_import_menu))
+        rule.mainClock.autoAdvance = false
+        try {
+            toggle.performClick()
+            rule.mainClock.advanceTimeByFrame()
+            rule.mainClock.advanceTimeByFrame()
+            // The menu can still be drawn during the exit, but its actions are retired.
+            rule.onNodeWithText(text(R.string.import_code)).assertDoesNotExist()
+            assertEquals(0, codeImports)
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+        click(R.string.plugin_import_menu)
+        rule.onNodeWithText(text(R.string.import_code)).assertHasClickAction()
+        assertEquals(1, nodes(true).count { it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null })
+    }
+
     @Test fun miuixShellKeepsImportsTabsAndEmptyStates() = shellInteractions(UiStyle.HYPER)
     @Test fun md3ShellKeepsImportsTabsAndEmptyStates() = shellInteractions(UiStyle.MATERIAL3)
 

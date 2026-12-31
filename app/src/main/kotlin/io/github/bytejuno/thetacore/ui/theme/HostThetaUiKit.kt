@@ -6,23 +6,22 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text as MaterialText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -42,27 +41,26 @@ import io.github.bytejuno.thetacore.sdk.ui.ThetaUiKit
 import io.github.bytejuno.thetacore.sdk.ui.ThetaUiStyle
 import io.github.bytejuno.thetacore.sdk.ui.ThetaUiTokens
 import io.github.bytejuno.thetacore.sdk.ui.thetaUiTokens
+import io.github.bytejuno.thetacore.settings.LocalHostBackSurfaceRegistry
+import io.github.bytejuno.thetacore.settings.LocalSettingsOverscrollCallback
+import io.github.bytejuno.thetacore.settings.LocalSettingsTopBarPadding
 import io.github.bytejuno.thetacore.settings.Md3Link
 import io.github.bytejuno.thetacore.settings.Md3SettingsCard
 import io.github.bytejuno.thetacore.settings.Md3SettingsShell
 import io.github.bytejuno.thetacore.settings.MiuixLink
 import io.github.bytejuno.thetacore.settings.MiuixSettingsCard
-import io.github.bytejuno.thetacore.settings.LocalHostBackSurfaceRegistry
-import io.github.bytejuno.thetacore.settings.LocalSettingsOverscrollCallback
-import io.github.bytejuno.thetacore.settings.LocalSettingsTopBarPadding
 import io.github.bytejuno.thetacore.settings.MiuixSettingsShell
 import io.github.bytejuno.thetacore.settings.SettingsBackSurface
-import io.github.bytejuno.thetacore.settings.UnclippedVerticalScroll
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
+import io.github.bytejuno.thetacore.settings.SettingsGroupSpacing
 import io.github.bytejuno.thetacore.settings.SettingsHintText
 import io.github.bytejuno.thetacore.settings.SettingsItemGroup
 import io.github.bytejuno.thetacore.settings.SettingsRadioRow
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
 import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
-import io.github.bytejuno.thetacore.settings.SettingsGroupSpacing
+import io.github.bytejuno.thetacore.settings.UnclippedVerticalScroll
 import io.github.bytejuno.thetacore.settings.settingsPagePadding
-import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
@@ -269,68 +267,21 @@ internal object HostThetaUiKit : ThetaUiKit {
         icon: (@Composable () -> Unit)?,
     ) {
         val colors = MaterialTheme.colorScheme
-        val hyper = LocalThetaThemeTokens.current.hyper
-        if (hyper) {
-            Column(
-                modifier.fillMaxWidth().wrapContentWidth().widthIn(max = 440.dp).padding(horizontal = 24.dp, vertical = 36.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (icon != null) {
-                    WithSafeSquircle {
-                        Box(
-                            Modifier.size(48.dp).squircleSurface(color = colors.surfaceContainerHigh, cornerRadius = thetaCorner(Corner.TILE)),
-                            contentAlignment = Alignment.Center,
-                        ) { icon() }
-                    }
-                    Spacer(Modifier.height(4.dp))
-                }
-                MaterialText(
-                    title,
-                    style = MaterialTheme.typography.titleMedium.copy(lineHeightStyle = EditorialLineHeightStyle),
-                    fontWeight = FontWeight.Medium,
-                    textAlign = TextAlign.Center,
-                )
-                MaterialText(
-                    message,
-                    style = MaterialTheme.typography.bodyMedium.copy(lineHeightStyle = EditorialLineHeightStyle),
-                    color = colors.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-                if (actionLabel != null && onAction != null) {
-                    Spacer(Modifier.height(8.dp))
-                    ThetaTonalButton(onClick = onAction, enabled = actionEnabled) {
-                        MaterialText(actionLabel)
-                    }
+        Column(
+            modifier.fillMaxWidth().wrapContentWidth().widthIn(max = 440.dp).padding(horizontal = 24.dp, vertical = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (icon != null) {
+                Box(Modifier.sizeIn(minWidth = 24.dp, minHeight = 24.dp), contentAlignment = Alignment.Center) {
+                    CompositionLocalProvider(LocalContentColor provides colors.primary) { icon() }
                 }
             }
-            return
-        }
-        Card(modifier = modifier) {
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp),
-                horizontalAlignment = Alignment.Start,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (icon != null) {
-                    Surface(
-                        shape = CircleShape,
-                        color = colors.primaryContainer,
-                        modifier = Modifier.size(48.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) { icon() }
-                    }
-                }
-                MaterialText(title, style = MaterialTheme.typography.titleMedium)
-                MaterialText(
-                    message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
-                )
-                if (actionLabel != null && onAction != null) {
-                    ThetaTonalButton(onClick = onAction, enabled = actionEnabled) {
-                        MaterialText(actionLabel)
-                    }
+            MaterialText(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            MaterialText(message, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+            if (actionLabel != null && onAction != null) {
+                ThetaTonalButton(onClick = onAction, enabled = actionEnabled) {
+                    MaterialText(actionLabel, textAlign = TextAlign.Center)
                 }
             }
         }
