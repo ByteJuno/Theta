@@ -56,6 +56,12 @@ class SessionComposerStore(private val database: AgentDatabase) {
         }
     }
 
+    /** Does not touch SQLite. A pending picker can keep the ID alive without a cached editor. */
+    fun isTransientComposer(session: String): Boolean = synchronized(database) {
+        // A final UI detach can run just after the store closes. Only inspect the in-memory map.
+        session in database.emptyComposers
+    }
+
     fun read(session: String): ComposerSnapshot = database.access {
         // Older checkpoints could merge several pages beyond the send limit.
         val overflow = """SELECT id FROM composer_parts WHERE session_id=? AND kind='image'

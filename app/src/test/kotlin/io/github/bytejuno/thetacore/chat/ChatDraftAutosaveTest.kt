@@ -24,6 +24,73 @@ class ChatDraftAutosaveTest {
     @get:Rule val rule = createEmptyComposeRule()
     @get:Rule val temp = TemporaryFolder()
 
+    @Test fun repeatedBlankPagesReleaseTheirEditorsWithoutWritingChats() {
+        AndroidAgentStore.open(temp.newFolder(), BundledSQLiteDriver()).use { store ->
+            val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+            try {
+                val drafts = ChatComposerDrafts { store.composerDrafts }
+                val current = mutableStateOf(store.sessionMetadata.newComposer(quick = false))
+                val activity = controller.get()
+                activity.setContentView(ComposeView(activity).apply {
+                    setContent {
+                        val id = current.value
+                        AutoSaveChatDraft(drafts, id, drafts[id])
+                    }
+                })
+                rule.waitForIdle()
+                repeat(12) {
+                    rule.runOnIdle { current.value = store.sessionMetadata.newComposer(quick = it % 2 == 0) }
+                    rule.waitForIdle()
+                }
+                rule.runOnIdle {
+                    assertEquals(setOf(current.value), drafts.cachedSessionIds())
+                    assertEquals(emptyList<String>(), store.sessionIds())
+                }
+            } finally {
+                controller.pause().stop().destroy()
+            }
+        }
+    }
+
+    @Test fun lastWindowReleasesOnlyIdleEditorsAndLatePickerResultsKeepTheirTarget() {
+        AndroidAgentStore.open(temp.newFolder(), BundledSQLiteDriver()).use { store ->
+            val drafts = ChatComposerDrafts { store.composerDrafts }
+            val id = store.sessionMetadata.newComposer(quick = true)
+            val draft = drafts[id]
+            val main = drafts.retain(id, draft)
+            val assistant = drafts.retain(id, draft)
+            main.close()
+            main.close()
+            assertEquals(draft, drafts[id])
+            val picker = drafts.retain(id, draft)
+            assistant.close()
+            assertEquals(true, drafts.isLiveDraft(id, draft))
+            draft.images = listOf(PendingUserImage(mimeType = "image/png", bytes = byteArrayOf(1, 2)))
+            picker.close()
+            assertEquals(draft, drafts[id])
+            val other = store.sessionMetadata.newComposer(quick = false)
+            val empty = drafts[other]
+            drafts.retain(other, empty).close()
+            assertEquals(false, drafts.hasCachedDraft(other))
+            assertEquals(true, store.composerDrafts.isTransientComposer(other))
+            val restored = kotlinx.coroutines.runBlocking { drafts.pickerTarget(other) {} }
+            assertEquals(restored, drafts[other])
+            assertEquals("", drafts[other].input)
+            assertEquals(1, drafts[id].images.size)
+            assertEquals(emptyList<String>(), store.sessionIds())
+        }
+    }
+
+    @Test fun delayedWindowDetachAfterStoreShutdownDoesNotReadTheClosedDatabase() {
+        val store = AndroidAgentStore.open(temp.newFolder(), BundledSQLiteDriver())
+        val drafts = ChatComposerDrafts { store.composerDrafts }
+        val id = store.sessionMetadata.newComposer(quick = true)
+        val window = drafts.retain(id, drafts[id])
+        store.close()
+        window.close()
+        assertEquals(false, drafts.hasCachedDraft(id))
+    }
+
     @Test fun typingPausesAndImmediateSessionChangesPersistWithoutStoppingTheActivity() {
         AndroidAgentStore.open(temp.newFolder(), BundledSQLiteDriver()).use { store ->
             val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()

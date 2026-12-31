@@ -99,25 +99,27 @@ internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resum
             }
             val selected = uris.take(remaining)
             if (uris.size > remaining) target.error = R.string.chat_image_limit
-            val loaded = withContext(Dispatchers.IO) {
-                val added = mutableListOf<PendingUserImage>()
-                var invalid = false
-                for (uri in selected) {
-                    try {
-                        val bytes = context.contentResolver.openInputStream(uri)?.use { readBoundedImageStream(it) }
-                            ?: throw IllegalArgumentException()
-                        val valid = validateAndDecodeAndroidUserImage(bytes)
-                        added += PendingUserImage(mimeType = valid.mimeType, bytes = valid.bytes)
-                    } catch (_: Exception) {
-                        invalid = true
+            drafts.retain(id, target).use {
+                val loaded = withContext(Dispatchers.IO) {
+                    val added = mutableListOf<PendingUserImage>()
+                    var invalid = false
+                    for (uri in selected) {
+                        try {
+                            val bytes = context.contentResolver.openInputStream(uri)?.use { readBoundedImageStream(it) }
+                                ?: throw IllegalArgumentException()
+                            val valid = validateAndDecodeAndroidUserImage(bytes)
+                            added += PendingUserImage(mimeType = valid.mimeType, bytes = valid.bytes)
+                        } catch (_: Exception) {
+                            invalid = true
+                        }
                     }
+                    added to invalid
                 }
-                added to invalid
+                if (loaded.first.isNotEmpty() && drafts.isLiveDraft(id, target)) {
+                    target.images = (target.images + loaded.first).take(MAX_USER_IMAGES_PER_MESSAGE)
+                }
+                if (loaded.second && drafts.isLiveDraft(id, target)) target.error = R.string.chat_image_invalid
             }
-            if (loaded.first.isNotEmpty() && drafts.isLiveDraft(id, target)) {
-                target.images = (target.images + loaded.first).take(MAX_USER_IMAGES_PER_MESSAGE)
-            }
-            if (loaded.second && drafts.isLiveDraft(id, target)) target.error = R.string.chat_image_invalid
         }
     }
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
@@ -130,14 +132,16 @@ internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resum
                 target.error = R.string.chat_image_limit
                 return@launch
             }
-            val captured = withContext(Dispatchers.IO) {
-                runCatching { encodeCameraBitmapToPng(bitmap) }.getOrNull()
-            }
-            if (captured != null && drafts.isLiveDraft(id, target)) {
-                target.images = (target.images + PendingUserImage(mimeType = captured.mimeType, bytes = captured.bytes))
-                    .take(MAX_USER_IMAGES_PER_MESSAGE)
-            } else if (captured == null && drafts.isLiveDraft(id, target)) {
-                target.error = R.string.chat_image_invalid
+            drafts.retain(id, target).use {
+                val captured = withContext(Dispatchers.IO) {
+                    runCatching { encodeCameraBitmapToPng(bitmap) }.getOrNull()
+                }
+                if (captured != null && drafts.isLiveDraft(id, target)) {
+                    target.images = (target.images + PendingUserImage(mimeType = captured.mimeType, bytes = captured.bytes))
+                        .take(MAX_USER_IMAGES_PER_MESSAGE)
+                } else if (captured == null && drafts.isLiveDraft(id, target)) {
+                    target.error = R.string.chat_image_invalid
+                }
             }
         }
     }

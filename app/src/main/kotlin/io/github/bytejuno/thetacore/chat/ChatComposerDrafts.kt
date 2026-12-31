@@ -64,6 +64,7 @@ internal fun ChatComposerDraft.snapshot() = ComposerSnapshot(textVersion, input,
 
 internal class ChatComposerDrafts(private val store: () -> SessionComposerStore?) {
     private val sessions = mutableMapOf<String?, ChatComposerDraft>()
+    private val users = mutableMapOf<ChatComposerDraft, Int>()
     private data class SavedParts(val version: String, val emptyText: Boolean, val imageIds: List<String>, val documentIds: List<String> = emptyList())
     private val saved = mutableMapOf<String?, SavedParts>()
 
@@ -105,6 +106,29 @@ internal class ChatComposerDrafts(private val store: () -> SessionComposerStore?
     }
 
     fun isLiveDraft(id: String?, draft: ChatComposerDraft): Boolean = sessions[id] === draft
+
+    // The main page and an assistant can display the same editor. A photo decode may
+    // also outlive the page that launched it. Drop only an unused, untouched editor.
+    fun retain(id: String?, draft: ChatComposerDraft): java.io.Closeable {
+        users[draft] = (users[draft] ?: 0) + 1
+        var closed = false
+        return java.io.Closeable {
+            if (closed) return@Closeable
+            closed = true
+            val remaining = users.getValue(draft) - 1
+            if (remaining > 0) {
+                users[draft] = remaining
+            } else {
+                users.remove(draft)
+                if (id != null && isLiveDraft(id, draft) && !draft.importing && draft.error == null &&
+                    draft.input.isEmpty() && draft.images.isEmpty() && draft.documents.isEmpty() &&
+                    id !in pending && saved[id] == draft.identity() && store()?.isTransientComposer(id) == true) {
+                    sessions.remove(id)
+                    saved.remove(id)
+                }
+            }
+        }
+    }
 
     fun sharedImportSession(requestId: String): String? = requireNotNull(store()).sharedImportSession(requestId)
 
@@ -392,11 +416,16 @@ internal class ChatComposerDrafts(private val store: () -> SessionComposerStore?
 internal fun AutoSaveChatDraft(drafts: ChatComposerDrafts, id: String?, draft: ChatComposerDraft) {
     if (id == null) return
     DisposableEffect(drafts, id, draft) {
+        val window = drafts.retain(id, draft)
         onDispose {
             try {
                 drafts.checkpointSession(id, draft)
             } catch (_: Exception) {
                 if (drafts.isLiveDraft(id, draft)) draft.error = R.string.chat_draft_save_failed
+            } finally {
+                // A replacement composition may already have read this object but not
+                // yet attached its effect. Finish the current UI transaction first.
+                android.os.Handler(android.os.Looper.getMainLooper()).post { window.close() }
             }
         }
     }
