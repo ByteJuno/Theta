@@ -44,11 +44,12 @@ internal fun recoveredReads(calls: List<ContentPart.ToolCall>, state: ChatState)
 }
 
 /** Keep at least the last three rows and stop before anything needing inspection. */
-internal fun earlierWorkRows(rows: List<WorkRow>, parts: List<ContentPart>, state: ChatState): Int {
+internal fun earlierWorkRows(rows: List<WorkRow>, parts: List<ContentPart>, state: ChatState,
+    reading: Set<String> = emptySet()): Int {
     val count = rows.dropLast(3).takeWhile { row ->
         when (val part = parts[row.first]) {
             is ContentPart.Reasoning, is ContentPart.Text -> true
-            is ContentPart.ToolCall -> completedOperation(part, state) != null
+            is ContentPart.ToolCall -> part.binding.callId !in reading && completedOperation(part, state) != null
             else -> false
         }
     }.size
@@ -72,11 +73,12 @@ private fun completedOperation(part: ContentPart, state: ChatState): CompletedOp
 }
 
 /** Only merge adjacent, successful calls. A note, thought or actionable step always breaks a run. */
-internal fun workRows(parts: List<ContentPart>, state: ChatState): List<WorkRow> = buildList<WorkRow> {
+internal fun workRows(parts: List<ContentPart>, state: ChatState, reading: Set<String> = emptySet()): List<WorkRow> = buildList<WorkRow> {
     var previous: CompletedOperation? = null
     var streak = 0
     parts.forEachIndexed { index, part ->
-        val operation = completedOperation(part, state)
+        val operation = if (part is ContentPart.ToolCall && part.binding.callId in reading) null
+            else completedOperation(part, state)
         streak = if (operation != null && operation == previous) streak + 1 else 1
         when {
             streak < 3 -> add(WorkRow(index))
