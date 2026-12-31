@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.view.View
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.viewModels
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
@@ -40,8 +41,9 @@ class QuickAskActivity : ComponentActivity() {
     private var entrySession by mutableStateOf<String?>(null)
     private var temporaryTarget = false
     private var shareRequestId = restoredShareRequestId(null)
-    private var pendingWakeup by mutableStateOf<WakeupRequest?>(null)
-    private var shortcutConsumed = false
+    private val entryWakeup by viewModels<PendingWakeup>()
+    private var delivery: ShareDelivery? = null
+    private var captureRequested = false
     private var shortcutCaptureConsumed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,7 +63,7 @@ class QuickAskActivity : ComponentActivity() {
         importJob?.cancel()
         captureJob?.cancel()
         assistantId = null
-        pendingWakeup = null
+        entryWakeup.replace(null)
         capturing = false
         receiving = false
         window.decorView.visibility = View.VISIBLE
@@ -95,7 +97,7 @@ class QuickAskActivity : ComponentActivity() {
                 finish()
                 return
             }
-            pendingWakeup = wakeup
+            entryWakeup.replace(wakeup)
         }
         consumed = savedInstanceState?.getBoolean(QuickEntryContract.SAVED_SHARE_CONSUMED) == true
         shareRequestId = restoredShareRequestId(savedInstanceState)
@@ -104,13 +106,19 @@ class QuickAskActivity : ComponentActivity() {
         temporaryTarget = entrySession == null || savedInstanceState?.getBoolean(QuickEntryContract.SAVED_ENTRY_TEMPORARY) == true
         expandedPendingShare = savedInstanceState?.getBoolean(QuickEntryContract.SAVED_SHARE_EXPANDED_PENDING) == true
         retryShare = expandedPendingShare && savedInstanceState?.getBoolean(QuickEntryContract.SAVED_SHARE_RETRY) == true
-        shortcutConsumed = savedInstanceState?.getBoolean(QuickEntryContract.SAVED_SHORTCUT_CONSUMED) == true
-        shortcutCaptureConsumed = savedInstanceState?.getBoolean(QuickEntryContract.SAVED_CAPTURE_CONSUMED) == true
-        if (QuickEntryContract.isPrivateShortcut(intent) && !shortcutConsumed) {
-            pendingWakeup = QuickEntryContract.extractWakeupRequest(intent, 1)?.copy(autoSend = false, autoStartVoice = false)
+        // Only an explicit new request can authorize capturing the app behind this window.
+        shortcutCaptureConsumed = false
+        captureRequested = savedInstanceState == null && QuickEntryContract.wantsScreenshot(intent)
+        if (savedInstanceState != null) {
+            entryWakeup.restore(savedInstanceState, intent.takeIf {
+                it.action == Intent.ACTION_ASSIST || QuickEntryContract.isPrivateShortcut(it)
+            })
+        } else if (QuickEntryContract.isPrivateShortcut(intent)) {
+            entryWakeup.replace(QuickEntryContract.extractWakeupRequest(intent, 1)?.copy(autoSend = false, autoStartVoice = false))
         }
         // Explicit Android shares retain their existing receipt-bound destination across recreation.
-        val share = intent.action in setOf(Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE, Intent.ACTION_PROCESS_TEXT)
+        delivery = entryWakeup.bindShare(savedInstanceState, intent, packageName) { runCatching { referrer?.host }.getOrNull() }
+        val share = delivery != null
         val restored = savedInstanceState?.getString(QuickEntryContract.SAVED_ASSISTANT_SESSION)
         if (!share) assistantJob = lifecycleScope.launch {
             try {
@@ -137,6 +145,7 @@ class QuickAskActivity : ComponentActivity() {
         }
         ThetaTheme(manager = host.plugins) {
             val id = assistantId
+            val pendingWakeup = entryWakeup.request
             if (!share && id == null) return@ThetaTheme
             val selected by host.chat.state.collectAsState()
             // Never show a different chat's composer underneath a failed or pending share.
@@ -159,7 +168,7 @@ class QuickAskActivity : ComponentActivity() {
             Box(Modifier.fillMaxSize()) {
                 LaunchedEffect(current.sessionId, current.loading, resumed, pendingWakeup) {
                     if (resumed && !current.loading && current.sessionId != null && pendingWakeup == null &&
-                        !shortcutCaptureConsumed && QuickEntryContract.wantsScreenshot(intent)) {
+                        captureRequested && !shortcutCaptureConsumed) {
                         shortcutCaptureConsumed = true
                         capture()
                         if (!capturing) message = R.string.quick_capture_failed
@@ -171,11 +180,11 @@ class QuickAskActivity : ComponentActivity() {
                     resumed,
                     QuickEntryControls(::expand, ::finish, ::capture, capturing,
                         message, if (retryShare && !receiving) ::receiveShare else null, receiving,
-                        requestKeyboard = !QuickEntryContract.wantsScreenshot(intent) && pendingWakeup == null,
+                        requestKeyboard = !captureRequested && pendingWakeup == null,
                         assistantId = id),
                     ::expand,
                     wakeupRequest = pendingWakeup,
-                    onWakeupConsumed = { shortcutConsumed = true; pendingWakeup = null },
+                    onWakeupConsumed = { entryWakeup.consume(pendingWakeup) },
                 )
                 io.github.bytejuno.thetacore.overlay.ForegroundControlHint(host.floatingProgress)
             }
@@ -193,8 +202,7 @@ class QuickAskActivity : ComponentActivity() {
     override fun onPause() { resumed = false; super.onPause() }
     override fun onStop() { captureJob?.cancel(); super.onStop() }
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putBoolean(QuickEntryContract.SAVED_SHORTCUT_CONSUMED, shortcutConsumed)
-        outState.putBoolean(QuickEntryContract.SAVED_CAPTURE_CONSUMED, shortcutCaptureConsumed)
+        entryWakeup.save(outState)
         outState.putBoolean(QuickEntryContract.SAVED_SHARE_CONSUMED, consumed)
         outState.putString(QuickEntryContract.SAVED_SHARE_REQUEST_ID, shareRequestId)
         outState.putInt(QuickEntryContract.SAVED_ENTRY_MESSAGE, message ?: 0)
@@ -208,13 +216,7 @@ class QuickAskActivity : ComponentActivity() {
 
     private fun receiveShare() {
         if (receiving) return
-        val parsed = parseSharedContent(intent, packageName)
-        if (parsed !is SharedContentResult.Content) {
-            consumed = true
-            if (parsed == SharedContentResult.Invalid || intent.action in setOf(Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE))
-                message = R.string.quick_share_invalid
-            return
-        }
+        val incoming = delivery ?: return
         receiving = true
         expandedPendingShare = false
         retryShare = false
@@ -222,7 +224,16 @@ class QuickAskActivity : ComponentActivity() {
         val requestId = shareRequestId
         importJob = lifecycleScope.launch {
             try {
-                val id = host.chat.shortcutSession(requestId, entrySession, temporaryTarget)
+                val id = if (incoming.content != null) {
+                    host.chat.shortcutSession(requestId, entrySession, temporaryTarget)
+                } else {
+                    // A finished import can be reopened without its original Intent or URI grants.
+                    host.chat.receivedShareSession(requestId) ?: run {
+                        entrySession = null
+                        message = R.string.quick_share_invalid
+                        return@launch
+                    }
+                }
                 currentCoroutineContext().ensureActive()
                 val drafts = host.chat.composerDrafts
                 val delivered = drafts.sharedImportSession(requestId)
@@ -231,9 +242,9 @@ class QuickAskActivity : ComponentActivity() {
                 focusShareSession(id)
                 // A prior Activity's cancellation cleanup may still own the parser lease.
                 if (delivered == null) {
-                    importSharedContentOnce(parsed.value, drafts, id, requestId) { DocumentImport.loadShared(this@QuickAskActivity, it) }
+                    importSharedContentOnce(requireNotNull(incoming.content), drafts, id, requestId) { DocumentImport.loadShared(this@QuickAskActivity, it) }
                     currentCoroutineContext().ensureActive()
-                    val sharePayload = buildSharedContentEventPayload(intent, parsed.value, runCatching { referrer?.host }.getOrNull())
+                    val sharePayload = requireNotNull(incoming.event)
                     host.automation.onSharedContent(sharePayload.sourcePackage, sharePayload.mimeType, sharePayload.title, sharePayload.text)
                 }
                 // A different surface may have switched during parser IO. Locate the durable
