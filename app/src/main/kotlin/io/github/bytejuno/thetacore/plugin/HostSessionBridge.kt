@@ -113,7 +113,7 @@ internal class HostSessionBridge(
     internal suspend fun delegationKeys(parentRun: String): Set<String> {
         val parent = requireNotNull(serviceProvider().catalog.frozen(parentRun)) { "Parent run unavailable" }
         require(parent.values.any { it.builtinToolKey == BUILTIN_SUBAGENT_KEY }) { "Delegation unavailable in parent run" }
-        return parent.values.mapTo(linkedSetOf()) { it.toolKey } - BUILTIN_SUBAGENT_KEY
+        return parent.values.mapTo(linkedSetOf()) { it.toolKey } - BUILTIN_SUBAGENT_KEY - INSTALLED_SKILLS
     }
 
     internal suspend fun completedParentTurns(parentId: String): List<Message> = withContext(Dispatchers.IO) {
@@ -205,7 +205,7 @@ internal class HostSessionBridge(
                 }
                 val keys = spec.allowedToolKeys ?: service.catalog.registeredDefinitions().mapTo(linkedSetOf()) { it.toolKey }
                 val definitions = service.catalog.freezeSubset(runId,
-                    keys - io.github.bytejuno.thetacore.memory.interactiveMemoryKeys).values.toList()
+                    keys - INSTALLED_SKILLS - io.github.bytejuno.thetacore.memory.interactiveMemoryKeys).values.toList()
                 if (readonly) check(definitions.all {
                     it.source == io.github.bytejuno.thetacore.agent.ledger.Source.FIRST_PARTY &&
                         it.builtinToolKey == it.toolKey && isReadOnlyChildKey(it.toolKey)

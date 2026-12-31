@@ -3,8 +3,21 @@
     <string name="skill_discovery_inspect">Inspect GitHub skills</string>
     <string name="skill_discovery_select">Choose a skill to preview · %1$s</string>
     <string name="skill_discovery_notice">Review the documents from this commit before installing. Only SKILL.md and supported Markdown or text files are included. Scripts and other assets are excluded.</string>
-    <string name="skill_discovery_conflict">This skill package already exists. Manage it in Plugins.</string>
+    <string name="skill_update_review">Review update</string>
+    <string name="skill_update_confirm">Replace skill</string>
+    <string name="skill_update_title">Replace %1$s?</string>
+    <string name="skill_update_warning">Only the documents listed in the new version will remain. The author is unverified. This change takes effect in the next chat turn.</string>
+    <string name="skill_update_versions">Installed v%1$d · %2$s\nSelected v%3$d · %4$s</string>
+    <string name="skill_update_identical">The installed documents match this commit. No update needed.</string>
+    <string name="skill_update_added">Added · %1$s</string>
+    <string name="skill_update_removed">Removed · %1$s</string>
+    <string name="skill_update_changed">Changed · %1$s</string>
+    <string name="skill_update_before">Installed · %1$s</string>
+    <string name="skill_update_after">Selected · %1$s</string>
+    <string name="skill_update_unverified">Author unverified · SHA-256\n%1$s</string>
+    <string name="skill_update_conflict">This installation changed or its source could not be verified. Check it in Plugins before trying again.</string>
     <string name="skill_discovery_show_document">Show %1$s</string>
     <string name="skill_discovery_hide_document">Hide %1$s</string>
     <string name="skill_discovery_main_document">SKILL.md</string>
+    <string name="skill_discovery_installed">Find enabled skills</string>
 </resources>

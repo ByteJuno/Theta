@@ -25,6 +25,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
     wakeupRequest: io.github.bytejuno.thetacore.entry.WakeupRequest? = null,
     onWakeupConsumed: () -> Unit = {},
     onPluginsData: (() -> Unit)? = null,
+    onDiscoverMagpie: (() -> Unit)? = null,
     onOpenPluginPage: ((io.github.bytejuno.thetacore.sdk.SettingsPage) -> Unit)? = null,
     gallery: () -> Unit, camera: () -> Unit, files: () -> Unit) {
     val owner = host.chat
@@ -463,6 +464,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
                     val settingsContent: @Composable () -> Unit = {
                         SettingsScreen(host, page, settings::open, ::backSettings, !locked(), onPluginsData ?: onPlugins,
                             onPluginsAll = onPlugins,
+                            onDiscoverMagpie = onDiscoverMagpie,
                             onOpenPluginPage = onOpenPluginPage,
                             projectDirectory = settings.navigation.projectDirectory, search = settingsSearch,
                             directTerminal = settings.navigation.stack.firstOrNull() == SettingsDestination.TERMINAL,

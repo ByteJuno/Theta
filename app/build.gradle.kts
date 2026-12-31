@@ -108,7 +108,7 @@ tasks.withType<Test>().configureEach {
     systemProperty("theta.officialThemes.repeat", themeRepeat.get().asFile.absolutePath)
 }
 
-// Both lintDebug (PR CI) and preBuild enforce host-owned bilingual text.
+// Both lintDebug (PR CI) and preBuild enforce host-owned text in all three built-in languages.
 val uiResourceParser by configurations.creating
  dependencies { uiResourceParser("org.jetbrains.kotlin:kotlin-compiler-embeddable:2.2.21") }
 val verifyUiResources = tasks.register<io.github.bytejuno.thetacore.gradle.VerifyUiResources>("verifyUiResources") {

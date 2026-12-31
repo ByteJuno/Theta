@@ -78,7 +78,7 @@
     <!-- P2: MCP 连接 -->
     <string name="mcp_create_title">新增連線</string>
     <string name="mcp_auth_section">認證方式</string>
-    <string name="mcp_auth_bearer">Bearer 令牌（Authorization 請求標頭）</string>
+    <string name="mcp_auth_bearer">Bearer 權杖（Authorization 請求標頭）</string>
     <string name="mcp_auth_api_key">API 金鑰（X-API-Key 請求標頭）</string>
     <string name="mcp_empty_hint_no_presets">新增一個 MCP 伺服器連線即可接入其工具。</string>
 

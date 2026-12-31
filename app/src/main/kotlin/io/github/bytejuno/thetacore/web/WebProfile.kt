@@ -3,11 +3,21 @@ package io.github.bytejuno.thetacore.web
 import kotlinx.serialization.json.*
 import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okio.Buffer
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
 
 internal enum class WebService { DEEPSEEK, CUSTOM }
+internal enum class ReaderFormat(vararg val types: String) {
+    JSON("application/json"),
+    TEXT("text/markdown", "text/plain"),
+    HTML("text/html", "application/xhtml+xml");
+
+    val accept = types.joinToString()
+}
 internal const val DEEPSEEK_WEB = "https://api.deepseek.com"
 internal const val SEARCH_BODY = """{"query":{{query_json}},"count":{{count}}}"""
 internal const val FETCH_BODY = """{"url":{{url_json}}}"""
@@ -28,6 +38,7 @@ internal data class WebProfile(
     val titlePath: String = "title",
     val urlPath: String = "url",
     val textPath: String = "",
+    val readerFormat: ReaderFormat = ReaderFormat.JSON,
 ) {
     override fun toString() = "WebProfile(redacted)"
 
@@ -42,6 +53,7 @@ internal data class WebProfile(
         put("title", titlePath)
         put("url", urlPath)
         put("text", textPath)
+        if (readerFormat != ReaderFormat.JSON) put("readerFormat", readerFormat.name)
     }
 
     companion object {
@@ -49,15 +61,17 @@ internal data class WebProfile(
             fun value(name: String) = obj.getValue(name).jsonPrimitive.also { require(it.isString) }.content
             return WebProfile(WebService.valueOf(value("service")), value("endpoint"), value("key"),
                 obj.getValue("post").jsonPrimitive.boolean, value("headers"), value("body"),
-                value("results"), value("title"), value("url"), value("text"))
+                value("results"), value("title"), value("url"), value("text"),
+                if ("readerFormat" in obj) ReaderFormat.valueOf(value("readerFormat")) else ReaderFormat.JSON)
         }
     }
 
     fun validate(fetch: Boolean) {
         require(endpoint.length <= 4096 && headers.length <= 2048 && body.length <= 4096)
         require(key.length <= 4096 && key.all { it.code in 33..126 })
-        require(listOf(titlePath, urlPath, resultsPath, textPath.ifBlank { "content" }).all {
-            it.length <= 256 && (it == "$" || fieldPath.matches(it))
+        require(listOf(titlePath, urlPath, resultsPath, textPath).all { it.length <= 256 })
+        if (readerFormat == ReaderFormat.JSON) require(listOf(titlePath, urlPath, resultsPath, textPath.ifBlank { "content" }).all {
+            it == "$" || fieldPath.matches(it)
         })
         if (service == WebService.DEEPSEEK) {
             require(key.isNotBlank() && this == WebProfile(service, endpoint, key))
@@ -94,7 +108,8 @@ internal data class WebProfile(
         val term = if (deep && !fetch) input.trim().let { it.take(it.offsetByCodePoints(0, minOf(128, it.codePointCount(0, it.length)))) } else input
         val operation = if (fetch) "fetch" else "search"
         val target = if (deep) deepEndpoint(operation) else customEndpoint(term, count)
-        val builder = Request.Builder().url(target).header("Accept", "application/json")
+        require(readerFormat == ReaderFormat.JSON || (fetch && !deep))
+        val builder = Request.Builder().url(target).header("Accept", readerFormat.accept)
         val lines = if (deep || headers.isBlank() && key.isNotEmpty()) BEARER else headers
         var usedKey = false
         val seen = mutableSetOf<String>()
@@ -209,10 +224,33 @@ internal suspend fun fetchPage(http: WebHttp, url: String, profile: WebProfile?)
     val page = webUrl(url)
     http.validateRemoteTarget(page)
     val response = http.request(profile.request(page.toString(), null))
-    return readerResult(page, profile, response.bytes)
+    return readerResult(page, profile, response)
 }
 
-private fun readerResult(page: HttpUrl, profile: WebProfile, bytes: ByteArray): JsonObject {
+private fun readerResult(page: HttpUrl, profile: WebProfile, response: WebResponse): JsonObject {
+    val bytes = response.bytes
+    if (profile.readerFormat != ReaderFormat.JSON) {
+        require(profile.service == WebService.CUSTOM)
+        val media = response.type.toMediaTypeOrNull() ?: throw WebFailure(WebError.RESPONSE)
+        if ("${media.type}/${media.subtype}" !in profile.readerFormat.types) throw WebFailure(WebError.RESPONSE)
+        val document = if (profile.readerFormat == ReaderFormat.HTML) {
+            // Resolve relative links against the requested document, never the reader's API endpoint.
+            extractWebPage(WebResponse(page, response.type, bytes))
+        } else {
+            val decoded = try {
+                (media.charset() ?: Charsets.UTF_8).newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
+            } catch (_: CharacterCodingException) { throw WebFailure(WebError.RESPONSE) }
+            if (decoded.any { it.isISOControl() && it !in "\n\t\r" }) throw WebFailure(WebError.RESPONSE)
+            buildJsonObject {
+                put("url", page.toString())
+                put("title", "")
+                put("text", decoded.removePrefix("\uFEFF"))
+                put("links", JsonArray(emptyList()))
+            }
+        }
+        if (document.webText("text").isBlank()) throw WebFailure(WebError.RESPONSE)
+        return JsonObject(document + ("source" to JsonPrimitive("custom")))
+    }
     val json = Json.parseToJsonElement(bytes.decodeToString(throwOnInvalidSequence = true))
     val text = json.webText(profile.textPath.ifBlank { "content" }).trim()
     if (text.isEmpty() || (json as? JsonObject)?.get("error")?.let { it != JsonNull } == true) {
@@ -233,7 +271,8 @@ internal fun WebProfile.previewResult(sample: String, fetch: Boolean): String {
     val url = webUrl("https://example.org/")
     val bytes = sample.toByteArray()
     if (fetch) {
-        val page = readerResult(url, this, bytes)
+        val sampleType = readerFormat.types.first()
+        val page = readerResult(url, this, WebResponse(url, sampleType, bytes))
         return listOf(page.webText("title"), page.webText("text").take(512)).filter { it.isNotBlank() }.joinToString("\n")
     }
     val response = WebResponse(url, "application/json", bytes)

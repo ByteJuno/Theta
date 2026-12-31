@@ -3,4 +3,6 @@
     <string name="magpie_open">Open plugin settings for Root, Linux or a remote gateway.</string>
     <string name="magpie_manage">Open plugin management to check if Magpie is enabled and ready.</string>
     <string name="magpie_discover">Open Plugins, then search Discover for Magpie to install it.</string>
+    <string name="magpie_find">Find Magpie in your plugin catalog. Review the source and version before installing.</string>
+    <string name="market_show_all">Show all plugins</string>
 </resources>

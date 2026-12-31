@@ -10,8 +10,10 @@
     <string name="activity_exercise">Exercise duration</string>
     <string name="activity_weight">Average weight</string>
     <string name="activity_oxygen">Last recorded oxygen saturation</string>
-    <string name="activity_review">Send %1$s for the last %2$d hours to this chat and its model?</string>
-    <string name="activity_limit">\nAt most %1$d apps.</string>
+    <string name="activity_review">Send %1$s to this chat and its model?\nHours to look back · %2$d</string>
+    <string name="activity_limit">\nApp limit · %1$d</string>
+    <string name="activity_package_only">\nOnly this package · %1$s</string>
+    <string name="activity_event_limit">\nForeground event limit · %1$d\nIncludes repeat events. Switching screens within one app can produce another event.</string>
     <string name="activity_health">Health Connect · Android 14 or later</string>
     <string name="activity_health_policy">Theta reads only the selected Health Connect metric for the approved time range. It sends the summary or most recent oxygen measurement to the current conversation and its model. It does not write to Health Connect or collect records in the background. Revoke access in Android settings. Delete conversations separately. Model providers may retain previously submitted results.</string>
     <string name="activity_privacy">How health data is used</string>

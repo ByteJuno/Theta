@@ -10,5 +10,7 @@
     <string name="ref_cancel">Cancel</string>
     <string name="ref_attach">Attach excerpt</string>
     <string name="ref_folder">↑ %1$s</string>
+    <string name="ref_root">Root folder</string>
+    <string name="ref_invalid_path">Enter a relative path such as docs/guide.</string>
     <string name="ref_caption">%1$s · %2$s</string>
 </resources>

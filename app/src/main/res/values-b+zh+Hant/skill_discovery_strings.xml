@@ -3,8 +3,21 @@
     <string name="skill_discovery_inspect">檢查 GitHub 技能</string>
     <string name="skill_discovery_select">選擇技能查看預覽 · %1$s</string>
     <string name="skill_discovery_notice">安裝前請檢查這個提交中的文件。僅匯入 SKILL.md 和支援的 Markdown 或文字檔案，指令碼和其他資源不會匯入。</string>
-    <string name="skill_discovery_conflict">該技能包已存在，請前往外掛頁管理。</string>
+    <string name="skill_update_review">核對更新</string>
+    <string name="skill_update_confirm">確認取代</string>
+    <string name="skill_update_title">取代「%1$s」？</string>
+    <string name="skill_update_warning">取代後只保留新版列出的文件。作者身分未經驗證，更新從下一輪對話生效。</string>
+    <string name="skill_update_versions">已安裝 v%1$d · %2$s\n已選取 v%3$d · %4$s</string>
+    <string name="skill_update_identical">已安裝的文件與此提交一致，無需更新。</string>
+    <string name="skill_update_added">新增 · %1$s</string>
+    <string name="skill_update_removed">移除 · %1$s</string>
+    <string name="skill_update_changed">修改 · %1$s</string>
+    <string name="skill_update_before">目前版本 · %1$s</string>
+    <string name="skill_update_after">新版本 · %1$s</string>
+    <string name="skill_update_unverified">作者身分未經驗證 · SHA-256\n%1$s</string>
+    <string name="skill_update_conflict">安裝狀態已變更或無法核實來源。請先在外掛頁核對，再重新預覽。</string>
     <string name="skill_discovery_show_document">查看 %1$s</string>
     <string name="skill_discovery_hide_document">收合 %1$s</string>
     <string name="skill_discovery_main_document">SKILL.md</string>
+    <string name="skill_discovery_installed">尋找已啟用的技能</string>
 </resources>

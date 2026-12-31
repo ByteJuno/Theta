@@ -76,6 +76,7 @@ internal fun PluginsScreen(
     onResetHookQuarantine: (String) -> Unit = {},
     scrollState: ScrollState = rememberScrollState(),
     initialFilter: PluginFilter = PluginFilter.ALL,
+    initialFocus: MarketFocus? = null,
     onPickSmart: (() -> Unit)? = null,
     onRestartApp: () -> Unit = {},
     onAskAiCreateScript: (() -> Unit)? = null,
@@ -89,7 +90,8 @@ internal fun PluginsScreen(
     val publishedHooks by io.github.bytejuno.thetacore.hook.HookHost.publishedHooks.collectAsState()
     val hookStatuses by io.github.bytejuno.thetacore.hook.HookHost.hookStatuses.collectAsState()
 
-    var discovering by rememberSaveable { mutableStateOf(false) }
+    var discovering by rememberSaveable { mutableStateOf(initialFocus != null) }
+    var focus by rememberSaveable { mutableStateOf(initialFocus) }
     var filter by rememberSaveable(initialFilter) { mutableStateOf(initialFilter) }
     var environmentExpanded by rememberSaveable { mutableStateOf(false) }
     var hookExpanded by rememberSaveable { mutableStateOf(false) }
@@ -179,7 +181,7 @@ internal fun PluginsScreen(
                 if (discovering) {
                     Column(Modifier.fillMaxSize()) {
                         MarketDiscoverRoute(manager.market, inventory, notices, reenable, staging, dataRecoveryBlocked,
-                            error, onMarketStage, onCancelReading)
+                            error, onMarketStage, onCancelReading, focus, { focus = null })
                     }
                 } else {
                     // Exactly one vertical scroll owner; filters wrap instead of creating a second scroll node.
@@ -429,7 +431,10 @@ internal fun PluginsScreen(
             ThetaSegmentedTabs(
                 labels = listOf(strings.get(R.string.market_installed), strings.get(R.string.market_discover)),
                 selectedIndex = if (discovering) 1 else 0,
-                onSelect = { discovering = it == 1 },
+                onSelect = {
+                    discovering = it == 1
+                    if (!discovering) focus = null
+                },
                 enabled = !staging,
             )
         }

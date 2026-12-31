@@ -43,10 +43,17 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineStart
 
+internal enum class MarketFocus(val pluginId: String, val title: Int) {
+    MAGPIE(io.github.bytejuno.thetacore.plugin.MAGPIE_ID, R.string.magpie_title);
+
+    fun matches(entry: MarketPluginEntry) = entry.id == pluginId && entry.type == MarketPluginType.CODE
+}
+
 @Composable
 internal fun MarketDiscoverRoute(catalog: MarketCatalog, inventory: List<MarketInventoryItem>, notices: List<DisabledMarketPlugin>,
     reenable: (MarketInventoryItem) -> Unit, staging: Boolean, blocked: Boolean, error: UiText?,
-    stage: (String, Long) -> Unit, cancel: () -> Unit) {
+    stage: (String, Long) -> Unit, cancel: () -> Unit,
+    focus: MarketFocus? = null, clearFocus: () -> Unit = {}) {
     val source = catalog.source
     var editing by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
@@ -78,6 +85,7 @@ internal fun MarketDiscoverRoute(catalog: MarketCatalog, inventory: List<MarketI
         extraSourceErrorCount = catalog.extraSourceErrors.size,
         cachedIndex = catalog.cachedIndex,
         stats = catalog.stats,
+        focus = focus, clearFocus = clearFocus,
     )
     if (editing) MarketSourceDialog(
         source = source.takeIf { catalog.isCustomSource },
@@ -104,7 +112,8 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
     staging: Boolean, blocked: Boolean, error: UiText?, stage: (String, Long) -> Unit, cancel: () -> Unit,
     configure: () -> Unit, refresh: () -> Unit,
     refreshing: Boolean = false, staleFailure: Int? = null, extraSourceErrorCount: Int = 0,
-    cachedIndex: MarketIndex? = null, stats: Map<String, MarketPluginStats> = emptyMap()) {
+    cachedIndex: MarketIndex? = null, stats: Map<String, MarketPluginStats> = emptyMap(),
+    focus: MarketFocus? = null, clearFocus: () -> Unit = {}) {
     val tokens = LocalThetaThemeTokens.current
     val context = LocalContext.current
     val strings = uiStrings()
@@ -120,10 +129,11 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
             value = true
         }
     }
-    val entries = remember(displayIndex, query, filter, stats, sortOrder) {
+    val entries = remember(displayIndex, query, filter, stats, sortOrder, focus) {
         val needle = query.trim()
         val filtered = displayIndex?.entries.orEmpty().filter { item ->
-            (filter == null || item.type == filter) && item.searchableTexts(stats[item.id]).any { it.contains(needle, true) }
+            if (focus != null) focus.matches(item)
+            else (filter == null || item.type == filter) && item.searchableTexts(stats[item.id]).any { it.contains(needle, true) }
         }
         sortMarketEntries(filtered, stats, sortOrder)
     }
@@ -228,7 +238,12 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
         if (blocked) item { Text(stringResource(R.string.market_recovery)) }
         if (error != null) item { Text(strings.get(error), color = MaterialTheme.colorScheme.error) }
         if (displayIndex != null) {
-            item {
+            if (focus != null) item {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(strings.get(focus.title), Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.titleMedium)
+                    ThetaTextButton(onClick = clearFocus, enabled = !staging) { Text(strings.get(R.string.market_show_all)) }
+                }
+            } else item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ThetaSearchField(query, { query = it }, stringResource(R.string.market_search))
                     FlowRow(

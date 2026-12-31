@@ -62,12 +62,15 @@ internal fun SubagentBoard(session: String, records: Map<String, InvocationRecor
     val rows = current.values.flatten()
     val busy = rows.filter { it.active }
     val running = busy.count { it.stage == TaskStage.RUNNING }
+    val issues = rows.count { it.problem }
+    var onlyIssues by remember(session, issues > 0) { mutableStateOf(false) }
     val enabled = reports.preferences?.collectAsState()?.value?.enabled != false
     val resume: ((String) -> Boolean)? = appendDraft?.takeIf { enabled }?.let { append ->
         { text -> (reports.preferences?.value?.enabled != false && append(text)).also { if (it) close() } }
     }
     var composing by remember { mutableStateOf(false) }
     var child by remember { mutableStateOf<String?>(null) }
+    val filtering = onlyIssues && child == null
     val boardList = rememberLazyListState()
     fun back() {
         if (composing) composing = false else if (child != null) child = null else close()
@@ -83,13 +86,18 @@ internal fun SubagentBoard(session: String, records: Map<String, InvocationRecor
             }
             ThetaSheetHeader(strings.get(if (child == null) R.string.subagents_board else R.string.subagents_child_tasks),
                 ::back, back = child != null)
-            ThetaExpandable(child == null && busy.isNotEmpty(), spacing = 6.dp) {
-                Text(strings.get(R.string.subagents_activity, running, busy.size - running),
-                    style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
-                if (rows.isNotEmpty()) {
-                    ThetaLinearProgress(progress = { (rows.size - busy.size).toFloat() / rows.size },
-                        modifier = Modifier.fillMaxWidth())
+            ThetaExpandable(child == null && rows.isNotEmpty(), spacing = 6.dp) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(strings.get(R.string.subagents_activity, running, busy.size - running), Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    if (issues > 0) ThetaFilterChip(onlyIssues, {
+                        onlyIssues = !onlyIssues
+                        if (onlyIssues && older.any { it.callId == selected }) selected = null
+                        boardList.requestScrollToItem(0)
+                    }, strings.get(R.string.subagents_issues, issues))
                 }
+                ThetaLinearProgress(progress = { (rows.size - busy.size).toFloat() / rows.size.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth())
             }
             LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), state = if (child == null) boardList else rememberLazyListState(),
                 verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
@@ -113,13 +121,20 @@ internal fun SubagentBoard(session: String, records: Map<String, InvocationRecor
                 }
                 current.entries.toList().asReversed().sortedByDescending { batch -> batch.value.any { it.active } }
                     .forEach { (call, tasks) ->
-                        if (child != null && tasks.none { it.childId == child }) return@forEach
+                        val indices = tasks.indices.filter { index ->
+                            when {
+                                child != null -> tasks[index].childId == child
+                                filtering -> tasks[index].problem
+                                else -> true
+                            }
+                        }
+                        if (indices.isEmpty()) return@forEach
                         item(key = BoardItemKey.BATCH to call) {
                             Text(if (child != null) strings.get(R.string.subagents_receipt, call.take(8)) else
                                 strings.get(R.string.subagents_group, call.take(8), tasks.count { !it.active }, tasks.size),
                                 style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
-                            val previews = if (call in available) tasks.filter {
-                                it.hasResultPreview && (child == null || it.childId == child)
+                            val previews = if (call in available) indices.mapNotNull { index ->
+                                tasks[index].takeIf { it.hasResultPreview }
                             } else emptyList()
                             if (previews.isNotEmpty()) {
                                 val opened = record?.callId == call
@@ -130,8 +145,7 @@ internal fun SubagentBoard(session: String, records: Map<String, InvocationRecor
                                 if (opened && history == null) Text(strings.get(R.string.subagents_pending))
                             }
                         }
-                        items(tasks.indices.filter { child == null || tasks[it].childId == child },
-                            key = { Triple(BoardItemKey.TASK, call, it) }) { index ->
+                        items(indices, key = { Triple(BoardItemKey.TASK, call, it) }) { index ->
                             val preview = tasks[index]
                             val loaded = record?.callId == call && history != null && preview.hasResultPreview
                             val row = if (loaded) preview.withReceiptOutput(history.takeIf { it.size == tasks.size }?.get(index)) else preview
@@ -149,6 +163,8 @@ internal fun SubagentBoard(session: String, records: Map<String, InvocationRecor
                                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         }
                     }
+                // Older receipts are outside the recent-task filter.
+                if (filtering) return@LazyColumn
                 if (child == null && older.isNotEmpty()) item(key = BoardItemKey.HISTORY) {
                     ThetaDisclosureRow(strings.get(R.string.subagents_history), showHistory) {
                         showHistory = !showHistory

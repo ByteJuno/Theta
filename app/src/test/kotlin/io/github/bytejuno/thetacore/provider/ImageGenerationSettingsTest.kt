@@ -42,6 +42,70 @@ class ImageGenerationSettingsTest {
         assertEquals(ImageGenerationPreferences(), store.read())
     }
 
+    @Test fun modelRowsShowRequiredReferencesAndOnlyOfferSupportedSizes() {
+        val models = listOf("qwen-image", "qwen-image-edit", "qwen-image-edit-plus", "qwen-image-3.0-pro", "qwen-image-3.5")
+        val catalog = ProviderCatalog(
+            providers = listOf(ConfiguredProvider(
+                ProviderConnection("qwen", "Qwen", "https://dashscope.aliyuncs.com/compatible-mode/v1"),
+                models.map { EnabledModel(it, chat = false, image = true) },
+            )),
+            bindings = ModelBindings(activeImageModelRef = ModelRef("qwen", models.last())),
+        )
+        var choice = ImageGenerationPreferences()
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            controller.get().setContentView(ComposeView(controller.get()).apply {
+                setContent {
+                    ThetaTheme {
+                        ImageGenerationSettingsContent(catalog, choice, busy = false, error = false, back = {},
+                            manageProviders = {}, onSelectModel = {}, onUpdatePrefs = { choice = it })
+                    }
+                }
+            })
+            for (label in listOf("Generation only", "Edit only · 1 reference image required",
+                "Edit only · Reference images required (1–3)", "Generate or edit · up to 3 reference images",
+                "Generate or edit · up to 4 reference images")) {
+                rule.onNodeWithText(label, substring = true).performScrollTo().assertIsDisplayed()
+            }
+            rule.onNodeWithText("4K").assertDoesNotExist()
+            rule.onNodeWithText("2:3").performScrollTo().performClick()
+            assertEquals("2:3", choice.aspectRatio)
+            rule.onNodeWithText("3:2").performScrollTo().performClick()
+            assertEquals("3:2", choice.aspectRatio)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test fun automaticOnlyEditorsDoNotOfferManualDimensionsOrPreviousDefaults() {
+        val id = "Qwen/Qwen-Image-Edit-2509"
+        val catalog = ProviderCatalog(
+            providers = listOf(ConfiguredProvider(
+                ProviderConnection("sf", "SiliconFlow", "https://api.siliconflow.cn/v1"),
+                listOf(EnabledModel(id, chat = false, image = true)),
+            )),
+            bindings = ModelBindings(activeImageModelRef = ModelRef("sf", id)),
+        )
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            controller.get().setContentView(ComposeView(controller.get()).apply {
+                setContent {
+                    ThetaTheme {
+                        ImageGenerationSettingsContent(catalog, ImageGenerationPreferences("16:9", "2K"),
+                            busy = false, error = false, back = {}, manageProviders = {},
+                            onSelectModel = {}, onUpdatePrefs = {})
+                    }
+                }
+            })
+            rule.onNodeWithText("Edit only · Reference images required (1–3) · Auto (model default)", substring = true)
+                .performScrollTo().assertIsDisplayed()
+            rule.onAllNodesWithText("Auto (model default)").assertCountEquals(2)
+            for (label in listOf("1:1", "16:9", "1K", "2K", "4K")) rule.onNodeWithText(label).assertDoesNotExist()
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
     @Test fun settingsContentListsImageModelsAndUpdatesDefaults() {
         val catalog = ProviderCatalog(
             providers = listOf(

@@ -4,8 +4,8 @@
     <string name="plugin_install_source_label">來源：%1$s</string>
     <string name="plugin_install_source_local">本地檔案 / 側載</string>
     <string name="open_signer_status_unsigned_title">簽名狀態：未簽名</string>
-    <string name="open_signer_unsigned_notice">此 APK 未簽名。本地開發與側載外掛無需簽名即可直接安裝與更新。外掛與宿主同程序執行並擁有完整能力。</string>
-    <string name="open_signer_update_notice">後續更新支援更換籤名或使用未簽名包，無需清除外掛資料。外掛與宿主同程序執行並擁有完整能力。</string>
+    <string name="open_signer_unsigned_notice">這個 APK 未簽名。自行開發或側載的外掛可以直接安裝及更新，即使沒有簽名也一樣。外掛會與 Theta 在同一個程序中執行，並擁有 Theta 的完整權限。</string>
+    <string name="open_signer_update_notice">更新時可以改用其他簽名或未簽名的 APK，無須清除外掛資料。外掛會與 Theta 在同一個程序中執行，並擁有 Theta 的完整權限。</string>
     <string name="plugin_install_dialog_title">安裝 %1$s</string>
     <string name="plugin_update_dialog_title">更新 %1$s</string>
     <string name="plugin_install_version_short">版本 v%1$s</string>

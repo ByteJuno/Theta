@@ -72,6 +72,7 @@ internal fun filterHostPluginSettingsPages(
 internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestination,
     navigate: (SettingsDestination) -> Unit, back: () -> Unit, personaEnabled: Boolean, onPlugins: (() -> Unit)? = null,
     onPluginsAll: (() -> Unit)? = onPlugins,
+    onDiscoverMagpie: (() -> Unit)? = null,
     onOpenPluginPage: ((io.github.bytejuno.thetacore.sdk.SettingsPage) -> Unit)? = null,
     galleryActions: GalleryActions? = null, projectDirectory: String? = null, directTerminal: Boolean = false,
     search: MutableState<String> = rememberSaveable { mutableStateOf(String()) }, onCharacterStarted: () -> Unit = back) {
@@ -115,7 +116,7 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
             )
         }
         SettingsDestination.PROVIDERS -> ProviderScreen(host, back) {
-            MagpieGatewayLink(host, onPluginsAll, onOpenPluginPage)
+            MagpieGatewayLink(host, onPluginsAll, onOpenPluginPage, onDiscoverMagpie)
         }
         SettingsDestination.USAGE -> io.github.bytejuno.thetacore.usage.UsageSettingsScreen(host, back)
         SettingsDestination.CHAT_TITLES -> ChatTitleSettingsScreen(host, back) { navigate(SettingsDestination.PROVIDERS) }
@@ -188,7 +189,9 @@ internal fun SettingsHome(navigate: (SettingsDestination) -> Unit, back: () -> U
     val strings = uiStrings()
     val focus = LocalFocusManager.current
     var query by search
-    val sections = remember(query, strings) { filterSettings(query) { strings.get(it) } }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val labels = remember(context, strings) { lazy { settingsSearchLabels(context, strings) } }
+    val sections = remember(query, labels) { filterSettings(query) { labels.value.getValue(it) } }
     val matchingPluginPages = remember(query, pluginPages) { filterHostPluginSettingsPages(pluginPages, query) }
     val section = remember(query) { deviceSectionFor(query) }
     val results = if (section == DeviceSection.ALL || section == DeviceSection.OPTIONAL) summaries

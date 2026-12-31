@@ -8,17 +8,13 @@ import kotlinx.serialization.json.*
 
 internal const val SKILL_CATALOG = "host/skills_list_curated"
 internal const val SKILL_INSPECT = "host/skills_inspect_github"
-private val gitName = Regex("[a-zA-Z0-9_.-]{1,100}")
-private val commitId = Regex("[a-f0-9]{40}")
-private fun validPart(part: String) = part != "." && part != ".." && gitName.matches(part)
-private fun validPath(path: String) = path.isEmpty() || path.length <= 350 && path.split('/').all(::validPart)
 private fun JsonObject.string(key: String): String = (getValue(key) as JsonPrimitive).also { require(it.isString) }.content
 
 internal data class GitHubSkillQuery(val repository: String, val ref: String, val path: String, val offset: Int) {
     init {
-        require(repository.split('/').let { it.size == 2 && it.all(::validPart) })
-        require(ref.isNotEmpty() && ref.length <= 200 && validPath(ref))
-        require(validPath(path) && offset in 0..100000)
+        require(validSkillRepository(repository))
+        require(ref.isNotEmpty() && ref.length <= 200 && validSkillPath(ref))
+        require(validSkillPath(path) && offset in 0..100000)
     }
 
     companion object {
@@ -26,7 +22,7 @@ internal data class GitHubSkillQuery(val repository: String, val ref: String, va
             val offset = args["offset"]?.let { it.jsonPrimitive.also { n -> require(!n.isString) }.int } ?: 0
             if (curated) {
                 require(args.keys.all { it == "offset" || it == "ref" })
-                val ref = if ("ref" in args) args.string("ref").also { require(commitId.matches(it)) } else "HEAD"
+                val ref = if ("ref" in args) args.string("ref").also { require(skillCommitId.matches(it)) } else "HEAD"
                 return GitHubSkillQuery("openai/skills", ref, "skills/.curated", offset)
             }
             require(args.keys.all { it in setOf("repository", "ref", "path", "offset") })
@@ -35,16 +31,6 @@ internal data class GitHubSkillQuery(val repository: String, val ref: String, va
                 if ("path" in args) args.string("path") else "", offset)
         }
     }
-}
-
-internal data class GitHubSkillChoice(val repository: String, val commit: String, val path: String) {
-    init {
-        require(commitId.matches(commit))
-        GitHubSkillQuery(repository, commit, path, 0)
-    }
-
-    val label: String get() = listOf(repository, path).filter { it.isNotEmpty() }.joinToString("/")
-    val relativeUrl: String get() = listOf(repository, commit, path, "SKILL.md").filter { it.isNotEmpty() }.joinToString("/")
 }
 
 internal fun githubSkillChoices(text: String): List<GitHubSkillChoice> = runCatching {
@@ -63,8 +49,8 @@ private fun loadSkillTree(query: GitHubSkillQuery, fetch: (String) -> JsonObject
     val revision = fetch("repos/$repo/commits/" + query.ref)
     val sha = revision.string("sha")
     val treeId = revision.getValue("commit").jsonObject.getValue("tree").jsonObject.string("sha")
-    require(commitId.matches(sha) && commitId.matches(treeId))
-    if (commitId.matches(query.ref)) require(query.ref == sha)
+    require(skillCommitId.matches(sha) && skillCommitId.matches(treeId))
+    if (skillCommitId.matches(query.ref)) require(query.ref == sha)
     val tree = fetch("repos/$repo/git/trees/$treeId?recursive=1")
     require(tree.string("sha") == treeId)
     return sha to tree
@@ -94,7 +80,7 @@ internal fun selectedSkillDocuments(choice: GitHubSkillChoice, fetch: (String) -
     }.toSet()
     return entries.mapNotNull { (path, entry) ->
         if (path.equals("SKILL.md", ignoreCase = true) || !entry.isRegularSkillFile() ||
-            !validPath(path) || path.substringBeforeLast('/', "") in nestedSkillRoots ||
+            !validSkillPath(path) || path.substringBeforeLast('/', "") in nestedSkillRoots ||
             runCatching { skillLocation("skill.probe/document", path) }.isFailure) null else path
     }.sorted().also { docs ->
         if (docs.size > MAX_SELECTED_SKILL_DOCUMENTS) {
@@ -116,7 +102,7 @@ internal fun inspectSkillTree(query: GitHubSkillQuery, fetch: (String) -> JsonOb
         val file = entry.string("path")
         if (file.substringAfterLast('/') != "SKILL.md") return@mapNotNull null
         val dir = file.substringBeforeLast('/', "")
-        if (!validPath(dir) || query.path.isNotEmpty() && dir != query.path && !dir.startsWith(query.path + "/")) null else dir
+        if (!validSkillPath(dir) || query.path.isNotEmpty() && dir != query.path && !dir.startsWith(query.path + "/")) null else dir
     }.distinct().sorted().toList()
     val page = candidates.drop(query.offset).take(12)
     return buildJsonObject {

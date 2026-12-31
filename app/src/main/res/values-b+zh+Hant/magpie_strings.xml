@@ -3,4 +3,6 @@
     <string name="magpie_open">開啟外掛設定，管理 Root、Linux 或遠端閘道器。</string>
     <string name="magpie_manage">開啟外掛管理，檢查 Magpie 是否已啟用並正常載入。</string>
     <string name="magpie_discover">開啟外掛頁，在「發現」中搜尋並安裝 Magpie。</string>
+    <string name="magpie_find">在目前的外掛來源中尋找 Magpie。安裝前可核對來源和版本。</string>
+    <string name="market_show_all">查看全部外掛</string>
 </resources>

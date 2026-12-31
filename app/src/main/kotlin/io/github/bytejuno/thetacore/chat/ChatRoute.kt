@@ -21,6 +21,7 @@ internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resum
     quick: io.github.bytejuno.thetacore.entry.QuickEntryControls? = null,
     onPlugins: () -> Unit,
     onPluginsData: (() -> Unit)? = null,
+    onDiscoverMagpie: (() -> Unit)? = null,
     onOpenExternalSession: (io.github.bytejuno.thetacore.sdk.ExternalSessionGroup, String) -> Unit = { _, _ -> },
     onOpenPluginPage: ((io.github.bytejuno.thetacore.sdk.SettingsPage) -> Unit)? = null,
     wakeupRequest: io.github.bytejuno.thetacore.entry.WakeupRequest? = null,
@@ -126,6 +127,7 @@ internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resum
         launchTask, onPlugins, quick, onOpenExternalSession = onOpenExternalSession,
         wakeupRequest = wakeupRequest, onWakeupConsumed = onWakeupConsumed,
         onPluginsData = onPluginsData,
+        onDiscoverMagpie = onDiscoverMagpie,
         onOpenPluginPage = onOpenPluginPage,
         gallery = { composer.error = null; pickerSession = state.sessionId
             photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },

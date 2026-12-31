@@ -3,6 +3,7 @@ package io.github.bytejuno.thetacore.chat
 import android.app.Application
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
+import io.github.bytejuno.thetacore.workspace.WorkspaceBrowser
 import java.io.File
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.*
@@ -42,6 +43,107 @@ class ReferenceSuggestionsTest {
         } finally { controller.pause().stop().destroy() }
     }
 
+    @get:Rule val files = org.junit.rules.TemporaryFolder()
+
+    private fun waitFor(label: String) {
+        rule.waitUntil(6_000) { rule.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText(label).assertIsDisplayed()
+    }
+
+    private fun localFiles() = object : ReferenceLookup {
+        val browser = WorkspaceBrowser(files.root)
+        override val kinds = ReferenceKind.entries
+        override suspend fun search(kind: ReferenceKind, query: String, folder: String) =
+            if (kind == ReferenceKind.FILE) browser.fileReferences(folder, query)
+            else listOf(ReferenceChoice("chat:$folder:$query"))
+    }
+
+    @Test fun typedPathCanJumpToAncestorsWithoutChangingTheDraftOrOtherTabs() {
+        val deep = files.newFolder("文档", "手册", "入门")
+        deep.resolve("示例.md").writeText("可选摘录")
+        val longTitle = "示例-项目开发文档-配置与部署说明-本机调试与跨平台验收"
+        deep.resolve("$longTitle-第一版.md").writeText("第一版")
+        deep.resolve("$longTitle-第二版.md").writeText("第二版")
+        deep.resolve("无关.md").writeText("无关")
+        files.newFile("根文件.txt")
+        files.root.resolve("文档/目录.md").writeText("目录")
+        val lookup = localFiles()
+        val draft = "参考 @文档/手册/入门/示"
+        screen(content = {
+            androidx.compose.material3.Surface {
+                ReferenceSuggestions(ChatDraftSnapshot(draft, emptyList(), null), lookup) { _, _ -> fail() }
+            }
+        }) {
+            waitFor("文档/手册/入门/示例.md")
+            rule.onNodeWithText("文档/手册/入门/$longTitle-第一版.md").assertIsDisplayed()
+            rule.onNodeWithText("文档/手册/入门/$longTitle-第二版.md").assertIsDisplayed()
+            rule.onNodeWithText("文档/手册/入门/无关.md").assertDoesNotExist()
+            System.getenv("THETA_UI_EVIDENCE")?.let { root ->
+                File(root, "reference-path.png").outputStream().use {
+                    check(rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+                }
+            }
+            rule.onNodeWithText("会话").performClick()
+            waitFor("chat::文档/手册/入门/示")
+            rule.onNodeWithText("文件").performClick()
+            waitFor("文档/手册/入门/示例.md")
+            rule.onNodeWithText("文档").performClick()
+            waitFor("文档/目录.md")
+            rule.onNodeWithText("↑ 根目录").performClick()
+            waitFor("根文件.txt")
+        }
+    }
+
+    @Test fun matchedFolderShowsChildrenAndChangingTypedParentRetiresTheOldPreview() {
+        files.newFolder("Product Notes").resolve("指南.md").writeText("旧项目")
+        files.newFolder("docs").resolve("guide.md").writeText("新文件")
+        val lookup = localFiles()
+        val input = mutableStateOf("@prod")
+        var attached: Pair<String, String>? = null
+        screen(content = {
+            ReferenceSuggestions(ChatDraftSnapshot(input.value, emptyList(), null), lookup, compact = true) { draft, doc ->
+                attached = draft to doc.text
+            }
+        }) {
+            waitFor("Product Notes/")
+            rule.onNodeWithText("Product Notes/").performClick()
+            waitFor("Product Notes/指南.md")
+            rule.onNodeWithText("Product Notes/指南.md").performClick()
+            rule.waitUntil(6_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNode(hasSetTextAction()).assertTextContains("旧项目")
+            rule.runOnIdle { input.value = "@docs/" }
+            waitFor("docs/guide.md")
+            rule.onNodeWithText("旧项目").assertDoesNotExist()
+            assertNull(attached)
+            rule.onNodeWithText("docs/guide.md").performClick()
+            rule.waitUntil(6_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNodeWithText("引用摘录").performClick()
+            assertEquals("@docs/" to "新文件", attached)
+        }
+    }
+
+    @Test fun invalidPathsDoNotListFilesAndCanBeCorrected() {
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val lookup = object : ReferenceLookup {
+            override val kinds = listOf(ReferenceKind.FILE)
+            override suspend fun search(kind: ReferenceKind, query: String, folder: String): List<ReferenceChoice> {
+                calls.incrementAndGet()
+                return listOf(ReferenceChoice("$folder/$query"))
+            }
+        }
+        val input = mutableStateOf("@docs/../other")
+        screen(content = {
+            ReferenceSuggestions(ChatDraftSnapshot(input.value, emptyList(), null), lookup) { _, _ -> fail() }
+        }) {
+            rule.mainClock.advanceTimeBy(600)
+            waitFor("请使用相对路径，例如 docs/指南。")
+            assertEquals(0, calls.get())
+            rule.runOnIdle { input.value = "@docs/other" }
+            waitFor("docs/other")
+            assertEquals(1, calls.get())
+        }
+    }
+
     @Test fun unchangedMentionNeverCarriesAnEditedPreviewIntoAnotherSource() {
         fun source(label: String) = object : ReferenceLookup {
             override val kinds = listOf(ReferenceKind.FILE)
@@ -78,6 +180,35 @@ class ReferenceSuggestionsTest {
             assertNull(attached)
             rule.onNodeWithText("引用摘录").performClick()
             assertEquals("正文 新项目", attached)
+        }
+    }
+
+    @Test fun oversizedPasteStaysEditableAndOnlyTheCorrectionCanBeAttached() {
+        files.newFile("note.txt").writeText("旧内容")
+        val lookup = localFiles()
+        var attached: String? = null
+        screen(content = {
+            ReferenceSuggestions(ChatDraftSnapshot("@note", emptyList(), null), lookup) { _, doc -> attached = doc.text }
+        }) {
+            waitFor("note.txt")
+            rule.onNodeWithText("note.txt").performClick()
+            rule.waitUntil(6_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+            val field = rule.onNode(hasSetTextAction())
+            val attach = rule.onNodeWithText("引用摘录")
+            val warning = rule.onNodeWithText("摘录过长，请缩短至 64000 个字符以内再引用。")
+            attach.assertIsEnabled()
+            val pasted = "word ".repeat(12_800) + "尾"
+            field.performTextReplacement(pasted)
+            field.assertTextContains(pasted)
+            warning.assertIsDisplayed()
+            attach.assertIsNotEnabled()
+            field.performTextReplacement(" ")
+            warning.assertDoesNotExist()
+            attach.assertIsNotEnabled()
+            assertNull(attached)
+            field.performTextReplacement("修改后的正文")
+            attach.assertIsEnabled().performClick()
+            assertEquals("修改后的正文", attached)
         }
     }
 

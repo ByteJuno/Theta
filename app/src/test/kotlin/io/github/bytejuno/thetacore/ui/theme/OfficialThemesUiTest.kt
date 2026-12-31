@@ -140,9 +140,13 @@ class OfficialThemesUiTest {
     }
 
     private fun capture(name: String) {
+        // Draw even without an evidence directory. A semantics-only check misses shader
+        // compilation failures when scrolling the theme chooser or displaying a chat.
+        val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
+        assertTrue(bitmap.width > 0 && bitmap.height > 0)
         val directory = System.getenv("THETA_UI_EVIDENCE") ?: return
         File(directory, "$name.png").outputStream().use {
-            check(rule.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+            check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
         }
     }
 }

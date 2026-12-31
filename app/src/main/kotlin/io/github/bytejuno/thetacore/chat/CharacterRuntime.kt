@@ -16,6 +16,7 @@ internal fun HostToolExecutionService.chatDefinitions(runId: String, story: Bool
     catalog.frozen(runId)?.let { return it.values.toList() }
     val keys = catalog.registeredDefinitions(scheduledTools.isNotEmpty()).asSequence()
         .filterNot { (it.toolKey == STORY_GET || it.toolKey == STORY_WRITE) && (!story || !sharedMemory || unattended) }
+        .filterNot { (unattended || story) && it.toolKey == io.github.bytejuno.thetacore.plugin.INSTALLED_SKILLS }
         .filterNot { unattended && (it.toolKey == AGENT_PLAN_KEY || it.toolKey == PLAN_RECALL_KEY ||
             it.toolKey in io.github.bytejuno.thetacore.memory.interactiveMemoryKeys) }
         .filter { taskScope?.allows(it) != false }

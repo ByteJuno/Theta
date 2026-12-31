@@ -1,0 +1,7 @@
+<resources>
+    <string name="project_reload_review">Review saved settings</string>
+    <string name="project_reload_warning">Loading this version will discard your unsaved instructions and folder selection.</string>
+    <string name="project_reload_discard">Discard and load</string>
+    <string name="project_reload_keep">Keep editing</string>
+    <string name="project_reload_empty">No instructions</string>
+</resources>

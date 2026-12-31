@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
@@ -215,8 +216,11 @@ internal fun MiuixSettingsShell(
     val colors = MaterialTheme.colorScheme
     val tokens = LocalThetaThemeTokens.current
     val pageBackdrop = rememberThetaGlassBackdrop(tokens.canvas)
-    val bandBrush = remember(tokens.canvas) { GlassTopAppBarDefaults.bandBrush(tokens.canvas) }
     val progressiveBlur = LocalEnableBlur.current && isRuntimeShaderSupported()
+    val bandBrush = remember(tokens.canvas, progressiveBlur) {
+        if (progressiveBlur) GlassTopAppBarDefaults.bandBrush(tokens.canvas)
+        else Brush.verticalGradient(0f to tokens.canvas, 0.85f to tokens.canvas, 1f to tokens.canvas.copy(alpha = 0f))
+    }
     val windowSize = LocalWindowInfo.current.containerSize
     val density = LocalDensity.current
     val unscaledDensity = (LocalSystemDensity.current ?: density).density

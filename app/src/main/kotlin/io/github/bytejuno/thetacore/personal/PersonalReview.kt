@@ -26,7 +26,9 @@ internal fun personalReview(raw: String, strings: UiStrings): String = runCatchi
     val query = PersonalQuery.parse(Json.parseToJsonElement(raw).jsonObject)
     fun time(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toOffsetDateTime().toString()
     buildList {
-        add(strings.get(R.string.personal_review, strings.get(query.source.titleId()), query.keyword, query.limit))
+        val source = strings.get(query.source.titleId())
+        if (query.timeOnly) add(strings.get(R.string.personal_review_time_only, source, query.limit))
+        else add(strings.get(R.string.personal_review, source, query.keyword, query.limit))
         query.owner?.let { add(strings.get(R.string.personal_owner, it)) }
         query.window.start?.let { add(strings.get(R.string.personal_after, time(it))) }
         query.window.end?.let { add(strings.get(R.string.personal_before, time(it))) }

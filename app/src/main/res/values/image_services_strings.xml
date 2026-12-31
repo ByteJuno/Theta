@@ -5,4 +5,10 @@
     <string name="image_output_bound">Unsupported defaults use Auto. Large results are scaled to fit the private chat storage limit of 4 megapixels and 8 MiB.</string>
     <string name="image_tier_separator">" / "</string>
     <string name="image_service_detail">%1$s · %2$s · %3$s</string>
+    <string name="image_edit_one">Edit only · 1 reference image required</string>
+    <string name="image_edit_only">Edit only · Reference images required (1–%1$d)</string>
+    <string name="image_can_edit_one">Generate or edit · up to 1 reference image</string>
+    <string name="image_needs_reference">No request sent. Add a reference image or choose a model that generates images from text.</string>
+    <string name="image_reference_limit">No request sent. This model accepts fewer reference images. Check its limit in image settings.</string>
+    <string name="image_unsupported_size">No request sent. Choose an aspect ratio and resolution supported by this model, or use Auto.</string>
 </resources>

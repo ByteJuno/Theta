@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
@@ -30,7 +31,8 @@ internal fun <T> SettingsOptions(title: String, choices: List<T>, selected: T, e
     if (choices.isEmpty()) return
     val index = choices.indexOf(selected).coerceAtLeast(0)
     val labels = choices.map { label(it) }
-    if (LocalThetaThemeTokens.current.hyper) {
+    // Keep the title and value stacked when the system font is larger.
+    if (LocalThetaThemeTokens.current.hyper && LocalDensity.current.fontScale < 1.3f) {
         val colors = MaterialTheme.colorScheme
         val isDark = colors.surface.luminance() < 0.5f
         val popupColors = thetaPopupSurfaceColors(colors, isDark)
@@ -58,11 +60,16 @@ internal fun <T> SettingsOptions(title: String, choices: List<T>, selected: T, e
         var expanded by remember { mutableStateOf(false) }
         LaunchedEffect(enabled) { if (!enabled) expanded = false }
         Box(Modifier.fillMaxWidth()) {
-            Md3Link(title, labels[index], enabled = enabled, trailingContent = {
+            val trailing: @Composable () -> Unit = {
                 Icon(thetaIconPainter(R.drawable.ic_chat_chevron_down), null, Modifier.size(18.dp),
                     tint = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant
                         else MaterialTheme.colorScheme.disabledContentColor)
-            }) { expanded = true }
+            }
+            if (LocalThetaThemeTokens.current.hyper) {
+                MiuixLink(title, labels[index], null, enabled, trailingContent = trailing) { expanded = true }
+            } else {
+                Md3Link(title, labels[index], enabled = enabled, trailingContent = trailing) { expanded = true }
+            }
             ThetaDropdownMenu(expanded && enabled, { expanded = false }) {
                 labels.forEachIndexed { i, text ->
                     ThetaMenuItem(text = { Text(text) },

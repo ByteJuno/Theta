@@ -61,11 +61,13 @@ private class AndroidFunctions(private val context: Context) : FunctionGateway {
         val packages = context.packageManager.queryIntentServices(intent, PackageManager.ResolveInfoFlags.of(0))
             .mapNotNull { it.serviceInfo?.takeIf { service -> service.exported && service.permission == BIND }?.packageName }
             .distinct().sorted()
-        val page = functionCatalogPage(packages) { query.matches(it, if (query.isEmpty) "" else labels.label(it)) }
+        val matches = query.page(packages) { FunctionFields(it, labels.label(it)) }
+        val page = FunctionCatalogPage<JsonElement>(matches.entries.map(::JsonPrimitive), matches.truncated)
+            .fitDiscoveryBudget()
         return buildJsonObject {
             put("providers_only", true)
             put("truncated", page.truncated)
-            put("packages", JsonArray(page.entries.map(::JsonPrimitive)))
+            put("packages", JsonArray(page.entries))
             put("notice", "Full metadata discovery requires Android 17 and system permission.")
             if (target != null && id != null && target in packages) {
                 try { put("enabled", enabled(target, id)) }
@@ -119,24 +121,25 @@ private object Search37 {
                 override fun onError(error: Exception) { if (pending.isActive) pending.resumeWithException(error) }
             })
         }
-        val page = functionCatalogPage(rows) { row ->
-            if (query.isEmpty) true else {
-                val name = row.name
-                val schema = row.schemaMetadata
-                query.matches(name.packageName, name.functionIdentifier, labels.label(name.packageName),
-                    schema?.name.orEmpty(), schema?.category.orEmpty())
-            }
+        val page = query.page(rows) { row ->
+            val name = row.name
+            val schema = row.schemaMetadata
+            FunctionFields(name.packageName, labels.label(name.packageName), name.functionIdentifier,
+                schema?.name.orEmpty(), schema?.category.orEmpty())
         }
+        val results = FunctionCatalogPage<JsonElement>(page.entries.map { row ->
+            buildJsonObject {
+                put("package", row.name.packageName)
+                put("function_id", row.name.functionIdentifier)
+                if (id != null) put("metadata", documentJson(row.metadataDocument))
+            }
+        }, page.truncated)
+        // Exact lookups can include one large metadata document; preserve the tool's excerpt fallback.
+        val response = if (id == null) results.fitDiscoveryBudget() else results
         return buildJsonObject {
             put("providers_only", false)
-            put("truncated", page.truncated)
-            putJsonArray("functions") {
-                for (row in page.entries) add(buildJsonObject {
-                    put("package", row.name.packageName)
-                    put("function_id", row.name.functionIdentifier)
-                    if (id != null) put("metadata", documentJson(row.metadataDocument))
-                })
-            }
+            put("truncated", response.truncated)
+            put("functions", JsonArray(response.entries))
         }
     }
 }

@@ -2,6 +2,7 @@ package io.github.bytejuno.thetacore.chat
 
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.UiStrings
+import io.github.bytejuno.thetacore.utility.screenTimeoutSeconds
 import kotlinx.serialization.json.*
 
 internal fun deviceSettingsReview(raw: String, strings: UiStrings): String? {
@@ -11,6 +12,9 @@ internal fun deviceSettingsReview(raw: String, strings: UiStrings): String? {
         val percent = (args["percent"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.takeIf { it in 1..100 }
             ?: return null
         return strings.get(R.string.device_settings_manual, percent)
+    }
+    if (action == "screen_timeout") {
+        return strings.get(R.string.device_settings_timeout, screenTimeoutSeconds(args) ?: return null)
     }
     if (args.size != 1) return null
     return strings.get(when (action) {

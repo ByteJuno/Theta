@@ -5,7 +5,7 @@
     <string name="document_size">%1$d 位元組 · %2$d 字元</string>
     <string name="document_importing">正在讀取文件…</string>
     <string name="document_limit">每條訊息最多附帶 4 份文件。</string>
-    <string name="document_unsupported">請選擇 PDF 或 UTF-8 編碼的文字、程式碼、Markdown、JSON、CSV 檔案。不支援二進位制檔案。</string>
+    <string name="document_unsupported">請選擇 PDF 或以 UTF-8 編碼的文字、程式碼、Markdown、JSON、CSV 檔案。不支援二進位檔案。</string>
     <string name="document_too_large">檔案超過 5 MiB 上限，請選擇較小的檔案。</string>
     <string name="document_too_long">提取的文字超過 200,000 字元，請拆分文件後重試。</string>
     <string name="document_too_many_pages">PDF 超過 100 頁，請拆分後重試。</string>

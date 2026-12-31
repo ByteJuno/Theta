@@ -23,7 +23,7 @@
     <string name="host_cap_runtime_root_probing">正在檢測 Root 權限…</string>
     <string name="host_cap_runtime_proot">無 Root 模式（proot 使用者態容器）</string>
     <string name="host_cap_runtime_proot_ready">已就緒：%1$s</string>
-    <string name="host_cap_runtime_proot_missing">未配置 proot 二進位制（Android 10+ 建議使用外部可執行路徑）</string>
+    <string name="host_cap_runtime_proot_missing">尚未設定 PRoot 執行檔（Android 10 以上建議使用外部執行檔路徑）</string>
     <string name="host_cap_root_context_ready">Root 就緒 (uid=0)</string>
     <string name="host_cap_root_context_missing">未檢測到 Root，請先在核心/Root 管理器中授權或改用無 Root 模式</string>
     <string name="host_cap_root_recheck">重新檢測 Root</string>
@@ -34,7 +34,7 @@
     <string name="host_cap_proot_download_url">proot 下載地址</string>
     <string name="host_cap_proot_sha256">proot SHA-256</string>
     <string name="host_cap_proot_download">下載 proot</string>
-    <string name="host_cap_proot_wx_note">Android 10+ 若因 W^X 無法執行應用內二進位制，請改用外部路徑。</string>
+    <string name="host_cap_proot_wx_note">在 Android 10 以上版本，若因 W^X 限制無法執行應用程式內的二進位檔案，請改用外部路徑。</string>
     <string name="host_cap_linux_profile_title">Linux 發行版</string>
     <string name="host_cap_linux_alpine_license">MIT / GPLv2+ 套件 · 按需獨立下載</string>
     <string name="host_cap_linux_ubuntu_license">GPL / MIT 等套件許可 · 按需獨立下載</string>

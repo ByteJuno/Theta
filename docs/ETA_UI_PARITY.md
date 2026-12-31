@@ -27,7 +27,7 @@
 | CharacterMemory | 角色记忆 | 在角色卡中管理[跨故事记忆](CHARACTER_MEMORY.md)。独立开关，与单篇剧情笔记和个人记忆分开。 |
 | Permissions | 设备权限 | 按来源独立管理[个人检索](PERSONAL_SEARCH.md)、[活动摘要](ACTIVITY_SUMMARY.md)、[跨应用函数](APP_FUNCTIONS.md)与[设备设置](DEVICE_SETTINGS.md)，保留系统权限跳转。 |
 | SystemEnhance | 系统增强 | 设备权限与后台诊断保留无障碍增强、Root 和虚拟屏的独立授权。按机型导入 [ColorOS](https://github.com/ByteJuno/theta-plugin-coloros) 或 [HyperOS](https://github.com/ByteJuno/theta-plugin-hyperos) 插件。每种系统使用一个 APK，唤醒和一圈即搜分别开启。 |
-| Settings | 设置 | 八个静态分组、双语搜索和动态插件入口，Miuix 常规行不放前导图标。 |
+| Settings | 设置 | 八个静态分组、简中、繁中及英语标题搜索和动态插件入口，Miuix 常规行不放前导图标。 |
 | AppearanceSettings | 外观与主题 | 在统一设置页展示预览、界面风格、缩放、深浅模式、配色及插件主题。 |
 | SpeechSettings | 语音与朗读 | 输入和朗读入口置顶，保留朗读开关、语速、试音和唤醒设置。 |
 | SpeechRecognition | 语音识别 | 全屏引擎编辑，支持实时听写、音频文件转写及校对。听写测试返回时保留未提交的引擎选项。 |
@@ -36,7 +36,7 @@
 | DataBackup | 备份与迁移 | 按范围选择、导出、自动备份与恢复分组，导入保留预览和确认。 |
 | Memory | 长期记忆 | 情景记忆、核心画像与智能维护三个页签。开关和聊天预览共用，搜索和分页状态独立保留。 |
 | LinuxEnvironment | 运行环境 | 在运行环境与浏览器中分组显示运行模式、发行版、工具检查和目录信息。 |
-| LocalMagpie | 本地 Magpie | 在新增服务商页打开 Magpie 插件的网关设置。未安装或不可用时引导至插件管理。Root、Linux 和远程网关均由插件管理。 |
+| LocalMagpie | 本地 Magpie | 在新增服务商页打开 Magpie 插件的网关设置。未安装时在当前插件源中按完整插件 ID 和代码类型定位，可返回全部插件。停用或恢复模式下引导至插件管理。Root、Linux 和远程网关均由插件管理。 |
 | SharedFolders | 共享文件夹 | 从终端的共享文件夹入口打开管理面板，保留已有的授权选择流程。 |
 | Workspace | 工作区 | 目录搜索、文件操作栏、空状态和按路径加载的连续文件行。 |
 | LinuxFiles | Linux 文件 | 在[运行环境](LINUX_PROFILES.md)内只读浏览当前已安装环境的文件。终端、共享文件夹和工作区保留各自入口。 |

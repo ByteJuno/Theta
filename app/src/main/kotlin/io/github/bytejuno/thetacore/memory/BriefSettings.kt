@@ -44,11 +44,11 @@ internal fun stamp(time: Long) = DateFormat.getDateTimeInstance(DateFormat.SHORT
 @Composable
 internal fun HomeBriefing(edit: (String) -> Unit) {
     val host = LocalContext.current.applicationContext as? ThetaApplication ?: return
-    HomeBriefingCard(host.briefings, edit)
+    HomeBriefingCard(host.briefings, onPause = { host.scheduleBriefings() }, edit = edit)
 }
 
 @Composable
-internal fun HomeBriefingCard(store: BriefStore, edit: (String) -> Unit) {
+internal fun HomeBriefingCard(store: BriefStore, onPause: suspend () -> Unit = {}, edit: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     val state by store.state.collectAsState()
     val book = state ?: return
@@ -63,21 +63,51 @@ internal fun HomeBriefingCard(store: BriefStore, edit: (String) -> Unit) {
     val strings = uiStrings()
     var busy by remember(note.id) { mutableStateOf(false) }
     var failed by remember(note.id) { mutableStateOf(false) }
-    fun respond(status: BriefStatus) {
+    fun submit(action: suspend () -> Unit) {
         if (busy) return
         busy = true
         scope.launch {
             try {
-                val changed = store.respond(note, status, System.currentTimeMillis())
-                if (changed && status == BriefStatus.OPENED) edit(strings.get(R.string.focus_draft) + BRIEF_PARAGRAPH + note.reference())
+                action()
             } catch (cancel: CancellationException) { throw cancel }
             catch (_: Exception) { failed = true }
             finally { busy = false }
         }
     }
+    fun respond(status: BriefStatus) = submit {
+        val changed = store.respond(note, status, System.currentTimeMillis())
+        if (changed && status == BriefStatus.OPENED) edit(strings.get(R.string.focus_draft) + BRIEF_PARAGRAPH + note.reference())
+    }
+    val remaining = remember(book.policy, note.topic) { book.policy.withoutFollowedTopic(note.topic) }
+    var confirming by remember(book.revision, note.id) { mutableStateOf(false) }
+    if (confirming && remaining != null) {
+        ThetaDialog(title = strings.get(R.string.focus_unfollow_title),
+            onDismissRequest = { confirming = false }, dismissLabel = strings.get(R.string.memory_cancel),
+            onDismiss = { confirming = false }, confirmLabel = strings.get(R.string.focus_unfollow),
+            onConfirm = {
+                confirming = false
+                submit {
+                    // The card can leave composition as soon as the store publishes its change.
+                    withContext(NonCancellable) {
+                        if (!store.unfollow(note, book.revision, System.currentTimeMillis())) failed = true
+                        else if (!remaining.enabled) onPause()
+                    }
+                }
+            }) {
+            Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(note.topic, style = MaterialTheme.typography.titleMedium)
+                Text(strings.get(R.string.focus_unfollow_help))
+                if (!remaining.enabled) Text(strings.get(R.string.focus_last_topic_help))
+            }
+        }
+    }
     BriefCard(note, compact = true) {
         if (failed) Text(strings.get(R.string.focus_error), color = MaterialTheme.colorScheme.error)
         ThetaActionGroup {
+            if (remaining != null) ThetaTextButton(onClick = { confirming = true }, enabled = !busy) {
+                Text(strings.get(R.string.focus_unfollow))
+            }
             ThetaTextButton(onClick = { respond(BriefStatus.IGNORED) }, enabled = !busy) { Text(strings.get(R.string.focus_ignore)) }
             ThetaTextButton(onClick = { respond(BriefStatus.OPENED) }, enabled = !busy) { Text(strings.get(R.string.focus_continue)) }
         }
@@ -85,7 +115,9 @@ internal fun HomeBriefingCard(store: BriefStore, edit: (String) -> Unit) {
 }
 
 @Composable
-private fun BriefCard(note: Brief, compact: Boolean, actions: @Composable ColumnScope.() -> Unit) {
+internal fun BriefCard(
+    note: Brief, compact: Boolean, showTopic: Boolean = true, actions: @Composable ColumnScope.() -> Unit = {},
+) {
     val strings = uiStrings()
     var details by remember(note.id) { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
@@ -97,7 +129,7 @@ private fun BriefCard(note: Brief, compact: Boolean, actions: @Composable Column
                 else -> if (note.summary.isBlank()) R.string.focus_local else R.string.focus_generated
             }
             Text(strings.get(R.string.focus_timestamp, strings.get(label), stamp(note.time)), color = colors.primary, style = MaterialTheme.typography.labelMedium)
-            Text(note.topic.ifBlank { strings.get(R.string.focus_title) }, style = MaterialTheme.typography.titleMedium)
+            if (showTopic) Text(note.topic.ifBlank { strings.get(R.string.focus_title) }, style = MaterialTheme.typography.titleMedium)
             if (note.hasTimeMatch) {
                 Text(strings.get(R.string.focus_overlap), color = colors.primary, style = MaterialTheme.typography.labelLarge)
                 note.signals.take(2).forEach { signal ->
@@ -253,20 +285,7 @@ internal fun BriefSettings(host: ThetaApplication, back: () -> Unit) {
             }
         }
         ResearchNotes(host, book.research, busy, ::runAction)
-        val removals = book.topicRemovals()
-        if (removals.isNotEmpty()) {
-            Text(strings.get(R.string.focus_manage_topics), style = MaterialTheme.typography.titleSmall)
-            if (candidate != policy) Text(strings.get(R.string.focus_topic_save_first), style = MaterialTheme.typography.bodySmall)
-            SettingsCard {
-                removals.forEachIndexed { index, plan ->
-                    if (index > 0) SettingsCardDivider()
-                    val count = strings.get(R.string.focus_topic_note_count, plan.briefingIds.size, plan.research.size)
-                    val reduced = plan.savedTopicNames.isNotEmpty() && book.repeatedlyIgnored(plan.title)
-                    SettingsLink(plan.title, if (reduced) strings.get(R.string.focus_reduced, count) else count,
-                        enabled = !busy && candidate == policy) { confirmTopic = plan }
-                }
-            }
-        }
+        BriefTopics(book, busy, saved = candidate == policy) { confirmTopic = it }
         Text(strings.get(R.string.focus_history), style = MaterialTheme.typography.titleSmall)
         if (book.notes.isNotEmpty()) {
             ThetaTextField(filter, { filter = it.take(60) }, Modifier.fillMaxWidth(), singleLine = true,

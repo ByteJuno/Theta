@@ -10,6 +10,7 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsDisclosure
 import io.github.bytejuno.thetacore.settings.SettingsOptions
+import io.github.bytejuno.thetacore.settings.SettingsRadioRow
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecretTextField
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
@@ -40,6 +41,7 @@ internal fun WebProfileEditor(
     var result by remember(draft, sample) { mutableStateOf<String?>(null) }
     var preview by remember(draft, removeKey) { mutableStateOf<String?>(null) }
     val custom = draft.service == WebService.CUSTOM
+    val directBody = fetch && custom && draft.readerFormat != ReaderFormat.JSON
     val keep = draft.canKeepKey(saved) && !removeKey
     @Composable fun field(id: Int, value: String, max: Int = 256, hint: Int? = null, lines: Boolean = false,
         change: (String) -> WebProfile) {
@@ -89,7 +91,23 @@ internal fun WebProfileEditor(
             } else Text(strings.get(if (fetch) R.string.web_get_url_hint else R.string.web_get_query_hint),
                 style = MaterialTheme.typography.bodySmall)
         }
-        SettingsDisclosure(strings.get(R.string.web_response_mapping), enabled = enabled) {
+        if (fetch) {
+            Text(strings.get(R.string.web_reader_format), style = MaterialTheme.typography.titleSmall)
+            ReaderFormat.entries.forEach { format ->
+                SettingsRadioRow(
+                    label = strings.get(when (format) {
+                        ReaderFormat.JSON -> R.string.web_reader_json
+                        ReaderFormat.TEXT -> R.string.web_reader_text
+                        ReaderFormat.HTML -> R.string.web_reader_html
+                    }),
+                    selected = draft.readerFormat == format, enabled = enabled,
+                    onClick = { update(draft.copy(readerFormat = format)) },
+                )
+            }
+        }
+        if (directBody) {
+            Text(strings.get(R.string.web_reader_type_hint, draft.readerFormat.accept), style = MaterialTheme.typography.bodySmall)
+        } else SettingsDisclosure(strings.get(R.string.web_response_mapping), enabled = enabled) {
             Text(strings.get(R.string.web_field_hint), style = MaterialTheme.typography.bodySmall)
             if (!fetch) {
                 field(R.string.web_field_results, draft.resultsPath) { draft.copy(resultsPath = it) }
@@ -117,12 +135,12 @@ internal fun WebProfileEditor(
             ThetaTextField(
                 value = sample, onValueChange = { if (it.length <= 16_384) sample = it },
                 enabled = enabled, modifier = Modifier.fillMaxWidth(), maxLines = 5,
-                label = { Text(strings.get(R.string.web_sample_json)) },
+                label = { Text(strings.get(if (directBody) R.string.web_sample_body else R.string.web_sample_json)) },
             )
             ThetaSecondaryButton(enabled = enabled && sample.isNotBlank(), modifier = Modifier.fillMaxWidth(),
                 onClick = {
                     result = runCatching { draft.previewResult(sample, fetch) }
-                        .getOrElse { strings.get(R.string.web_sample_error) }
+                        .getOrElse { strings.get(if (directBody) R.string.web_sample_body_error else R.string.web_sample_error) }
                 },
             ) { Text(strings.get(R.string.web_sample_result)) }
             result?.let { Text(it, style = MaterialTheme.typography.bodySmall) }

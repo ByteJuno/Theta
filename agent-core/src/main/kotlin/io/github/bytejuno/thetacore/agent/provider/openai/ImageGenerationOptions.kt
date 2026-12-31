@@ -14,7 +14,8 @@ data class ImageGenerationOptions(
     }
 
     companion object {
-        val SUPPORTED_ASPECT_RATIOS = setOf("1:1", "16:9", "9:16", "4:3", "3:4")
+        val COMMON_ASPECT_RATIOS = listOf("1:1", "16:9", "9:16", "4:3", "3:4")
+        val SUPPORTED_ASPECT_RATIOS = COMMON_ASPECT_RATIOS.toSet() + setOf("3:2", "2:3")
         val SUPPORTED_RESOLUTIONS = setOf("1K", "2K", "4K")
     }
 }

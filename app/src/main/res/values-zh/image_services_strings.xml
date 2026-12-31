@@ -5,4 +5,10 @@
     <string name="image_output_bound">模型不支持的默认值会按自动处理。大图会缩放后保存在会话中，最多约 420 万像素、8 MiB。</string>
     <string name="image_tier_separator">" / "</string>
     <string name="image_service_detail">%1$s · %2$s · %3$s</string>
+    <string name="image_edit_one">仅编辑 · 需要 1 张参考图</string>
+    <string name="image_edit_only">仅编辑 · 需要 1 至 %1$d 张参考图</string>
+    <string name="image_can_edit_one">可生成和编辑 · 最多 1 张参考图</string>
+    <string name="image_needs_reference">未发送请求。请添加参考图，或选择支持文生图的模型。</string>
+    <string name="image_reference_limit">未发送请求。参考图数量超过当前模型的上限，请在生图设置中查看限制。</string>
+    <string name="image_unsupported_size">未发送请求。请选择此模型支持的比例和分辨率，或使用自动设置。</string>
 </resources>

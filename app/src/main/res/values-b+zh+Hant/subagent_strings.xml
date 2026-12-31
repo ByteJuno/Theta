@@ -65,7 +65,7 @@
     <string name="subagents_split">並行分工</string>
     <string name="subagents_single_hint">說明要做什麼、有哪些限制、需要返回什麼結果。</string>
     <string name="subagents_split_hint">描述總目標，或每行寫一項可獨立完成的任務。</string>
-    <string name="subagents_review">加入草稿後，請在主對話中檢查併傳送。此操作不會啟動任務或授予權限。</string>
+    <string name="subagents_review">加入草稿後，請在主對話中檢查並傳送。此操作不會啟動任務或授予權限。</string>
     <string name="subagents_add">加入草稿</string>
     <string name="subagents_single_prompt">請使用 host_subagent_run 將以下任務交給一個子代理，核實結果後在這裡彙報：\n%1$s</string>
     <string name="subagents_split_prompt">請使用 host_subagent_run 的 tasks 陣列，將可獨立完成的部分並行派給子代理，避免重複修改，核實結果後在這裡彙總：\n%1$s</string>

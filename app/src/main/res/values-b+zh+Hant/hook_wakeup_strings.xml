@@ -15,7 +15,7 @@
     <string name="hook_target_settings_unavailable">無法開啟 %1$s 的應用資訊頁（可能為系統程序或未安裝）。</string>
     <string name="market_hook_confirm_title">安裝 Hook 外掛 %1$s？</string>
     <string name="market_hook_confirm_metadata">外掛 ID：%1$s\n版本：%2$s（版本號 %3$d）\n目標程序：%4$s\n來源：%5$s\n簽名 SHA-256：%6$s</string>
-    <string name="market_hook_confirm_notice">確認後會向 LSPosed 申請該目標程序的作用域併發布此 Hook 包。最終生效作用域仍由你在 LSPosed 管理器中自由決定。</string>
+    <string name="market_hook_confirm_notice">確認後會向 LSPosed 申請該目標程序的作用域並發布此 Hook 包。最終生效作用域仍由你在 LSPosed 管理器中自由決定。</string>
     <string name="market_hook_install_action">申請作用域並安裝</string>
     <string name="market_hook_framework_required">未連線到 LSPosed 框架。請先在 LSPosed 管理器中啟用 Theta 模組後再試。</string>
     <string name="wakeup_settings_section">系統助手與聽寫</string>

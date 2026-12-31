@@ -511,6 +511,40 @@ class SubagentCardTest {
         } finally { controller.pause().stop().destroy() }
     }
 
+    @Test fun boardIssuesKeepOriginalNumbersAndClearWhenNoIssuesRemain() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val current = MutableStateFlow(mapOf("batch" to tasks.take(3), "ok" to listOf(Subtask("其他成功任务", stage = TaskStage.COMPLETED))))
+            val reports = SubagentReports({ _, _ -> error("not a card") }, { _, _ -> error("no reads") },
+                board = { current }, stop = { _, _, _ -> error("no action") })
+            val receipts = mapOf(id to done())
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                ThetaTheme { SubagentBoard("s", receipts, reports, null) {} }
+            } })
+            settle()
+            text("需关注 1").performClick()
+            settle()
+            text("任务 3").assertIsDisplayed()
+            text("核对版本说明").assertIsDisplayed()
+            text("任务 1").assertDoesNotExist()
+            text("其他成功任务").assertDoesNotExist()
+            text("本次对话的较早结果").assertDoesNotExist()
+            current.value = mapOf("batch" to tasks.take(2))
+            settle()
+            text("需关注 1").assertDoesNotExist()
+            text("查找本周更新的来源").assertIsDisplayed()
+            current.value = mapOf("batch" to tasks.take(3))
+            settle()
+            text("查找本周更新的来源").assertIsDisplayed()
+            text("需关注 1").performClick()
+            settle()
+            text("需关注 1").performClick()
+            settle()
+            text("查找本周更新的来源").assertIsDisplayed()
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun boardTargetsOriginalIndexAndAppendsOnlyAnExplicitFollowUp() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {

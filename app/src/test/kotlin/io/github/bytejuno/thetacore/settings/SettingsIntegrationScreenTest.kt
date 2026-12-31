@@ -195,6 +195,30 @@ class SettingsIntegrationScreenTest {
         }
     }
 
+    @Test fun englishUiCanFindChineseTitlesAndOpensTheMatchingDeviceGroup() {
+        val query = mutableStateOf("")
+        val navigator = SettingsNavigator(SettingsNavigation().open(SettingsDestination.HOME))
+        screen(content = {
+            when (navigator.navigation.current) {
+                SettingsDestination.HOME -> SettingsHome(navigator::open, navigator::back, search = query)
+                else -> DevicePermissionsContent(DevicePermissionsStatus(false, false), RootPermissionState(), false,
+                    navigator::back, {}, {}, {}, initialSection = deviceSectionFor(query.value))
+            }
+        }) { activity ->
+            val input = rule.onNode(hasSetTextAction())
+            for (title in listOf("應用語言", "应用语言")) {
+                input.performTextReplacement(title)
+                rule.onNodeWithText(activity.getString(R.string.language_title)).assertIsDisplayed()
+                rule.onNodeWithText(activity.getString(R.string.providers_title)).assertDoesNotExist()
+            }
+            input.performTextReplacement("螢幕逾時")
+            rule.onNodeWithText(activity.getString(R.string.access_control)).performScrollTo().performClick()
+            rule.onNodeWithText(activity.getString(R.string.device_settings_title)).performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.device_settings_hint)).performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.device_accessibility_title)).assertDoesNotExist()
+        }
+    }
+
     @Test fun searchAliasOpensTheActualPageAndClearingRestoresOtherRows() {
         var selected: SettingsDestination? = null
         screen(content = { SettingsHome({ selected = it }, {}) }) { activity ->

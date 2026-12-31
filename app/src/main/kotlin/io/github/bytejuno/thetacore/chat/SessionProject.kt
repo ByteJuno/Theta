@@ -3,6 +3,7 @@ package io.github.bytejuno.thetacore.chat
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -118,6 +119,18 @@ internal fun ProjectEditor(group: SessionGroup, save: SaveProject, startWithGuid
     var failed by rememberSaveable(group.id) { mutableStateOf(false) }
     var conflict by rememberSaveable(group.id) { mutableStateOf(false) }
     val stale = conflict || (!saving && (group.instructions != original || group.workingDirectory != originalDirectory))
+    // If another window updates the project again, the old confirmation no longer applies.
+    var reviewingReload by remember(group, input, directory) { mutableStateOf(false) }
+    fun reload() {
+        original = group.instructions
+        originalDirectory = group.workingDirectory
+        directory = originalDirectory
+        input = original
+        importing = false
+        failed = false
+        conflict = false
+        reviewingReload = false
+    }
     val value = remember(input) { runCatching { normalizedProjectInstructions(input) }.getOrNull() }
     val count = input.codePointCount(0, input.length)
     val invalid = value == null || count > PROJECT_INSTRUCTIONS_LIMIT
@@ -179,13 +192,7 @@ internal fun ProjectEditor(group: SessionGroup, save: SaveProject, startWithGuid
                     else -> R.string.project_failed
                 }), color = colors.error, style = MaterialTheme.typography.bodyMedium)
                 if (stale) ThetaTextButton(onClick = {
-                    original = group.instructions
-                    originalDirectory = group.workingDirectory
-                    directory = originalDirectory
-                    input = original
-                    importing = false
-                    failed = false
-                    conflict = false
+                    if (input != original || directory != originalDirectory) reviewingReload = true else reload()
                 }) { Text(strings.get(R.string.project_reload)) }
             }
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -196,7 +203,7 @@ internal fun ProjectEditor(group: SessionGroup, save: SaveProject, startWithGuid
                 ThetaPrimaryButton(modifier = Modifier.weight(1f),
                     enabled = !saving && !stale && !invalid && (value != original || directory != originalDirectory),
                     onClick = {
-                        if (saving || value == null) return@ThetaPrimaryButton
+                        if (saving || stale || invalid || value == null) return@ThetaPrimaryButton
                         saving = true
                         scope.launch {
                             try {
@@ -211,6 +218,22 @@ internal fun ProjectEditor(group: SessionGroup, save: SaveProject, startWithGuid
                             }
                         }
                     }) { Text(strings.get(R.string.chat_save)) }
+            }
+        }
+    }
+    if (reviewingReload && stale) ThetaDialog(
+        title = strings.get(R.string.project_reload_review), onDismissRequest = { reviewingReload = false },
+        confirmLabel = strings.get(R.string.project_reload_discard), destructive = true,
+        dismissLabel = strings.get(R.string.project_reload_keep), onConfirm = { if (reviewingReload && !saving) reload() },
+    ) {
+        Text(strings.get(R.string.project_reload_warning), style = MaterialTheme.typography.bodyMedium)
+        SelectionContainer {
+            Column(Modifier.fillMaxWidth().heightIn(max = 210.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(strings.get(R.string.project_folder), style = MaterialTheme.typography.labelLarge)
+                Text(group.workingDirectory.ifBlank { strings.get(R.string.project_default) })
+                Text(strings.get(R.string.project_instructions), style = MaterialTheme.typography.labelLarge)
+                Text(group.instructions.ifBlank { strings.get(R.string.project_reload_empty) })
             }
         }
     }
