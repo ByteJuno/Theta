@@ -12,6 +12,13 @@
     <string name="focus_calendar_hint">未来 24 小时的日程标题，需在设备权限中开启日历读取。</string>
     <string name="focus_notification">通知标题</string>
     <string name="focus_notification_hint">需开启通知读取，仅取最近的应用名称和通知标题。</string>
+    <string name="focus_exclusions">排除应用通知</string>
+    <string name="focus_exclusions_count">已排除 %1$d 个应用</string>
+    <string name="focus_exclusions_label">Android 应用包名</string>
+    <string name="focus_exclusions_hint">每行一个或用逗号分隔，留空可清空列表。保存后仅影响后续简报检查，已有简报和通知历史不变。</string>
+    <string name="focus_exclusions_invalid">请填写完整包名，如 com.example.app，最多 200 个，不支持通配符。</string>
+    <string name="focus_exclusions_too_long">列表超过 52,000 个字符，已保留原内容。请修改列表或恢复默认。</string>
+    <string name="focus_exclusions_reset">恢复默认列表</string>
     <string name="focus_compare_times">核对通知与日程时间</string>
     <string name="focus_compare_times_hint">选中这两个来源后，在本机比对通知标题中明确的时间段和非全天日程。匹配时保存双方的时间段，开启模型整理后会一并发送。</string>
     <string name="focus_overlap">时间有重叠，请核对是否为同一安排。</string>
