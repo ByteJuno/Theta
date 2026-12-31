@@ -181,11 +181,14 @@ internal class FloatingProgressRuntime(private val host: Application,
     }
 
     /**
-     * Triggered from MainActivity.onUserLeaveHint() when the user swipes home or switches apps.
+     * Triggered from the chat or quick assistant via onUserLeaveHint() when the user swipes home or switches apps.
      * Promotes the system Live Capsule (流体云) early so the OS handles its native transition in sync.
      */
     fun onUserLeavingForeground(activity: Activity) {
-        if (activity.chatDisplayId() != Display.DEFAULT_DISPLAY) return
+        if (leavingForeground || !state.isForeground || activity !in started ||
+            activity.chatDisplayId() != Display.DEFAULT_DISPLAY) return
+        // A second visible Theta window still owns the foreground. Let onStop decide.
+        if (started.any { it !== activity && it.chatDisplayId() == Display.DEFAULT_DISPLAY }) return
         val currentTask = state.task
         // Control labels depend on the actual display. A cancelled Home gesture must keep SELF.
         if (currentTask == null || currentTask.needsAttention || currentTask.control != null) return
