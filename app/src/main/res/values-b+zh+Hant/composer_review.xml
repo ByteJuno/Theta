@@ -1,0 +1,9 @@
+<resources>
+    <string name="composer_review_title">核對長文字</string>
+    <string name="composer_review_hint">縮短後可放回輸入框，也可以將下方全文轉為文件並清空輸入框文字。兩種方式都不會傳送。取消則保留原草稿。</string>
+    <string name="composer_review_count">訊息長度：%1$d / %2$d · 部分符號佔兩位</string>
+    <string name="composer_review_split">已超過文件上限（%1$d），請分段貼上。</string>
+    <string name="composer_review_changed">原草稿已變動，請複製需要保留的內容後重新開啟草稿。</string>
+    <string name="composer_review_replace">放回輸入框</string>
+    <string name="composer_review_attach">將全文轉為文件</string>
+</resources>

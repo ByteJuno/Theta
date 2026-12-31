@@ -75,11 +75,14 @@ private val composerButtonSize = 40.dp
 internal data class ChatComposerAvailability(val edit: Boolean, val attach: Boolean, val send: Boolean, val stop: Boolean)
 
 internal fun chatComposerAvailability(state: ChatState, savingModel: Boolean, draft: ChatComposerDraft): ChatComposerAvailability {
-    return chatComposerAvailability(state, savingModel, ChatDraftSnapshot(draft.input, draft.images, draft.error, draft.documents, draft.importing))
+    return chatComposerAvailability(state, savingModel, ChatDraftSnapshot(draft.input, draft.images, draft.error,
+        draft.documents, draft.importing, draft.review != null))
 }
+internal fun ChatState.canEditComposer() = !loading && !queueLocksDraft() && (!pending || active) &&
+    recovery?.identity?.unattended != true
+
 internal fun chatComposerAvailability(state: ChatState, savingModel: Boolean, draft: ChatDraftSnapshot): ChatComposerAvailability {
-    val edit = !state.loading && !state.queueLocksDraft() && (!state.pending || state.active) &&
-        state.recovery?.identity?.unattended != true && !savingModel && !draft.importing
+    val edit = state.canEditComposer() && !savingModel && !draft.importing && !draft.reviewing
     return ChatComposerAvailability(edit, edit && (draft.images.size < MAX_USER_IMAGES_PER_MESSAGE || draft.documents.size < io.github.bytejuno.thetacore.agent.ledger.DocumentLimits.PER_MESSAGE),
         edit && !state.active && state.queued == null && state.sessionId != null &&
             (draft.text.isNotBlank() || draft.images.isNotEmpty() || draft.documents.isNotEmpty()), state.active || state.pending)

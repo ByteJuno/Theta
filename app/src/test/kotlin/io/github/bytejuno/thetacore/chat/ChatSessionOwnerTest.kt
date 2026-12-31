@@ -2591,6 +2591,13 @@ class ChatSessionOwnerTest {
             val draft = owner.composerDrafts[session]
             draft.edit("second")
             draft.documents = listOf(ComposerDocument("d", "note.txt", "text/plain", 4, "body"))
+            draft.edit("long ".repeat(6_401))
+            assertFalse(owner.transferDraft(initial, draft))
+            assertFalse(owner.transferDraft(initial, draft, interrupt = true))
+            assertNull(owner.state.value.queued)
+            assertEquals("second", draft.input)
+            assertEquals("d", draft.documents.single().id)
+            draft.dismissReview(requireNotNull(draft.review))
             assertTrue(owner.transferDraft(initial, draft))
             assertEquals("", draft.input)
             assertTrue(draft.documents.isEmpty())
