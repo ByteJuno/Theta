@@ -2,4 +2,5 @@
     <string name="reply_share_text">分享回复文字</string>
     <string name="reply_share_failed">无法打开分享面板，请尝试复制回复。</string>
     <string name="reply_branch">从这里分叉</string>
+    <string name="reply_project_changed">会话所属项目或项目设置已变化，未创建新会话。请核对项目后再试。</string>
 </resources>
