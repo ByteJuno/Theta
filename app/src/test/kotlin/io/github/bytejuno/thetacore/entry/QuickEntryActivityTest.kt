@@ -645,17 +645,26 @@ class QuickEntryActivityTest {
 
     private fun checkRestoredSession(completed: Boolean) {
         val intent = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "share for original")
-        val first = Robolectric.buildActivity(QuickAskActivity::class.java, intent).create()
+        val first = Robolectric.buildActivity(QuickAskActivity::class.java, intent)
         val saved = Bundle()
-        first.saveInstanceState(saved)
         if (completed) {
-            first.start().resume()
-            await { entryMessage(first.get()) == R.string.quick_share_ready }
-            first.pause().stop().destroy()
-        } else first.destroy()
-        // A pending Activity has already selected a target but may not have committed the share.
-        if (!completed) saved.putString("entry_session", session)
-        else session = requireNotNull(store.composerDrafts.sharedImportSession(requireNotNull(saved.getString("share_request_id"))))
+            first.create().saveInstanceState(saved).start().resume()
+            try {
+                await { entryMessage(first.get()) == R.string.quick_share_ready }
+                session = requireNotNull(store.composerDrafts.sharedImportSession(requireNotNull(saved.getString("share_request_id"))))
+            } finally { first.pause().stop().destroy() }
+        } else {
+            // create() starts the import on IO. Cancel it while selection is gated, otherwise
+            // a committed receipt can legitimately override the pending target being tested.
+            val gate = ChatSessionOwner::class.java.getDeclaredField("gate").apply { isAccessible = true }.get(owner) as Mutex
+            assertTrue(gate.tryLock())
+            try {
+                first.create().saveInstanceState(saved).destroy()
+            } finally { gate.unlock() }
+            assertFalse(saved.getBoolean("share_consumed"))
+            assertNull(store.composerDrafts.sharedImportSession(requireNotNull(saved.getString("share_request_id"))))
+            saved.putString("entry_session", session)
+        }
         runBlocking { owner.newSession().join() }
         val other = requireNotNull(owner.state.value.sessionId)
         val second = Robolectric.buildActivity(QuickAskActivity::class.java, intent).create(saved).start().restoreInstanceState(saved).resume()
