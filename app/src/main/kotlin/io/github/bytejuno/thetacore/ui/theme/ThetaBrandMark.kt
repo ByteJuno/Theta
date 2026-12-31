@@ -23,6 +23,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
@@ -42,6 +43,12 @@ internal data class ThetaMascotPose(
     val scaleY: Float = 1f,
     val antennaRotation: Float = 0f,
     val eyeScaleY: Float = 1f,
+    val tilt: Float = 0f,
+    val lookX: Float = 0f,
+    val lookY: Float = 0f,
+    val wink: Float = 0f,
+    val glow: Float = 0f,
+    val sparkle: Float = 0f,
 )
 
 private val hopTranslateY = floatArrayOf(
@@ -164,29 +171,33 @@ internal fun ThetaMascot(modifier: Modifier = Modifier, active: Boolean = false)
             repeatMode = RepeatMode.Restart,
         ),
     )
-    ThetaMascotCanvas(
-        dark = dark,
-        pose = thetaMascotPose(cycleTimeMs, amplitude),
-        modifier = modifier,
-    )
+    ThetaMascotCanvas(dark, modifier) { thetaMascotPose(cycleTimeMs, amplitude) }
 }
 
 @Composable
-private fun ThetaMascotCanvas(dark: Boolean, pose: ThetaMascotPose, modifier: Modifier = Modifier) {
-    val bodyColor = if (dark) Color.White else ThetaMascotBlue
-    val eyesColor = if (dark) ThetaMascotBlue else Color.White
+internal fun ThetaMascotCanvas(dark: Boolean, modifier: Modifier, frame: () -> ThetaMascotPose) {
     val bodyPath = remember { buildThetaMascotBodyPath() }
     Canvas(modifier = modifier) {
-        val scale = minOf(size.width / 80f, size.height / 80f)
-        val dx = (size.width - 80f * scale) / 2f
-        val dy = (size.height - 80f * scale) / 2f
+        // Read the frame only in the draw phase. The slot, hit target and neighbours stay put.
+        drawThetaMascot(dark, bodyPath, frame())
+    }
+}
+
+internal fun DrawScope.drawThetaMascot(dark: Boolean, bodyPath: Path, pose: ThetaMascotPose) {
+    val bodyColor = if (dark) Color.White else ThetaMascotBlue
+    val eyesColor = if (dark) ThetaMascotBlue else Color.White
+    val scale = minOf(size.width / 80f, size.height / 80f)
+    val dx = (size.width - 80f * scale) / 2f
+    val dy = (size.height - 80f * scale) / 2f
+    withTransform({ translate(dx, dy); scale(scale, scale, Offset.Zero) }) {
         withTransform({
-            translate(dx, dy)
-            scale(scale, scale, Offset.Zero)
             translate(0f, pose.translateY)
+            rotate(pose.tilt, Offset(40f, 51f))
             scale(pose.scaleX, pose.scaleY, Offset(40f, 73f))
         }) {
             withTransform({ rotate(pose.antennaRotation, Offset(43f, 25f)) }) {
+                if (pose.glow > 0f) drawCircle(ThetaMascotBulb.copy(alpha = .24f * pose.glow),
+                    radius = 5f + 4f * pose.glow, center = Offset(43f, 12f))
                 drawLine(
                     color = bodyColor,
                     start = Offset(43f, 27f),
@@ -197,20 +208,35 @@ private fun ThetaMascotCanvas(dark: Boolean, pose: ThetaMascotPose, modifier: Mo
                 drawCircle(color = ThetaMascotBulb, radius = 5f, center = Offset(43f, 12f))
             }
             drawPath(bodyPath, color = bodyColor)
-            withTransform({ scale(1f, pose.eyeScaleY, Offset(44f, 43.5f)) }) {
+            withTransform({
+                translate(pose.lookX, pose.lookY)
+                scale(1f, pose.eyeScaleY, Offset(44f, 43.5f))
+            }) {
                 drawRoundRect(
                     color = eyesColor,
                     topLeft = Offset(32.5f, 36.5f),
                     size = Size(7f, 15f),
                     cornerRadius = CornerRadius(3.5f, 3.5f),
                 )
-                drawRoundRect(
-                    color = eyesColor,
-                    topLeft = Offset(48.5f, 35.5f),
-                    size = Size(7f, 15f),
-                    cornerRadius = CornerRadius(3.5f, 3.5f),
-                )
+                withTransform({ scale(1f, 1f - pose.wink * .84f, Offset(52f, 43f)) }) {
+                    drawRoundRect(
+                        color = eyesColor,
+                        topLeft = Offset(48.5f, 35.5f),
+                        size = Size(7f, 15f),
+                        cornerRadius = CornerRadius(3.5f, 3.5f),
+                    )
+                }
             }
+        }
+        if (pose.sparkle > 0f) {
+            fun glint(x: Float, y: Float, radius: Float) {
+                val r = radius * pose.sparkle
+                val color = ThetaMascotBulb.copy(alpha = pose.sparkle)
+                drawLine(color, Offset(x - r, y), Offset(x + r, y), 2.3f, StrokeCap.Round)
+                drawLine(color, Offset(x, y - r), Offset(x, y + r), 2.3f, StrokeCap.Round)
+            }
+            glint(12f, 18f - 3f * pose.sparkle, 4f)
+            glint(68f, 13f + 2f * pose.sparkle, 5.5f)
         }
     }
 }

@@ -207,7 +207,7 @@ internal fun homeGreeting(hour: Int): Int = when (hour) {
 private fun WelcomeHeader(compact: Boolean, active: Boolean) {
     val strings = uiStrings()
     if (!LocalThetaThemeTokens.current.hyper) {
-        if (!compact) ThetaMascot(Modifier.size(56.dp), active = active)
+        if (!compact) PlayfulThetaMascot(MascotSpot.WELCOME, Modifier.size(56.dp), active = active)
         Text(strings.get(R.string.reading_welcome),
             style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
@@ -221,7 +221,7 @@ private fun WelcomeHeader(compact: Boolean, active: Boolean) {
         verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        ThetaMascot(Modifier.size(if (compact) 52.dp else 72.dp), active = active)
+        PlayfulThetaMascot(MascotSpot.WELCOME, Modifier.size(if (compact) 52.dp else 72.dp), active = active)
         Text(
             text = strings.get(homeGreeting(hour)),
             style = MaterialTheme.typography.titleLarge.copy(

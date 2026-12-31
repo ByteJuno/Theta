@@ -187,6 +187,7 @@ class ChatSessionDrawerTest {
             var searched: String? = null
             val shortcuts = listOf(R.string.drawer_tasks)
             val destinations = mutableListOf<Int>()
+            var open by mutableStateOf(true)
             val callbacks = actions().copy(selectSession = { selected = it }, settings = { settings++ },
                 plugins = { plugins++ }, newSession = { created++ }, createGroup = { name, _ -> folder = name },
                 providers = { destinations.add(R.string.drawer_models) }, automation = { destinations.add(R.string.drawer_tasks) },
@@ -199,7 +200,7 @@ class ChatSessionDrawerTest {
                         val content: @Composable ColumnScope.() -> Unit = {
                             ChatSessionDrawer(ChatUiSnapshot(ChatState(loading = false, sessions = rows), ModelSelectionState(),
                                 ChatApprovalSettings(), ChatPersonaState(busy = false), "",
-                                ChatDraftSnapshot("", emptyList(), null), 2), callbacks, true, { it() }, {})
+                                ChatDraftSnapshot("", emptyList(), null), 2), callbacks, open, { it() }, {})
                         }
                         ChatDrawerSheet(content = content)
                     }
@@ -207,6 +208,16 @@ class ChatSessionDrawerTest {
             }
             fun text(id: Int) = rule.onNodeWithText(activity.getString(id))
             fun icon(id: Int) = rule.onNodeWithContentDescription(activity.getString(id))
+            val newChat = icon(R.string.chat_drawer_new_chat).fetchSemanticsNode().boundsInRoot
+            icon(R.string.mascot_play).assertIsDisplayed().performClick()
+            rule.runOnIdle {
+                assertEquals(0, created); assertEquals(0, settings); assertNull(selected)
+                open = false
+            }
+            icon(R.string.mascot_play).assertDoesNotExist()
+            rule.runOnIdle { open = true }
+            icon(R.string.mascot_play).assertHasClickAction()
+            assertEquals(newChat, icon(R.string.chat_drawer_new_chat).fetchSemanticsNode().boundsInRoot)
             rule.onAllNodesWithContentDescription(activity.getString(R.string.chat_drawer_new_chat)).assertCountEquals(1)
             assertTrue(icon(R.string.chat_drawer_new_chat).fetchSemanticsNode().boundsInRoot.bottom <
                 text(R.string.chat_search_sessions).fetchSemanticsNode().boundsInRoot.top)
