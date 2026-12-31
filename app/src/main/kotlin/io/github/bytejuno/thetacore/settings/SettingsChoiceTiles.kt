@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.settings
 
+import io.github.bytejuno.thetacore.ui.theme.ThetaMotion
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
@@ -30,7 +31,7 @@ import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.disabledContentColor
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.thetaPress
 import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import top.yukonga.miuix.kmp.squircle.squircleBorder
@@ -72,18 +73,18 @@ internal fun <T> SettingsChoiceTiles(
                         val ink by animateColorAsState(
                             when {
                                 !interactive -> colors.disabledContentColor
-                                active -> colors.onPrimaryContainer
+                                active -> colors.primary
                                 else -> colors.onSurface
                             },
-                            tween(150),
+                            tween(ThetaMotion.CONTROL, easing = ThetaMotion.easing(LocalThetaThemeTokens.current.uiStyle)),
                         )
                         val bg by animateColorAsState(
-                            if (active) colors.primaryContainer else colors.surfaceContainer,
-                            tween(150),
+                            if (active) colors.primary.copy(alpha = .105f) else colors.onSurface.copy(alpha = .055f),
+                            tween(ThetaMotion.CONTROL, easing = ThetaMotion.easing(LocalThetaThemeTokens.current.uiStyle)),
                         )
                         val border by animateColorAsState(
-                            if (active) colors.primary.copy(alpha = .65f) else Color.Transparent,
-                            tween(150),
+                            if (active) colors.primary.copy(alpha = .45f) else Color.Transparent,
+                            tween(ThetaMotion.CONTROL, easing = ThetaMotion.easing(LocalThetaThemeTokens.current.uiStyle)),
                         )
                         val source = remember { MutableInteractionSource() }
                         val tileContent: @Composable ColumnScope.() -> Unit = {
@@ -95,7 +96,7 @@ internal fun <T> SettingsChoiceTiles(
                             WithSafeSquircle {
                                 Column(
                                     Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
-                                        .hyperPressScale(interactive, source)
+                                        .thetaPress(interactive, source)
                                         .squircleSurface(color = bg, cornerRadius = corner)
                                         .squircleBorder(if (active) 1.dp else 0.dp, border, cornerRadius = corner)
                                         .selectable(

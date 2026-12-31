@@ -10,7 +10,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -105,7 +104,7 @@ internal fun SharedFolderSheet(store: SharedFolders, snapshot: FolderSnapshot, s
                     Row(Modifier.fillMaxWidth().clickable(enabled = !busy) { picking = true }.padding(vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Text(row.path, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        Icon(painterResource(R.drawable.ic_chat_edit), strings.get(R.string.project_choose))
+                        Icon(thetaIconPainter(R.drawable.ic_chat_edit), strings.get(R.string.project_choose))
                     }
                     ThetaTextField(row.name, { editing = EditFolder(edit.old, row.copy(name = it.take(48))); issue = null },
                         Modifier.fillMaxWidth(), singleLine = true, enabled = !busy, isError = !row.validName,
@@ -130,7 +129,7 @@ internal fun SharedFolderSheet(store: SharedFolders, snapshot: FolderSnapshot, s
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             ThetaSheetHeader(strings.get(R.string.shared_folders), dismiss, enabled = !busy) {
                 ThetaIconButton(onClick = { issue = null; refresh() }, enabled = !busy) {
-                    Icon(painterResource(R.drawable.ic_chat_refresh), strings.get(R.string.mcp_refresh))
+                    Icon(thetaIconPainter(R.drawable.ic_chat_refresh), strings.get(R.string.mcp_refresh))
                 }
             }
             if (snapshot.rows.size > 5) ThetaSearchField(
@@ -164,7 +163,7 @@ internal fun SharedFolderSheet(store: SharedFolders, snapshot: FolderSnapshot, s
                             ThetaSwitch(row.enabled, { update(row, row.copy(enabled = it)) }, !busy && (!missing || row.enabled),
                                 Modifier.semantics { contentDescription = label })
                             ThetaIconButton(onClick = { issue = null; editing = EditFolder(row, row) }, enabled = !busy) {
-                                Icon(painterResource(R.drawable.ic_chat_edit), strings.get(R.string.shared_edit, row.name))
+                                Icon(thetaIconPainter(R.drawable.ic_chat_edit), strings.get(R.string.shared_edit, row.name))
                             }
                         }
                     }
@@ -185,7 +184,7 @@ private fun FolderChoice(title: String, path: String?, chosen: Boolean, enabled:
             onClick = choose).heightIn(min = 54.dp).padding(end = 8.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (chosen || !LocalThetaThemeTokens.current.hyper) {
-                Icon(painterResource(if (chosen) R.drawable.ic_chat_check else R.drawable.ic_session_groups), null,
+                Icon(thetaIconPainter(if (chosen) R.drawable.ic_chat_check else R.drawable.ic_session_groups), null,
                     Modifier.size(21.dp), tint = if (chosen) colors.primary else colors.onSurfaceVariant)
             } else {
                 Icon(rememberSymbolPainter(MiuixIcons.Symbol.Folder), null,

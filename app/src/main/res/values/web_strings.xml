@@ -11,7 +11,7 @@
     <string name="web_key">API key</string>
     <string name="web_key_hint">Encrypted on this device. Requests go only to the selected service.</string>
     <string name="web_keep_key">Leave blank to keep the saved key for this service.</string>
-    <string name="web_save">Save search and reading settings</string>
+    <string name="web_save">Save</string>
     <string name="web_saved">Web settings saved.</string>
     <string name="web_clear">Clear search settings</string>
     <string name="web_cleared">Restored DuckDuckGo and direct page reading.</string>
@@ -30,4 +30,10 @@
     <string name="web_rate_limited_error">The search service requested a retry or verification. Try again later, or configure Tavily, Brave Search or SearXNG in Settings → Web search.</string>
     <string name="web_fetch_rate_limited_error">The website is receiving too many requests. Try again later.</string>
     <string name="web_input_error">Provide a valid URL or a search query of 1–2000 characters with 1–10 results.</string>
+    <string name="settings_section_expanded">Expanded</string>
+    <string name="settings_section_collapsed">Collapsed</string>
+    <string name="web_http_method">HTTP method</string>
+    <string name="web_request_options">Request settings</string>
+    <string name="web_response_mapping">Response mapping</string>
+    <string name="web_test_tools">Offline preview</string>
 </resources>

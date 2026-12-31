@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.chat
 
+import io.github.bytejuno.thetacore.ui.theme.ThetaSelectionFade
 import android.content.ClipData
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
@@ -62,51 +63,53 @@ internal fun ChatContextSheet(state: ChatState, actions: ChatUiActions, stats: C
             ThetaSheetHeader(strings.get(R.string.chat_context_usage_title), close)
             ThetaSegmentedTabs(InsightTab.entries.map { strings.get(it.title) }, tab.ordinal,
                 { tab = InsightTab.entries[it] }, contentPadding = PaddingValues(0.dp))
-            val body = Modifier.fillMaxWidth().weight(1f)
-            if (tab == InsightTab.SUMMARY) {
-                SummaryDetails(state, actions.readSummary, body)
-            } else key(tab) {
-                LazyColumn(body, verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
-                    if (tab == InsightTab.OVERVIEW) {
-                        item { WindowDetails(totals, window) }
-                        if (state.compacting || state.compactionStatus != null) item {
-                            CompactionOverview(state) { tab = InsightTab.SUMMARY }
-                        }
-                        if (page.items.isNotEmpty() || totals.hasTokenUsage || useFullSessionTotals) item {
-                            UsageTotals(page, totals, sessionRecord.takeIf { useFullSessionTotals }, estimatedCost)
-                        }
-                        if (stats.hasPerformanceStats) item {
-                            InsightCard(strings.get(R.string.chat_context_perf_title)) {
-                                if (stats.lastTurnRequests > 0) Metric(R.string.insights_model_calls, stats.lastTurnRequests.toString())
-                                stats.lastTurnModelMs?.let { Metric(R.string.insights_model_time, formatCompactDuration(it)) }
-                                stats.lastTurnTtftMs?.let { Metric(R.string.chat_context_ttft, formatCompactDuration(it)) }
-                                stats.tokensPerSecond?.let { Metric(R.string.chat_context_speed, formatTurnSpeedValue(it)) }
-                                stats.lastTurnDurationMs?.let { Metric(R.string.chat_context_duration, formatCompactDuration(it)) }
+            ThetaSelectionFade(tab, Modifier.fillMaxWidth().weight(1f)) {
+                val body = Modifier.fillMaxSize()
+                if (tab == InsightTab.SUMMARY) {
+                    SummaryDetails(state, actions.readSummary, body)
+                } else key(tab) {
+                    LazyColumn(body, verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
+                        if (tab == InsightTab.OVERVIEW) {
+                            item { WindowDetails(totals, window) }
+                            if (state.compacting || state.compactionStatus != null) item {
+                                CompactionOverview(state) { tab = InsightTab.SUMMARY }
                             }
-                        }
-                    } else {
-                        if (page.items.isEmpty()) item { Hint(R.string.insights_no_requests) }
-                        else item { Hint(R.string.insights_note) }
-                        items(page.items, key = { it.sequence }) { RequestDetails(it) }
-                    }
-                    val cursor = page.older
-                    val read = actions.readUsage
-                    if (cursor != null && session != null && read != null) item {
-                        if (failed) Hint(R.string.insights_failed)
-                        ThetaTextButton(modifier = Modifier.fillMaxWidth(), enabled = !busy, onClick = {
-                            if (!busy) {
-                                busy = true
-                                failed = false
-                                scope.launch {
-                                    try {
-                                        val older = read(session, cursor)
-                                        page = RequestUsagePage(page.items + older.items, older.older)
-                                    } catch (cancelled: CancellationException) { throw cancelled }
-                                    catch (_: Exception) { failed = true }
-                                    finally { busy = false }
+                            if (page.items.isNotEmpty() || totals.hasTokenUsage || useFullSessionTotals) item {
+                                UsageTotals(page, totals, sessionRecord.takeIf { useFullSessionTotals }, estimatedCost)
+                            }
+                            if (stats.hasPerformanceStats) item {
+                                InsightCard(strings.get(R.string.chat_context_perf_title)) {
+                                    if (stats.lastTurnRequests > 0) Metric(R.string.insights_model_calls, stats.lastTurnRequests.toString())
+                                    stats.lastTurnModelMs?.let { Metric(R.string.insights_model_time, formatCompactDuration(it)) }
+                                    stats.lastTurnTtftMs?.let { Metric(R.string.chat_context_ttft, formatCompactDuration(it)) }
+                                    stats.tokensPerSecond?.let { Metric(R.string.chat_context_speed, formatTurnSpeedValue(it)) }
+                                    stats.lastTurnDurationMs?.let { Metric(R.string.chat_context_duration, formatCompactDuration(it)) }
                                 }
                             }
-                        }) { Text(strings.get(if (busy) R.string.insights_loading else R.string.insights_older)) }
+                        } else {
+                            if (page.items.isEmpty()) item { Hint(R.string.insights_no_requests) }
+                            else item { Hint(R.string.insights_note) }
+                            items(page.items, key = { it.sequence }) { RequestDetails(it) }
+                        }
+                        val cursor = page.older
+                        val read = actions.readUsage
+                        if (cursor != null && session != null && read != null) item {
+                            if (failed) Hint(R.string.insights_failed)
+                            ThetaTextButton(modifier = Modifier.fillMaxWidth(), enabled = !busy, onClick = {
+                                if (!busy) {
+                                    busy = true
+                                    failed = false
+                                    scope.launch {
+                                        try {
+                                            val older = read(session, cursor)
+                                            page = RequestUsagePage(page.items + older.items, older.older)
+                                        } catch (cancelled: CancellationException) { throw cancelled }
+                                        catch (_: Exception) { failed = true }
+                                        finally { busy = false }
+                                    }
+                                }
+                            }) { Text(strings.get(if (busy) R.string.insights_loading else R.string.insights_older)) }
+                        }
                     }
                 }
             }

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
-import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaMascot
 import io.github.bytejuno.thetacore.ui.theme.ThetaSearchField
 import io.github.bytejuno.thetacore.ui.theme.ThemeMode
@@ -240,7 +239,6 @@ internal fun SettingsHome(navigate: (SettingsDestination) -> Unit, back: () -> U
 private fun SettingsGroup(title: Int, entries: List<SettingsEntry>, navigate: (SettingsDestination) -> Unit,
     summaries: Map<SettingsDestination, String>, mode: ThemeMode? = null, uiStyle: UiStyle? = null) {
     val strings = uiStrings()
-    val directoryIcons = LocalThetaThemeTokens.current.uiStyle == UiStyle.MATERIAL3
     SettingsSectionTitle(strings.get(title))
     SettingsItemGroup(entries.size) { index ->
         val (label, destination, icon) = entries[index]
@@ -269,8 +267,8 @@ private fun SettingsGroup(title: Int, entries: List<SettingsEntry>, navigate: (S
         SettingsLink(
             title = strings.get(label),
             summary = (resolvedSummary ?: summaries[destination])?.takeIf { it.isNotBlank() },
-            icon = icon.takeIf { directoryIcons },
-            leadingContent = if (directoryIcons && destination == SettingsDestination.ABOUT) {
+            icon = icon,
+            leadingContent = if (destination == SettingsDestination.ABOUT) {
                 { ThetaMascot(Modifier.size(36.dp)) }
             } else null,
             onClick = { navigate(destination) },

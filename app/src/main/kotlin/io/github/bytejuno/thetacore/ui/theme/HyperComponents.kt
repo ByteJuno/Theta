@@ -6,7 +6,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
@@ -31,13 +30,11 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -60,7 +57,6 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.settings.SettingsBottomSheetMaxWidth
 import io.github.bytejuno.thetacore.settings.SettingsDialogMaxWidth
 import io.github.bytejuno.thetacore.settings.SettingsWideDialogMaxWidth
-import top.yukonga.miuix.kmp.anim.folmeSpring
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
 import top.yukonga.miuix.kmp.basic.Checkbox as MiuixCheckbox
@@ -78,14 +74,10 @@ import top.yukonga.miuix.kmp.basic.SwitchDefaults as MiuixSwitchDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Hide
 import top.yukonga.miuix.kmp.icon.symbol.Show
-import top.yukonga.miuix.kmp.material.GlassShape
-import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.squircle.LocalSquircleEnabled
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
-import top.yukonga.miuix.kmp.utils.SinkFeedback
-import top.yukonga.miuix.kmp.utils.pressable
 import top.yukonga.miuix.kmp.window.WindowDialog
 
 /** True inside Hyper dialogs and bottom sheets so nested cards and inputs lift cleanly above the modal plate. */
@@ -96,14 +88,6 @@ internal fun WithSafeSquircle(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalSquircleEnabled provides (LocalSquircleEnabled.current && squircleShaderSupported)) {
         content()
     }
-}
-
-@Composable
-internal fun Modifier.hyperPressScale(enabled: Boolean, source: InteractionSource): Modifier {
-    if (!LocalThetaThemeTokens.current.hyper || !enabled) return this
-    val mutable = source as? MutableInteractionSource ?: return this
-    val feedback = remember { SinkFeedback() }
-    return this.pressable(interactionSource = mutable, indication = feedback, delay = null)
 }
 
 /** A single toggle owner supplies feedback, even when its indicator is decorative. */
@@ -153,7 +137,7 @@ internal fun ThetaSwitch(
         Box(
             modifier = modifier
                 .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                .hyperPressScale(enabled, source)
+                .thetaPress(enabled, source)
                 .toggleable(
                     value = checked,
                     interactionSource = source,
@@ -213,7 +197,7 @@ internal fun ThetaCheckbox(
         Box(
             modifier = modifier
                 .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                .hyperPressScale(enabled, source)
+                .thetaPress(enabled, source)
                 .toggleable(
                     value = checked,
                     interactionSource = source,
@@ -383,9 +367,11 @@ internal fun ThetaPrimaryButton(
     val resolvedContainer = if (containerColor != Color.Unspecified) containerColor else colors.primary
     val resolvedContent = if (contentColor != Color.Unspecified) contentColor else colors.onPrimary
     if (!LocalThetaThemeTokens.current.hyper) {
+        val source = remember { MutableInteractionSource() }
         Button(
+            interactionSource = source,
             onClick = onClick,
-            modifier = modifier,
+            modifier = modifier.thetaPress(enabled, source),
             enabled = enabled,
             shapes = ButtonDefaults.shapes(),
             colors = ButtonDefaults.buttonColors(
@@ -398,9 +384,10 @@ internal fun ThetaPrimaryButton(
         )
         return
     }
-    val activeContentColor = if (enabled) resolvedContent else resolvedContent.copy(alpha = 0.6f)
+    val activeContentColor = if (enabled) resolvedContent else colors.disabledContentColor
     WithSafeSquircle {
         MiuixButton(
+            indication = ThetaPress(ink = true),
             onClick = onClick,
             modifier = modifier.heightIn(min = 48.dp),
             enabled = enabled,
@@ -408,9 +395,9 @@ internal fun ThetaPrimaryButton(
             insideMargin = contentPadding ?: MiuixButtonDefaults.InsideMargin,
             colors = MiuixButtonDefaults.buttonColorsPrimary(
                 color = resolvedContainer,
-                disabledColor = resolvedContainer.copy(alpha = 0.38f),
+                disabledColor = colors.onSurface.copy(alpha = .08f),
                 contentColor = resolvedContent,
-                disabledContentColor = resolvedContent.copy(alpha = 0.6f),
+                disabledContentColor = colors.disabledContentColor,
             ),
         ) {
             HyperButtonContent(activeContentColor, MaterialTheme.typography.titleMedium) { content() }
@@ -433,9 +420,11 @@ internal fun ThetaTonalButton(
     val colors = MaterialTheme.colorScheme
     if (!LocalThetaThemeTokens.current.hyper) {
         val defaultColors = ButtonDefaults.filledTonalButtonColors(disabledContentColor = colors.disabledContentColor)
+        val source = remember { MutableInteractionSource() }
         FilledTonalButton(
+            interactionSource = source,
             onClick = onClick,
-            modifier = modifier,
+            modifier = modifier.thetaPress(enabled, source),
             enabled = enabled,
             shapes = ButtonDefaults.shapes(),
             colors = ButtonDefaults.filledTonalButtonColors(
@@ -456,6 +445,7 @@ internal fun ThetaTonalButton(
     val borderColor = colors.outlineVariant.copy(alpha = if (isDark) 0.20f else 0.28f)
     WithSafeSquircle {
         MiuixButton(
+            indication = ThetaPress(ink = true),
             onClick = onClick,
             modifier = modifier
                 .heightIn(min = 48.dp)
@@ -504,9 +494,11 @@ internal fun ThetaSecondaryButton(
 ) {
     if (!LocalThetaThemeTokens.current.hyper) {
         val colors = MaterialTheme.colorScheme
+        val source = remember { MutableInteractionSource() }
         OutlinedButton(
+            interactionSource = source,
             onClick = onClick,
-            modifier = modifier,
+            modifier = modifier.thetaPress(enabled, source),
             enabled = enabled,
             shapes = ButtonDefaults.shapes(),
             border = BorderStroke(1.dp, colors.outline.copy(alpha = if (enabled) 0.45f else 0.22f)),
@@ -530,12 +522,14 @@ internal fun ThetaFilterChip(
 ) {
     val colors = MaterialTheme.colorScheme
     if (!LocalThetaThemeTokens.current.hyper) {
+        val source = remember { MutableInteractionSource() }
         FilterChip(
+            interactionSource = source,
             leadingIcon = leadingIcon,
             selected = selected,
             onClick = onClick,
             enabled = enabled,
-            modifier = modifier,
+            modifier = modifier.thetaPress(enabled, source),
             shape = thetaShape(Corner.CONTROL),
             colors = FilterChipDefaults.filterChipColors(
                 selectedContainerColor = colors.secondaryContainer,
@@ -560,29 +554,29 @@ internal fun ThetaFilterChip(
         return
     }
     val isDark = colors.surface.luminance() < 0.5f
-    val bg = when {
-        selected && enabled -> colors.primaryContainer
+    val bg = thetaStateColor(when {
+        selected && enabled -> colors.primary.copy(alpha = .12f)
         selected -> colors.primaryContainer.copy(alpha = 0.50f)
         else -> Color.Transparent
-    }
-    val border = when {
+    })
+    val border = thetaStateColor(when {
         selected && enabled -> colors.primary.copy(alpha = if (isDark) 0.45f else 0.25f)
         selected -> colors.primary.copy(alpha = 0.18f)
-        enabled -> colors.outlineVariant.copy(alpha = if (isDark) 0.45f else 0.52f)
+        enabled -> colors.outlineVariant.copy(alpha = if (isDark) 0.34f else 0.42f)
         else -> colors.outlineVariant.copy(alpha = 0.24f)
-    }
-    val fg = when {
-        selected && enabled -> colors.onPrimaryContainer
+    })
+    val fg = thetaStateColor(when {
+        selected && enabled -> colors.primary
         selected -> colors.onPrimaryContainer.copy(alpha = 0.65f)
         enabled -> colors.onSurface
         else -> colors.disabledContentColor
-    }
+    })
     val haptic = LocalHapticFeedback.current
     val source = remember { MutableInteractionSource() }
     WithSafeSquircle {
         Box(
             modifier = modifier
-                .hyperPressScale(enabled, source)
+                .thetaPress(enabled, source)
                 .selectable(
                     selected = selected,
                     enabled = enabled,
@@ -594,7 +588,7 @@ internal fun ThetaFilterChip(
                         onClick()
                     },
                 )
-                .sizeIn(minWidth = 48.dp, minHeight = 44.dp),
+                .sizeIn(minWidth = 48.dp, minHeight = 48.dp),
             contentAlignment = Alignment.Center,
         ) {
             val chipCorner = thetaCorner(Corner.CONTROL)
@@ -645,45 +639,12 @@ internal fun ThetaSegmentedTabs(
         if (index != clampedIndex) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         onSelect(index)
     }
-    if (!LocalThetaThemeTokens.current.hyper) {
-        Column(modifier.fillMaxWidth()) {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(contentPadding).height(IntrinsicSize.Min)) {
-                labels.forEachIndexed { index, label ->
-                    val selected = index == clampedIndex
-                    SegmentedButton(
-                        selected = selected,
-                        onClick = { select(index) },
-                        enabled = enabled,
-                        shape = SegmentedButtonDefaults.itemShape(index = index, count = count),
-                        // Compact tabs omit the check mark, so give their selection a distinct fill.
-                        colors = if (compactLabels) SegmentedButtonDefaults.colors(
-                            activeContainerColor = colors.onSurface.copy(alpha = 0.16f),
-                            activeContentColor = colors.onSurface,
-                            inactiveContentColor = colors.onSurfaceVariant,
-                        ) else SegmentedButtonDefaults.colors(),
-                        icon = { if (!compactLabels) SegmentedButtonDefaults.Icon(selected) },
-                        contentPadding = if (compactLabels) PaddingValues(horizontal = 4.dp) else SegmentedButtonDefaults.ContentPadding,
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).fillMaxHeight().semantics { role = Role.Tab },
-                        label = {
-                            Text(
-                                label,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                textAlign = TextAlign.Center,
-                                maxLines = if (largeText) 2 else 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                    )
-                }
-            }
-        }
-        return
-    }
+    if (labels.isEmpty()) return
+    val tokens = LocalThetaThemeTokens.current
     val isDark = colors.surface.luminance() < 0.5f
     val trackBg = if (isDark) colors.surfaceContainerLowest else colors.surfaceContainerHigh
     val activeBg = if (isDark) colors.surfaceContainerHighest else colors.surfaceContainerLowest
-    val trackCorner = thetaCorner(Corner.TILE)
+    val trackCorner = thetaCorner(if (tokens.hyper) Corner.TILE else Corner.DOCK)
     val activeRim = colors.outlineVariant.copy(alpha = if (isDark) 0.16f else 0.14f)
     WithSafeSquircle {
         BoxWithConstraints(
@@ -697,7 +658,7 @@ internal fun ThetaSegmentedTabs(
             val itemWidth = ((maxWidth - gap * (count - 1)) / count).coerceAtLeast(0.dp)
             val indicatorOffset by animateDpAsState(
                 targetValue = (itemWidth + gap) * clampedIndex,
-                animationSpec = folmeSpring(damping = 0.92f, response = 0.26f),
+                animationSpec = tween(ThetaMotion.EXPAND, easing = ThetaMotion.easing(tokens.uiStyle)),
             )
             val indicatorCorner = (trackCorner - 3.dp).coerceAtLeast(0.dp)
             Box(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
@@ -710,8 +671,9 @@ internal fun ThetaSegmentedTabs(
                         .squircleSurface(color = activeBg, cornerRadius = indicatorCorner),
                 )
                 Row(
-                    modifier = Modifier.fillMaxWidth().selectableGroup(),
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(gap),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     labels.forEachIndexed { index, label ->
                         val selected = clampedIndex == index
@@ -719,8 +681,8 @@ internal fun ThetaSegmentedTabs(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 40.dp)
-                                .hyperPressScale(enabled, source)
+                                .heightIn(min = 44.dp).fillMaxHeight()
+                                .thetaPress(enabled, source)
                                 .selectable(
                                     selected = selected,
                                     enabled = enabled,
@@ -736,13 +698,13 @@ internal fun ThetaSegmentedTabs(
                                 label,
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = when {
+                                color = thetaStateColor(when {
                                     !enabled -> colors.disabledContentColor
-                                    selected -> colors.onSurface
+                                    selected -> colors.primary
                                     else -> colors.onSurfaceVariant
-                                },
+                                }),
                                 textAlign = TextAlign.Center,
-                                maxLines = if (largeText) 2 else 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -828,8 +790,8 @@ internal fun ThetaTextField(
         enabled -> colors.outlineVariant.copy(alpha = if (inGlassOverlay) (if (isDark) 0.24f else 0.18f) else 0.22f)
         else -> colors.outlineVariant.copy(alpha = 0.12f)
     }
-    val outline by animateColorAsState(targetOutline, tween(160))
-    val borderWidth by animateDpAsState(if (focused || isError) 1.5.dp else 0.5.dp, tween(160))
+    val outline by animateColorAsState(targetOutline, tween(ThetaMotion.CONTROL))
+    val borderWidth by animateDpAsState(if (focused || isError) 1.5.dp else 0.5.dp, tween(ThetaMotion.CONTROL))
     val resolvedCorner = tokens.corner(Corner.TILE)
     val useCustomShape = shape != null && shape != tokens.shape(Corner.TILE)
     val resolvedBg = if (enabled) container else container.copy(alpha = 0.62f)
@@ -845,7 +807,7 @@ internal fun ThetaTextField(
             focused -> colors.primary
             else -> colors.onSurfaceVariant
         },
-        tween(160),
+        tween(ThetaMotion.CONTROL),
     )
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (label != null) {
@@ -952,7 +914,7 @@ internal fun ThetaSecretTextField(
                     )
                 } else {
                     Icon(
-                        painterResource(if (visible) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
+                        thetaIconPainter(if (visible) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
                         toggleDescription,
                         Modifier.size(20.dp),
                     )

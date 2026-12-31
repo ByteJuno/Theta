@@ -5,7 +5,6 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -343,11 +342,11 @@ internal fun CharacterLibraryTabContent(
             },
         ) {
             ThetaIconButton(onClick = { state.setSelected(null); state.setEditing(CharacterEdit(item)) }, enabled = !state.busy) {
-                Icon(painterResource(R.drawable.ic_chat_edit), strings.get(R.string.character_edit))
+                Icon(thetaIconPainter(R.drawable.ic_chat_edit), strings.get(R.string.character_edit))
             }
             Box {
                 ThetaIconButton(onClick = { state.setMenu(true) }, enabled = !state.busy) {
-                    Icon(painterResource(R.drawable.ic_session_more), strings.get(R.string.character_export))
+                    Icon(thetaIconPainter(R.drawable.ic_session_more), strings.get(R.string.character_export))
                 }
                 ThetaDropdownMenu(expanded = state.menu, onDismissRequest = { state.setMenu(false) }) {
                     ThetaMenuItem(text = { Text(strings.get(R.string.story_memory)) }, onClick = {
@@ -456,11 +455,11 @@ private fun CharacterTile(
     val subtitle = card.tags.take(3).joinToString(strings.get(R.string.character_tag_separator)).ifBlank {
         card.description.ifBlank { card.scenario.ifBlank { card.author } }
     }
-    SettingsCard(modifier = Modifier.hyperPressScale(enabled, source)) {
+    SettingsCard(modifier = Modifier.thetaPress(enabled, source)) {
         Box(
             Modifier.fillMaxWidth().clickable(
                 interactionSource = source,
-                indication = if (tokens.hyper) null else LocalIndication.current,
+                indication = if (tokens.hyper) null else androidx.compose.material3.ripple(),
                 enabled = enabled,
                 role = Role.Button,
                 onClick = open,

@@ -574,6 +574,10 @@ class SubagentCardTest {
             assertEquals(Triple("s", "batch", 1), stopped)
             assertTrue(draft.isEmpty())
             current.value = emptyMap()
+            val earlierResults = "本次对话的较早结果"
+            rule.waitUntil(5000) { rule.onAllNodesWithText(earlierResults).fetchSemanticsNodes().isNotEmpty() }
+            text("批次 ${id.take(8)}").assertDoesNotExist()
+            text(earlierResults).performClick()
             rule.waitUntil(5000) { rule.onAllNodesWithText("批次 ${id.take(8)}").fetchSemanticsNodes().isNotEmpty() }
             settle()
             text("批次 ${id.take(8)}").performClick()

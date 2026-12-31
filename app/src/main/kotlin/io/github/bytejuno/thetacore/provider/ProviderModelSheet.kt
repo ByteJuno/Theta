@@ -31,7 +31,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaChoiceIndicator
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaSheetHeader
 import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.thetaPress
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 import top.yukonga.miuix.kmp.basic.CardDefaults as MiuixCardDefaults
@@ -151,7 +151,7 @@ private fun ModelChoiceRow(label: String, provider: String?, selected: Boolean, 
     if (tokens.hyper) {
         val source = remember { MutableInteractionSource() }
         WithSafeSquircle { MiuixCard(
-            modifier = Modifier.fillMaxWidth().hyperPressScale(enabled, source),
+            modifier = Modifier.fillMaxWidth().thetaPress(enabled, source),
             cornerRadius = tokens.cardCorner,
             colors = MiuixCardDefaults.defaultColors(
                 color = unselectedBg,

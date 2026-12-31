@@ -6,28 +6,23 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.input.VisualTransformation
-import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
-import io.github.bytejuno.thetacore.settings.SettingsItemGroup
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.browser.BrowserRuntime
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsHeaderTextAction
 import io.github.bytejuno.thetacore.settings.SettingsPage
-import io.github.bytejuno.thetacore.settings.SettingsRadioRow
-import io.github.bytejuno.thetacore.ui.theme.Corner
+import io.github.bytejuno.thetacore.settings.SettingsCardDivider
+import io.github.bytejuno.thetacore.settings.SettingsOptions
+import io.github.bytejuno.thetacore.ui.theme.ThetaPairedActions
+import io.github.bytejuno.thetacore.ui.theme.ThetaSelectionFade
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaConfirmDialog
-import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
-import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecretTextField
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
-import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.*
 
@@ -107,6 +102,8 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
     val context = LocalContext.current
     val browser = remember(context) { BrowserRuntime.get(context).controller }
     val page by browser.state.collectAsState()
+    val enabled = !loading && !busy
+    val savedBackend = original?.backend ?: SearchBackend.DUCKDUCKGO
     SettingsPage(strings.get(R.string.web_title), close, canGoBack = !busy, headerAction = {
         SettingsHeaderTextAction(
             label = strings.get(R.string.browser_read_title),
@@ -115,17 +112,6 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
         ) { browser.showFromSettings() }
     }) {
         if (loading || busy) ThetaLinearProgress(Modifier.fillMaxWidth())
-        val activeBackendName = strings.get(when (original?.backend ?: SearchBackend.DUCKDUCKGO) {
-            SearchBackend.DUCKDUCKGO -> R.string.settings_web_default_short
-            SearchBackend.SEARXNG -> R.string.settings_web_searxng_short
-            SearchBackend.BRAVE -> R.string.settings_web_brave_short
-            SearchBackend.TAVILY -> R.string.settings_web_tavily_short
-            SearchBackend.DEEPSEEK -> R.string.web_deepseek
-            SearchBackend.CUSTOM -> R.string.web_custom_search
-        })
-        if (!loading && !unreadable) {
-            SettingsHintText(strings.get(R.string.web_active_label, activeBackendName))
-        }
         if (unreadable) {
             SettingsCard {
                 Text(
@@ -136,136 +122,119 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
                 )
             }
         }
-        SettingsSectionTitle(strings.get(R.string.batch_d_web_backend))
-        SettingsItemGroup(SearchBackend.entries.size) { index ->
-            val option = SearchBackend.entries[index]
-            SettingsRadioRow(
-                label = strings.get(when (option) {
-                    SearchBackend.DUCKDUCKGO -> R.string.web_default
-                    SearchBackend.SEARXNG -> R.string.web_searxng
-                    SearchBackend.BRAVE -> R.string.web_brave
-                    SearchBackend.TAVILY -> R.string.web_tavily
-                    SearchBackend.DEEPSEEK -> R.string.web_deepseek
-                    SearchBackend.CUSTOM -> R.string.web_custom_search
-                }),
-                subtitle = strings.get(when (option) {
-                    SearchBackend.DUCKDUCKGO -> R.string.web_default_subtitle
-                    SearchBackend.SEARXNG -> R.string.web_searxng_subtitle
-                    SearchBackend.BRAVE -> R.string.web_brave_subtitle
-                    SearchBackend.TAVILY -> R.string.web_tavily_subtitle
-                    SearchBackend.DEEPSEEK -> R.string.web_deep_search_hint
-                    SearchBackend.CUSTOM -> R.string.web_custom_hint
-                }),
-                selected = backend == option,
-                enabled = !loading && !busy,
-                onClick = {
-                    if (backend != option) {
-                        backend = option
-                        key = ""
-                        keyVisible = false
-                        removeSearchKey = false
-                        notice = null
-                        search = WebService.entries.find { it.name == option.name }?.let { service ->
-                            original?.search?.takeIf { it.service == service }?.copy(key = "") ?: WebProfile(service)
-                        }
+        if (!loading) {
+            SettingsCard {
+                SettingsOptions(
+                    title = strings.get(R.string.batch_d_web_backend),
+                    choices = SearchBackend.entries,
+                    selected = backend,
+                    enabled = enabled,
+                    label = { strings.get(it.optionLabel()) },
+                ) { option ->
+                    backend = option
+                    key = ""
+                    keyVisible = false
+                    removeSearchKey = false
+                    notice = null
+                    search = WebService.entries.find { it.name == option.name }?.let { service ->
+                        original?.search?.takeIf { it.service == service }?.copy(key = "") ?: WebProfile(service)
                     }
-                },
-            )
-        }
-        SettingsSectionTitle(strings.get(R.string.batch_d_web_configuration))
-        SettingsCard {
-            Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (backend == SearchBackend.DUCKDUCKGO) Text(
-                    strings.get(R.string.web_default_hint),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
-                ) else if (backend == SearchBackend.SEARXNG) ThetaTextField(
-                    value = endpoint,
-                    onValueChange = { if (it.length <= 8192) endpoint = it; notice = null },
-                    enabled = !busy && !loading,
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(strings.get(R.string.web_endpoint)) },
-                    supportingText = {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(strings.get(R.string.system_settings_search_endpoint_help))
-                            Text(strings.get(R.string.system_settings_search_endpoint_example))
-                        }
-                    },
-                    singleLine = true,
-                )
-                else if (search != null) {
-                    WebProfileEditor(requireNotNull(search), original?.search, false, !busy && !loading,
-                        removeSearchKey, { removeSearchKey = it; notice = null }) { search = it; notice = null }
-                } else ThetaSecretTextField(
-                    value = key,
-                    onValueChange = { if (it.length <= 4096) key = it; notice = null },
-                    visible = keyVisible,
-                    onToggleVisible = { keyVisible = !keyVisible },
-                    toggleDescription = strings.get(if (keyVisible) R.string.provider_key_hide else R.string.provider_key_show),
-                    enabled = !busy && !loading,
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(strings.get(R.string.web_key)) },
-                    supportingText = {
-                        Text(strings.get(if (original?.backend == backend && !unreadable) R.string.web_keep_key else R.string.web_key_hint))
-                    },
-                )
-            }
-        }
-        SettingsSectionTitle(strings.get(R.string.web_fetch_section))
-        val readers = listOf(null, WebService.DEEPSEEK, WebService.CUSTOM)
-        SettingsItemGroup(readers.size) { index ->
-            val service = readers[index]
-            SettingsRadioRow(
-                label = strings.get(when (service) {
-                    null -> R.string.web_direct
-                    WebService.DEEPSEEK -> R.string.web_deep_reader
-                    WebService.CUSTOM -> R.string.web_custom_reader
-                }),
-                subtitle = strings.get(if (service == null) R.string.web_direct_hint else R.string.web_reader_hint),
-                selected = fetch?.service == service, enabled = !loading && !busy,
-                onClick = {
-                    if (fetch?.service != service) {
-                        removeFetchKey = false
-                        notice = null
-                        fetch = service?.let { type ->
-                            original?.fetch?.takeIf { it.service == type }?.copy(key = "") ?: WebProfile(type)
-                        }
+                }
+                SettingsCardDivider()
+                SettingsOptions(
+                    title = strings.get(R.string.web_fetch_section),
+                    choices = ReaderChoices,
+                    selected = fetch?.service,
+                    enabled = enabled,
+                    label = { strings.get(it.readerLabel()) },
+                ) { service ->
+                    removeFetchKey = false
+                    notice = null
+                    fetch = service?.let { type ->
+                        original?.fetch?.takeIf { it.service == type }?.copy(key = "") ?: WebProfile(type)
                     }
-                },
-            )
-        }
-        SettingsCard {
-            Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                fetch?.let { reader ->
-                    WebProfileEditor(reader, original?.fetch, true, !busy && !loading,
-                        removeFetchKey, { removeFetchKey = it; notice = null }) { fetch = it; notice = null }
-                }
-                notice?.let {
-                    Text(
-                        strings.get(it),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (it == R.string.web_save_error) colors.error else colors.primary,
-                    )
-                }
-                Column(
-                    Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    ThetaPrimaryButton(
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !busy && !loading,
-                        onClick = { if (unreadable) confirmReplace = true else save() },
-                    ) { Text(strings.get(R.string.web_save)) }
-                    ThetaSecondaryButton(
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = (original != null || unreadable) && !busy && !loading,
-                        onClick = { confirmClear = true },
-                        cornerRadius = thetaCorner(Corner.TILE),
-                    ) { Text(strings.get(R.string.web_restore_default)) }
                 }
             }
+            if (backend != savedBackend && !unreadable) {
+                SettingsHintText(strings.get(R.string.web_active_label, strings.get(savedBackend.optionLabel())))
+            } else if (backend == SearchBackend.DUCKDUCKGO && !unreadable) {
+                SettingsHintText(strings.get(R.string.web_default_hint))
+            }
+            if (backend != SearchBackend.DUCKDUCKGO) SettingsCard {
+                ThetaSelectionFade(backend) {
+                    Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        when (backend) {
+                            SearchBackend.SEARXNG -> ThetaTextField(
+                                value = endpoint,
+                                onValueChange = { if (it.length <= 8192) endpoint = it; notice = null },
+                                enabled = enabled,
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text(strings.get(R.string.web_endpoint)) },
+                                supportingText = {
+                                    Text(strings.get(R.string.web_endpoint_hint))
+                                },
+                                singleLine = true,
+                            )
+                            SearchBackend.DEEPSEEK, SearchBackend.CUSTOM -> search?.let { profile ->
+                                SettingsHintText(strings.get(if (backend == SearchBackend.DEEPSEEK) R.string.web_deep_search_hint
+                                    else R.string.web_custom_hint))
+                                WebProfileEditor(profile, original?.search, false, enabled,
+                                    removeSearchKey, { removeSearchKey = it; notice = null }) { search = it; notice = null }
+                            }
+                            SearchBackend.BRAVE, SearchBackend.TAVILY -> {
+                                SettingsHintText(strings.get(if (backend == SearchBackend.BRAVE) R.string.web_brave_subtitle
+                                    else R.string.web_tavily_subtitle))
+                                ThetaSecretTextField(
+                                    value = key,
+                                    onValueChange = { if (it.length <= 4096) key = it; notice = null },
+                                    visible = keyVisible,
+                                    onToggleVisible = { keyVisible = !keyVisible },
+                                    toggleDescription = strings.get(if (keyVisible) R.string.provider_key_hide else R.string.provider_key_show),
+                                    enabled = enabled,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Text(strings.get(R.string.web_key)) },
+                                    supportingText = {
+                                        Text(strings.get(if (original?.backend == backend && !unreadable) R.string.web_keep_key else R.string.web_key_hint))
+                                    },
+                                )
+                            }
+                            SearchBackend.DUCKDUCKGO -> Unit
+                        }
+                    }
+                }
+            }
+            fetch?.let { reader ->
+                SettingsCard {
+                    ThetaSelectionFade(reader.service) {
+                        Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(strings.get(R.string.web_reader_hint), style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant)
+                            WebProfileEditor(reader, original?.fetch, true, enabled,
+                                removeFetchKey, { removeFetchKey = it; notice = null }) { fetch = it; notice = null }
+                        }
+                    }
+                }
+            }
+            notice?.let {
+                Text(strings.get(it), style = MaterialTheme.typography.bodySmall,
+                    color = if (it == R.string.web_save_error) colors.error else colors.primary)
+            }
+            val restore = strings.get(R.string.web_restore_default)
+            val saveLabel = strings.get(R.string.web_save)
+            if (original != null || unreadable) {
+                ThetaPairedActions(listOf(restore, saveLabel), horizontalPadding = 16.dp) { button ->
+                    ThetaTextButton(modifier = button, enabled = enabled, onClick = { confirmClear = true }) {
+                        Text(restore)
+                    }
+                    ThetaPrimaryButton(modifier = button, enabled = enabled,
+                        onClick = { if (unreadable) confirmReplace = true else save() }) { Text(saveLabel) }
+                }
+            } else {
+                ThetaPrimaryButton(modifier = Modifier.fillMaxWidth(), enabled = enabled,
+                    onClick = { save() }) { Text(saveLabel) }
+            }
+            SettingsHintText(strings.get(R.string.web_notice))
         }
-        SettingsHintText(strings.get(R.string.web_notice))
     }
     if (confirmReplace || confirmClear) ThetaConfirmDialog(
         title = strings.get(if (confirmClear) R.string.web_restore_default else R.string.web_replace),
@@ -278,4 +247,21 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
         },
         onDismiss = { confirmReplace = false; confirmClear = false },
     )
+}
+
+private val ReaderChoices = listOf(null, WebService.DEEPSEEK, WebService.CUSTOM)
+
+private fun WebService?.readerLabel() = when (this) {
+    null -> R.string.web_direct
+    WebService.DEEPSEEK -> R.string.web_deep_reader
+    WebService.CUSTOM -> R.string.web_custom_reader
+}
+
+private fun SearchBackend.optionLabel() = when (this) {
+    SearchBackend.DUCKDUCKGO -> R.string.settings_web_default_short
+    SearchBackend.SEARXNG -> R.string.settings_web_searxng_short
+    SearchBackend.BRAVE -> R.string.settings_web_brave_short
+    SearchBackend.TAVILY -> R.string.settings_web_tavily_short
+    SearchBackend.DEEPSEEK -> R.string.web_deepseek
+    SearchBackend.CUSTOM -> R.string.web_custom_search
 }

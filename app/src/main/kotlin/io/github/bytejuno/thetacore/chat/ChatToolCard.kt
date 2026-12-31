@@ -29,7 +29,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -49,7 +48,7 @@ import io.github.bytejuno.thetacore.plugin.PluginToolProgress
 import io.github.bytejuno.thetacore.plugin.ToolInputRequest
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.thetaPress
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
@@ -124,7 +123,7 @@ internal fun ToolCard(
                 val hyper = LocalThetaThemeTokens.current.hyper
                 Row(
                     Modifier.fillMaxWidth()
-                        .hyperPressScale(true, rowSource)
+                        .thetaPress(true, rowSource)
                         .semantics { stateDescription = status }
                         .clickable(role = Role.Button, onClickLabel = strings.get(R.string.chat_tool_details),
                             interactionSource = rowSource, indication = if (hyper) null else ripple()) {

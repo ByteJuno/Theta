@@ -5,7 +5,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.uiStrings
@@ -31,7 +30,7 @@ internal fun ProviderHeadersSection(rows: List<HeaderDraft>, enabled: Boolean, c
                     if (hyper) {
                         Icon(rememberSymbolPainter(MiuixIcons.Symbol.Delete), strings.get(R.string.provider_header_remove), Modifier.size(20.dp))
                     } else {
-                        Icon(painterResource(R.drawable.ic_chat_delete), strings.get(R.string.provider_header_remove), Modifier.size(20.dp))
+                        Icon(thetaIconPainter(R.drawable.ic_chat_delete), strings.get(R.string.provider_header_remove), Modifier.size(20.dp))
                     }
                 }
             }

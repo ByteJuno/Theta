@@ -6,13 +6,17 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.agent.run.SessionPreview
 import io.github.bytejuno.thetacore.provider.ModelSelectionState
 import io.github.bytejuno.thetacore.ui.theme.*
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -363,6 +367,78 @@ class ChatSessionDrawerTest {
             rule.onNode(
                 hasText("Work") and hasStateDescription(activity.getString(R.string.drawer_group_running_state, 1)),
             ).assertIsDisplayed()
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-w390dp-h844dp-mdpi")
+    fun enabledShortcutsFormCompactRowsAndAdaptToLargeText() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val view = ComposeView(activity)
+            activity.setContentView(view)
+            val snapshot = ChatUiSnapshot(
+                ChatState(loading = false, sessionId = "alpha", sessions = listOf(
+                    SessionPreview("alpha", "整理会议纪要"),
+                    SessionPreview("beta", "核对构建结果"),
+                )),
+                ModelSelectionState(), ChatApprovalSettings(), ChatPersonaState(busy = false), "",
+                ChatDraftSnapshot("", emptyList(), null), enabledPlugins = 12,
+            )
+            runBlocking { themePreferenceStore(activity).setUiStyle(UiStyle.HYPER) }
+            var dark by mutableStateOf(false)
+            var fontScale by mutableFloatStateOf(1f)
+            view.setContent {
+                val density = LocalDensity.current.density
+                CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) {
+                    ChatDrawerTestTheme(systemDark = dark) {
+                        ChatDrawerSheet {
+                            ChatSessionDrawer(snapshot, actions(), true, { it() }, {})
+                        }
+                    }
+                }
+            }
+            fun text(id: Int) = rule.onNodeWithText(activity.getString(id))
+            fun bounds(id: Int) = text(id).assertIsDisplayed().assertHasClickAction().assertHeightIsAtLeast(48.dp)
+                .fetchSemanticsNode().boundsInRoot
+            fun capture(name: String) {
+                val directory = System.getenv("THETA_UI_EVIDENCE") ?: return
+                java.io.File(directory, name).outputStream().use {
+                    check(rule.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                }
+            }
+            val tasks = bounds(R.string.drawer_tasks)
+            val plugins = bounds(R.string.chat_plugins)
+            assertEquals(tasks.center.y, plugins.center.y, 1f)
+            capture("shortcuts-default.png")
+
+            rule.onNodeWithContentDescription(activity.getString(R.string.drawer_shortcuts_dialog_title)).performClick()
+            listOf(R.string.drawer_models, R.string.drawer_workspace).forEach { id ->
+                rule.onNode(hasText(activity.getString(id)) and hasAnyAncestor(isDialog())).performClick()
+            }
+            rule.onNode(hasText(activity.getString(R.string.chat_close)) and hasAnyAncestor(isDialog())).performClick()
+            val models = bounds(R.string.drawer_models)
+            val workspace = bounds(R.string.drawer_workspace)
+            assertEquals(models.center.y, workspace.center.y, 1f)
+            assertEquals(tasks.left, models.left, 1f)
+            assertEquals(plugins.left, workspace.left, 1f)
+            assertTrue(tasks.bottom <= models.top)
+            capture("shortcuts-expanded.png")
+
+            runBlocking { themePreferenceStore(activity).setUiStyle(UiStyle.MATERIAL3) }
+            rule.runOnIdle {
+                dark = true
+                fontScale = 1.6f
+            }
+            var previousBottom = 0f
+            listOf(R.string.drawer_tasks, R.string.chat_plugins, R.string.drawer_models, R.string.drawer_workspace).forEach { id ->
+                val bounds = bounds(id)
+                assertEquals(tasks.left, bounds.left, 1f)
+                assertTrue(previousBottom <= bounds.top)
+                previousBottom = bounds.bottom
+            }
+            capture("shortcuts-large-dark.png")
         } finally { controller.pause().stop().destroy() }
     }
 

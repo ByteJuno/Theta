@@ -1,6 +1,5 @@
 package io.github.bytejuno.thetacore.voice
 
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.disabledContentColor
@@ -44,7 +43,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSlider
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.thetaPress
 import io.github.bytejuno.thetacore.ui.theme.ThetaPairedActions
 import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.squircle.squircleSurface
@@ -343,8 +342,8 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
                     val hyper = LocalThetaThemeTokens.current.hyper
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            .hyperPressScale(true, techSource)
-                            .clickable(interactionSource = techSource, indication = if (hyper) null else LocalIndication.current) { techExpanded = !techExpanded }.padding(vertical = 2.dp),
+                            .thetaPress(true, techSource)
+                            .clickable(interactionSource = techSource, indication = if (hyper) null else androidx.compose.material3.ripple()) { techExpanded = !techExpanded }.padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {

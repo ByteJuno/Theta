@@ -5,7 +5,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
@@ -16,6 +15,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
 import io.github.bytejuno.thetacore.ui.theme.ThetaSheetAction
 import io.github.bytejuno.thetacore.ui.theme.ThetaSheetHeader
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
+import io.github.bytejuno.thetacore.ui.theme.thetaIconPainter
 import io.github.bytejuno.thetacore.uiStrings
 
 @Composable
@@ -109,7 +109,7 @@ private fun ChatPersonaChoices(persona: ChatPersonaState, actions: ChatUiActions
                 Spacer(Modifier.width(12.dp))
                 Text(persona.label ?: strings.get(R.string.chat_persona_none), Modifier.weight(1f),
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Icon(painterResource(R.drawable.ic_chat_chevron_down), null, Modifier.size(16.dp))
+                Icon(thetaIconPainter(R.drawable.ic_chat_chevron_down), null, Modifier.size(16.dp))
             }
         } else {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

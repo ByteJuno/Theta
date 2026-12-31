@@ -28,7 +28,11 @@ internal fun AppearanceSettingsScreen(back: () -> Unit) {
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     SettingsPage(strings.get(R.string.settings_appearance), back, canGoBack = !state.saving) {
-        ThemeChatPreview()
+        SettingsCard {
+            SettingsDisclosure(strings.get(R.string.settings_preview_badge), enabled = enabled) {
+                ThemeChatPreview()
+            }
+        }
         if (state.loading || state.saving) ThetaLinearProgress(Modifier.fillMaxWidth())
         if (state.failed) {
             SettingsCard {
@@ -130,24 +134,24 @@ internal fun AppearanceSettingsScreen(back: () -> Unit) {
             }
         }
         SettingsHintText(strings.get(R.string.plugin_theme_safety))
-        SettingsSectionTitle(strings.get(R.string.appearance_effects_title))
         SettingsCard {
-            SettingsSwitchRow(
-                strings.get(R.string.appearance_blur_title),
-                state.preference.enableBlur,
-                { state.setEnableBlur(it) },
-                strings.get(R.string.appearance_blur_hint),
-                enabled,
-            )
-        }
-        val gestures = state.preference.gestures
-        SettingsSectionTitle(strings.get(R.string.navigation_gestures))
-        SettingsCard {
-            SettingsSwitchRow(strings.get(R.string.navigation_swipe), gestures.swipe,
-                { state.setGestures(gestures.copy(swipe = it)) }, strings.get(R.string.navigation_swipe_hint), enabled)
+            SettingsDisclosure(strings.get(R.string.appearance_effects_title), enabled = enabled) {
+                SettingsSwitchRow(
+                    strings.get(R.string.appearance_blur_title),
+                    state.preference.enableBlur,
+                    { state.setEnableBlur(it) },
+                    strings.get(R.string.appearance_blur_hint),
+                    enabled,
+                )
+            }
             SettingsCardDivider()
-            SettingsSwitchRow(strings.get(R.string.navigation_predictive), gestures.predictive,
-                { state.setGestures(gestures.copy(predictive = it)) }, strings.get(R.string.navigation_predictive_hint), enabled)
+            val gestures = state.preference.gestures
+            SettingsDisclosure(strings.get(R.string.navigation_gestures), enabled = enabled) {
+                SettingsSwitchRow(strings.get(R.string.navigation_swipe), gestures.swipe,
+                    { state.setGestures(gestures.copy(swipe = it)) }, strings.get(R.string.navigation_swipe_hint), enabled)
+                SettingsSwitchRow(strings.get(R.string.navigation_predictive), gestures.predictive,
+                    { state.setGestures(gestures.copy(predictive = it)) }, strings.get(R.string.navigation_predictive_hint), enabled)
+            }
         }
         SettingsCard {
             Column(Modifier.padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(4.dp)) {

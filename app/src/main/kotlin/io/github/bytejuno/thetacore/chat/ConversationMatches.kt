@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.chat
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -132,9 +133,13 @@ private fun MatchCard(hit: HistoryMatch, title: String? = null, enabled: Boolean
     if (tokens.hyper) WithSafeSquircle {
         Box(Modifier.squircleSurface(color = tokens.composerContainer, cornerRadius = thetaCorner(Corner.TILE))
             .clickable(enabled = enabled, role = SemanticsRole.Button, onClick = onClick)) { card() }
-    } else Surface(onClick = onClick, enabled = enabled, shape = thetaShape(Corner.TILE),
-        color = if (colors.surface.luminance() < 0.5f) colors.surfaceContainer else colors.surfaceContainerLowest,
-    ) { card() }
+    } else {
+        val source = remember { MutableInteractionSource() }
+        Surface(onClick = onClick, enabled = enabled, shape = thetaShape(Corner.TILE),
+            interactionSource = source, modifier = Modifier.thetaPress(enabled, source),
+            color = if (colors.surface.luminance() < 0.5f) colors.surfaceContainer else colors.surfaceContainerLowest,
+        ) { card() }
+    }
 }
 
 @Composable

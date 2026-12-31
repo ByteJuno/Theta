@@ -5,12 +5,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
+import io.github.bytejuno.thetacore.ui.theme.thetaIconPainter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import io.github.bytejuno.thetacore.R
@@ -84,7 +84,7 @@ internal fun ReadAloudAction(message: Message) {
         playback.reader.toggle(message, spoken, playback.rate)
     }, modifier = androidx.compose.ui.Modifier.size(40.dp)) {
         Icon(
-            painterResource(if (active) R.drawable.ic_chat_stop else R.drawable.ic_chat_read_aloud),
+            thetaIconPainter(if (active) R.drawable.ic_chat_stop else R.drawable.ic_chat_read_aloud),
             desc,
             modifier = androidx.compose.ui.Modifier.size(18.dp),
             tint = tint,
