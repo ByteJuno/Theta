@@ -6,6 +6,28 @@ import io.github.bytejuno.thetacore.agent.ledger.InvocationRecord
 import io.github.bytejuno.thetacore.agent.ledger.Status
 import kotlinx.serialization.json.*
 
+private fun String.previewPrefix(limit: Int): String = take(limit).trimEnd { it.isHighSurrogate() }
+
+// Match the platform's Regex("\\s+") behavior without replacing an entire long command.
+private val unicodeSpaces = Regex("\\s").matches("\u00a0")
+private fun String.firstPreviewLine(): String? {
+    val start = indexOfFirst { !it.isWhitespace() }
+    if (start < 0) return null
+    val out = StringBuilder(56)
+    var end = 0
+    for (index in start until length) {
+        val c = this[index]
+        if (c == '\r' || c == '\n') break
+        val space = c == ' ' || c in '\t'..'\r' ||
+            (unicodeSpaces && (c == '\u0085' || Character.isSpaceChar(c)))
+        if (out.length < 56 && (!space || out.lastOrNull() != ' ')) out.append(if (space) ' ' else c)
+        // A whitespace run beyond the limit may still be trailing; look for its next nonblank.
+        if (!c.isWhitespace()) end = out.length
+        if (end == 56) break
+    }
+    return out.substring(0, end).trimEnd { it.isHighSurrogate() }.takeIf(String::isNotBlank)
+}
+
 /** Prefer the actionable error message over a structured transport envelope. */
 internal fun toolFailureSummary(text: String): String? {
     fun message(value: JsonElement): String? = when (value) {
@@ -30,7 +52,7 @@ internal fun toolFailureSummary(text: String): String? {
             .firstOrNull(String::isNotBlank)
     return (summary ?: raw).lineSequence().map(String::trim)
         .firstOrNull { it.isNotBlank() && it !in setOf("{", "}", "[", "]", "[structured JSON]") }
-        ?.take(240)
+        ?.previewPrefix(240)
 }
 
 /** Map transport diagnostics to localized messages without changing the raw details. */
@@ -64,13 +86,13 @@ internal fun isCompactObservationTool(toolKey: String?): Boolean = toolKey == "h
 
 /** Extract a concise single-line argument preview for known tool keys inside the timeline. */
 internal fun toolTimelineArgPreview(toolKey: String?, argsJson: String): String? {
+    if (toolKey == io.github.bytejuno.thetacore.personal.PERSONAL_SEARCH_KEY) return null
     val obj = runCatching { Json.parseToJsonElement(argsJson).jsonObject }.getOrNull() ?: return null
     if (toolKey == "host/app_functions" || toolKey == io.github.bytejuno.thetacore.appfunctions.APP_FUNCTION_EXECUTE) {
         return listOf("package", "function_id").mapNotNull { key ->
-            (obj[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.lineSequence()?.firstOrNull()
-        }.joinToString(" · ").take(80).takeIf(String::isNotBlank)
+            (obj[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.take(80)?.lineSequence()?.firstOrNull()
+        }.joinToString(" · ").previewPrefix(80).takeIf(String::isNotBlank)
     }
-    if (toolKey == io.github.bytejuno.thetacore.personal.PERSONAL_SEARCH_KEY) return null
     if (toolKey == "host/calendar_query" || toolKey == "host/scheduled_tasks" || toolKey == SESSION_WAKEUP_TOOL_KEY || toolKey == SESSION_WATCH_TOOL_KEY ||
         toolKey == io.github.bytejuno.thetacore.utility.DEVICE_SETTINGS_KEY ||
         toolKey == io.github.bytejuno.thetacore.utility.DEVICE_ALARM_TOOL_KEY ||
@@ -82,12 +104,12 @@ internal fun toolTimelineArgPreview(toolKey: String?, argsJson: String): String?
         val name = (obj["name"] ?: obj["label"] ?: obj["tool"] ?: obj["url"] ?: obj["stream"] ?: obj["ringer_mode"])?.let {
             (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.contentOrNull?.trim()
         }.orEmpty()
-        return listOf(action, name).filter { it.isNotEmpty() }.joinToString(" · ").take(56).takeIf(String::isNotBlank)
+        return listOf(action, name).filter { it.isNotEmpty() }.joinToString(" · ") { it.take(56) }
+            .previewPrefix(56).takeIf(String::isNotBlank)
     }
     if (toolKey == "host/present_to_user") {
         return (obj["reason"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
-            ?.lineSequence()?.map(String::trim)?.firstOrNull(String::isNotBlank)
-            ?.replace(Regex("\\s+"), " ")?.take(56)?.takeIf(String::isNotBlank)
+            ?.firstPreviewLine()
     }
     val keys = when (toolKey) {
         io.github.bytejuno.thetacore.automation.TASK_PROGRESS_KEY -> listOf("progress")
@@ -108,8 +130,7 @@ internal fun toolTimelineArgPreview(toolKey: String?, argsJson: String): String?
     val raw = keys.firstNotNullOfOrNull { key ->
         (obj[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.takeIf { it.isNotBlank() }
     } ?: return null
-    val firstLine = raw.lineSequence().map(String::trim).firstOrNull(String::isNotBlank) ?: return null
-    return firstLine.replace(Regex("\\s+"), " ").take(56).takeIf(String::isNotBlank)
+    return raw.firstPreviewLine()
 }
 
 /** Extract a single compact outcome line for a completed tool call in the timeline. */
@@ -118,7 +139,7 @@ internal fun toolTimelineOutcomeLine(record: InvocationRecord?): String? {
     val text = record.result?.text?.trim().orEmpty()
     if (text.isEmpty() || text == IMAGE_COMPLETE) return null
     if (record.state != Status.SUCCEEDED || record.result?.effect == Effect.UNKNOWN) {
-        return toolFailureSummary(text)?.take(120)
+        return toolFailureSummary(text)?.previewPrefix(120)
     }
     // The ledger may append human-readable diagnostics after a single JSON line. Never
     // surface arbitrary envelope fields (paths, ids, payloads) as the success summary.
@@ -136,8 +157,9 @@ internal fun toolTimelineOutcomeLine(record: InvocationRecord?): String? {
     val lastLine = output.lineSequence().map(String::trim)
         .filter { it.isNotBlank() && it != "}" && it != "]" && it != "…" }
         .lastOrNull() ?: return null
-    if (lastLine.startsWith("{") || lastLine.startsWith("[") || lastLine.lowercase() in TRIVIAL_SUCCESS_LABELS) return null
-    return lastLine.take(90)
+    if (lastLine.startsWith("{") || lastLine.startsWith("[") ||
+        (lastLine.length <= 90 && lastLine.lowercase() in TRIVIAL_SUCCESS_LABELS)) return null
+    return lastLine.previewPrefix(90)
 }
 
 internal fun timelineToolIconRes(toolKey: String?): Int = when (toolKey) {
