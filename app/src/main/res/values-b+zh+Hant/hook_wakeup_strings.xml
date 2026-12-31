@@ -23,7 +23,7 @@
     <string name="wakeup_destination_quick_ask">透明助手頁</string>
     <string name="wakeup_destination_quick_ask_desc">在當前應用上方開啟新對話。傳送後才加入歷史，草稿單獨保留。</string>
     <string name="wakeup_destination_full_chat">主頁面</string>
-    <string name="wakeup_destination_full_chat_desc">繼續當前對話或查看聊天記錄。</string>
+    <string name="wakeup_destination_full_chat_desc">在主頁面開啟新對話。傳送後才加入歷史記錄。</string>
     <string name="wakeup_auto_voice_title">喚醒後自動開始語音聽寫</string>
     <string name="wakeup_auto_voice_desc">透過 ACTION_ASSIST 喚醒且已授予麥克風權限時自動開始語音輸入；未授權則靜默回退到文字輸入。</string>
     <string name="status_hook_quarantine_reset">已重置 %1$s 的隔離標記。請重啟目標程序或手機以重新嘗試載入。</string>

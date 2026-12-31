@@ -56,13 +56,15 @@ open class SqliteRunHistory private constructor(
     private var messagesDecoded = 0L
     /** Test scheduling seam after releasing the SQL monitor, before frame/JSON decoding. */
     internal var afterReadChunk: () -> Unit = {}
-    private var head = read<HistoryHead>("head")
+    private val initiallyEmpty = database.access { sessionId in database.emptyComposers }
+    private var head = if (initiallyEmpty) HistoryHead(sessionId = sessionId, revision = 0, messageCount = 0, hash = EMPTY_HASH)
+        else read<HistoryHead>("head")
     private var lastAppendTime: Long? = null
     private var verifiedChainHead: HistoryHead? = null
     private val verifiedDigests = mutableMapOf<Int, String>()
     init {
         require(head.version == 1 && head.sessionId == sessionId && head.revision >= 0 && head.messageCount >= 0)
-        require(head.revision == databaseRevision())
+        if (!initiallyEmpty) require(head.revision == databaseRevision())
         if (head.revision == 0L) require(head.messageCount == 0L && head.hash == EMPTY_HASH)
         else if (!searchOnly) {
             if (runtimeBatchBytes(head.revision) <= MAX_RUNTIME_BATCH_BYTES) batch(cursor())
@@ -78,7 +80,8 @@ open class SqliteRunHistory private constructor(
         }
     }
     // Both the session binding and the database writer lock are held before cleanup.
-    private val summaryWorkspace = if (searchOnly) null else database.access { SummaryWorkspace(database.summaryDirectory(sessionId)) }
+    private val summaryWorkspace by lazy { if (searchOnly) null else database.access { SummaryWorkspace(database.summaryDirectory(sessionId)) } }
+    init { if (!initiallyEmpty && !searchOnly) summaryWorkspace }
     private var summarySpools = 0
 
     @Synchronized internal fun createSummarySpool(): SummarySpool {
@@ -1025,7 +1028,7 @@ open class SqliteRunHistory private constructor(
         }
         val newHead = HistoryHead(sessionId = sessionId, revision = value.revision,
             messageCount = Math.addExact(head.messageCount, next.size.toLong()), hash = hash)
-        val firstText = if (database.sessionPreviewValue(sessionId) == SESSION_PREVIEW_EMPTY)
+        val firstText = if (database.access { sessionId in database.emptyComposers } || database.sessionPreviewValue(sessionId) == SESSION_PREVIEW_EMPTY)
             next.asSequence().filter { it.role == Role.USER }.mapNotNull(::firstUserText).firstOrNull() else null
         val completedGoal = completion?.let { finished -> goalCheckpoint()?.takeIf { it.runId == finished.runId } }
         val now = System.currentTimeMillis()
@@ -1040,8 +1043,9 @@ open class SqliteRunHistory private constructor(
                 }
             }
             // Publish even image-only chats in the same transaction as their first input and receipt.
-            if (expectedRevision == 0L) db.prepare("DELETE FROM assistant_draft WHERE session_id=?").use {
-                it.bindText(1, sessionId); it.step()
+            if (expectedRevision == 0L) {
+                db.prepare("DELETE FROM assistant_draft WHERE session_id=?").use { it.bindText(1, sessionId); it.step() }
+                db.prepare("DELETE FROM chat_drafts WHERE session_id=?").use { it.bindText(1, sessionId); it.step() }
             }
             writeValue(batchPath(value.revision), value)
             next.singleOrNull()?.taskEventId?.let { writeValue("last-task-event", it) }
@@ -1166,6 +1170,7 @@ open class SqliteRunHistory private constructor(
     private fun <T> transaction(name: String, block: () -> T): T {
         try {
             val result = database.transaction {
+                database.materializeComposerInTransaction(sessionId)
                 point(name, HistoryWriteStage.AFTER_BEGIN)
                 val result = block()
                 if (name == "reconciliations") {
@@ -1320,6 +1325,30 @@ open class SqliteRunHistory private constructor(
             catch (error: Throwable) { database.releaseSession(sessionId); throw error }
         }
 
+        internal fun insertEmptyHistory(database: AgentDatabase, sessionId: String, fault: (HistoryWritePoint) -> Unit) {
+            database.connection.prepare("INSERT INTO sessions(session_id,revision) VALUES(?,0)").use {
+                it.bindText(1, sessionId); it.step()
+            }
+            val head = HistoryHead(sessionId = sessionId, revision = 0, messageCount = 0, hash = EMPTY_HASH)
+            for ((name, initial) in listOf("head" to head, SESSION_PREVIEW_KEY to SESSION_PREVIEW_EMPTY)) {
+                val out = java.io.ByteArrayOutputStream()
+                HistoryFrameOutput(out).apply { HistoryCodec.writeValue(initial, this); finish() }
+                database.connection.prepare("INSERT INTO history_values(session_id,name) VALUES(?,?)").use {
+                    it.bindText(1, sessionId); it.bindText(2, name); it.step()
+                }
+                database.connection.prepare("INSERT INTO history_chunks(session_id,name,ordinal,bytes) VALUES(?,?,?,?)").use {
+                    val bytes = out.toByteArray()
+                    var offset = 0
+                    while (offset < bytes.size) {
+                        val end = minOf(offset + HISTORY_FRAME_BYTES, bytes.size)
+                        it.bindText(1, sessionId); it.bindText(2, name); it.bindLong(3, (offset / HISTORY_FRAME_BYTES).toLong())
+                        it.bindBlob(4, bytes.copyOfRange(offset, end)); it.step(); it.reset(); offset = end
+                        fault(HistoryWritePoint("create", HistoryWriteStage.AFTER_CHUNK))
+                    }
+                }
+            }
+        }
+
         private fun createHistory(database: AgentDatabase, sessionId: String, parentId: String?,
             fault: (HistoryWritePoint) -> Unit, archive: TaskArchiveKey? = null, assistantDraft: Boolean = false): SqliteRunHistory {
             database.bindSession(sessionId)
@@ -1329,6 +1358,7 @@ open class SqliteRunHistory private constructor(
                     val exists = database.connection.prepare("SELECT 1 FROM sessions WHERE session_id=?").use {
                         it.bindText(1, sessionId); it.step()
                     }
+                    check(sessionId !in database.emptyComposers)
                     if (archive != null || assistantDraft) require(!exists && parentId == null)
                     if (parentId != null) {
                         require(!exists && parentId.isNotBlank())
@@ -1341,9 +1371,7 @@ open class SqliteRunHistory private constructor(
                         // Bootstrap uses the same streaming writer as later updates, without reading HEAD.
                         database.transaction {
                             fault(HistoryWritePoint("create", HistoryWriteStage.AFTER_BEGIN))
-                            database.connection.prepare("INSERT INTO sessions(session_id,revision) VALUES(?,0)").use {
-                                it.bindText(1, sessionId); it.step()
-                            }
+                            insertEmptyHistory(database, sessionId, fault)
                             if (assistantDraft) database.connection.prepare(
                                 "INSERT INTO assistant_draft(slot,session_id) VALUES(1,?)"
                             ).use { it.bindText(1, sessionId); it.step() }
@@ -1352,24 +1380,6 @@ open class SqliteRunHistory private constructor(
                                 "INSERT INTO delegated_sessions(session_id,parent_id) VALUES(?,?)"
                             ).use {
                                 it.bindText(1, sessionId); it.bindText(2, parentId); it.step()
-                            }
-                            val head = HistoryHead(sessionId = sessionId, revision = 0, messageCount = 0, hash = EMPTY_HASH)
-                            for ((name, initial) in listOf("head" to head, SESSION_PREVIEW_KEY to SESSION_PREVIEW_EMPTY)) {
-                                val out = java.io.ByteArrayOutputStream()
-                                HistoryFrameOutput(out).apply { HistoryCodec.writeValue(initial, this); finish() }
-                                database.connection.prepare("INSERT INTO history_values(session_id,name) VALUES(?,?)").use {
-                                    it.bindText(1, sessionId); it.bindText(2, name); it.step()
-                                }
-                                database.connection.prepare("INSERT INTO history_chunks(session_id,name,ordinal,bytes) VALUES(?,?,?,?)").use {
-                                    val bytes = out.toByteArray()
-                                    var offset = 0
-                                    while (offset < bytes.size) {
-                                        val end = minOf(offset + HISTORY_FRAME_BYTES, bytes.size)
-                                        it.bindText(1, sessionId); it.bindText(2, name); it.bindLong(3, (offset / HISTORY_FRAME_BYTES).toLong())
-                                        it.bindBlob(4, bytes.copyOfRange(offset, end)); it.step(); it.reset(); offset = end
-                                        fault(HistoryWritePoint("create", HistoryWriteStage.AFTER_CHUNK))
-                                    }
-                                }
                             }
                             fault(HistoryWritePoint("create", HistoryWriteStage.AFTER_VALUE))
                             fault(HistoryWritePoint("create", HistoryWriteStage.BEFORE_COMMIT))

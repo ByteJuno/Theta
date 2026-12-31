@@ -5,7 +5,7 @@ Theta accepts Android `ACTION_SEND` and `ACTION_SEND_MULTIPLE` at
 and/or URI ClipData and grant read access. Only `content:` URIs from external
 providers are accepted; file/network/self-provider/user-qualified URIs are rejected.
 No persistent grants are requested. Contents are copied through the bounded,
-one-shot attachment parser into the shared session composer, never sent automatically.
+one-shot attachment parser into a new composer for this request. Sending requires confirmation.
 Unsupported, empty, unreadable or oversized attachments leave the existing draft intact.
 
 The share alias also handles `ACTION_PROCESS_TEXT` for selected text. Sharing and
@@ -14,16 +14,20 @@ the current app visible. The bottom composer sits above the keyboard. With a bla
 draft, tap the three dots for the model and full chat controls.
 Choosing a suggestion prepares a prompt and one screenshot for review before sending.
 
-Choose **Open on wakeup** in the floating assistant settings. **Main page** resumes
-the current conversation. **Transparent assistant screen** starts an independent
-conversation over the current app. The voice settings control automatic dictation.
+Choose **Open on wakeup** in the floating assistant settings. **Main page** opens a
+new chat in Theta. **Transparent assistant screen** starts a new chat over the
+current app. The voice settings control automatic dictation.
 
-The transparent assistant keeps a separate unsent draft, including attachments.
-Opening, dismissing or expanding it leaves the history list unchanged. A single
-private draft slot is reused until the first message commits. That transaction
-publishes the conversation in history. Follow-ups stay in that conversation until
-the assistant is dismissed. Rotation restores the same conversation. Android shares
-and selected text keep their original receipt-bound destination.
+New chat, wakeups, preset workflows, screenshots, shares, selected text and the
+plugin script helper start with separate drafts. An untouched composer has an
+in-memory ID for asynchronous callbacks. Saving text, attachments or a goal can
+create private draft storage. Only the first committed message publishes the chat
+to history, search and recent conversations. Older saved chats are unchanged.
+
+Expanding an assistant keeps its draft and attachments. Follow-ups stay in the
+same chat. Rotation and share retries keep their original target, and task
+notifications return to the specified task. Normal app launches retain the
+previous selection. Choosing New chat inside a project keeps that project.
 
 Replies appear in a separate scrollable card capped at 56% of the screen. Drag its
 header down or tap the backdrop to dismiss. Open full chat to continue there.

@@ -10,6 +10,80 @@ import java.util.concurrent.TimeUnit
 import kotlin.test.*
 
 class SharedHistoryDatabaseTest {
+    @Test fun emptyProjectComposerKeepsItsScopeWithoutWritingOrStealingLaterSelection() {
+        val file = Files.createTempDirectory("composer-group").resolve(AgentDatabase.FILE_NAME)
+        AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            val metadata = SessionMetadataStore(db)
+            val group = metadata.createGroup("Project")
+            val old = metadata.newComposer(false)
+            metadata.selectChat(old)
+            metadata.assignGroup(old, group.id)
+            assertEquals(group, metadata.groupForSession(old))
+            assertFalse(metadata.hasSession(old))
+            val next = metadata.newComposer(false)
+            metadata.selectChat(next)
+            SessionComposerStore(db).save(old, ComposerSnapshot("v1", "saved late", emptyList()), emptyList())
+            assertNull(metadata.selectedChat())
+            assertTrue(db.sessionIds().isEmpty())
+            SqliteRunHistory.open(db, old).use { it.append(0, listOf(message(Role.USER, textPart("first")))) }
+            assertEquals(group.id, metadata.page().sessions.single().groupId)
+            metadata.assignGroup(next, group.id)
+            metadata.deleteGroup(group.id)
+            assertNull(metadata.groupForSession(next))
+            assertFalse(metadata.hasSession(next))
+            SqliteRunHistory.open(db, next).use { it.append(0, listOf(message(Role.USER, textPart("next")))) }
+            assertEquals(next, metadata.selectedChat())
+            assertNull(metadata.groupForSession(next))
+        }
+    }
+
+    @Test fun untouchedComposersNeverReachSqliteAndOnlyCommittedTurnsPublish() {
+        val file = Files.createTempDirectory("composer-upgrade").resolve(AgentDatabase.FILE_NAME)
+        AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            SqliteRunHistory.create(db, "existing").close()
+            SessionMetadataStore(db).selectChat("existing")
+            db.connection.execute("DROP TABLE chat_drafts")
+            db.connection.execute("PRAGMA user_version=27")
+        }
+        val saved = AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            val metadata = SessionMetadataStore(db)
+            repeat(12) {
+                val id = metadata.newComposer(quick = it % 2 == 0)
+                SqliteRunHistory.open(db, id).use { history ->
+                    metadata.selectChat(id)
+                    assertTrue(history.page(null).messages.isEmpty())
+                    assertFalse(metadata.hasSession(id))
+                    assertTrue(metadata.isDraft(id))
+                }
+            }
+            assertEquals(1L, db.connection.longValue("SELECT count(*) FROM sessions"))
+            assertEquals(0L, db.connection.longValue("SELECT count(*) FROM chat_drafts"))
+            assertEquals("existing", metadata.selectedChat())
+            val id = metadata.newComposer(quick = false)
+            metadata.selectChat(id)
+            SessionComposerStore(db).save(id, ComposerSnapshot("v1", "draft", emptyList()), emptyList())
+            assertEquals(listOf("existing"), db.sessionIds())
+            assertEquals(listOf("existing"), db.recentSessionPreviews().map { it.sessionId })
+            assertNull(metadata.sessionPreviewIfVisible(id))
+            SqliteRunHistory.open(db, id) {
+                if (it.file == "append" && it.stage == HistoryWriteStage.BEFORE_COMMIT) error("abort")
+            }.use { history ->
+                assertFails { history.append(0, listOf(message(Role.USER, textPart("rollback")))) }
+            }
+            id
+        }
+        AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            val metadata = SessionMetadataStore(db)
+            assertEquals("draft", SessionComposerStore(db).read(saved).text)
+            assertTrue(metadata.isDraft(saved))
+            assertEquals(listOf("existing"), metadata.page().sessions.map { it.sessionId })
+            SqliteRunHistory.open(db, saved).use { it.append(0, listOf(message(Role.USER, textPart("visible")))) }
+            assertFalse(metadata.isDraft(saved))
+            assertEquals(saved, metadata.page(query = "visible").sessions.single().sessionId)
+            assertEquals(2, db.sessionIds().size)
+        }
+    }
+
     @Test fun assistantSlotUpgradesWithoutHidingExistingBlankChatsAndPublishesOnlyOnCommit() {
         val file = Files.createTempDirectory("assistant-upgrade").resolve(AgentDatabase.FILE_NAME)
         AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->

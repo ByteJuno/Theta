@@ -30,6 +30,33 @@ internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resum
     val owner = remember(host) { host.chat }
     val launchTask = rememberChatTaskLauncher(host)
     val current by owner.state.collectAsState()
+    // A new full-screen wakeup or script prompt gets a clean composer before text, voice,
+    // or automatic submission can run. Expansions and task notifications have no request.
+    val freshRequest = wakeupRequest?.takeIf { quick == null }
+    var target by remember(freshRequest) { mutableStateOf<String?>(null) }
+    val consumeRequest by rememberUpdatedState(onWakeupConsumed)
+    LaunchedEffect(freshRequest) {
+        if (freshRequest == null) return@LaunchedEffect
+        try {
+            target = owner.shortcutSession()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (_: Exception) {
+            android.widget.Toast.makeText(context, R.string.chat_operation_failed, android.widget.Toast.LENGTH_SHORT).show()
+            consumeRequest()
+        }
+    }
+    if (freshRequest != null && target == null) return
+    if (freshRequest != null && current.sessionId != target) {
+        // collectAsState can trail a successful selection by a frame. Only cancel
+        // when another selection has really replaced this request at the owner.
+        LaunchedEffect(freshRequest, target) {
+            if (owner.state.value.sessionId != target) {
+                android.widget.Toast.makeText(context, R.string.chat_operation_failed, android.widget.Toast.LENGTH_SHORT).show()
+                consumeRequest()
+            }
+        }
+        return
+    }
     val state = quick?.assistantId?.let(current::forAssistant) ?: current
     val composer = drafts[state.sessionId]
     AutoSaveChatDraft(drafts, state.sessionId, composer)

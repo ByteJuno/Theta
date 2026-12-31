@@ -164,8 +164,10 @@ class SessionComposerStore(private val database: AgentDatabase) {
 
     private fun saveInTransaction(session: String, draft: ComposerSnapshot, previousImages: List<String>,
         textChanged: Boolean, previousDocuments: List<String>): Boolean {
-        // A stale page can outlive its session. Never bootstrap or resurrect a deleted session.
+        // Only host-created, still-live drafts can acquire backing storage here.
         if (database.isSessionDeleted(session)) return false
+        if (session in database.emptyComposers && draft.text.isEmpty() && draft.images.isEmpty() && draft.documents.isEmpty()) return false
+        database.materializeComposerInTransaction(session)
         db.prepare("SELECT 1 FROM sessions WHERE session_id=?").use {
             it.bindText(1, session)
             if (!it.step()) return false

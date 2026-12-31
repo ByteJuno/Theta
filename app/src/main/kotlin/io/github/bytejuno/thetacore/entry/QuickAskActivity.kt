@@ -37,6 +37,7 @@ class QuickAskActivity : ComponentActivity() {
     internal var assistantId by mutableStateOf<String?>(null)
         private set
     private var entrySession by mutableStateOf<String?>(null)
+    private var temporaryTarget = false
     private var shareRequestId = restoredShareRequestId(null)
     private var pendingWakeup by mutableStateOf<WakeupRequest?>(null)
     private var shortcutConsumed = false
@@ -61,6 +62,7 @@ class QuickAskActivity : ComponentActivity() {
                     fullChatIntent(
                         activity = this,
                         pendingShare = false,
+                        startNew = true,
                         initialText = wakeup?.initialText,
                         autoSend = wakeup?.autoSend == true,
                         autoStartVoice = wakeup?.autoStartVoice == true,
@@ -75,6 +77,7 @@ class QuickAskActivity : ComponentActivity() {
         shareRequestId = restoredShareRequestId(savedInstanceState)
         message = savedInstanceState?.getInt("entry_message")?.takeIf { it != 0 }
         entrySession = savedInstanceState?.getString("entry_session")
+        temporaryTarget = entrySession == null || savedInstanceState?.getBoolean("entry_temporary") == true
         expandedPendingShare = savedInstanceState?.getBoolean("share_expanded_pending") == true
         retryShare = expandedPendingShare && savedInstanceState?.getBoolean("share_retry") == true
         shortcutConsumed = savedInstanceState?.getBoolean(QuickEntryContract.SAVED_SHORTCUT_CONSUMED) == true
@@ -87,7 +90,7 @@ class QuickAskActivity : ComponentActivity() {
         val restored = savedInstanceState?.getString("assistant_session")
         if (!share) lifecycleScope.launch {
             try {
-                assistantId = host.chat.assistantSession(restored)
+                assistantId = host.chat.assistantSession(restored, fresh = true)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) {
                 android.widget.Toast.makeText(this@QuickAskActivity, R.string.chat_operation_failed, android.widget.Toast.LENGTH_SHORT).show()
@@ -107,6 +110,16 @@ class QuickAskActivity : ComponentActivity() {
                 val id = assistantId
                 if (!share && id == null) return@ThetaTheme
                 val selected by host.chat.state.collectAsState()
+                // Never show a different chat's composer underneath a failed or pending share.
+                if (share && (entrySession == null || selected.sessionId != entrySession)) {
+                    if (!receiving) ShareUnavailable(
+                        if (message == R.string.quick_share_ready) R.string.quick_share_session_unavailable
+                        else message ?: R.string.quick_share_invalid,
+                        if (retryShare || message == R.string.quick_share_ready) ::receiveShare else null,
+                        ::finish,
+                    )
+                    return@ThetaTheme
+                }
                 val current = id?.let(selected::forAssistant) ?: selected
                 var wasSelected by remember(id) { mutableStateOf(false) }
                 LaunchedEffect(selected.sessionId) {
@@ -123,14 +136,12 @@ class QuickAskActivity : ComponentActivity() {
                             if (!capturing) message = R.string.quick_capture_failed
                         }
                     }
-                    val misplaced = message == R.string.quick_share_ready && entrySession != current.sessionId
                     ChatRoute(
                         host,
                         drafts,
                         resumed,
                         QuickEntryControls(::expand, ::finish, ::capture, capturing,
-                            if (misplaced) R.string.quick_share_session_unavailable else message,
-                            if ((retryShare || misplaced) && !receiving) ::receiveShare else null, receiving,
+                            message, if (retryShare && !receiving) ::receiveShare else null, receiving,
                             requestKeyboard = !QuickEntryContract.wantsScreenshot(intent) && pendingWakeup == null,
                             assistantId = id),
                         ::expand,
@@ -155,6 +166,7 @@ class QuickAskActivity : ComponentActivity() {
         outState.putInt("entry_message", message ?: 0)
         outState.putString("assistant_session", assistantId)
         outState.putString("entry_session", entrySession)
+        outState.putBoolean("entry_temporary", temporaryTarget)
         outState.putBoolean("share_retry", retryShare)
         outState.putBoolean("share_expanded_pending", expandedPendingShare)
         super.onSaveInstanceState(outState)
@@ -175,10 +187,9 @@ class QuickAskActivity : ComponentActivity() {
         message = null
         importJob = lifecycleScope.launch {
             try {
-                host.chat.open().join()
+                val id = host.chat.shortcutSession(shareRequestId, entrySession, temporaryTarget)
                 val drafts = host.chat.composerDrafts
                 val delivered = drafts.sharedImportSession(shareRequestId)
-                val id = requireNotNull(delivered ?: entrySession ?: host.chat.state.value.sessionId)
                 entrySession = id
                 if (drafts.readDeleted(listOf(id)).isNotEmpty()) { consumed = true; message = R.string.quick_share_invalid; return@launch }
                 focusShareSession(id)

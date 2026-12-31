@@ -297,3 +297,21 @@ private fun AssistantFeedback(controls: QuickEntryControls) {
         }
     }
 }
+
+/** No composer is safe here until the original share target is ready. */
+@Composable
+internal fun ShareUnavailable(message: Int, retry: (() -> Unit)?, dismiss: () -> Unit) {
+    val strings = uiStrings()
+    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp), contentAlignment = Alignment.BottomCenter) {
+        Surface(shape = MaterialTheme.shapes.extraLarge, tonalElevation = 3.dp) {
+            Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(20.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(strings.get(message))
+                ThetaActionGroup {
+                    if (retry != null) ThetaTextButton(onClick = retry) { Text(strings.get(R.string.quick_share_retry)) }
+                    ThetaTextButton(onClick = dismiss) { Text(strings.get(R.string.quick_share_dismiss)) }
+                }
+            }
+        }
+    }
+}

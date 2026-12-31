@@ -23,6 +23,49 @@ import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
 
 class ChatSessionOwnerTest {
+    @Test fun blankSessionsStayTransientUntilFirstAcceptedTurnAndShortcutsStaySeparate() = runBlocking {
+        val root = Files.createTempDirectory("new-chat").toFile()
+        val f = fixture(root, AtomicInteger(), provider(false))
+        try {
+            val owner = f.owner
+            owner.open().join()
+            repeat(3) {
+                owner.newSession().join()
+                val id = requireNotNull(owner.state.value.sessionId)
+                assertFalse(f.store.sessionMetadata.hasSession(id))
+                assertTrue(owner.state.value.sessions.isEmpty())
+            }
+            val main = requireNotNull(owner.state.value.sessionId)
+            owner.send("message in main").join()
+            await { !owner.state.value.active }
+            assertEquals(listOf(main), f.store.sessionIds())
+            assertEquals(main, owner.state.value.sessions.single().sessionId)
+            owner.composerDrafts[main].edit("do not send")
+            val first = owner.assistantSession(fresh = true)
+            owner.composerDrafts[first].edit("private workflow")
+            owner.composerDrafts.checkpoint()
+            val second = owner.assistantSession(fresh = true)
+            assertNotEquals(first, second)
+            assertEquals(first, owner.assistantSession(first, fresh = true))
+            assertEquals("", owner.composerDrafts[second].input)
+            assertEquals(main, owner.state.value.sessionId)
+            val shortcut = owner.shortcutSession()
+            assertTrue(owner.state.value.messages.isEmpty())
+            assertEquals("", owner.composerDrafts[shortcut].input)
+            assertEquals("do not send", owner.composerDrafts[main].input)
+            assertEquals(main, f.store.initialChatId())
+            owner.send("first shortcut message").join()
+            await { !owner.state.value.active }
+            assertEquals(setOf(main, shortcut), f.store.sessionIds().toSet())
+            assertEquals(shortcut, f.store.initialChatId())
+            assertEquals(1, owner.state.value.messages.count { it.role == Role.USER })
+            owner.newSession().join()
+            assertEquals(shortcut, f.store.initialChatId())
+            assertEquals(2, owner.state.value.sessions.size)
+            assertTrue(f.failures.toString(), f.failures.isEmpty())
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
     @Test fun coldContinuationCanRecallTheSameChainWithoutReplayingThePlanOrLeakingToNextTurn() = runBlocking<Unit> {
         val root = Files.createTempDirectory("plan-resume").toFile()
         val turns = AtomicInteger()
@@ -429,7 +472,7 @@ class ChatSessionOwnerTest {
             assertEquals(main, f.store.initialChatId())
             assertEquals(main, f.owner.state.value.sessionId)
             assertEquals(id, f.owner.assistantSession())
-            assertEquals(listOf(main), f.store.sessionIds())
+            assertTrue(f.store.sessionIds().isEmpty())
             restored.images = emptyList()
             restored.documents = emptyList()
             drafts.checkpoint()
@@ -440,7 +483,7 @@ class ChatSessionOwnerTest {
             assertSame(receipt, f.owner.state.value.acceptedDraft)
             assertEquals("", f.store.composerDrafts.read(id).text)
             assertEquals("main draft", f.store.composerDrafts.read(main).text)
-            assertEquals(setOf(main, id), f.store.sessionIds().toSet())
+            assertEquals(listOf(id), f.store.sessionIds())
             assertTrue(f.store.sessionMetadata.isVisibleChat(id))
             assertEquals(1, f.owner.state.value.messages.count { it.role == Role.USER })
             val next = f.owner.assistantSession()
@@ -449,7 +492,7 @@ class ChatSessionOwnerTest {
             assertTrue(drafts[next].input.isEmpty())
             assertTrue(f.owner.state.value.forAssistant(next).messages.isEmpty())
             assertEquals(id, f.owner.assistantSession(id))
-            assertEquals(2, f.store.sessionMetadata.page().sessions.size)
+            assertEquals(1, f.store.sessionMetadata.page().sessions.size)
         } finally { f.close(); root.deleteRecursively() }
     }
 
@@ -630,6 +673,7 @@ class ChatSessionOwnerTest {
         val f = fixture(root, AtomicInteger(), provider(false))
         try {
             val owner = f.owner
+            f.store.createHistory("existing").close()
             owner.open().join()
             val session = requireNotNull(owner.state.value.sessionId)
             owner.sessions.createGroup("Work", setOf(session)).join()
@@ -651,6 +695,7 @@ class ChatSessionOwnerTest {
         val f = fixture(root, AtomicInteger(), provider(false))
         try {
             val owner = f.owner
+            f.store.createHistory("existing").close()
             owner.open().join()
             val first = requireNotNull(owner.state.value.sessionId)
             owner.sessions.createGroup("Work", setOf(first)).join()
@@ -660,6 +705,9 @@ class ChatSessionOwnerTest {
             val second = requireNotNull(owner.state.value.sessionId)
             assertNotEquals(first, second)
             assertEquals(group.id, f.store.sessionPreview(second).groupId)
+            assertFalse(f.store.sessionMetadata.isVisibleChat(second))
+            owner.send("grouped").join()
+            await { !owner.state.value.active }
             owner.sessions.assignSessionGroup(setOf(first), null).join()
             assertEquals(second, owner.state.value.sessions.single().sessionId)
             owner.sessions.selectGroup(SessionGroupFilter.Ungrouped).join()
@@ -673,7 +721,7 @@ class ChatSessionOwnerTest {
             assertEquals(setOf(first, second), owner.state.value.sessions.map { it.sessionId }.toSet())
             owner.sessions.deleteGroup(group.id).join()
             assertEquals(SessionGroupFilter.All, owner.state.value.selectedGroup)
-            assertEquals(3, owner.state.value.sessions.size)
+            assertEquals(2, owner.state.value.sessions.size)
             assertTrue(f.failures.toString(), f.failures.isEmpty())
         } finally { f.close(); root.deleteRecursively() }
     }
@@ -823,8 +871,10 @@ class ChatSessionOwnerTest {
             f.owner.newSession().join()
             val last = requireNotNull(f.owner.state.value.sessionId)
             f.owner.deleteSessions(setOf("three", last)).join()
-            assertEquals(1, f.store.sessionIds().size)
-            assertEquals(f.store.sessionIds().single(), f.owner.state.value.sessionId)
+            assertTrue(f.store.sessionIds().isEmpty())
+            val replacement = requireNotNull(f.owner.state.value.sessionId)
+            assertNotEquals(last, replacement)
+            assertTrue(f.store.sessionMetadata.isDraft(replacement))
             assertTrue(f.failures.toString(), f.failures.isEmpty())
         } finally { f.close(); root.deleteRecursively() }
     }
@@ -985,10 +1035,13 @@ class ChatSessionOwnerTest {
         val root = Files.createTempDirectory("chat-drawer-delete-identity").toFile()
         val f = fixture(root, AtomicInteger(), provider(tool = false))
         try {
+            f.store.createHistory("existing").close()
             f.owner.open().join()
             val first = requireNotNull(f.owner.state.value.sessionId)
             f.owner.newSession().join()
             val second = requireNotNull(f.owner.state.value.sessionId)
+            f.owner.send("second chat").join()
+            await { !f.owner.state.value.active }
             f.owner.deleteCurrentSession(first).join()
             assertEquals(second, f.owner.state.value.sessionId)
             assertTrue(first in f.store.sessionIds())
@@ -1006,6 +1059,8 @@ class ChatSessionOwnerTest {
         try {
             f.owner.open().join()
             val keepId = requireNotNull(f.owner.state.value.sessionId)
+            f.owner.send("existing conversation").join()
+            await { !f.owner.state.value.active }
             f.owner.newSession().join()
             val deleteId = requireNotNull(f.owner.state.value.sessionId)
             assertNotEquals(keepId, deleteId)
@@ -1719,7 +1774,8 @@ class ChatSessionOwnerTest {
             first.owner.open().join()
             first.owner.newSession().join()
             val id = first.owner.state.value.sessionId!!
-            assertNull(first.owner.state.value.sessions.first().text)
+            assertTrue(first.owner.state.value.sessions.none { it.sessionId == id })
+            assertEquals("Previous 51", first.owner.state.value.sessions.first().text)
             first.owner.send("\n我的   长问题 " + "中".repeat(80)).join()
             await { !first.owner.state.value.active }
             val title = "我的 长问题 " + "中".repeat(52) + "…"
@@ -1742,7 +1798,8 @@ class ChatSessionOwnerTest {
             assertNull(cold.store.sessionPreview(id).text)
             assertFalse(cold.owner.state.value.sessions.any { it.sessionId == id })
             cold.owner.newSession().join()
-            assertNull(cold.owner.state.value.sessions.first().text)
+            assertTrue(cold.owner.state.value.sessions.none { it.sessionId == cold.owner.state.value.sessionId })
+            assertEquals(52, cold.store.sessionMetadata.page(limit = 100).sessions.size)
             assertTrue(cold.failures.toString(), cold.failures.isEmpty())
             cold.close()
         } finally { root.deleteRecursively() }
@@ -1794,10 +1851,15 @@ class ChatSessionOwnerTest {
             f.owner.newSession().join()
             val otherSession = requireNotNull(f.owner.state.value.sessionId)
             assertTrue(pausedSession != otherSession)
+            assertFalse(f.store.sessionMetadata.hasSession(otherSession))
             f.owner.select(pausedSession).join()
             f.owner.deleteCurrentSession(pausedSession).join()
             assertFalse(pausedSession in f.store.sessionIds())
-            assertEquals(otherSession, f.owner.state.value.sessionId)
+            assertTrue(f.store.sessionIds().isEmpty())
+            val replacement = requireNotNull(f.owner.state.value.sessionId)
+            assertNotEquals(pausedSession, replacement)
+            assertTrue(f.store.sessionMetadata.isDraft(replacement))
+            assertFalse(f.store.sessionMetadata.hasSession(replacement))
             assertNull(f.owner.state.value.error)
             f.close()
         } finally { root.deleteRecursively() }
@@ -2260,6 +2322,8 @@ class ChatSessionOwnerTest {
             try {
                 f.owner.open().join()
                 parent = requireNotNull(f.owner.state.value.sessionId)
+                f.owner.send("parent question").join()
+                await { !f.owner.state.value.active }
                 f.store.createHistory("z-existing").close()
                 f.owner.select("z-existing").join()
                 f.owner.select(parent).join()

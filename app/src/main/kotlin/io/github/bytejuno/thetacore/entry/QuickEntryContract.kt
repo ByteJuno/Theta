@@ -14,6 +14,7 @@ object QuickEntryContract {
     internal const val SAVED_CAPTURE_CONSUMED = "shortcut_capture_consumed"
     internal const val ACTION_INTERNAL = "io.github.bytejuno.thetacore.action.INTERNAL_QUICK_ASK"
     internal const val ACTION_FULL_CHAT = "io.github.bytejuno.thetacore.action.FULL_CHAT"
+    internal const val START_NEW = "io.github.bytejuno.thetacore.entry.START_NEW"
     internal const val SAVED_FULL_CHAT_REQUEST = "full_chat_request"
     internal const val PENDING_SHARE = "io.github.bytejuno.thetacore.entry.PENDING_SHARE"
     internal const val CAPTURE_PROVIDER = "quick-screen"

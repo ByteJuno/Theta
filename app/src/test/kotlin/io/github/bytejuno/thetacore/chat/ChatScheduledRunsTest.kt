@@ -122,6 +122,7 @@ class ChatScheduledRunsTest {
             val owner = ChatSessionOwner(scope, { host }, { error("no interactive snapshot") },
                 onAssistantTurnCompleted = { _, _ -> extracted.complete(Unit) },
                 targetForRun = { ModelTarget("test", model, Credentials { "test" }) })
+            store.createHistory("existing").close()
             owner.open().join()
             val original = requireNotNull(owner.state.value.sessionId)
             val ids = mutableListOf<String>()
@@ -180,6 +181,7 @@ class ChatScheduledRunsTest {
             val snapshot = OpenAiRunSnapshot(OpenAiProviderSettings("test", "https://example.invalid/v1", "scheduled"), ApiKeyCredentials("test"))
             val owner = ChatSessionOwner(scope, { host }, { snapshot },
                 targetForRun = { ModelTarget("test", model, Credentials { "test" }) })
+            store.createHistory("existing").close()
             owner.open().join()
             val original = requireNotNull(owner.state.value.sessionId)
             val createdGroup = store.sessionMetadata.createGroup("Briefings")

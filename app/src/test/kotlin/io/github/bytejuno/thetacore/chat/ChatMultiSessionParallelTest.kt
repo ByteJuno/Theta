@@ -185,6 +185,7 @@ class ChatMultiSessionParallelTest {
             targetForRun = { ModelTarget("test", model, Credentials { "test" }) },
         )
         try {
+            store.createHistory("idle").close()
             owner.open().join()
             val idleSession = requireNotNull(owner.state.value.sessionId)
             owner.newSession().join()
