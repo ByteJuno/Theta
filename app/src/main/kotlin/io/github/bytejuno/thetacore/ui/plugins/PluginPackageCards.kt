@@ -1,6 +1,5 @@
 package io.github.bytejuno.thetacore.ui.plugins
 
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.ThetaActionGroup
@@ -17,7 +16,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.*
 import io.github.bytejuno.thetacore.R
@@ -34,8 +32,9 @@ import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaDropdownMenu
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.thetaPress
 import io.github.bytejuno.thetacore.ui.theme.thetaCorner
+import io.github.bytejuno.thetacore.ui.theme.thetaIconPainter
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 @Composable
@@ -219,8 +218,8 @@ internal fun CodePackages(
                 val source = remember { MutableInteractionSource() }
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .hyperPressScale(true, source)
-                        .clickable(interactionSource = source, indication = if (tokens.hyper) null else LocalIndication.current) { onOpen(page) }
+                        .thetaPress(true, source)
+                        .clickable(interactionSource = source, indication = if (tokens.hyper) null else androidx.compose.material3.ripple()) { onOpen(page) }
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -310,7 +309,7 @@ internal fun CodePackages(
                             enabled = !plugin.busy && !plugin.pendingDelete,
                         ) {
                             Icon(
-                                painterResource(R.drawable.ic_session_more),
+                                thetaIconPainter(R.drawable.ic_session_more),
                                 strings.get(R.string.plugin_more_actions, displayName),
                             )
                         }
@@ -355,7 +354,7 @@ internal fun PluginPackageHeading(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PluginIcon(icon, framed = true)
+        PluginIcon(icon)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 title,

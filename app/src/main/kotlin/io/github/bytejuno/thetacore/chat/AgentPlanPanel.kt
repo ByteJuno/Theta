@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.chat
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -13,7 +14,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,7 +47,7 @@ internal fun RecoveryPlanPreview(state: ChatState) {
             }
             ThetaExpandChevron(expanded)
         }
-        if (expanded) {
+        ThetaExpandable(expanded, spacing = 4.dp) {
             Text(strings.get(R.string.plan_recovery_hint), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             Column(Modifier.fillMaxWidth().heightIn(max = 184.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -93,7 +93,8 @@ internal fun AgentPlanPanel(state: ChatState, append: ((String) -> Boolean)?, on
         val parent = plan.parent(index)
         return if (parent == null) item.title else strings.get(R.string.agent_plan_path, parent, item.title)
     }
-    Column(Modifier.fillMaxWidth().background(colors.surfaceContainerHigh, thetaShape(Corner.TILE))
+    Column(Modifier.fillMaxWidth().animateContentSize(thetaContentSizeSpec(LocalThetaThemeTokens.current.uiStyle))
+        .background(thetaPanelColor(), thetaShape(Corner.CARD))
         .padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth().clip(thetaShape(Corner.CONTROL)).clickable(role = Role.Button) { expanded = !expanded }
             .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -128,7 +129,7 @@ internal fun AgentPlanPanel(state: ChatState, append: ((String) -> Boolean)?, on
                     if (draft != null) ThetaIconButton(onClick = {
                         if (draft(strings.get(R.string.agent_plan_prefix, index + 1, target))) onDraft() else failed = index
                     }) {
-                        Icon(painterResource(R.drawable.ic_chat_edit), strings.get(R.string.agent_plan_draft, index + 1, target),
+                        Icon(thetaIconPainter(R.drawable.ic_chat_edit), strings.get(R.string.agent_plan_draft, index + 1, target),
                             Modifier.size(18.dp), tint = colors.primary)
                     }
                 }

@@ -1,6 +1,5 @@
 package io.github.bytejuno.thetacore.ui.plugins
 
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -47,7 +46,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.thetaPress
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import io.github.bytejuno.thetacore.uiStrings
 
@@ -368,11 +367,11 @@ internal fun InstallTechnicalDetailsSection(
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             Modifier.fillMaxWidth()
-                .hyperPressScale(true, source)
+                .thetaPress(true, source)
                 .clip(thetaShape(Corner.CONTROL))
                 .clickable(
                     interactionSource = source,
-                    indication = if (tokens.hyper) null else LocalIndication.current,
+                    indication = if (tokens.hyper) null else androidx.compose.material3.ripple(),
                     onClick = onToggle,
                 )
                 .heightIn(min = 48.dp)

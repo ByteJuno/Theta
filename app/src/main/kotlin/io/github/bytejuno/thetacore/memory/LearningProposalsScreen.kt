@@ -78,134 +78,136 @@ internal fun LearningProposalsScreen(
             compact = true,
             contentPadding = PaddingValues(0.dp),
         )
-        if (!historyTab && pending.count { it.status == ProposalStatus.PENDING } > 1) {
-            ThetaSecondaryButton(
-                onClick = {
-                    runAction {
-                        val (ok, fail) = coordinator.approveAllPending()
-                        strings.get(R.string.learning_batch_notice, ok, fail)
-                    }
-                },
-                enabled = !busy,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(strings.get(R.string.learning_approve_all))
+        SettingsTabBody(historyTab) {
+            if (!historyTab && pending.count { it.status == ProposalStatus.PENDING } > 1) {
+                ThetaSecondaryButton(
+                    onClick = {
+                        runAction {
+                            val (ok, fail) = coordinator.approveAllPending()
+                            strings.get(R.string.learning_batch_notice, ok, fail)
+                        }
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(strings.get(R.string.learning_approve_all))
+                }
             }
-        }
-        if (historyTab && resolved.isNotEmpty()) {
-            ThetaSecondaryButton(
-                onClick = {
-                    runAction {
-                        val removed = coordinator.store.clearResolved()
-                        strings.get(R.string.learning_cleared_notice, removed)
-                    }
-                },
-                enabled = !busy,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(strings.get(R.string.learning_clear_history))
+            if (historyTab && resolved.isNotEmpty()) {
+                ThetaSecondaryButton(
+                    onClick = {
+                        runAction {
+                            val removed = coordinator.store.clearResolved()
+                            strings.get(R.string.learning_cleared_notice, removed)
+                        }
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(strings.get(R.string.learning_clear_history))
+                }
             }
-        }
-        if (busy) ThetaLinearProgress(Modifier.fillMaxWidth())
-        notice?.let { message ->
-            Text(
-                message,
-                Modifier.padding(horizontal = 4.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.primary,
-            )
-        }
-        if (visible.isEmpty()) {
-            SettingsEmptyStateCard(
-                icon = R.drawable.ic_settings_memory,
-                title = strings.get(if (historyTab) R.string.learning_empty_history_title else R.string.learning_empty_pending_title),
-                message = strings.get(if (historyTab) R.string.learning_empty_history_hint else R.string.learning_empty_pending_hint),
-                actionLabel = null,
-                actionEnabled = false,
-                onAction = {},
-            )
-        } else {
-            visible.forEach { proposal ->
-                key(proposal.id) {
-                    SettingsCard {
-                        Column(
-                            Modifier.fillMaxWidth().padding(tokens.pageInset),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
+            if (busy) ThetaLinearProgress(Modifier.fillMaxWidth())
+            notice?.let { message ->
+                Text(
+                    message,
+                    Modifier.padding(horizontal = 4.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.primary,
+                )
+            }
+            if (visible.isEmpty()) {
+                SettingsEmptyStateCard(
+                    icon = R.drawable.ic_settings_memory,
+                    title = strings.get(if (historyTab) R.string.learning_empty_history_title else R.string.learning_empty_pending_title),
+                    message = strings.get(if (historyTab) R.string.learning_empty_history_hint else R.string.learning_empty_pending_hint),
+                    actionLabel = null,
+                    actionEnabled = false,
+                    onAction = {},
+                )
+            } else {
+                visible.forEach { proposal ->
+                    key(proposal.id) {
+                        SettingsCard {
+                            Column(
+                                Modifier.fillMaxWidth().padding(tokens.pageInset),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                SettingsStatusBadge(strings.get(proposalKindLabel(proposal.kind)), positive = proposal.kind == LearningProposalKind.SKILL_CREATE)
-                                SettingsStatusBadge(
-                                    strings.get(proposalStatusLabel(proposal.status)),
-                                    positive = proposal.status == ProposalStatus.APPROVED,
-                                )
-                            }
-                            Text(proposal.title, style = MaterialTheme.typography.titleMedium)
-                            if (proposal.rationale.isNotBlank()) {
-                                Text(proposal.rationale, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                            }
-                            if (proposal.kind == LearningProposalKind.SKILL_CREATE) {
-                                if (proposal.skillDescription.isNotBlank()) {
-                                    Text(proposal.skillDescription, style = MaterialTheme.typography.bodyMedium)
-                                }
-                                SettingsCodeBlock(proposal.skillMarkdown.take(600))
-                            } else if (proposal.content.isNotBlank()) {
-                                Text(proposal.content, style = MaterialTheme.typography.bodyMedium)
-                            }
-                            proposal.appliedRef?.let { ref ->
-                                Text(
-                                    strings.get(R.string.learning_applied_ref, ref),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.primary,
-                                )
-                            }
-                            proposal.errorMessage?.let { err ->
-                                Text(err, style = MaterialTheme.typography.bodySmall, color = colors.error)
-                            }
-                            if (proposal.status == ProposalStatus.PENDING || proposal.status == ProposalStatus.FAILED) {
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
-                                    ThetaPrimaryButton(
-                                        onClick = {
-                                            runAction {
-                                                val result = coordinator.approve(proposal.id)
-                                                if (result.status == ProposalStatus.APPROVED) {
-                                                    strings.get(R.string.learning_applied_notice)
-                                                } else result.errorMessage
-                                            }
-                                        },
-                                        enabled = !busy,
-                                        modifier = Modifier.testTag(MemoryUiKeys.PROPOSAL_APPROVE),
-                                    ) {
-                                        Text(strings.get(if (proposal.status == ProposalStatus.FAILED) R.string.learning_retry else R.string.learning_approve))
+                                    SettingsStatusBadge(strings.get(proposalKindLabel(proposal.kind)), positive = proposal.kind == LearningProposalKind.SKILL_CREATE)
+                                    SettingsStatusBadge(
+                                        strings.get(proposalStatusLabel(proposal.status)),
+                                        positive = proposal.status == ProposalStatus.APPROVED,
+                                    )
+                                }
+                                Text(proposal.title, style = MaterialTheme.typography.titleMedium)
+                                if (proposal.rationale.isNotBlank()) {
+                                    Text(proposal.rationale, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                }
+                                if (proposal.kind == LearningProposalKind.SKILL_CREATE) {
+                                    if (proposal.skillDescription.isNotBlank()) {
+                                        Text(proposal.skillDescription, style = MaterialTheme.typography.bodyMedium)
                                     }
-                                    if (proposal.kind != LearningProposalKind.MEMORY_DELETE) {
-                                        ThetaSecondaryButton(
+                                    SettingsCodeBlock(proposal.skillMarkdown.take(600))
+                                } else if (proposal.content.isNotBlank()) {
+                                    Text(proposal.content, style = MaterialTheme.typography.bodyMedium)
+                                }
+                                proposal.appliedRef?.let { ref ->
+                                    Text(
+                                        strings.get(R.string.learning_applied_ref, ref),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.primary,
+                                    )
+                                }
+                                proposal.errorMessage?.let { err ->
+                                    Text(err, style = MaterialTheme.typography.bodySmall, color = colors.error)
+                                }
+                                if (proposal.status == ProposalStatus.PENDING || proposal.status == ProposalStatus.FAILED) {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        ThetaPrimaryButton(
                                             onClick = {
-                                                editing = proposal
-                                                draftText = if (proposal.kind == LearningProposalKind.SKILL_CREATE) proposal.skillMarkdown else proposal.content
-                                                draftCategory = proposal.category
+                                                runAction {
+                                                    val result = coordinator.approve(proposal.id)
+                                                    if (result.status == ProposalStatus.APPROVED) {
+                                                        strings.get(R.string.learning_applied_notice)
+                                                    } else result.errorMessage
+                                                }
                                             },
                                             enabled = !busy,
+                                            modifier = Modifier.testTag(MemoryUiKeys.PROPOSAL_APPROVE),
                                         ) {
-                                            Text(strings.get(R.string.learning_edit_approve))
+                                            Text(strings.get(if (proposal.status == ProposalStatus.FAILED) R.string.learning_retry else R.string.learning_approve))
                                         }
-                                    }
-                                    ThetaTextButton(
-                                        onClick = {
-                                            runAction {
-                                                coordinator.reject(proposal.id)
-                                                strings.get(R.string.learning_rejected_notice)
+                                        if (proposal.kind != LearningProposalKind.MEMORY_DELETE) {
+                                            ThetaSecondaryButton(
+                                                onClick = {
+                                                    editing = proposal
+                                                    draftText = if (proposal.kind == LearningProposalKind.SKILL_CREATE) proposal.skillMarkdown else proposal.content
+                                                    draftCategory = proposal.category
+                                                },
+                                                enabled = !busy,
+                                            ) {
+                                                Text(strings.get(R.string.learning_edit_approve))
                                             }
-                                        },
-                                        enabled = !busy,
-                                        modifier = Modifier.testTag(MemoryUiKeys.PROPOSAL_REJECT),
-                                    ) {
-                                        Text(strings.get(R.string.learning_reject))
+                                        }
+                                        ThetaTextButton(
+                                            onClick = {
+                                                runAction {
+                                                    coordinator.reject(proposal.id)
+                                                    strings.get(R.string.learning_rejected_notice)
+                                                }
+                                            },
+                                            enabled = !busy,
+                                            modifier = Modifier.testTag(MemoryUiKeys.PROPOSAL_REJECT),
+                                        ) {
+                                            Text(strings.get(R.string.learning_reject))
+                                        }
                                     }
                                 }
                             }

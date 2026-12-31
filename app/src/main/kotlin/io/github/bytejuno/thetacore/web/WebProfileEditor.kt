@@ -7,7 +7,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
-import io.github.bytejuno.thetacore.settings.SettingsRadioRow
+import io.github.bytejuno.thetacore.settings.SettingsCard
+import io.github.bytejuno.thetacore.settings.SettingsDisclosure
+import io.github.bytejuno.thetacore.settings.SettingsOptions
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecretTextField
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
@@ -71,58 +73,59 @@ internal fun WebProfileEditor(
         }
     }
     if (custom) {
-        Row {
-            for (post in listOf(true, false)) {
-                Box(Modifier.weight(1f)) {
-                    SettingsRadioRow(label = strings.get(if (post) R.string.web_post else R.string.web_get),
-                        selected = draft.post == post, enabled = enabled,
-                        onClick = { update(draft.copy(post = post)) })
+        SettingsCard {
+            SettingsOptions(strings.get(R.string.web_http_method), listOf(true, false), draft.post, enabled,
+                { strings.get(if (it) R.string.web_post else R.string.web_get) }) { update(draft.copy(post = it)) }
+        }
+        SettingsDisclosure(strings.get(R.string.web_request_options), enabled = enabled) {
+            field(R.string.web_headers, draft.headers, 2048, R.string.web_headers_hint, true) {
+                draft.copy(headers = it)
+            }
+            if (draft.post) {
+                field(R.string.web_json_template, draft.body, 4096,
+                    if (fetch) R.string.web_fetch_template_hint else R.string.web_search_template_hint, true) {
+                    draft.copy(body = it)
                 }
+            } else Text(strings.get(if (fetch) R.string.web_get_url_hint else R.string.web_get_query_hint),
+                style = MaterialTheme.typography.bodySmall)
+        }
+        SettingsDisclosure(strings.get(R.string.web_response_mapping), enabled = enabled) {
+            Text(strings.get(R.string.web_field_hint), style = MaterialTheme.typography.bodySmall)
+            if (!fetch) {
+                field(R.string.web_field_results, draft.resultsPath) { draft.copy(resultsPath = it) }
+                field(R.string.web_field_url, draft.urlPath) { draft.copy(urlPath = it) }
             }
-        }
-        field(R.string.web_headers, draft.headers, 2048, R.string.web_headers_hint, true) {
-            draft.copy(headers = it)
-        }
-        if (draft.post) {
-            field(R.string.web_json_template, draft.body, 4096,
-                if (fetch) R.string.web_fetch_template_hint else R.string.web_search_template_hint, true) {
-                draft.copy(body = it)
+            field(R.string.web_field_title, draft.titlePath) { draft.copy(titlePath = it) }
+            field(if (fetch) R.string.web_field_content else R.string.web_field_snippet, draft.textPath) {
+                draft.copy(textPath = it)
             }
-        } else Text(strings.get(if (fetch) R.string.web_get_url_hint else R.string.web_get_query_hint),
-            style = MaterialTheme.typography.bodySmall)
-        Text(strings.get(R.string.web_field_hint), style = MaterialTheme.typography.bodySmall)
-        if (!fetch) {
-            field(R.string.web_field_results, draft.resultsPath) { draft.copy(resultsPath = it) }
-            field(R.string.web_field_url, draft.urlPath) { draft.copy(urlPath = it) }
-        }
-        field(R.string.web_field_title, draft.titlePath) { draft.copy(titlePath = it) }
-        field(if (fetch) R.string.web_field_content else R.string.web_field_snippet, draft.textPath) {
-            draft.copy(textPath = it)
         }
     }
-    ThetaSecondaryButton(
-        enabled = enabled, modifier = Modifier.fillMaxWidth(),
-        onClick = {
-            preview = runCatching {
-                val profile = draft.resolved(saved, removeKey)
-                profile.validate(fetch)
-                profile.preview(fetch)
-            }.getOrElse { strings.get(R.string.web_save_error) }
-        },
-    ) { Text(strings.get(R.string.web_preview)) }
-    preview?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-    if (custom) {
-        ThetaTextField(
-            value = sample, onValueChange = { if (it.length <= 16_384) sample = it },
-            enabled = enabled, modifier = Modifier.fillMaxWidth(), maxLines = 5,
-            label = { Text(strings.get(R.string.web_sample_json)) },
-        )
-        ThetaSecondaryButton(enabled = enabled && sample.isNotBlank(), modifier = Modifier.fillMaxWidth(),
+    SettingsDisclosure(strings.get(R.string.web_test_tools), enabled = enabled) {
+        ThetaSecondaryButton(
+            enabled = enabled, modifier = Modifier.fillMaxWidth(),
             onClick = {
-                result = runCatching { draft.previewResult(sample, fetch) }
-                    .getOrElse { strings.get(R.string.web_sample_error) }
+                preview = runCatching {
+                    val profile = draft.resolved(saved, removeKey)
+                    profile.validate(fetch)
+                    profile.preview(fetch)
+                }.getOrElse { strings.get(R.string.web_save_error) }
             },
-        ) { Text(strings.get(R.string.web_sample_result)) }
-        result?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        ) { Text(strings.get(R.string.web_preview)) }
+        preview?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        if (custom) {
+            ThetaTextField(
+                value = sample, onValueChange = { if (it.length <= 16_384) sample = it },
+                enabled = enabled, modifier = Modifier.fillMaxWidth(), maxLines = 5,
+                label = { Text(strings.get(R.string.web_sample_json)) },
+            )
+            ThetaSecondaryButton(enabled = enabled && sample.isNotBlank(), modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    result = runCatching { draft.previewResult(sample, fetch) }
+                        .getOrElse { strings.get(R.string.web_sample_error) }
+                },
+            ) { Text(strings.get(R.string.web_sample_result)) }
+            result?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        }
     }
 }

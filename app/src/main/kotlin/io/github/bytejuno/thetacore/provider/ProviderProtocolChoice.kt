@@ -24,7 +24,7 @@ import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaChoiceIndicator
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.disabledContentColor
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.thetaPress
 import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import io.github.bytejuno.thetacore.uiStrings
@@ -103,7 +103,7 @@ internal fun ProviderProtocolChoice(protocol: String, enabled: Boolean, select: 
                         WithSafeSquircle {
                             Box(
                                 Modifier.weight(1f).fillMaxHeight().heightIn(min = 72.dp)
-                                    .hyperPressScale(enabled, source)
+                                    .thetaPress(enabled, source)
                                     .squircleSurface(color = bg, cornerRadius = thetaCorner(Corner.TILE))
                                     .squircleBorder(if (selected) 1.5.dp else 0.5.dp, rim, cornerRadius = thetaCorner(Corner.TILE))
                                     .selectable(

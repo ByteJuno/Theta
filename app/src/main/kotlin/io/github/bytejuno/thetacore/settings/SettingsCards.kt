@@ -1,11 +1,13 @@
 package io.github.bytejuno.thetacore.settings
 
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
+import io.github.bytejuno.thetacore.ui.theme.ThetaIconTile
+import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -152,9 +154,20 @@ internal fun SettingsEmptyStateCard(
     actionEnabled: Boolean = true,
     onAction: (() -> Unit)? = null,
 ) {
-    when (LocalThetaThemeTokens.current.uiStyle) {
-        UiStyle.HYPER -> MiuixEmptyStateCard(icon, title, message, actionLabel, actionEnabled, onAction)
-        UiStyle.MATERIAL3 -> Md3EmptyStateCard(icon, title, message, actionLabel, actionEnabled, onAction)
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = 440.dp)
+        .padding(horizontal = 20.dp, vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ThetaIconTile(icon, Modifier.padding(bottom = 4.dp), size = 48.dp)
+        Text(title, style = MaterialTheme.typography.titleMedium, color = colors.onSurface,
+            fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        if (!message.isNullOrBlank()) Text(message, style = MaterialTheme.typography.bodyMedium,
+            color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+        if (actionLabel != null && onAction != null) {
+            ThetaPrimaryButton(onClick = onAction, enabled = actionEnabled, modifier = Modifier.padding(top = 8.dp)) {
+                Text(actionLabel, textAlign = TextAlign.Center)
+            }
+        }
     }
 }
 
@@ -171,6 +184,6 @@ internal fun SettingsLink(
     val detail = summary?.trim()?.takeUnless { it.isEmpty() || it == title.trim() }
     when (LocalThetaThemeTokens.current.uiStyle) {
         UiStyle.HYPER -> MiuixLink(title, detail, icon, enabled, leadingContent, iconTint = iconTint, onClick = onClick)
-        UiStyle.MATERIAL3 -> Md3Link(title, detail, icon, enabled, leadingContent, onClick = onClick)
+        UiStyle.MATERIAL3 -> Md3Link(title, detail, icon, enabled, leadingContent, iconTint = iconTint, onClick = onClick)
     }
 }

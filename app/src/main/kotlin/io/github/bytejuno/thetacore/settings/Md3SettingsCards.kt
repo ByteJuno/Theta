@@ -1,28 +1,27 @@
 package io.github.bytejuno.thetacore.settings
 
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ui.theme.*
+import io.github.bytejuno.thetacore.ui.theme.ThetaLeadingIcon
 
 @Composable
 internal fun Md3RadioRow(
@@ -116,6 +115,7 @@ internal fun Md3Link(
     leadingContent: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
     trailingContent: (@Composable () -> Unit)? = null,
+    iconTint: Color? = null,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -133,21 +133,7 @@ internal fun Md3Link(
         if (leadingContent != null) {
             Box(if (enabled) Modifier else Modifier.alpha(0.45f)) { leadingContent() }
         } else if (icon != null) {
-            Surface(
-                shape = CircleShape,
-                color = if (enabled) colors.primaryContainer else colors.surfaceContainerHigh,
-                contentColor = if (enabled) colors.onPrimaryContainer else colors.disabledContentColor,
-                modifier = Modifier.size(36.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        painterResource(icon),
-                        null,
-                        Modifier.size(19.dp),
-                        tint = if (enabled) colors.onPrimaryContainer else colors.disabledContentColor,
-                    )
-                }
-            }
+            ThetaLeadingIcon(icon, tint = iconTint ?: colors.onSurfaceVariant, enabled = enabled)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium,
@@ -212,51 +198,8 @@ internal fun Md3SettingsCard(
 }
 
 @Composable
-internal fun Md3EmptyStateCard(
-    icon: Int,
-    title: String,
-    message: String?,
-    actionLabel: String? = null,
-    actionEnabled: Boolean = true,
-    onAction: (() -> Unit)? = null,
-) {
-    val colors = MaterialTheme.colorScheme
-    Md3SettingsCard {
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp),
-            horizontalAlignment = Alignment.Start,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = colors.primaryContainer,
-                modifier = Modifier.size(48.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(painterResource(icon), null, Modifier.size(24.dp), tint = colors.onPrimaryContainer)
-                }
-            }
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            if (message != null) Text(
-                message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.onSurfaceVariant,
-            )
-            if (actionLabel != null && onAction != null) {
-                ThetaTonalButton(
-                    onClick = onAction,
-                    enabled = actionEnabled,
-                ) {
-                    Text(actionLabel)
-                }
-            }
-        }
-    }
-}
-
-@Composable
 internal fun Md3SectionTitle(text: String) {
-    Text(text, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp),
+    Text(text, Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 2.dp),
         style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.primary)
 }

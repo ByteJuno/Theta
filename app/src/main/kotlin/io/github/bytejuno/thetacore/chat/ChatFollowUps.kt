@@ -11,7 +11,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.res.painterResource
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.Saver
 import io.github.bytejuno.thetacore.R
@@ -126,7 +125,7 @@ internal fun FollowUpSheet(chat: ChatState, actions: ChatUiActions, route: ChatM
                                 var menu by remember { mutableStateOf(false) }
                                 Box {
                                     ThetaIconButton({ menu = true }, enabled = enabled) {
-                                        Icon(painterResource(R.drawable.ic_session_more), strings.get(R.string.chat_message_actions),
+                                        Icon(thetaIconPainter(R.drawable.ic_session_more), strings.get(R.string.chat_message_actions),
                                             Modifier.size(20.dp))
                                     }
                                     ThetaDropdownMenu(menu, { menu = false }) {

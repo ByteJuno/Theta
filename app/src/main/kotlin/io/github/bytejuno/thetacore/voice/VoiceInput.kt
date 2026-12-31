@@ -39,7 +39,6 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
@@ -53,6 +52,7 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
 import io.github.bytejuno.thetacore.memory.completeMemory
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.thetaIconPainter
 import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Close1
@@ -225,7 +225,7 @@ internal fun MicrophoneButton(control: Dictation, enabled: Boolean) {
                 )
             } else {
                 Icon(
-                    painterResource(if (listening && !control.holding) R.drawable.ic_chat_stop else R.drawable.ic_voice_mic),
+                    thetaIconPainter(if (listening && !control.holding) R.drawable.ic_chat_stop else R.drawable.ic_voice_mic),
                     desc,
                     modifier = Modifier.size(if (listening) 18.dp else 20.dp),
                     tint = tint,

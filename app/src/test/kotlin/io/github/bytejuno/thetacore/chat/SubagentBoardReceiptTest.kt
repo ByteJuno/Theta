@@ -6,6 +6,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.subagent.*
 import io.github.bytejuno.thetacore.ui.theme.ThetaTheme
@@ -42,6 +43,42 @@ class SubagentBoardReceiptTest {
         }
         assertFalse(preview.copy(stage = TaskStage.COMPLETED).hasResultPreview)
         assertFalse(preview.copy(stage = TaskStage.RUNNING).hasResultPreview)
+    }
+
+    @Test fun earlierResultsStayCollapsedUntilTheirBatchIsOpened() {
+        val id = java.util.UUID.randomUUID().toString()
+        val definition = FrozenDefinition(BUILTIN_SUBAGENT_KEY, "host_subagent_run", "delegate", "test", "{}",
+            Risk.READ, Source.FIRST_PARTY, "host", "1", 1, true, null, false, null)
+        val args = """{"prompt":"归档任务"}"""
+        val input = InvocationInput(BindingValue("openai", "request", null, 0, "wire", id), "chain", "s",
+            "run", "step", 0, args, definition, false, Risk.READ)
+        val payload = """{"results":[{"status":"COMPLETED","sessionId":"child"}]}"""
+        val result = LogicalResult(Status.SUCCEEDED, Effect.APPLIED, "[structured JSON]\n$payload", false)
+        val record = InvocationRecord(1, 1, input, definition.digest, Status.SUCCEEDED, Risk.READ, args,
+            null, emptyList(), null, result, emptyList(), null, false, false)
+        val reports = SubagentReports({ _, _ -> error("not a card") }, { _, _ -> error("inline only") },
+            board = { MutableStateFlow(emptyMap()) })
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                ThetaTheme { SubagentBoard("s", mapOf(record.callId to record), reports, null) {} }
+            } })
+            val history = activity.getString(R.string.subagents_history)
+            val receipt = activity.getString(R.string.subagents_receipt, record.callId.take(8))
+            val title = "归档任务"
+            fun await(label: String) = rule.waitUntil(5000) { rule.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
+            await(history)
+            rule.onNodeWithText(receipt).assertDoesNotExist()
+            rule.onNodeWithText(history).performClick()
+            rule.onNodeWithText(receipt).assertIsDisplayed().performClick()
+            await(title)
+            rule.onNodeWithText(history).performClick()
+            rule.onNodeWithText(title).assertDoesNotExist()
+            rule.onNodeWithText(history).performClick()
+            rule.onNodeWithText(receipt).assertIsDisplayed()
+            rule.onNodeWithText(title).assertDoesNotExist()
+        } finally { controller.pause().stop().destroy() }
     }
 
     @Test fun reasonOnlyLoadsOnDemandAndRejectsWrongIndexOrBatchSize() {

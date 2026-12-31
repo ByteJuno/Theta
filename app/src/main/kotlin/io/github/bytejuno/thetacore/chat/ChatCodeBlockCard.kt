@@ -7,7 +7,7 @@ import io.github.bytejuno.thetacore.ui.theme.EditorialLineHeightStyle
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaMonospace
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.thetaPress
 import io.github.bytejuno.thetacore.chat.markdown.ThetaMarkdownStyle
 import io.github.bytejuno.thetacore.chat.markdown.rememberThetaMarkdownStyle
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -18,6 +18,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import io.github.bytejuno.thetacore.chat.markdown.MarkdownFocusReader
 import io.github.bytejuno.thetacore.chat.markdown.copyMarkdownText
 import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
+import io.github.bytejuno.thetacore.ui.theme.thetaIconPainter
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -93,7 +94,7 @@ internal fun ChatCodeBlockCard(
                             Modifier.size(18.dp), tint = colors.primary)
                     }
                     Row(
-                        modifier = Modifier.hyperPressScale(true, copySource).clip(thetaShape(Corner.TAG))
+                        modifier = Modifier.thetaPress(true, copySource).clip(thetaShape(Corner.TAG))
                             .clickable(role = Role.Button, interactionSource = copySource,
                                 indication = if (tokens.hyper) null else ripple()) {
                             copied = copyMarkdownText(context, copyLabel, block.text)
@@ -105,7 +106,7 @@ internal fun ChatCodeBlockCard(
                         if (tokens.hyper && !copied) {
                             Icon(rememberSymbolPainter(MiuixIcons.Symbol.Copy), null, Modifier.size(14.dp), tint = colors.primary)
                         } else {
-                            Icon(painterResource(if (copied) R.drawable.ic_chat_copied else R.drawable.ic_chat_copy), null, Modifier.size(14.dp), tint = colors.primary)
+                            Icon(thetaIconPainter(if (copied) R.drawable.ic_chat_copied else R.drawable.ic_chat_copy), null, Modifier.size(14.dp), tint = colors.primary)
                         }
                         Text(strings.get(if (copied) R.string.markdown_copied else R.string.markdown_copy_code),
                             style = MaterialTheme.typography.labelMedium, color = colors.primary)

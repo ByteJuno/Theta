@@ -10,7 +10,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -55,7 +54,7 @@ internal fun ThetaSheetNavigation(
         contentColor = colors.onSurfaceVariant) {
         Box(Modifier.size(34.dp).background(colors.onSurface.copy(alpha = 0.07f), CircleShape),
             contentAlignment = Alignment.Center) {
-            Icon(painterResource(if (back) R.drawable.ic_settings_back else R.drawable.ic_floating_close),
+            Icon(thetaIconPainter(if (back) R.drawable.ic_settings_back else R.drawable.ic_floating_close),
                 label, Modifier.size(if (back) 20.dp else 18.dp))
         }
     }
@@ -65,13 +64,13 @@ internal fun ThetaSheetNavigation(
 internal fun ThetaSheetAction(label: String, icon: Int, enabled: Boolean = true, onClick: () -> Unit) {
     ThetaIconButton(onClick, enabled = enabled, modifier = Modifier.size(48.dp),
         contentColor = MaterialTheme.colorScheme.primary) {
-        Icon(painterResource(icon), label, Modifier.size(22.dp))
+        Icon(thetaIconPainter(icon), label, Modifier.size(22.dp))
     }
 }
 
 @Composable
 internal fun ThetaActionLabel(label: String, icon: Int) {
-    Icon(painterResource(icon), null, Modifier.size(20.dp))
+    Icon(thetaIconPainter(icon), null, Modifier.size(20.dp))
     Spacer(Modifier.width(6.dp))
     Text(label, textAlign = TextAlign.Center)
 }

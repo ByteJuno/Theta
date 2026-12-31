@@ -2,7 +2,6 @@ package io.github.bytejuno.thetacore.ui.plugins
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -49,8 +48,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaSelectionFade
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
-import io.github.bytejuno.thetacore.ui.theme.thetaCorner
+import io.github.bytejuno.thetacore.ui.theme.thetaPress
 import io.github.bytejuno.thetacore.ui.theme.thetaPopupSurfaceColors
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import top.yukonga.miuix.kmp.squircle.squircleSurface
@@ -334,8 +332,8 @@ internal fun PluginsScreen(
                                 val hookSource = remember { MutableInteractionSource() }
                                 Row(
                                     Modifier.fillMaxWidth()
-                                        .hyperPressScale(true, hookSource)
-                                        .clickable(interactionSource = hookSource, indication = if (tokens.hyper) null else LocalIndication.current) { hookExpanded = !hookExpanded }
+                                        .thetaPress(true, hookSource)
+                                        .clickable(interactionSource = hookSource, indication = if (tokens.hyper) null else androidx.compose.material3.ripple()) { hookExpanded = !hookExpanded }
                                         .heightIn(min = 48.dp)
                                         .semantics { stateDescription = state },
                                     verticalAlignment = Alignment.CenterVertically,
@@ -598,8 +596,8 @@ private fun EnvironmentCard(environment: HostEnvironmentStatus, expanded: Boolea
         val state = strings.get(if (expanded) R.string.plugins_expanded else R.string.plugins_collapsed)
         Row(
             Modifier.fillMaxWidth()
-                .hyperPressScale(true, source)
-                .clickable(interactionSource = source, indication = if (tokens.hyper) null else LocalIndication.current, onClick = onToggle)
+                .thetaPress(true, source)
+                .clickable(interactionSource = source, indication = if (tokens.hyper) null else androidx.compose.material3.ripple(), onClick = onToggle)
                 .heightIn(min = 48.dp)
                 .semantics { stateDescription = state },
             verticalAlignment = Alignment.CenterVertically,

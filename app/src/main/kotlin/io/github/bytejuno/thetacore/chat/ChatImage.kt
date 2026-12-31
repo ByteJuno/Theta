@@ -21,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.uiStrings
@@ -29,6 +28,7 @@ import io.github.bytejuno.thetacore.agent.ledger.InvocationRecord
 import io.github.bytejuno.thetacore.agent.protocol.BlobRef
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
+import io.github.bytejuno.thetacore.ui.theme.thetaIconPainter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -106,7 +106,7 @@ internal fun PendingImagePreview(item: PendingUserImage, enabled: Boolean, compa
                 }
                 ThetaIconButton(onClick = onRemove, enabled = enabled,
                     modifier = Modifier.size(48.dp)) {
-                    Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_image_remove))
+                    Icon(thetaIconPainter(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_image_remove))
                 }
             }
         }

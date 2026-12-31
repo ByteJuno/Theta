@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.provider
 
+import io.github.bytejuno.thetacore.settings.SettingsTabBody
 import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
@@ -8,13 +9,11 @@ import io.github.bytejuno.thetacore.settings.SettingsLink
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.settings.SettingsItemGroup
 import io.github.bytejuno.thetacore.settings.SettingsGroupSpacing
-import io.github.bytejuno.thetacore.settings.SettingsHintText
 import io.github.bytejuno.thetacore.settings.SettingsChoiceTiles
 import io.github.bytejuno.thetacore.settings.SettingsEmptyStateCard
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.Role
@@ -23,8 +22,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import io.github.bytejuno.thetacore.*
@@ -49,7 +46,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.thetaPress
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import kotlinx.coroutines.*
 import java.util.UUID
@@ -358,190 +355,192 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                             enabled = editable,
                             contentPadding = PaddingValues(vertical = 4.dp),
                         )
-                        when (tab) {
-                            EditorTab.CONNECTION -> {
-                                SettingsCard {
-                                    SettingsSwitchRow(strings.get(R.string.provider_enabled), providerEnabled, { providerEnabled = it }, enabled = editable)
-                                    SettingsCardDivider()
-                                    Column(Modifier.fillMaxWidth().padding(LocalThetaThemeTokens.current.pageInset)) {
-                                        ThetaTextField(form.profileName, { form = form.withProfileName(it) }, enabled = editable,
-                                            label = { Text(strings.get(R.string.providers_name)) }, modifier = Modifier.fillMaxWidth())
-                                    }
-                                }
-                                if (vertex == null) ProviderProtocolChoice(protocol, editable) {
-                                    if (protocol != it && isNativeProtocol(it)) {
-                                        form = form.copy(noAuth = false)
-                                        val chatOnly = it == ProviderTemplateProtocol.ANTHROPIC.wire
-                                        models = models.map { model ->
-                                            if (model.protocolOverride != null) model
-                                            else model.forProtocolChange(it).copy(chat = model.chat || chatOnly, image = model.image && !chatOnly)
+                        SettingsTabBody(tab) {
+                            when (tab) {
+                                EditorTab.CONNECTION -> {
+                                    SettingsCard {
+                                        SettingsSwitchRow(strings.get(R.string.provider_enabled), providerEnabled, { providerEnabled = it }, enabled = editable)
+                                        SettingsCardDivider()
+                                        Column(Modifier.fillMaxWidth().padding(LocalThetaThemeTokens.current.pageInset)) {
+                                            ThetaTextField(form.profileName, { form = form.withProfileName(it) }, enabled = editable,
+                                                label = { Text(strings.get(R.string.providers_name)) }, modifier = Modifier.fillMaxWidth())
                                         }
                                     }
-                                    protocol = it
-                                    fetched = emptyList()
-                                }
-                                SettingsCard {
-                                    Column(Modifier.fillMaxWidth().padding(LocalThetaThemeTokens.current.pageInset),
-                                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        val invalidEndpoint = form.endpoint.isNotBlank() && form.targetHost == null
-                                        if (vertex != null) VertexFields(vertex, editable, ::changeVertex)
-                                        else ThetaTextField(form.endpoint, {
-                                            if (protocol == ProviderTemplateProtocol.GEMINI.wire && VertexEndpoint.parse(it) != null) {
-                                                secret = ""
-                                                showSecret = false
+                                    if (vertex == null) ProviderProtocolChoice(protocol, editable) {
+                                        if (protocol != it && isNativeProtocol(it)) {
+                                            form = form.copy(noAuth = false)
+                                            val chatOnly = it == ProviderTemplateProtocol.ANTHROPIC.wire
+                                            models = models.map { model ->
+                                                if (model.protocolOverride != null) model
+                                                else model.forProtocolChange(it).copy(chat = model.chat || chatOnly, image = model.image && !chatOnly)
                                             }
-                                            form = form.copy(endpoint = it)
-                                            fetched = emptyList()
-                                        }, enabled = editable,
-                                            isError = invalidEndpoint,
-                                            label = { Text(strings.get(R.string.chat_endpoint)) },
-                                            supportingText = when {
-                                                invalidEndpoint -> ({ Text(strings.get(R.string.providers_url_invalid_inline), color = MaterialTheme.colorScheme.error) })
-                                                form.targetHost != null -> ({ Text(strings.get(R.string.chat_provider_target_host, requireNotNull(form.targetHost)), color = MaterialTheme.colorScheme.primary) })
-                                                else -> null
-                                            },
-                                            modifier = Modifier.fillMaxWidth())
-                                        templateSource?.let {
-                                            Text(strings.get(R.string.chat_provider_template_copy_notice, it.pluginName),
-                                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            if (it.authorUnverified) Text(strings.get(R.string.chat_provider_template_unverified),
-                                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                                         }
+                                        protocol = it
+                                        fetched = emptyList()
                                     }
-                                    if (protocol !in setOf(ProviderTemplateProtocol.ANTHROPIC.wire, ProviderTemplateProtocol.GEMINI.wire)) {
-                                        SettingsCardDivider()
-                                        SettingsSwitchRow(strings.get(R.string.chat_provider_no_auth), form.noAuth, {
-                                            form = form.copy(noAuth = it); secret = ""; showSecret = false; fetched = emptyList()
-                                        }, enabled = editable)
-                                    }
-                                    if (!form.noAuth || protocol == ProviderTemplateProtocol.ANTHROPIC.wire) {
-                                        SettingsCardDivider()
+                                    SettingsCard {
                                         Column(Modifier.fillMaxWidth().padding(LocalThetaThemeTokens.current.pageInset),
                                             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                            if (!form.noAuth) ThetaSecretTextField(
-                                                value = secret,
-                                                onValueChange = { secret = it; fetched = emptyList() },
-                                                visible = showSecret,
-                                                onToggleVisible = { showSecret = !showSecret },
-                                                toggleDescription = strings.get(if (showSecret) R.string.provider_key_hide else R.string.provider_key_show),
-                                                enabled = editable,
-                                                label = { Text(strings.get(if (vertex?.express == false) R.string.vertex_token else R.string.chat_key)) },
-                                                supportingText = {
-                                                    Text(strings.get(when {
-                                                        form.canReuseKey -> R.string.providers_key_reuse
-                                                        form.saved == null -> R.string.providers_key_initial_hint
-                                                        else -> R.string.chat_provider_new_key
-                                                    }))
+                                            val invalidEndpoint = form.endpoint.isNotBlank() && form.targetHost == null
+                                            if (vertex != null) VertexFields(vertex, editable, ::changeVertex)
+                                            else ThetaTextField(form.endpoint, {
+                                                if (protocol == ProviderTemplateProtocol.GEMINI.wire && VertexEndpoint.parse(it) != null) {
+                                                    secret = ""
+                                                    showSecret = false
+                                                }
+                                                form = form.copy(endpoint = it)
+                                                fetched = emptyList()
+                                            }, enabled = editable,
+                                                isError = invalidEndpoint,
+                                                label = { Text(strings.get(R.string.chat_endpoint)) },
+                                                supportingText = when {
+                                                    invalidEndpoint -> ({ Text(strings.get(R.string.providers_url_invalid_inline), color = MaterialTheme.colorScheme.error) })
+                                                    form.targetHost != null -> ({ Text(strings.get(R.string.chat_provider_target_host, requireNotNull(form.targetHost)), color = MaterialTheme.colorScheme.primary) })
+                                                    else -> null
                                                 },
-                                                modifier = Modifier.fillMaxWidth(),
-                                            )
-                                            if (protocol == ProviderTemplateProtocol.ANTHROPIC.wire) ThetaTextField(version, { version = it; fetched = emptyList() },
-                                                enabled = editable, isError = !versionValid, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                                                label = { Text(strings.get(R.string.provider_anthropic_version)) },
-                                                supportingText = { Text(strings.get(if (versionValid) R.string.provider_anthropic_version_hint else R.string.provider_version_invalid)) })
-                                        }
-                                    }
-                                    SettingsCardDivider()
-                                    Column(Modifier.fillMaxWidth().padding(horizontal = LocalThetaThemeTokens.current.pageInset, vertical = 6.dp)) {
-                                        ProviderHeadersSection(headers, editable) { headers = it; fetched = emptyList() }
-                                    }
-                                }
-                                SettingsCard {
-                                    Column(Modifier.fillMaxWidth().padding(LocalThetaThemeTokens.current.pageInset),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        if (vertex != null) {
-                                            Text(strings.get(R.string.vertex_models_hint), style = MaterialTheme.typography.bodySmall)
-                                            ThetaSecondaryButton(modifier = Modifier.fillMaxWidth(), enabled = editable, onClick = { tab = EditorTab.MODELS }) {
-                                                Text(strings.get(R.string.provider_open_models))
+                                                modifier = Modifier.fillMaxWidth())
+                                            templateSource?.let {
+                                                Text(strings.get(R.string.chat_provider_template_copy_notice, it.pluginName),
+                                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                if (it.authorUnverified) Text(strings.get(R.string.chat_provider_template_unverified),
+                                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                                             }
-                                        } else ThetaSecondaryButton(modifier = Modifier.fillMaxWidth(), enabled = editable && connectionValid, onClick = { fetchRemote(false) }) {
-                                            Text(strings.get(if (testingConnection) R.string.provider_test_testing else R.string.provider_test_connection))
                                         }
-                                        testCount?.let {
-                                            Text(strings.get(R.string.provider_test_success, it), color = MaterialTheme.colorScheme.primary)
-                                            Text(strings.get(R.string.model_probe_latency, testLatency), style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        if (protocol !in setOf(ProviderTemplateProtocol.ANTHROPIC.wire, ProviderTemplateProtocol.GEMINI.wire)) {
+                                            SettingsCardDivider()
+                                            SettingsSwitchRow(strings.get(R.string.chat_provider_no_auth), form.noAuth, {
+                                                form = form.copy(noAuth = it); secret = ""; showSecret = false; fetched = emptyList()
+                                            }, enabled = editable)
                                         }
-                                        testFailure?.let {
-                                            Text(strings.get(R.string.provider_test_failure, strings.get(it)),
-                                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                        if (!form.noAuth || protocol == ProviderTemplateProtocol.ANTHROPIC.wire) {
+                                            SettingsCardDivider()
+                                            Column(Modifier.fillMaxWidth().padding(LocalThetaThemeTokens.current.pageInset),
+                                                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                                if (!form.noAuth) ThetaSecretTextField(
+                                                    value = secret,
+                                                    onValueChange = { secret = it; fetched = emptyList() },
+                                                    visible = showSecret,
+                                                    onToggleVisible = { showSecret = !showSecret },
+                                                    toggleDescription = strings.get(if (showSecret) R.string.provider_key_hide else R.string.provider_key_show),
+                                                    enabled = editable,
+                                                    label = { Text(strings.get(if (vertex?.express == false) R.string.vertex_token else R.string.chat_key)) },
+                                                    supportingText = {
+                                                        Text(strings.get(when {
+                                                            form.canReuseKey -> R.string.providers_key_reuse
+                                                            form.saved == null -> R.string.providers_key_initial_hint
+                                                            else -> R.string.chat_provider_new_key
+                                                        }))
+                                                    },
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                )
+                                                if (protocol == ProviderTemplateProtocol.ANTHROPIC.wire) ThetaTextField(version, { version = it; fetched = emptyList() },
+                                                    enabled = editable, isError = !versionValid, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                                                    label = { Text(strings.get(R.string.provider_anthropic_version)) },
+                                                    supportingText = { Text(strings.get(if (versionValid) R.string.provider_anthropic_version_hint else R.string.provider_version_invalid)) })
+                                            }
                                         }
-                                        if (editor != null) {
-                                            SettingsCardDivider(insetStart = 0.dp)
-                                            ThetaTextButton(
-                                                modifier = Modifier.align(Alignment.CenterHorizontally),
-                                                enabled = editable,
-                                                contentColor = MaterialTheme.colorScheme.error,
-                                                onClick = { deleteConfirmation = true },
-                                            ) { Text(strings.get(R.string.providers_delete)) }
+                                        SettingsCardDivider()
+                                        Column(Modifier.fillMaxWidth().padding(horizontal = LocalThetaThemeTokens.current.pageInset, vertical = 6.dp)) {
+                                            ProviderHeadersSection(headers, editable) { headers = it; fetched = emptyList() }
                                         }
                                     }
-                                }
-                            }
-                            EditorTab.ADVANCED -> {
-                                if (hasCompatOptions(protocol)) {
-                                    SettingsSectionTitle(strings.get(R.string.providers_defaults))
                                     SettingsCard {
-                                        Column(Modifier.fillMaxWidth().padding(horizontal = LocalThetaThemeTokens.current.pageInset, vertical = 8.dp),
+                                        Column(Modifier.fillMaxWidth().padding(LocalThetaThemeTokens.current.pageInset),
                                             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            if (protocol == ProviderTemplateProtocol.OPENAI_CHAT.wire) ProviderCompat(form.providerCompat(), editable) { form = form.withCompat(it) }
-                                            else ResponsesCompat(form.providerCompat(), editable) { form = form.withCompat(it) }
-                                        }
-                                    }
-                                }
-                                CustomBodyEditorCard(
-                                    value = providerExtraBody,
-                                    protocol = protocol,
-                                    reasoningField = form.reasoningField.ifBlank { null },
-                                    hintRes = R.string.provider_extra_body_hint,
-                                    enabled = editable,
-                                    onChange = { providerExtraBody = it },
-                                )
-                            }
-                            EditorTab.MODELS -> {
-                                if (needsRouteKey || !routesValid) {
-                                    Text(strings.get(if (routesValid) R.string.model_route_key else R.string.model_route_invalid),
-                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                                }
-                                SettingsSectionTitle(strings.get(R.string.providers_fetch_section_title))
-                                SettingsCard {
-                                    Column(Modifier.fillMaxWidth().padding(LocalThetaThemeTokens.current.pageInset),
-                                        verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        if (vertex != null) Text(strings.get(R.string.vertex_models_hint), style = MaterialTheme.typography.bodySmall)
-                                        else ThetaSecondaryButton(modifier = Modifier.fillMaxWidth(), enabled = editable && connectionValid, onClick = { fetchRemote(true) }) {
-                                            Text(strings.get(R.string.chat_models_fetch))
-                                        }
-                                        if (testingConnection) ThetaLinearProgress(Modifier.fillMaxWidth())
-                                        testFailure?.let {
-                                            Text(strings.get(R.string.provider_test_failure, strings.get(it)),
-                                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                                        }
-                                        ThetaSecondaryButton(modifier = Modifier.fillMaxWidth(), enabled = editable,
-                                            onClick = { community = true }) { Text(strings.get(R.string.community_title)) }
-                                        if (fetched.isNotEmpty()) ThetaSecondaryButton(modifier = Modifier.fillMaxWidth(), enabled = editable, onClick = { remoteSheet = true }) {
-                                            Text(strings.get(R.string.model_remote_title))
-                                        }
-                                    }
-                                }
-                                SettingsSectionTitle(strings.get(R.string.providers_manual_add_title))
-                                SettingsCard {
-                                    Column(Modifier.fillMaxWidth().padding(LocalThetaThemeTokens.current.pageInset),
-                                        verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        ThetaTextField(custom, { custom = it }, enabled = editable, label = { Text(strings.get(R.string.providers_model_id_label)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                        if (models.size >= PROVIDER_MODEL_LIMIT) Text(strings.get(R.string.model_directory_full, PROVIDER_MODEL_LIMIT),
-                                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        ThetaTonalButton(modifier = Modifier.fillMaxWidth(), enabled = editable && custom.isNotBlank() && custom.length <= 256 &&
-                                            (models.size < PROVIDER_MODEL_LIMIT || models.any { it.modelId == custom.trim() }), onClick = {
-                                            val trimmed = custom.trim()
-                                            if (models.none { it.modelId == trimmed }) {
-                                                models = models + buildImportedModel(trimmed, fetched.firstOrNull { it.id == trimmed }, templateSource)
+                                            if (vertex != null) {
+                                                Text(strings.get(R.string.vertex_models_hint), style = MaterialTheme.typography.bodySmall)
+                                                ThetaSecondaryButton(modifier = Modifier.fillMaxWidth(), enabled = editable, onClick = { tab = EditorTab.MODELS }) {
+                                                    Text(strings.get(R.string.provider_open_models))
+                                                }
+                                            } else ThetaSecondaryButton(modifier = Modifier.fillMaxWidth(), enabled = editable && connectionValid, onClick = { fetchRemote(false) }) {
+                                                Text(strings.get(if (testingConnection) R.string.provider_test_testing else R.string.provider_test_connection))
                                             }
-                                            selectedModel = trimmed; custom = ""
-                                        }) { Text(strings.get(R.string.providers_add_model)) }
+                                            testCount?.let {
+                                                Text(strings.get(R.string.provider_test_success, it), color = MaterialTheme.colorScheme.primary)
+                                                Text(strings.get(R.string.model_probe_latency, testLatency), style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            testFailure?.let {
+                                                Text(strings.get(R.string.provider_test_failure, strings.get(it)),
+                                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                            }
+                                            if (editor != null) {
+                                                SettingsCardDivider(insetStart = 0.dp)
+                                                ThetaTextButton(
+                                                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                                                    enabled = editable,
+                                                    contentColor = MaterialTheme.colorScheme.error,
+                                                    onClick = { deleteConfirmation = true },
+                                                ) { Text(strings.get(R.string.providers_delete)) }
+                                            }
+                                        }
                                     }
                                 }
-                                ConfiguredModelRows(models, catalog, editor?.connection?.providerId, protocol, form.profileName, form.endpoint, form.noAuth, editable,
-                                    edit = { selectedModel = it }, change = { models = it })
+                                EditorTab.ADVANCED -> {
+                                    if (hasCompatOptions(protocol)) {
+                                        SettingsSectionTitle(strings.get(R.string.providers_defaults))
+                                        SettingsCard {
+                                            Column(Modifier.fillMaxWidth().padding(horizontal = LocalThetaThemeTokens.current.pageInset, vertical = 8.dp),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                if (protocol == ProviderTemplateProtocol.OPENAI_CHAT.wire) ProviderCompat(form.providerCompat(), editable) { form = form.withCompat(it) }
+                                                else ResponsesCompat(form.providerCompat(), editable) { form = form.withCompat(it) }
+                                            }
+                                        }
+                                    }
+                                    CustomBodyEditorCard(
+                                        value = providerExtraBody,
+                                        protocol = protocol,
+                                        reasoningField = form.reasoningField.ifBlank { null },
+                                        hintRes = R.string.provider_extra_body_hint,
+                                        enabled = editable,
+                                        onChange = { providerExtraBody = it },
+                                    )
+                                }
+                                EditorTab.MODELS -> {
+                                    if (needsRouteKey || !routesValid) {
+                                        Text(strings.get(if (routesValid) R.string.model_route_key else R.string.model_route_invalid),
+                                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                    }
+                                    SettingsSectionTitle(strings.get(R.string.providers_fetch_section_title))
+                                    SettingsCard {
+                                        Column(Modifier.fillMaxWidth().padding(LocalThetaThemeTokens.current.pageInset),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            if (vertex != null) Text(strings.get(R.string.vertex_models_hint), style = MaterialTheme.typography.bodySmall)
+                                            else ThetaSecondaryButton(modifier = Modifier.fillMaxWidth(), enabled = editable && connectionValid, onClick = { fetchRemote(true) }) {
+                                                Text(strings.get(R.string.chat_models_fetch))
+                                            }
+                                            if (testingConnection) ThetaLinearProgress(Modifier.fillMaxWidth())
+                                            testFailure?.let {
+                                                Text(strings.get(R.string.provider_test_failure, strings.get(it)),
+                                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                            }
+                                            ThetaSecondaryButton(modifier = Modifier.fillMaxWidth(), enabled = editable,
+                                                onClick = { community = true }) { Text(strings.get(R.string.community_title)) }
+                                            if (fetched.isNotEmpty()) ThetaSecondaryButton(modifier = Modifier.fillMaxWidth(), enabled = editable, onClick = { remoteSheet = true }) {
+                                                Text(strings.get(R.string.model_remote_title))
+                                            }
+                                        }
+                                    }
+                                    SettingsSectionTitle(strings.get(R.string.providers_manual_add_title))
+                                    SettingsCard {
+                                        Column(Modifier.fillMaxWidth().padding(LocalThetaThemeTokens.current.pageInset),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            ThetaTextField(custom, { custom = it }, enabled = editable, label = { Text(strings.get(R.string.providers_model_id_label)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                            if (models.size >= PROVIDER_MODEL_LIMIT) Text(strings.get(R.string.model_directory_full, PROVIDER_MODEL_LIMIT),
+                                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            ThetaTonalButton(modifier = Modifier.fillMaxWidth(), enabled = editable && custom.isNotBlank() && custom.length <= 256 &&
+                                                (models.size < PROVIDER_MODEL_LIMIT || models.any { it.modelId == custom.trim() }), onClick = {
+                                                val trimmed = custom.trim()
+                                                if (models.none { it.modelId == trimmed }) {
+                                                    models = models + buildImportedModel(trimmed, fetched.firstOrNull { it.id == trimmed }, templateSource)
+                                                }
+                                                selectedModel = trimmed; custom = ""
+                                            }) { Text(strings.get(R.string.providers_add_model)) }
+                                        }
+                                    }
+                                    ConfiguredModelRows(models, catalog, editor?.connection?.providerId, protocol, form.profileName, form.endpoint, form.noAuth, editable,
+                                        edit = { selectedModel = it }, change = { models = it })
+                                }
                             }
                         }
                     }
@@ -649,10 +648,10 @@ internal fun ProviderExpandRow(label: String, expanded: Boolean, enabled: Boolea
     val description = strings.get(if (expanded) R.string.system_settings_expanded else R.string.system_settings_collapsed)
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp)
-            .hyperPressScale(enabled, source)
+            .thetaPress(enabled, source)
             .semantics { stateDescription = description }
             .clickable(enabled = enabled, role = Role.Button, interactionSource = source,
-                indication = if (hyper) null else LocalIndication.current, onClick = onClick)
+                indication = if (hyper) null else androidx.compose.material3.ripple(), onClick = onClick)
             .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
