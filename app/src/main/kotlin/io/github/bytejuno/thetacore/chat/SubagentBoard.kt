@@ -54,7 +54,7 @@ internal fun SubagentBoard(session: String, records: Map<String, InvocationRecor
     var showHistory by rememberSaveable(session) { mutableStateOf(false) }
     var selected by remember(session) { mutableStateOf<String?>(null) }
     val record = selected?.let { available[it] }?.takeIf {
-        it.callId !in current || current[it.callId].orEmpty().any { row -> row.hasResultPreview }
+        it.callId !in current || current[it.callId].orEmpty().any { row -> row.hasReceiptPreview }
     }
     val history = if (record == null) null else key(session, record.callId, record.revision) {
         produceState<List<Subtask>?>(null) { value = subagentHistory(session, record, reports.read) }.value
@@ -134,7 +134,7 @@ internal fun SubagentBoard(session: String, records: Map<String, InvocationRecor
                                 strings.get(R.string.subagents_group, call.take(8), tasks.count { !it.active }, tasks.size),
                                 style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
                             val previews = if (call in available) indices.mapNotNull { index ->
-                                tasks[index].takeIf { it.hasResultPreview }
+                                tasks[index].takeIf { it.hasReceiptPreview }
                             } else emptyList()
                             if (previews.isNotEmpty()) {
                                 val opened = record?.callId == call
@@ -147,7 +147,7 @@ internal fun SubagentBoard(session: String, records: Map<String, InvocationRecor
                         }
                         items(indices, key = { Triple(BoardItemKey.TASK, call, it) }) { index ->
                             val preview = tasks[index]
-                            val loaded = record?.callId == call && history != null && preview.hasResultPreview
+                            val loaded = record?.callId == call && history != null && preview.hasReceiptPreview
                             val row = if (loaded) preview.withReceiptOutput(history.takeIf { it.size == tasks.size }?.get(index)) else preview
                             var stopFailed by remember { mutableStateOf(false) }
                             SubagentTaskRow(index + 1, row, reports.stop?.let { cancel ->

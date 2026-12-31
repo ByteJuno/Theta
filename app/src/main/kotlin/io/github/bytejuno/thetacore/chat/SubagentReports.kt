@@ -16,8 +16,9 @@ private val childIdPattern = Regex("[A-Za-z0-9._-]{1,96}")
 internal fun Subtask.canDraftContinuation() =
     (stage == TaskStage.COMPLETED || stage == TaskStage.PAUSED) && childId.matches(childIdPattern)
 
-internal val Subtask.hasResultPreview get() = !active && (outputTruncated || (problem && reasonTruncated) ||
-    (promptTruncated && childId.isNotBlank()))
+internal val Subtask.hasResultPreview get() = !active && (outputTruncated || (problem && reasonTruncated))
+
+internal val Subtask.hasReceiptPreview get() = hasResultPreview || (!active && promptTruncated && childId.isNotBlank())
 
 private fun String.matchesPreview(preview: String, truncated: Boolean) =
     if (truncated) length > preview.length && startsWith(preview) else this == preview
@@ -25,7 +26,7 @@ private fun String.matchesPreview(preview: String, truncated: Boolean) =
 // Never substitute the receipt's prompt for a complete monitor prompt. Only a matching,
 // strictly longer prefix can extend a truncated one; counters still belong to the monitor.
 internal fun Subtask.withReceiptOutput(saved: Subtask?): Subtask {
-    if (!hasResultPreview || childId.isBlank() || saved == null || saved.outputTruncated ||
+    if (!hasReceiptPreview || childId.isBlank() || saved == null || saved.outputTruncated ||
         saved.childId != childId || saved.stage != stage ||
         (promptTruncated && !saved.prompt.matchesPreview(prompt, true)) ||
         !saved.output.matchesPreview(output, outputTruncated) ||

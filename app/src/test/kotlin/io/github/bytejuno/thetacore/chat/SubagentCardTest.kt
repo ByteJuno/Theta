@@ -434,9 +434,10 @@ class SubagentCardTest {
         val preview = Subtask("开头", childId = "child", stage = TaskStage.COMPLETED, promptTruncated = true,
             readonly = true, output = "answer")
         val saved = preview.copy(prompt = "开头和后文", promptTruncated = false, readonly = false)
-        assertTrue(preview.hasResultPreview)
-        assertFalse(preview.copy(stage = TaskStage.RUNNING).hasResultPreview)
-        assertFalse(preview.copy(childId = "").hasResultPreview)
+        assertFalse(preview.hasResultPreview)
+        assertTrue(preview.hasReceiptPreview)
+        assertFalse(preview.copy(stage = TaskStage.RUNNING).hasReceiptPreview)
+        assertFalse(preview.copy(childId = "").hasReceiptPreview)
         assertEquals(preview.copy(receiptPrompt = saved.prompt, promptTruncated = false), preview.withReceiptOutput(saved))
         assertEquals(preview.copy(receiptPrompt = saved.prompt), preview.withReceiptOutput(saved.copy(promptTruncated = true)))
         for (other in listOf(saved.copy(childId = "other"), saved.copy(prompt = "开头"), saved.copy(prompt = "另一条"),
