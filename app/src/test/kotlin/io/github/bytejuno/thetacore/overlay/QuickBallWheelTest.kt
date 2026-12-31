@@ -178,10 +178,32 @@ class QuickBallWheelTest {
             advance(75)
         }
         advance(350)
-        assertEquals(QuickEntryContract.ACTION_FULL_CHAT, shadowOf(app).nextStartedActivity.action)
+        val resume = shadowOf(app).nextStartedActivity
+        assertEquals(QuickEntryContract.ACTION_FULL_CHAT, resume.action)
+        assertFalse(resume.hasExtra(QuickEntryContract.START_NEW))
         assertNull(shadowOf(app).nextStartedActivity)
         v.performClick()
         assertTrue(QuickEntryContract.wantsScreenshot(shadowOf(app).nextStartedActivity))
+    }
+
+    @Test fun wheelNewChatCarriesItsOwnDestinationEvenIfThePanelIsClearedBeforeLaunch() = withBall {
+        fun choose(action: BallCommand): android.content.Intent {
+            face.performLongClick()
+            val menu = requireNotNull(wheel)
+            menu.getChildAt(menu.commands.indexOf(action) * 2).performClick()
+            return requireNotNull(shadowOf(app).nextStartedActivity)
+        }
+        repeat(2) {
+            val fresh = choose(BallCommand.NEW)
+            assertEquals(QuickEntryContract.ACTION_FULL_CHAT, fresh.action)
+            assertTrue(fresh.getBooleanExtra(QuickEntryContract.START_NEW, false))
+            assertNull(panel.value)
+            assertNull(QuickEntryContract.extractWakeupRequest(fresh, it))
+            assertNull(shadowOf(app).nextStartedActivity)
+        }
+        val settings = choose(BallCommand.SETTINGS)
+        assertFalse(settings.hasExtra(QuickEntryContract.START_NEW))
+        assertEquals(BallCommand.SETTINGS, panel.value)
     }
 
     @Test fun doubleTapFindsBackgroundMonitorsButPrefersTheCurrentRequestAndActiveExecutions() {

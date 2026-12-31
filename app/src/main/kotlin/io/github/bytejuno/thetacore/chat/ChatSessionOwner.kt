@@ -356,7 +356,7 @@ internal class ChatSessionOwner(
         tools = service()
         val store = requireNotNull(tools!!.sessionStore)
         // Publish the selected conversation before building the drawer page in sessions.reload().
-        selectInternal(store.initialChatId() ?: store.sessionMetadata.newComposer(quick = false))
+        selectInternal(store.initialChatId())
     }
     // Preparing the assistant must not open the default chat or interrupt a running selection.
     suspend fun assistantSession(restored: String? = null, fresh: Boolean = false): String = withContext(Dispatchers.IO) {
@@ -370,7 +370,7 @@ internal class ChatSessionOwner(
                 val metadata = store.sessionMetadata
                 val id = when {
                     restored != null && metadata.isQuickDraft(restored) -> restored
-                    fresh -> metadata.newComposer(quick = true)
+                    fresh -> return@withLock metadata.newComposer(quick = true)
                     else -> store.assistantDraftId()
                 }
                 // A standalone capture interrupted by process death may require a recovery decision.
@@ -383,8 +383,7 @@ internal class ChatSessionOwner(
     }
 
     fun newSession() = launchOperation {
-        val store = requireNotNull((tools ?: service().also { tools = it }).sessionStore)
-        selectInternal(store.sessionMetadata.newComposer(quick = false), admit = sessions::admitNewSession)
+        selectInternal(null, admit = sessions::admitNewSession)
     }
 
     /** A restored delivery with no matching payload may only reopen an existing receipt.
@@ -404,9 +403,7 @@ internal class ChatSessionOwner(
         gate.withLock {
             // Do not reselect an old chat if the user has since navigated away.
             wakeupTargets[delivery]?.let { return@withLock it }
-            val store = requireNotNull((tools ?: service().also { tools = it }).sessionStore)
-            val id = store.sessionMetadata.newComposer(quick = true)
-            selectInternal(id)
+            val id = selectInternal(null, quick = true)
             wakeupTargets[delivery] = id
             if (wakeupTargets.size > 16) wakeupTargets.remove(wakeupTargets.keys.first())
             id
@@ -424,9 +421,7 @@ internal class ChatSessionOwner(
             // durable or explicitly deleted target, even when another chat is already open.
             if (restored != null && (!wasTemporary || store.sessionMetadata.isDraft(restored) ||
                 store.sessionMetadata.hasSession(restored) || store.isSessionDeleted(restored))) return@withLock restored
-            val id = store.sessionMetadata.newComposer(quick = true)
-            selectInternal(id)
-            id
+            selectInternal(null, quick = true)
         }
     }
     fun select(id: String) = launchOperation {
@@ -496,11 +491,12 @@ internal class ChatSessionOwner(
         withContext(Dispatchers.IO) {
             gate.withLock {
                 val store = requireNotNull(tools?.sessionStore)
-                selectInternal(null) { disk ->
+                selectInternal(null, creatingStory = true) { disk ->
                     val chat = characters().bindNew(disk.sessionId, profile, name, description, greeting)
                     sessions.admitNewSession(disk)
                     store.sessionMetadata.rename(disk.sessionId, chat.card.name)
                 }
+                Unit
             }
         }
 
@@ -726,26 +722,36 @@ internal class ChatSessionOwner(
             onSessionDeleted(id)
         }
         if (selected != null) {
-            selectInternal(store.sessionIds().firstOrNull() ?: store.sessionMetadata.newComposer(quick = false))
+            selectInternal(store.sessionIds().firstOrNull())
         } else sessions.reload()
         mutable.update { it.copy(draftSync = it.draftSync + 1) }
     }
-    private suspend fun selectInternal(id: String?, rememberSelection: Boolean = true,
-        admit: (SqliteRunHistory) -> Unit = {}) {
+    private suspend fun selectInternal(id: String?, rememberSelection: Boolean = true, quick: Boolean = false,
+        creatingStory: Boolean = false, admit: (SqliteRunHistory) -> Unit = {}): String {
+        val host = tools ?: service().also { tools = it }
+        val store = requireNotNull(host.sessionStore)
+        if (id == null) return store.sessionMetadata.openNewComposer(quick) { fresh ->
+            selectHistory(fresh, rememberSelection, creatingStory, admit)
+        }
+        require(!store.sessionMetadata.isDelegated(id)) { "Open delegated work in its parent chat" }
+        selectHistory(id, rememberSelection, false, admit)
+        return id
+    }
+
+    private suspend fun selectHistory(key: String, rememberSelection: Boolean, creatingStory: Boolean,
+        admit: (SqliteRunHistory) -> Unit) {
         val host = requireNotNull(tools)
         val store = requireNotNull(host.sessionStore)
         val previous = history
-        if (id != null && previous?.sessionId == id) {
+        if (previous?.sessionId == key) {
             if (mutable.value.error != null) mutable.update { it.copy(error = null) }
-            val draft = store.sessionMetadata.isDraft(id)
+            val draft = store.sessionMetadata.isDraft(key)
             admit(previous)
-            if (draft && store.sessionMetadata.isVisibleChat(id)) sessions.reload()
-            if (rememberSelection) store.sessionMetadata.selectChat(id)
+            if (draft && store.sessionMetadata.isVisibleChat(key)) sessions.reload()
+            if (rememberSelection) store.sessionMetadata.selectChat(key)
             return
         }
-        val key = id ?: store.sessionMetadata.newComposer(quick = false)
-        require(id == null || !store.sessionMetadata.isDelegated(id)) { "Open delegated work in its parent chat" }
-        val running = if (id != null) activeRuns[id] else null
+        val running = activeRuns[key]
         val disk = running?.history ?: store.openHistory(key)
         val ownsNewHandle = running == null
         loadedPageLimit = DEFAULT_HISTORY_PAGE_SIZE
@@ -778,7 +784,8 @@ internal class ChatSessionOwner(
             nextPage.copy(character = story, characterPortrait = story?.let { store.sessionMetadata.characters.portrait(it.characterId) })
         } catch (error: Throwable) {
             if (ownsNewHandle) disk.close()
-            if (id == null && store.sessionMetadata.hasSession(key)) host.ledger.deleteSession(key)
+            // Only a partially bound character card needs durable rollback.
+            if (creatingStory && store.sessionMetadata.hasSession(key)) host.ledger.deleteSession(key)
             throw error
         }
         if (previous != null && previous.sessionId !in activeRuns) previous.close()
@@ -1181,8 +1188,7 @@ internal class ChatSessionOwner(
             else -> configuration()
         }
         var identity: RunIdentity? = null
-        val target = id ?: requireNotNull(host.sessionStore).sessionMetadata.newComposer(quick = true)
-        selectInternal(target, rememberSelection = !unattended) { disk ->
+        selectInternal(id, rememberSelection = !unattended, quick = true) { disk ->
             admit(disk.sessionId)
             if (snapshot != null) {
                 disk.checkChatAdmission(host)

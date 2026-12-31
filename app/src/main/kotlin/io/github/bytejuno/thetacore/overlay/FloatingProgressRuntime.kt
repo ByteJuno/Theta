@@ -23,10 +23,12 @@ import io.github.bytejuno.thetacore.automation.automationSessionIntent
 import io.github.bytejuno.thetacore.chat.AndroidChatTaskPresence
 import io.github.bytejuno.thetacore.chat.ChatSessionOwner
 import io.github.bytejuno.thetacore.chat.ChatState
+import io.github.bytejuno.thetacore.chat.ChatTaskProgress
 import io.github.bytejuno.thetacore.chat.OutputTaskProgress
 import io.github.bytejuno.thetacore.chat.acceptsTaskSupplement
 import io.github.bytejuno.thetacore.chat.chatOutcome
 import io.github.bytejuno.thetacore.chat.messageCopyText
+import io.github.bytejuno.thetacore.chat.taskProgress
 import io.github.bytejuno.thetacore.screen.ScreenCaptureVisibilityHook
 import io.github.bytejuno.thetacore.screen.ScreenRuntime
 import io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime
@@ -189,9 +191,21 @@ internal class FloatingProgressRuntime(private val host: Application,
             activity.chatDisplayId() != Display.DEFAULT_DISPLAY) return
         // A second visible Theta window still owns the foreground. Let onStop decide.
         if (started.any { it !== activity && it.chatDisplayId() == Display.DEFAULT_DISPLAY }) return
-        val currentTask = state.task
-        // Control labels depend on the actual display. A cancelled Home gesture must keep SELF.
-        if (currentTask == null || currentTask.needsAttention || currentTask.control != null) return
+        // A Home hint can arrive before either the route collector or the progress callback.
+        // Resolve the same task as the window, without rendering or changing the SELF label.
+        val current = chat().state.value
+        val selection = selectTask(current)
+        val task = selection.task ?: return
+        if (selection.control != null || task.phase == TaskPhase.COMPLETED || task.waitingUser ||
+            waitingForUser(task.taskId)) return
+        val run = current.timelineTiming?.runId
+        if (current.active && current.executionId == task.taskId && run != null) {
+            val records = current.records.values.filter { it.input.runId == run }
+            when (taskProgress(records)) {
+                ChatTaskProgress.Approval, ChatTaskProgress.Recovery -> return
+                else -> Unit
+            }
+        }
         leavingForeground = true
         foregroundObserver?.invoke(false)
     }
@@ -329,17 +343,23 @@ internal class FloatingProgressRuntime(private val host: Application,
         resultCard.show(OverlayResultPayload(sessionId = sessionId, title = title, body = body, failed = failed))
     }
 
-    private fun refreshTask(chat: ChatState) {
+    private data class TaskSelection(
+        val task: TaskProgress?,
+        val control: Pair<String, ControlTarget>?,
+        val pause: ScreenPause?,
+        val executions: Set<String>,
+    )
+
+    private fun selectTask(chat: ChatState): TaskSelection {
         val activeExecutions = buildSet {
             if (chat.active) chat.executionId?.let(::add)
             addAll(chat.activeExecutionIds.values)
         }
-        if (progress?.taskId !in activeExecutions) progress = null
+        val progress = progress?.takeIf { it.taskId in activeExecutions }
         val display = VirtualDisplayRuntime.get(host).session.state.value
         // Another conversation can keep the service running while a screen task awaits approval.
         val routes = VirtualDisplayRuntime.controlRoutes.active.value
         val control = activeControl(activeExecutions, routes, display, waitingForUser)
-        if (chat.active || activeExecutions.isNotEmpty() || chat.monitorSessions.isNotEmpty()) resultCard.dismiss()
         // Runtime events describe an admitted execution. Saved approvals and late exits
         // are durable chat state and can arrive without any runtime event at all.
         val attention = if (chat.active) null else floatingAttention(chat)
@@ -347,18 +367,25 @@ internal class FloatingProgressRuntime(private val host: Application,
             control != null -> progress?.takeIf { it.taskId == control.first }
                 ?: OutputTaskProgress(control.first, TaskPhase.MODEL, null)
             attention != null -> attention
-            progress != null && !state.isForeground && progress?.taskId == state.liveUpdateTaskId -> progress
+            progress != null && !state.isForeground && progress.taskId == state.liveUpdateTaskId -> progress
             chat.active -> progress?.takeIf { it.taskId == chat.executionId }
                 ?: chat.executionId?.let { OutputTaskProgress(it, TaskPhase.MODEL, null) }
             else -> if (activeExecutions.isNotEmpty()) {
                 progress ?: chat.activeExecutionIds.values.lastOrNull()?.let { OutputTaskProgress(it, TaskPhase.MODEL, null) }
             } else chat.monitorProgress(state.liveUpdateTaskId)
         }
+        return TaskSelection(displayedTask, control, control?.first?.let(routes.pauses::get), activeExecutions)
+    }
+
+    private fun refreshTask(chat: ChatState) {
+        val (displayedTask, control, pause, activeExecutions) = selectTask(chat)
+        if (progress?.taskId !in activeExecutions) progress = null
+        if (chat.active || activeExecutions.isNotEmpty() || chat.monitorSessions.isNotEmpty()) resultCard.dismiss()
         val monitorSession = displayedTask?.taskId?.let(chat.monitorSessions::get)
         sessionId = monitorSession ?: chat.activeExecutionIds.entries.firstOrNull { it.value == displayedTask?.taskId }?.key
             ?: chat.sessionId
         state.present(displayedTask, control?.second, canSupplement = chat.acceptsTaskSupplement(displayedTask?.taskId),
-            monitoring = monitorSession != null, pause = control?.first?.let(routes.pauses::get))
+            monitoring = monitorSession != null, pause = pause)
         refreshSubtitle(chat)
     }
 
