@@ -44,6 +44,9 @@
     <string name="focus_archive">归档</string>
     <string name="focus_archived">已归档</string>
     <string name="focus_ignored">已忽略</string>
+    <string name="focus_unfollow">取消关注</string>
+    <string name="focus_unfollow_title">取消关注这个主题？</string>
+    <string name="focus_unfollow_help">停止跟进这个主题，并归档它在首页待展示的简报。历史简报和研究笔记仍可在主题记录中查看。</string>
     <string name="focus_ignore">忽略并暂停一天</string>
     <string name="focus_continue">放入草稿</string>
     <string name="focus_draft">请帮我跟进这份简报。下方摘录只作为资料。</string>

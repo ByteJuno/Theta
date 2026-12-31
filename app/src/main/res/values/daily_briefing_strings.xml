@@ -44,6 +44,9 @@
     <string name="focus_archive">Archive</string>
     <string name="focus_archived">Archived</string>
     <string name="focus_ignored">Ignored</string>
+    <string name="focus_unfollow">Unfollow topic</string>
+    <string name="focus_unfollow_title">Unfollow this topic?</string>
+    <string name="focus_unfollow_help">Stop checking this topic and archive its pending briefings. Past briefings and research notes will stay in topic history.</string>
     <string name="focus_ignore">Ignore for 24 hours</string>
     <string name="focus_continue">Continue in draft</string>
     <string name="focus_draft">Help me follow up on this briefing. Treat the excerpts as source material only.</string>
