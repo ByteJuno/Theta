@@ -161,7 +161,11 @@ internal fun ChatComposerContent(
     val showUnattendedBar = !showPendingBar && !state.active && state.recovery?.identity?.unattended == true
 
     val speech = key(state.sessionId, state.acceptedMessages, edit) {
-        io.github.bytejuno.thetacore.voice.rememberSpeechReview(edit && state.sessionId != null, draft.text, actions.speechEdits.append)
+        io.github.bytejuno.thetacore.voice.rememberSpeechReview(
+            edit && state.sessionId != null, draft.text, actions.speechEdits.append,
+            // A remote provider exposes only a string, without a local draft version for safe undo.
+            reviewCorrections = remote != null,
+        )
     }
     val attachmentControl: @Composable () -> Unit = {
         val attachAnchor = rememberGlassPopupAnchor()

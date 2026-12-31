@@ -154,6 +154,30 @@ class SpeechEditsTest {
         rule.runOnIdle { assertNull(actions.restore) }
     }
 
+    @Test fun remoteCorrectionWaitsForReviewAndCannotAppendBehindTheDialog() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        val activity = controller.get()
+        val appended = mutableListOf<DictatedText>()
+        lateinit var voice: SpeechReviewActions
+        try {
+            activity.setContent {
+                ThetaTheme {
+                    voice = rememberSpeechReview(true, "remote", { appended.add(it) }, reviewCorrections = true)
+                }
+            }
+            rule.runOnIdle {
+                voice.recognized(DictatedText("原文", "校对结果"))
+                voice.recognized(DictatedText("第二条"))
+            }
+            rule.mainClock.advanceTimeBy(850)
+            rule.onNode(hasSetTextAction()).assertTextContains("校对结果")
+            rule.onNodeWithText(activity.getString(R.string.file_voice_restore)).performClick()
+            rule.runOnIdle { assertTrue(appended.isEmpty()) }
+            rule.onNodeWithText(activity.getString(R.string.file_voice_insert)).performClick()
+            rule.runOnIdle { assertEquals(listOf(DictatedText("原文")), appended) }
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun insufficientSpaceForEitherVariantOpensReviewBeforeInsertion() {
         val prefix = "x".repeat(COMPOSER_TEXT_LIMIT - 4)
         assertTrue(DictatedText("太长了呀", "短句").needsSpaceReview(prefix))

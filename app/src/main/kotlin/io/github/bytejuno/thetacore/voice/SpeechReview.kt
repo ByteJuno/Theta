@@ -29,7 +29,9 @@ internal data class DictatedText(val original: String, val edited: String = orig
 internal class SpeechReviewActions(val enabled: Boolean, val pick: () -> Unit, val recognized: (DictatedText) -> Unit)
 
 @Composable
-internal fun rememberSpeechReview(enabled: Boolean, draft: String, append: (DictatedText) -> Unit): SpeechReviewActions {
+internal fun rememberSpeechReview(
+    enabled: Boolean, draft: String, append: (DictatedText) -> Unit, reviewCorrections: Boolean = false,
+): SpeechReviewActions {
     val config = remoteVoiceState()
     var file by remember { mutableStateOf<Uri?>(null) }
     var transcript by remember { mutableStateOf<DictatedText?>(null) }
@@ -46,11 +48,11 @@ internal fun rememberSpeechReview(enabled: Boolean, draft: String, append: (Dict
             }, initialEdit = transcript?.edited)
         }
     }
-    return SpeechReviewActions(enabled && file == null && transcript == null, {
+    return SpeechReviewActions(enabled && file == null && transcript == null && !failed, {
         try { picker.launch(arrayOf(AUDIO_MIME)) } catch (_: Exception) { failed = true }
     }) { words ->
-        if (enabled) {
-            if (file == null && (config.input.config.reviewTranscript || words.needsSpaceReview(draft))) {
+        if (enabled && file == null && transcript == null && !failed) {
+            if (config.input.config.reviewTranscript || (reviewCorrections && words.corrected) || words.needsSpaceReview(draft)) {
                 transcript = words
             } else append(words)
         }
