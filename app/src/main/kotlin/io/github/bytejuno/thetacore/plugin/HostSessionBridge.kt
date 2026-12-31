@@ -36,6 +36,7 @@ import io.github.bytejuno.thetacore.sdk.SubagentTaskRequest
 import io.github.bytejuno.thetacore.sdk.SubagentTemplate
 import io.github.bytejuno.thetacore.sdk.sessionSummary
 import io.github.bytejuno.thetacore.sdk.subagentRunResult
+import io.github.bytejuno.thetacore.sdk.subagentTask
 import io.github.bytejuno.thetacore.subagent.BUILTIN_SUBAGENT_KEY
 import io.github.bytejuno.thetacore.subagent.TaskProgress
 import io.github.bytejuno.thetacore.usage.UsageLedger
@@ -99,6 +100,31 @@ internal class HostSessionBridge(
         blobs: List<BlobRef>,
     ): SubagentRunResult = sendToSession(sessionId, text, blobs)
 
+    internal class RemoteMessage(val sessionId: String, val send: suspend () -> SubagentRunResult)
+
+    /** Reserve an ID before starting the asynchronous job. Only a locally allocated draft
+     * can be used for the first overridden turn. Explicit targets retain SDK semantics. */
+    internal suspend fun prepareRemoteMessage(targetId: String?, text: String, systemPrompt: String?,
+        providerId: String?, modelId: String?): RemoteMessage {
+        val id = targetId ?: requireNotNull(serviceProvider().sessionStore).sessionMetadata.newComposer(quick = true)
+        return RemoteMessage(id) {
+            if (systemPrompt.isNullOrBlank() && providerId.isNullOrBlank() && modelId.isNullOrBlank()) {
+                sendMessage(id, text)
+            } else {
+                val task = subagentTask(text) {
+                    this.systemPrompt = systemPrompt
+                    this.providerId = providerId
+                    this.modelId = modelId
+                    this.parentSessionId = targetId
+                }
+                if (targetId != null) runSubagent(task)
+                else withSubagentCapacity {
+                    SubagentOrchestrator { prepareSubagentRun(it, newDraft = id) }.runOne(task.toSpec()).toSdkResult()
+                }
+            }
+        }
+    }
+
     override suspend fun runSubagent(request: SubagentTaskRequest): SubagentRunResult = withSubagentCapacity {
         orchestrator.runOne(request.toSpec()).toSdkResult()
     }
@@ -161,7 +187,8 @@ internal class HostSessionBridge(
     }
 
     private suspend fun prepareSubagentRun(spec: SubagentRequestSpec, progress: TaskProgress? = null,
-        resumeSessionId: String? = null, readonly: Boolean = false, prefix: List<Message> = emptyList()): SubagentRunContext {
+        resumeSessionId: String? = null, readonly: Boolean = false, prefix: List<Message> = emptyList(),
+        newDraft: String? = null): SubagentRunContext {
         // withContext can discard a successfully prepared return value on prompt cancellation.
         // Keep cleanup owned outside that boundary until the caller has received the context.
         var closePrepared: (() -> Unit)? = null
@@ -172,6 +199,10 @@ internal class HostSessionBridge(
                 val snapshot = resolveSnapshot(spec.providerId, spec.modelId)
                 val runId = UUID.randomUUID().toString()
                 val history = when {
+                    newDraft != null -> {
+                        check(store.sessionMetadata.isQuickDraft(newDraft) && !store.sessionMetadata.hasSession(newDraft))
+                        store.openHistory(newDraft)
+                    }
                     resumeSessionId != null -> store.openDelegatedHistory(requireNotNull(spec.parentSessionId), resumeSessionId)
                     progress == null -> store.createHistory("sub-${System.currentTimeMillis()}-${UUID.randomUUID()}")
                     else -> store.createDelegatedHistory(requireNotNull(spec.parentSessionId))

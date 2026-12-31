@@ -15,6 +15,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -67,7 +68,8 @@ internal interface RemoteControlBackend : McpServerToolProvider {
     suspend fun status(): RemoteStatusSnapshot
     suspend fun listSessions(): List<RemoteSessionItem>
     suspend fun createSession(title: String? = null): RemoteSessionItem
-    suspend fun sendMessage(sessionId: String, request: RemoteMessageRequest): RemoteRunAccepted
+    /** A null target requests a private draft, not the foreground chat or an explicit API session. */
+    suspend fun sendMessage(targetId: String?, request: RemoteMessageRequest): RemoteRunAccepted
     suspend fun runSubagent(templateId: String?, prompt: String, systemPrompt: String? = null): SubagentRunResult
     fun subscribeSessionEvents(sessionId: String): Flow<RemoteSessionEvent>
     suspend fun stopSession(sessionId: String): Boolean
@@ -114,14 +116,14 @@ internal class HostRemoteControlBackend(
         return RemoteSessionItem(sessionId = id, title = title?.trim().orEmpty())
     }
 
-    override suspend fun sendMessage(sessionId: String, request: RemoteMessageRequest): RemoteRunAccepted {
+    override suspend fun sendMessage(targetId: String?, request: RemoteMessageRequest): RemoteRunAccepted {
+        val message = app.sessionBridge.prepareRemoteMessage(targetId, request.text,
+            request.systemPrompt, request.providerId, request.modelId)
+        val sessionId = message.sessionId
         val runId = UUID.randomUUID().toString()
         val events = streamFor(sessionId)
-        val hasOverrides = !request.systemPrompt.isNullOrBlank() ||
-            !request.providerId.isNullOrBlank() ||
-            !request.modelId.isNullOrBlank()
 
-        val job = scope.launch {
+        val job = scope.launch(start = CoroutineStart.LAZY) {
             events.emit(
                 RemoteSessionEvent(
                     "started",
@@ -132,18 +134,7 @@ internal class HostRemoteControlBackend(
                 ),
             )
             try {
-                val result = if (hasOverrides) {
-                    app.sessionBridge.runSubagent(
-                        subagentTask(request.text) {
-                            this.systemPrompt = request.systemPrompt
-                            this.providerId = request.providerId
-                            this.modelId = request.modelId
-                            this.parentSessionId = sessionId
-                        },
-                    )
-                } else {
-                    app.sessionBridge.sendMessage(sessionId, request.text)
-                }
+                val result = message.send()
                 if (result.outputText.isNotEmpty()) {
                     events.emit(
                         RemoteSessionEvent(
@@ -192,11 +183,11 @@ internal class HostRemoteControlBackend(
                         },
                     ),
                 )
-            } finally {
-                activeRuns.remove(sessionId)
             }
         }
         activeRuns.put(sessionId, job)?.cancel()
+        job.invokeOnCompletion { activeRuns.remove(sessionId, job) }
+        job.start()
         return RemoteRunAccepted(sessionId = sessionId, runId = runId)
     }
 

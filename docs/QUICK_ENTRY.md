@@ -29,6 +29,14 @@ create private draft storage. A new character story also keeps its card and gree
 in a private draft. Only the first committed message publishes the chat
 to history, search and recent conversations. Older saved chats are unchanged.
 
+Automation shortcuts using the Android `SEND_MESSAGE` action without a
+`sessionId` get an independent in-memory draft for each request. A provider,
+model or system prompt override uses the same draft ID as the returned receipt.
+If admission fails before the first message is written, nothing appears in
+history. The open chat and its unsent text stay in place. An explicit session
+ID keeps its existing routing. Explicit session creation through the SDK or
+`POST /v1/sessions` still returns a saved session.
+
 Expanding an assistant keeps its draft and attachments. Follow-ups stay in the
 same chat. A second invocation creates a new draft even when Android reuses the
 same assistant window. Rotation and share retries keep their original target, and task
