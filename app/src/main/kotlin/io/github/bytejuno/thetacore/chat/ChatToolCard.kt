@@ -113,7 +113,9 @@ internal fun ToolCard(
         }
         return
     }
-    if (!visible) {
+    // Keep the same disclosure row mounted. Only its body grows; duration, title and the
+    // timeline node never move into a second card when the user inspects an operation.
+    if (!visible || (compactObservation && !forced)) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (compactObservation) {
                 val colors = MaterialTheme.colorScheme
@@ -125,10 +127,10 @@ internal fun ToolCard(
                     Modifier.fillMaxWidth()
                         .thetaPress(true, rowSource)
                         .semantics { stateDescription = status }
-                        .clickable(role = Role.Button, onClickLabel = strings.get(R.string.chat_tool_details),
+                        .clickable(role = Role.Button, onClickLabel = strings.get(if (expanded) R.string.chat_collapse else R.string.chat_tool_details),
                             interactionSource = rowSource, indication = if (hyper) null else ripple()) {
-                            onExpandItem()
-                            expanded = true
+                            if (!expanded) onExpandItem()
+                            expanded = !expanded
                         }
                         .heightIn(min = TimelineRowHeight)
                         .padding(vertical = 2.dp),
@@ -158,7 +160,7 @@ internal fun ToolCard(
                         style = MaterialTheme.typography.labelSmall, color = if (running) colors.primary else colors.onSurfaceVariant)
                     if (elapsed != null) Text(elapsed, style = MaterialTheme.typography.labelSmall,
                         color = colors.onSurfaceVariant)
-                    ThetaExpandChevron(false, Modifier.padding(end = 4.dp).size(13.dp))
+                    ThetaExpandChevron(expanded, Modifier.padding(end = 4.dp).size(13.dp))
                 }
             } else ChatToolPill(title, toolState(record)) { expanded = true }
             if (record?.state == Status.RUNNING && progress != null) {
@@ -168,8 +170,8 @@ internal fun ToolCard(
                             strings.get(R.string.mcp_running) else progress.text,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = if (compactObservation) 1 else Int.MAX_VALUE,
-                        softWrap = !compactObservation,
+                        maxLines = if (compactObservation && !expanded) 1 else Int.MAX_VALUE,
+                        softWrap = !compactObservation || expanded,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -178,6 +180,12 @@ internal fun ToolCard(
                 }
             }
             ScreenPermissionReminder(record, actions.devicePermissions)
+            if (expanded) {
+                if (record?.state == Status.SUCCEEDED) {
+                    SkillDiscoveryResults(record.input.definition?.builtinToolKey, record.result?.text)
+                }
+                TimelineToolDetails(call.name.takeUnless { it == toolName }, effectiveArgsJson, record?.result?.text)
+            }
         }
         return
     }
@@ -189,22 +197,24 @@ internal fun ToolCard(
     var rawExpanded by rememberSaveable(call.binding.callId) { mutableStateOf(false) }
     val imageCall = record?.input?.definition?.toolKey == IMAGE_TOOL_KEY
     val showRaw = if (attention || imageCall) rawExpanded || actionRequired else !rawExpanded
-    val summary = remember(record?.result?.text) { record?.result?.text?.let(::toolFailureSummary) }
+    val summary = remember(record?.result?.text, attention, compactObservation) {
+        if (attention && !compactObservation) record?.result?.text?.let(::toolFailureSummary) else null
+    }
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
-    val compactIssue = compactObservation && attention && !actionRequired && !showRaw
+    val compactIssue = compactObservation && attention && !actionRequired && !imageCall
     // Keep the original failure label and disclosure. Only the visual emphasis changes.
     val quiet = inTimeline && settledIssue && !actionRequired && record?.result?.effect == Effect.NONE
     val alert = attention && !quiet
     val details: @Composable () -> Unit = {
-        Column(if (compactIssue) Modifier.padding(top = 2.dp, bottom = 6.dp) else Modifier.padding(12.dp),
+        Column(if (compactIssue) Modifier.fillMaxWidth() else Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(if (compactIssue) 2.dp else 8.dp)) {
             if (!compactIssue && elapsed != null) Text(elapsed, style = MaterialTheme.typography.labelSmall,
                 color = colors.onSurfaceVariant)
             if (attention) {
                 val toggle = if (actionRequired) Modifier else Modifier.timelineToggle(showRaw) { rawExpanded = !showRaw }
-                Row(Modifier.fillMaxWidth().then(toggle).heightIn(min = if (compactIssue) 32.dp else 48.dp),
+                Row(Modifier.fillMaxWidth().then(toggle).heightIn(min = if (compactIssue) TimelineRowHeight else 48.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (!compactIssue && alert) Box(Modifier.size(6.dp).background(colors.error, CircleShape))
@@ -249,7 +259,7 @@ internal fun ToolCard(
             if (record?.state == Status.SUCCEEDED) {
                 SkillDiscoveryResults(record.input.definition?.builtinToolKey, record.result?.text)
             }
-            if (showRaw && toolName != call.name) SelectionContainer {
+            if (showRaw && !compactIssue && toolName != call.name) SelectionContainer {
                 Text(call.name, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -369,7 +379,9 @@ internal fun ToolCard(
                     }
                 }
             }
-            if (showRaw) {
+            if (showRaw && compactIssue) {
+                TimelineToolDetails(call.name.takeUnless { it == toolName }, effectiveArgsJson, record?.result?.text)
+            } else if (showRaw) {
                 Text(strings.get(R.string.chat_arguments), style = MaterialTheme.typography.labelSmall)
                 ToolRawDetail(effectiveArgsJson, arguments = true)
                 record?.result?.let {
@@ -398,6 +410,24 @@ internal fun ToolCard(
         shape = thetaShape(Corner.TILE),
         border = androidx.compose.foundation.BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = 0.25f)),
     ) { details() }
+}
+
+@Composable
+private fun TimelineToolDetails(alias: String?, arguments: String, output: String?) {
+    val strings = uiStrings()
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (alias != null) SelectionContainer {
+            Text(alias, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text(strings.get(R.string.chat_arguments), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+        ToolRawDetail(arguments, arguments = true)
+        if (output != null) {
+            Text(strings.get(R.string.chat_result), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            ToolRawDetail(output)
+        }
+    }
 }
 
 @Composable

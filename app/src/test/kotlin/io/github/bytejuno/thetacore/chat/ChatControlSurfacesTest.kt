@@ -345,11 +345,17 @@ class ChatControlSurfacesTest {
                 activity.getString(R.string.chat_tool_capsule, activity.getString(R.string.chat_builtin_clock), activity.getString(R.string.chat_tool_pending)),
             )
             pendingPill.assertIsDisplayed()
+            val beforeExpansion = pendingPill.getUnclippedBoundsInRoot()
             rule.onNodeWithText("host_clock").assertDoesNotExist()
             pendingPill.performClick()
             rule.onNodeWithText("host_clock").assertIsDisplayed()
             rule.onNodeWithText(activity.getString(R.string.chat_collapse)).assertDoesNotExist()
-            rule.onNodeWithText(activity.getString(R.string.chat_builtin_clock)).assertHasClickAction()
+            // The pending status stays in the original clickable title; only its body toggles.
+            assertEquals(beforeExpansion, pendingPill.assertHasClickAction().getUnclippedBoundsInRoot())
+            pendingPill.performClick()
+            rule.onNodeWithText("host_clock").assertDoesNotExist()
+            pendingPill.performClick()
+            rule.onNodeWithText("host_clock").assertIsDisplayed()
             rule.onNodeWithText("12:00").assertDoesNotExist()
             val replyNode = rule.onNodeWithText("It is noon.").assertIsDisplayed()
             val replyTop = replyNode.fetchSemanticsNode().boundsInRoot.top

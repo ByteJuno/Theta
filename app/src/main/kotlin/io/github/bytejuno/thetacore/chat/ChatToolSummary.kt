@@ -141,13 +141,16 @@ internal fun toolTimelineOutcomeLine(record: InvocationRecord?): String? {
 }
 
 internal fun timelineToolIconRes(toolKey: String?): Int = when (toolKey) {
-    "host/terminal_exec", "host/root_shell", "host/terminal_bg_manage" -> R.drawable.ic_chat_bolt
-    "host/fs_read", "host/fs_write", "host/fs_edit", "host/fs_list", "host/fs_glob", "host/fs_grep",
+    in TERMINAL_TOOL_KEYS -> R.drawable.ic_theta_terminal
+    "host/fs_read", "host/blob_read" -> R.drawable.ic_step_read
+    "host/fs_write", "host/fs_edit", "host/script_write" -> R.drawable.ic_step_write
+    "host/fs_list" -> R.drawable.ic_settings_workspace
+    "host/script_list" -> R.drawable.ic_theta_script
+    "host/script_delete" -> R.drawable.ic_chat_delete
     io.github.bytejuno.thetacore.plugin.INSTALLED_SKILLS,
     io.github.bytejuno.thetacore.plugin.SKILL_CATALOG, io.github.bytejuno.thetacore.plugin.SKILL_INSPECT,
-    "host/script_write", "host/script_list", "host/script_delete", "host/blob_read", "host/skill_read",
-    -> R.drawable.ic_chat_file
-    "host/web_search", "host/web_fetch", "host/browser_open", "host/browser_act",
+    "host/skill_read" -> R.drawable.ic_settings_skills
+    "host/web_fetch", "host/browser_open", "host/browser_act",
     "host/browser_eval_js", "host/browser_snapshot", "host/device_open_url",
     -> R.drawable.ic_settings_web
     "host/memory_search", "host/memory_save", "host/memory_delete", "host/memory_update",
@@ -155,19 +158,28 @@ internal fun timelineToolIconRes(toolKey: String?): Int = when (toolKey) {
     STORY_GET, STORY_WRITE, "host/memory_block_update", CONVERSATION_READ_TOOL_KEY,
     io.github.bytejuno.thetacore.memory.LEARNING_PROPOSE_TOOL_KEY,
     -> R.drawable.ic_settings_memory
-    "host/generate_image" -> R.drawable.ic_chat_gallery
+    "host/generate_image" -> R.drawable.ic_theta_image_create
+    "host/subagent_run" -> R.drawable.ic_theta_agent
+    io.github.bytejuno.thetacore.hook.HOOK_STATUS_TOOL_KEY -> R.drawable.ic_theta_hook
+    "host/fs_glob", "host/fs_grep", "host/web_search", "host/app_search",
+    io.github.bytejuno.thetacore.personal.PERSONAL_SEARCH_KEY,
     io.github.bytejuno.thetacore.agent.execution.CATALOG_SEARCH_TOOL_KEY,
     CONVERSATION_SEARCH_TOOL_KEY,
     -> R.drawable.ic_chat_search
     "host/scheduled_tasks", SESSION_WAKEUP_TOOL_KEY, SESSION_WATCH_TOOL_KEY -> R.drawable.ic_settings_automation
-    "host/screen_observe", "host/screen_capture", "host/screen_ui_tree", "host/screen_zoom",
-    "host/screen_wait", "host/screen_tap", "host/screen_tap_element", "host/screen_long_press",
-    "host/screen_long_press_element", "host/screen_swipe", "host/screen_scroll",
-    "host/screen_input_text", "host/screen_key", "host/screen_actions", "host/app_list", "host/app_search",
-    "host/app_launch", "host/present_to_user", "host/clipboard_read", "host/clipboard_write", "host/notifications_recent",
-    "host/app_functions", io.github.bytejuno.thetacore.appfunctions.APP_FUNCTION_EXECUTE,
+    "host/screen_observe", "host/screen_ui_tree", "host/screen_zoom" -> R.drawable.ic_step_observe
+    "host/screen_capture" -> R.drawable.ic_chat_camera
+    "host/screen_wait", "host/clock" -> R.drawable.ic_step_clock
+    "host/screen_tap", "host/screen_tap_element", "host/screen_long_press",
+    "host/screen_long_press_element", "host/screen_actions" -> R.drawable.ic_step_tap
+    "host/screen_swipe", "host/screen_scroll" -> R.drawable.ic_step_swipe
+    "host/screen_input_text", "host/screen_key" -> R.drawable.ic_step_keyboard
+    "host/app_launch" -> R.drawable.ic_settings_open_external
+    "host/app_list", "host/app_functions", io.github.bytejuno.thetacore.appfunctions.APP_FUNCTION_EXECUTE,
+    -> R.drawable.ic_step_apps
+    "host/clipboard_read", "host/clipboard_write" -> R.drawable.ic_chat_copy
+    "host/present_to_user", "host/notifications_recent",
     io.github.bytejuno.thetacore.personal.ACTIVITY_SUMMARY_KEY,
-    io.github.bytejuno.thetacore.personal.PERSONAL_SEARCH_KEY,
     "host/calendar_query", io.github.bytejuno.thetacore.calendar.CALENDAR_APPLY,
     "host/screen_info", io.github.bytejuno.thetacore.utility.DEVICE_STATUS_TOOL_KEY,
     io.github.bytejuno.thetacore.utility.DEVICE_FLASHLIGHT_TOOL_KEY,
