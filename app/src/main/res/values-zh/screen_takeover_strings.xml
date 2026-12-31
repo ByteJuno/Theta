@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="chat_live_update_running_count">正在运行 %1$d 个任务</string>
-    <string name="main_screen_takeover_toast">检测到手动触摸，已暂停 AI 操机</string>
+    <string name="main_screen_pause">暂停</string>
+    <string name="main_screen_resume">继续</string>
+    <string name="main_screen_pausing">正在暂停…</string>
+    <string name="main_screen_paused">主屏操控已暂停</string>
+    <string name="main_screen_control_action">%1$s · %2$s</string>
+    <string name="main_screen_pause_guide">手动操作前，在输入框上方的任务栏或展开的胶囊里点「暂停」。等主屏操控暂停后再接手，操作完点「继续」。其他点击不会暂停任务。要结束任务，可点任务栏的状态文字，选择「停止任务」。</string>
+    <string name="main_screen_paused_short">已暂停</string>
+    <string name="main_screen_pause_notice">在输入框上方点「继续」，或打开任务菜单停止操控。</string>
 </resources>

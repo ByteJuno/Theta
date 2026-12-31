@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.chat
 
+import io.github.bytejuno.thetacore.ui.theme.thetaIconPainter
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
@@ -12,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import io.github.bytejuno.thetacore.R
 import java.io.ByteArrayOutputStream
@@ -76,7 +76,7 @@ internal fun StoryAvatar(name: String, bitmap: ImageBitmap?, modifier: Modifier,
             val image = bitmap
             when {
                 image != null -> Image(image, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-                name.isBlank() -> Icon(painterResource(R.drawable.ic_settings_persona), null)
+                name.isBlank() -> Icon(thetaIconPainter(R.drawable.ic_settings_persona), null)
                 else -> Text(name.substring(0, name.offsetByCodePoints(0, 1)), fontWeight = FontWeight.SemiBold,
                     style = if (small) MaterialTheme.typography.labelSmall else MaterialTheme.typography.headlineSmall, maxLines = 1)
             }

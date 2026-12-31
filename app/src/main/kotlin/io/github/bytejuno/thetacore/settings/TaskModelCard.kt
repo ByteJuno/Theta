@@ -5,11 +5,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
@@ -89,56 +84,5 @@ internal fun TaskModelCard(title: String, models: ProviderCatalog?, failed: Bool
                     onModel(null, models)
                 }
             })
-    }
-}
-
-@Composable
-internal fun <T> SettingsOptions(title: String, choices: List<T>, selected: T, enabled: Boolean,
-    label: @Composable (T) -> String, select: (T) -> Unit) {
-    if (choices.isEmpty()) return
-    val index = choices.indexOf(selected).coerceAtLeast(0)
-    val labels = choices.map { label(it) }
-    // At large text sizes the two-column picker can split words in both columns.
-    // Reuse the stacked title and summary row with the same selectable menu.
-    if (LocalThetaThemeTokens.current.hyper && LocalDensity.current.fontScale < 1.3f) {
-        val colors = MaterialTheme.colorScheme
-        val isDark = colors.surface.luminance() < 0.5f
-        val popupColors = thetaPopupSurfaceColors(colors, isDark)
-        top.yukonga.miuix.kmp.preference.WindowDropdownPreference(
-            title = title,
-            items = labels,
-            selectedIndex = index,
-            enabled = enabled,
-            dropdownColors = top.yukonga.miuix.kmp.basic.DropdownDefaults.dropdownColors(
-                contentColor = colors.onSurface,
-                summaryColor = colors.onSurfaceVariant,
-                containerColor = popupColors.container,
-                selectedContentColor = colors.primary,
-                selectedSummaryColor = colors.primary,
-                selectedContainerColor = colors.primaryContainer.copy(alpha = if (isDark) 0.28f else 0.45f),
-                selectedIndicatorColor = colors.primary,
-            ),
-            onSelectedIndexChange = { next ->
-                if (enabled && next in choices.indices && next != index) select(choices[next])
-            },
-        )
-    } else {
-        var expanded by remember { mutableStateOf(false) }
-        Box(Modifier.fillMaxWidth()) {
-            SettingsLink(title, labels[index], enabled = enabled) { expanded = true }
-            ThetaDropdownMenu(expanded && enabled, { expanded = false }) {
-                labels.forEachIndexed { i, text ->
-                    ThetaMenuItem(text = { Text(text) },
-                        modifier = Modifier.semantics { this.selected = i == index },
-                        leadingIcon = {
-                            if (i == index) Icon(painterResource(R.drawable.ic_chat_check), null)
-                        }, onClick = {
-                            expanded = false
-                            if (enabled && i != index) select(choices[i])
-                        },
-                    )
-                }
-            }
-        }
     }
 }

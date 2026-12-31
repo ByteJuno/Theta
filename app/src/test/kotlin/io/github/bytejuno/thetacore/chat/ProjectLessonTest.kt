@@ -61,6 +61,32 @@ class ProjectLessonTest {
         } finally { controller.pause().stop().destroy() }
     }
 
+    @Test fun oversizedPasteReplacesOldLessonButCannotSaveUntilCorrected() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val saved = mutableListOf<String>()
+            controller.get().setContent { ThetaTheme {
+                ProjectLessonSheet("s", group, "旧摘录", { _, _, note -> saved.add(note) }) {}
+            } }
+            val editor = rule.onNode(hasSetTextAction())
+            val save = rule.onNodeWithText("追加到项目指令")
+            save.assertIsEnabled()
+            val exact = "😀".repeat(500)
+            editor.performTextReplacement(exact + "多")
+            editor.assertTextContains(exact + "多")
+            rule.onNodeWithText("501 / 500").assertExists()
+            rule.onNodeWithText("摘录过长", substring = true).assertExists()
+            save.assertIsNotEnabled()
+            editor.performTextReplacement(" " + exact)
+            save.assertIsNotEnabled()
+            assertTrue(saved.isEmpty())
+            editor.performTextReplacement(exact)
+            rule.onNodeWithText("摘录过长", substring = true).assertDoesNotExist()
+            save.assertIsEnabled().performClick()
+            rule.runOnIdle { assertEquals(listOf(exact), saved) }
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun duplicateChecksUseNormalizedWholeLinesAndPreserveTheSaveRules() {
         val project = group.copy(instructions = "first\nsecond\nthird\nlast")
         for (text in listOf("first", " second\r\nthird ", "last")) {

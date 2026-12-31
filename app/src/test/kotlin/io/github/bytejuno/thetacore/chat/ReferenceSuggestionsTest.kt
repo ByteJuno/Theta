@@ -183,6 +183,35 @@ class ReferenceSuggestionsTest {
         }
     }
 
+    @Test fun oversizedPasteStaysEditableAndOnlyTheCorrectionCanBeAttached() {
+        files.newFile("note.txt").writeText("旧内容")
+        val lookup = localFiles()
+        var attached: String? = null
+        screen(content = {
+            ReferenceSuggestions(ChatDraftSnapshot("@note", emptyList(), null), lookup) { _, doc -> attached = doc.text }
+        }) {
+            waitFor("note.txt")
+            rule.onNodeWithText("note.txt").performClick()
+            rule.waitUntil(6_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+            val field = rule.onNode(hasSetTextAction())
+            val attach = rule.onNodeWithText("引用摘录")
+            val warning = rule.onNodeWithText("摘录过长，请缩短至 64000 个字符以内再引用。")
+            attach.assertIsEnabled()
+            val pasted = "word ".repeat(12_800) + "尾"
+            field.performTextReplacement(pasted)
+            field.assertTextContains(pasted)
+            warning.assertIsDisplayed()
+            attach.assertIsNotEnabled()
+            field.performTextReplacement(" ")
+            warning.assertDoesNotExist()
+            attach.assertIsNotEnabled()
+            assertNull(attached)
+            field.performTextReplacement("修改后的正文")
+            attach.assertIsEnabled().performClick()
+            assertEquals("修改后的正文", attached)
+        }
+    }
+
     @Test fun scopeWarningsStayOutsideTheEditedAttachment() {
         val lookup = object : ReferenceLookup {
             override val kinds = listOf(ReferenceKind.FILE, ReferenceKind.CHAT)

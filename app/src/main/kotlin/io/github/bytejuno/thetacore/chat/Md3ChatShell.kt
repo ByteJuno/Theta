@@ -1,5 +1,8 @@
 package io.github.bytejuno.thetacore.chat
 
+import io.github.bytejuno.thetacore.ui.theme.ThetaAccessoryButton
+import io.github.bytejuno.thetacore.ui.theme.thetaPress
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -8,7 +11,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -21,6 +23,7 @@ import io.github.bytejuno.thetacore.provider.LlmBrandBadge
 import io.github.bytejuno.thetacore.provider.resolveModelBrand
 import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.thetaIconPainter
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -49,6 +52,7 @@ internal fun Md3ChatShell(
                         isAssistantStreamingText = snapshot.chat.draft.isNotEmpty(),
                         modifier = Modifier.padding(horizontal = ChatComposerInset, vertical = ChatChromeGap),
                     )
+                    ChatGoalStrip(snapshot.chat, actions)
                     Md3ComposerIsland(compact, snapshot, actions, autoStartVoiceToken, openModel,
                         Modifier.navigationBarsPadding().padding(horizontal = ChatComposerInset, vertical = ChatChromeGap))
                 }
@@ -74,17 +78,20 @@ private fun Md3ChatTopBar(
     val roleTitle = chatTopBarRoleTitle(snapshot, strings.get(R.string.app_name))
     Row(Modifier.chatHeaderRow().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Box {
-            FilledTonalIconButton(onClick = openDrawer) {
+            ThetaAccessoryButton(onClick = openDrawer) {
                 Icon(
-                    painterResource(R.drawable.ic_chat_menu),
+                    thetaIconPainter(R.drawable.ic_chat_menu),
                     strings.get(if (sidebarDockedOpen) R.string.chat_collapse_drawer else R.string.chat_open_drawer),
                     Modifier.size(20.dp),
                 )
             }
             if (!sidebarDockedOpen) BackgroundChatBadge(snapshot.chat)
         }
-        Surface(onClick = openModel, enabled = !snapshot.models.loading && !snapshot.models.saving && !snapshot.persona.busy,
-            color = colors.surfaceContainerHigh, shape = CircleShape, modifier = Modifier.weight(1f)) {
+        val modelEnabled = !snapshot.models.loading && !snapshot.models.saving && !snapshot.persona.busy
+        val source = remember { MutableInteractionSource() }
+        Surface(onClick = openModel, enabled = modelEnabled, interactionSource = source,
+            color = colors.surfaceContainerHigh, shape = CircleShape,
+            modifier = Modifier.weight(1f).thetaPress(modelEnabled, source)) {
             Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -106,7 +113,7 @@ private fun Md3ChatTopBar(
                         )
                     }
                 }
-                Icon(painterResource(R.drawable.ic_chat_chevron_down), null, Modifier.size(14.dp), tint = colors.onSurfaceVariant)
+                Icon(thetaIconPainter(R.drawable.ic_chat_chevron_down), null, Modifier.size(14.dp), tint = colors.onSurfaceVariant)
             }
         }
         ChatTopBarActions(snapshot, actions)

@@ -41,10 +41,12 @@ class ReaderFormatEditorTest {
                 }
             })
             fun label(id: Int) = compose.onNodeWithText(activity.getString(id))
+            label(R.string.web_response_mapping).performScrollTo().performClick()
             compose.onNodeWithText("doc.body").assertExists()
             label(R.string.web_reader_html).performScrollTo().performClick()
             compose.onNodeWithText("doc.body").assertDoesNotExist()
             assertEquals(ReaderFormat.HTML, draft.value.readerFormat)
+            label(R.string.web_test_tools).performScrollTo().performClick()
             label(R.string.web_sample_body).assertExists()
             compose.onAllNodes(hasSetTextAction()).onLast().performScrollTo().performTextInput("<main>Visible<script>secret</script></main>")
             label(R.string.web_sample_result).performScrollTo().performClick()
@@ -52,6 +54,7 @@ class ReaderFormatEditorTest {
             label(R.string.web_reader_text).performScrollTo().performClick()
             compose.onNodeWithText("Visible").assertDoesNotExist()
             label(R.string.web_reader_json).performScrollTo().performClick()
+            label(R.string.web_response_mapping).performScrollTo().performClick()
             compose.onNodeWithText("doc.body").assertExists()
             compose.runOnIdle { fetch.value = false }
             label(R.string.web_reader_format).assertDoesNotExist()

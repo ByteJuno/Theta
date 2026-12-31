@@ -174,6 +174,7 @@ internal fun FloatingProgressSettingsContent(enabled: Boolean, permission: Boole
         for ((heading, detail) in listOf(
             R.string.system_settings_overlay_when to R.string.system_settings_overlay_when_detail,
             R.string.system_settings_overlay_return to R.string.system_settings_overlay_return_detail,
+            R.string.main_screen_pause to R.string.main_screen_pause_guide,
             R.string.system_settings_overlay_stop to R.string.system_settings_overlay_stop_detail,
         )) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

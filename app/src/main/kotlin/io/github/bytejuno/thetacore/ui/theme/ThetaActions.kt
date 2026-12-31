@@ -27,9 +27,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,11 +36,8 @@ import io.github.bytejuno.thetacore.R
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
 import top.yukonga.miuix.kmp.basic.DropdownDefaults as MiuixDropdownDefaults
-import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
-import top.yukonga.miuix.kmp.icon.symbol.Close1
-import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 private val TextButtonPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
@@ -61,13 +56,15 @@ internal fun ThetaTextButton(
     val colors = MaterialTheme.colorScheme
     val tokens = LocalThetaThemeTokens.current
     val active = if (contentColor == Color.Unspecified) colors.onSurface else contentColor
-    val surface = active.copy(alpha = if (active == colors.onSurface) 0.065f else 0.10f)
+    val surface = thetaStateColor(active.copy(alpha = if (active == colors.onSurface) 0.065f else 0.10f))
     val inactive = colors.onSurface.copy(alpha = 0.04f)
     if (!tokens.hyper) {
+        val source = remember { MutableInteractionSource() }
         FilledTonalButton(
+            interactionSource = source,
             onClick = onClick,
             shapes = ButtonDefaults.shapes(),
-            modifier = modifier,
+            modifier = modifier.thetaPress(enabled, source),
             enabled = enabled,
             colors = ButtonDefaults.filledTonalButtonColors(
                 containerColor = surface, contentColor = active,
@@ -79,6 +76,7 @@ internal fun ThetaTextButton(
     }
     WithSafeSquircle {
         MiuixButton(
+            indication = ThetaPress(ink = true),
             onClick = onClick,
             modifier = modifier.minimumInteractiveComponentSize(),
             enabled = enabled,
@@ -120,10 +118,12 @@ internal fun ThetaIconButton(
     val colors = MaterialTheme.colorScheme
     val tokens = LocalThetaThemeTokens.current
     if (!tokens.hyper) {
+        val source = remember { MutableInteractionSource() }
         IconButton(
+            interactionSource = source,
             onClick = onClick,
             shapes = IconButtonDefaults.shapes(),
-            modifier = modifier,
+            modifier = modifier.thetaPress(enabled, source),
             enabled = enabled,
             colors = if (contentColor == Color.Unspecified) IconButtonDefaults.iconButtonColors()
                 else IconButtonDefaults.iconButtonColors(contentColor = contentColor),
@@ -132,20 +132,11 @@ internal fun ThetaIconButton(
         return
     }
     val active = if (contentColor == Color.Unspecified) colors.onSurface else contentColor
-    WithSafeSquircle {
-        MiuixIconButton(
-            onClick = onClick,
-            // Miuix removes the click semantics with the click; without this TalkBack reads a plain picture.
-            modifier = (if (enabled) modifier else modifier.semantics(mergeDescendants = true) {
-                role = Role.Button
-                disabled()
-            }).minimumInteractiveComponentSize(),
-            enabled = enabled,
-            cornerRadius = tokens.corner(Corner.CONTROL),
-        ) {
-            CompositionLocalProvider(
-                LocalContentColor provides if (enabled) active else colors.disabledContentColor, content = content)
-        }
+    val ink = thetaStateColor(if (enabled) active else colors.disabledContentColor)
+    Box(modifier.clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        .minimumInteractiveComponentSize().size(40.dp),
+        contentAlignment = Alignment.Center) {
+        CompositionLocalProvider(LocalContentColor provides ink, content = content)
     }
 }
 
@@ -159,13 +150,15 @@ internal fun ThetaMenuItem(
     trailingIcon: (@Composable () -> Unit)? = null,
     enabled: Boolean = true,
 ) {
+    val source = remember { MutableInteractionSource() }
     if (!LocalThetaThemeTokens.current.hyper) {
-        DropdownMenuItem(text = text, onClick = onClick, modifier = modifier, leadingIcon = leadingIcon,
-            trailingIcon = trailingIcon, enabled = enabled)
+        DropdownMenuItem(
+            text = text, onClick = onClick, modifier = modifier.thetaPress(enabled, source),
+            leadingIcon = leadingIcon, trailingIcon = trailingIcon, enabled = enabled, interactionSource = source,
+        )
         return
     }
     val colors = MaterialTheme.colorScheme
-    val source = remember { MutableInteractionSource() }
     Row(
         modifier.widthIn(min = MiuixDropdownDefaults.MinWidth)
             .heightIn(min = 48.dp)
@@ -206,7 +199,8 @@ internal fun ThetaAccessoryButton(
     if (LocalThetaThemeTokens.current.hyper) {
         ThetaIconButton(onClick, modifier, enabled, MaterialTheme.colorScheme.onSurfaceVariant, content)
     } else {
-        FilledTonalIconButton(onClick = onClick, shapes = IconButtonDefaults.shapes(), modifier = modifier,
+        val source = remember { MutableInteractionSource() }
+        FilledTonalIconButton(interactionSource = source, onClick = onClick, shapes = IconButtonDefaults.shapes(), modifier = modifier.thetaPress(enabled, source),
             enabled = enabled, content = content)
     }
 }
@@ -221,13 +215,15 @@ internal fun ThetaActionChip(
 ) {
     val tokens = LocalThetaThemeTokens.current
     if (!tokens.hyper) {
-        AssistChip(onClick = onClick, label = label, modifier = modifier, leadingIcon = leadingIcon,
+        val source = remember { MutableInteractionSource() }
+        AssistChip(interactionSource = source, onClick = onClick, label = label, modifier = modifier.thetaPress(true, source), leadingIcon = leadingIcon,
             shape = tokens.shape(Corner.CONTROL),
             colors = AssistChipDefaults.assistChipColors(containerColor = tokens.capsuleContainer, labelColor = tokens.onCapsule))
         return
     }
     WithSafeSquircle {
         MiuixButton(
+            indication = ThetaPress(ink = true),
             onClick = onClick,
             modifier = modifier.minimumInteractiveComponentSize(),
             cornerRadius = tokens.corner(Corner.CONTROL),
@@ -278,11 +274,7 @@ internal fun ThetaSearchField(
                     field()
                 }
                 if (query.isNotEmpty()) ThetaIconButton(onClick = onClear, enabled = enabled, contentColor = colors.onSurfaceVariant) {
-                    if (LocalThetaThemeTokens.current.hyper) {
-                        Icon(rememberSymbolPainter(MiuixIcons.Symbol.Close1), stringResource(R.string.chat_search_clear), Modifier.size(18.dp))
-                    } else {
-                        Icon(painterResource(R.drawable.ic_chat_remove_image), stringResource(R.string.chat_search_clear), Modifier.size(18.dp))
-                    }
+                    Icon(thetaIconPainter(R.drawable.ic_chat_remove_image), stringResource(R.string.chat_search_clear), Modifier.size(18.dp))
                 }
             }
         },
@@ -329,9 +321,9 @@ private fun ThetaSearchFrame(
         isDark -> Color.White.copy(alpha = 0.08f)
         else -> colors.outlineVariant.copy(alpha = 0.30f)
     }
-    val borderColor by animateColorAsState(if (focused) colors.primary else restingBorder, tween(160))
-    val borderWidth by animateDpAsState(if (focused) 1.5.dp else 0.5.dp, tween(160))
-    val iconTint by animateColorAsState(if (focused) colors.primary else colors.onSurfaceVariant, tween(160))
+    val borderColor by animateColorAsState(if (focused) colors.primary else restingBorder, tween(ThetaMotion.CONTROL))
+    val borderWidth by animateDpAsState(if (focused) 1.5.dp else 0.5.dp, tween(ThetaMotion.CONTROL))
+    val iconTint by animateColorAsState(if (focused) colors.primary else colors.onSurfaceVariant, tween(ThetaMotion.CONTROL))
     val borderMod = if (tokens.hyper || focused) {
         Modifier.border(borderWidth, borderColor, CircleShape)
     } else Modifier
@@ -341,11 +333,7 @@ private fun ThetaSearchFrame(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (tokens.hyper) {
-            Icon(rememberSymbolPainter(MiuixIcons.Symbol.Search), null, Modifier.size(18.dp), tint = iconTint)
-        } else {
-            Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp), tint = iconTint)
-        }
+        Icon(thetaIconPainter(R.drawable.ic_chat_search), null, Modifier.size(18.dp), tint = iconTint)
         content()
     }
 }

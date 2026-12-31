@@ -8,7 +8,10 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.os.Looper
+import android.view.MotionEvent
 import android.view.View
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.screen.virtualdisplay.ScreenPause
 import android.view.ViewGroup
 import android.view.WindowManager
 import io.github.bytejuno.thetacore.screen.virtualdisplay.CaptureFrame
@@ -92,8 +95,9 @@ class FloatingCapsuleRenderTest {
             View.MeasureSpec.makeMeasureSpec(context.dp(height), View.MeasureSpec.AT_MOST))
         view.layout(0, 0, view.measuredWidth, view.measuredHeight)
         if (view.expanded && !view.supplementMode) {
-            val rect = Rect(0, 0, view.stopButton.width, view.stopButton.height)
-            view.offsetDescendantRectToMyCoords(view.stopButton, rect)
+            val button = listOf(view.pauseButton, view.stopButton).single { it.visibility == View.VISIBLE }
+            val rect = Rect(0, 0, button.width, button.height)
+            view.offsetDescendantRectToMyCoords(button, rect)
             assertTrue("$name $rect outside "+view.height, rect.bottom <= view.height && rect.top >= 0)
             assertTrue(rect.height() >= context.dp(48))
         }
@@ -108,6 +112,53 @@ class FloatingCapsuleRenderTest {
                 File(output, "capsule-$name.png").outputStream().use { rendered.compress(Bitmap.CompressFormat.PNG, 100, it) }
             } finally { rendered.recycle() }
         }
+    }
+
+    @Test fun outsideClicksDoNotPauseAndOnlyPhysicalTasksOfferPause() {
+        val toggles = mutableListOf<FloatingTask>()
+        val stops = mutableListOf<FloatingTask>()
+        val window = FloatingProgressWindow(app, {}, {})
+        assertEquals(0, window.params.flags and WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH)
+        val view = FloatingProgressView(app, { stops += it }, {}, {}, { toggles += it })
+        view.bind(capture)
+        view.setExpanded(true)
+        render(view, "pause-action")
+        assertEquals(View.VISIBLE, view.pauseButton.visibility)
+        assertTrue(view.pauseButton.left >= 0 && view.pauseButton.width >= app.dp(48))
+        assertTrue(view.pauseButton.right <= view.width)
+        assertEquals(View.GONE, view.stopButton.visibility)
+        repeat(3) {
+            val outside = MotionEvent.obtain(0L, 1L, MotionEvent.ACTION_OUTSIDE, -5f, -5f, 0)
+            try { view.dispatchTouchEvent(outside) } finally { outside.recycle() }
+        }
+        assertTrue(toggles.isEmpty() && stops.isEmpty())
+        view.pauseButton.performClick()
+        assertEquals(listOf(capture), toggles)
+        view.bind(capture.copy(pause = ScreenPause.PAUSING))
+        assertFalse(view.pauseButton.isEnabled)
+        view.pauseButton.performClick()
+        assertEquals(1, toggles.size)
+        val paused = capture.copy(pause = ScreenPause.PAUSED)
+        view.bind(paused)
+        render(view, "paused")
+        assertEquals(app.getString(R.string.main_screen_paused), view.status.text.toString())
+        assertEquals(app.getString(R.string.main_screen_resume), view.pauseButton.contentDescription)
+        view.pauseButton.performClick()
+        assertEquals(listOf(capture, paused), toggles)
+        assertTrue(stops.isEmpty())
+        assertEquals(View.GONE, view.stopButton.visibility)
+        view.stopButton.performClick()
+        assertTrue(stops.isEmpty())
+        val virtual = capture.copy(control = ControlTarget.VIRTUAL)
+        view.bind(virtual)
+        assertEquals(View.VISIBLE, view.stopButton.visibility)
+        view.stopButton.performClick()
+        assertEquals(listOf(virtual), stops)
+        assertEquals(View.GONE, view.pauseButton.visibility)
+        view.bind(capture.copy(control = null))
+        assertEquals(View.GONE, view.pauseButton.visibility)
+        view.bind(capture.copy(control = ControlTarget.SELF))
+        assertEquals(View.VISIBLE, view.pauseButton.visibility)
     }
 
     @Test fun layoutsStayStableAcrossToolChangesAndPreserveActions() {

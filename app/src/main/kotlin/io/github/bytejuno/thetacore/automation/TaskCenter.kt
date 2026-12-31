@@ -1,5 +1,8 @@
 package io.github.bytejuno.thetacore.automation
 
+import androidx.compose.animation.animateContentSize
+import io.github.bytejuno.thetacore.ui.theme.thetaContentSizeSpec
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -12,7 +15,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -239,7 +241,8 @@ private fun TaskRow(task: ScheduledTask, busy: Boolean, controls: TaskControls, 
                     color = colors.onSurfaceVariant,
                 )
             }
-            if (task.summary.isNotBlank()) Text(taskPreview(task.summary), maxLines = 2, overflow = TextOverflow.Ellipsis,
+            if (task.summary.isNotBlank()) Text(taskPreview(task.summary), Modifier.animateContentSize(thetaContentSizeSpec(LocalThetaThemeTokens.current.uiStyle)),
+                            maxLines = 2, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
         }
     }
@@ -377,7 +380,8 @@ private fun TaskDetails(task: ScheduledTask, busy: Boolean, controls: TaskContro
                     var expanded by rememberSaveable(task.id, task.lastAt) { mutableStateOf(false) }
                     var truncated by remember(task.summary) { mutableStateOf(false) }
                     SelectionContainer {
-                        Text(taskPreview(task.summary), maxLines = if (expanded) Int.MAX_VALUE else 5, overflow = TextOverflow.Ellipsis,
+                        Text(taskPreview(task.summary), Modifier.animateContentSize(thetaContentSizeSpec(LocalThetaThemeTokens.current.uiStyle)),
+                            maxLines = if (expanded) Int.MAX_VALUE else 5, overflow = TextOverflow.Ellipsis,
                             onTextLayout = { if (!expanded) truncated = it.hasVisualOverflow })
                     }
                     if (truncated || expanded) ThetaTextButton({ expanded = !expanded }) {

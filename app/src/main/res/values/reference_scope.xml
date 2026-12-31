@@ -2,4 +2,5 @@
     <string name="ref_earlier">Earlier history is not included in this excerpt.</string>
     <string name="ref_clipped">At least one long message was shortened.</string>
     <string name="ref_limit_reached">A message reached the excerpt limit. Later text segments were not read.</string>
+    <string name="ref_too_long">Excerpt too long. Shorten it to %1$d characters or fewer before attaching.</string>
 </resources>

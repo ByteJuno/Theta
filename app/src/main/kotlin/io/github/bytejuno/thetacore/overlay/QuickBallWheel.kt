@@ -12,7 +12,6 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
-import android.view.View
 import android.view.ViewConfiguration
 import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
@@ -181,6 +180,7 @@ internal class QuickBallWheel(
                 }
                 setCompoundDrawablesRelative(icon, null, null, null)
                 compoundDrawablePadding = context.dp(14)
+                bindThetaPress()
                 setOnClickListener { close(command) }
             }
             column.addView(button, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))

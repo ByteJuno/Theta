@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="chat_live_update_running_count">%1$d tasks running</string>
-    <string name="main_screen_takeover_toast">Paused AI screen control — you took over</string>
+    <string name="main_screen_pause">Pause</string>
+    <string name="main_screen_resume">Resume</string>
+    <string name="main_screen_pausing">Pausing…</string>
+    <string name="main_screen_paused">Screen control paused</string>
+    <string name="main_screen_control_action">%1$s · %2$s</string>
+    <string name="main_screen_pause_guide">Tap Pause in the composer’s progress row or expanded capsule before taking over. Wait for screen control to pause, then tap Resume when ready. Other taps do not pause the task. To stop, open the task menu in the composer.</string>
+    <string name="main_screen_paused_short">Paused</string>
+    <string name="main_screen_pause_notice">Resume from the composer or open the task menu to stop.</string>
 </resources>

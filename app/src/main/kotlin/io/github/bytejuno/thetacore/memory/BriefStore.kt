@@ -154,6 +154,13 @@ internal data class BriefTopicRemoval(
 
 private fun String.briefTopicKey() = trim().lowercase(Locale.ROOT)
 
+internal fun BriefPolicy.withoutFollowedTopic(topic: String): BriefPolicy? {
+    val key = topic.briefTopicKey().ifEmpty { return null }
+    val remaining = topics.filterNot { it.briefTopicKey() == key }
+    if (remaining.size == topics.size) return null
+    return copy(topics = remaining, enabled = enabled && remaining.isNotEmpty())
+}
+
 internal fun BriefBook.topicRemovals(): List<BriefTopicRemoval> =
     (policy.topics + notes.map { it.topic } + research.map { it.topic }).filter { it.isNotBlank() }
         .distinctBy { it.briefTopicKey() }.mapNotNull { topicRemoval(it) }
@@ -365,6 +372,22 @@ internal class BriefStore(dir: File) {
             )
         }
         return removed
+    }
+
+    /** Unlike ignoring, unfollowing never mutes other topics or deletes history. */
+    suspend fun unfollow(note: Brief, revision: Long, now: Long): Boolean {
+        var applied = false
+        update { book ->
+            if (book.revision != revision || book.homeNote(now, ZoneId.systemDefault()) != note) return@update book
+            val next = book.policy.withoutFollowedTopic(note.topic) ?: return@update book
+            val key = note.topic.briefTopicKey()
+            applied = true
+            book.copy(policy = next, cursor = 0, notes = book.notes.map {
+                if (it.status == BriefStatus.NEW && it.topic.briefTopicKey() == key) it.copy(status = BriefStatus.ARCHIVED)
+                else it
+            })
+        }
+        return applied
     }
 
     suspend fun respond(note: Brief, status: BriefStatus, now: Long): Boolean {

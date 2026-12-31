@@ -8,7 +8,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.settings.SettingsCard
@@ -26,6 +25,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecretTextField
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
+import io.github.bytejuno.thetacore.ui.theme.thetaIconPainter
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -151,7 +151,7 @@ private fun VoiceServiceForm(service: VoiceService, initial: VoiceServiceState,
                 } else if (remote) {
                     val playing = preview.reader.current != null
                     ThetaSecondaryButton(enabled = canPreview && !saving, onClick = { preview.toggle(config.ttsVoice) }) {
-                        Icon(painterResource(if (playing) R.drawable.ic_chat_stop else R.drawable.ic_chat_speaker),
+                        Icon(thetaIconPainter(if (playing) R.drawable.ic_chat_stop else R.drawable.ic_chat_speaker),
                             null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(strings.get(if (playing) R.string.voice_stop_read else R.string.speech_preview))

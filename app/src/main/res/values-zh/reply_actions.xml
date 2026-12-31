@@ -1,0 +1,5 @@
+<resources>
+    <string name="reply_share_text">分享回复文字</string>
+    <string name="reply_share_failed">无法打开分享面板，请尝试复制回复。</string>
+    <string name="reply_branch">从这里分叉</string>
+</resources>

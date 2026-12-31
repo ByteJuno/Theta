@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -56,10 +55,11 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaDropdownMenu
 import io.github.bytejuno.thetacore.ui.theme.ThetaMenuItem
 import io.github.bytejuno.thetacore.ui.theme.ThetaOverlayLayerAbove
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.thetaPress
 import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import io.github.bytejuno.thetacore.ui.theme.thetaOpaquePopupVisuals
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
+import io.github.bytejuno.thetacore.ui.theme.thetaIconPainter
 import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassPopupSizing
@@ -166,7 +166,7 @@ internal fun ChatThinkingEffortChip(
         Box(
             modifier = Modifier
                 .heightIn(min = 36.dp)
-                .hyperPressScale(enabled, source)
+                .thetaPress(enabled, source)
                 .then(
                     if (tokens.hyper) Modifier.glassPopupAnchor(popupAnchor, cornerRadius = thetaCorner(Corner.CONTROL), floating = false)
                     else Modifier,
@@ -257,7 +257,7 @@ internal fun ChatThinkingEffortChip(
                         trailingIcon = if (selected) {
                             {
                                 Icon(
-                                    painter = painterResource(R.drawable.ic_chat_check),
+                                    painter = thetaIconPainter(R.drawable.ic_chat_check),
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
                                     tint = colors.primary,
@@ -291,7 +291,7 @@ internal fun ChatThinkingEffortChip(
                         trailingIcon = if (selected) {
                             {
                                 Icon(
-                                    painter = painterResource(R.drawable.ic_chat_check),
+                                    painter = thetaIconPainter(R.drawable.ic_chat_check),
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
                                     tint = colors.primary,
@@ -345,7 +345,7 @@ internal fun ChatContextUsageButton(
             modifier = Modifier
                 .size(40.dp)
                 .clip(CircleShape)
-                .hyperPressScale(true, source)
+                .thetaPress(true, source)
                 .clickable(
                     role = Role.Button,
                     interactionSource = source,
@@ -408,7 +408,7 @@ internal fun ChatTurnStatsPill(
             interactionSource = pillSource,
             shape = thetaShape(Corner.CONTROL),
             color = androidx.compose.ui.graphics.Color.Transparent,
-            modifier = Modifier.hyperPressScale(true, pillSource).heightIn(min = 36.dp)
+            modifier = Modifier.thetaPress(true, pillSource).heightIn(min = 36.dp)
                 .semantics { contentDescription = desc },
         ) {
             BoxWithConstraints(Modifier.padding(horizontal = 4.dp), contentAlignment = Alignment.CenterEnd) {

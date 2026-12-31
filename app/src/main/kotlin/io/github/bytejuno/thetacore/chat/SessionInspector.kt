@@ -1,13 +1,17 @@
 package io.github.bytejuno.thetacore.chat
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -20,8 +24,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
@@ -76,7 +84,7 @@ internal fun SessionInspector(
     val strings = uiStrings()
     val style = LocalThetaThemeTokens.current.uiStyle
     val title = state.sessions.firstOrNull { it.sessionId == state.sessionId }?.title?.takeIf { it.isNotBlank() }
-    val heading = strings.get(R.string.inspector_title)
+    val panelTitle = strings.get(R.string.inspector_title)
     var tab by rememberSaveable(state.sessionId) { mutableStateOf(InspectorTab.Trail) }
     var context by remember(state.sessionId) { mutableStateOf(false) }
     var showSummary by remember(state.sessionId) { mutableStateOf(false) }
@@ -90,11 +98,11 @@ internal fun SessionInspector(
         openSummary = showSummary) { context = false }
     if (archive) ReplyArchiveSheet(state, actions) { archive = false }
     ChatDrawerSheet(docked = docked, end = true) {
-        Column(Modifier.fillMaxSize().semantics { paneTitle = heading }.padding(horizontal = ChatReadingInset),
+        Column(Modifier.fillMaxSize().semantics { paneTitle = panelTitle }.padding(horizontal = ChatReadingInset),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.chatHeaderRow(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(heading, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(panelTitle, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (title != null) Text(title, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -103,24 +111,25 @@ internal fun SessionInspector(
                     { actions.openProjectTerminal.invoke(project) }
                 } else actions.openTerminal
                 if (terminal != null) {
-                    DrawerCircleIconButton(strings.get(R.string.inspector_terminal), enabled = true, size = 44.dp,
-                        onClick = { navigate(terminal) }) {
+                    ThetaIconButton(onClick = { navigate(terminal) },
+                        modifier = Modifier.size(48.dp).semantics { contentDescription = strings.get(R.string.inspector_terminal) }) {
                         Icon(painterResource(R.drawable.ic_theta_terminal), null, Modifier.size(21.dp))
                     }
                     Spacer(Modifier.width(6.dp))
                 }
-                DrawerCircleIconButton(strings.get(R.string.chat_close), enabled = true, size = 44.dp, onClick = close) {
-                    Icon(painterResource(R.drawable.ic_chat_remove_image), null, Modifier.size(20.dp))
+                ThetaIconButton(onClick = close,
+                    modifier = Modifier.size(48.dp).semantics { contentDescription = strings.get(R.string.chat_close) }) {
+                    Icon(thetaIconPainter(R.drawable.ic_floating_close), null, Modifier.size(18.dp))
                 }
             }
-            ThetaSegmentedTabs(InspectorTab.entries.map { strings.get(it.label) }, tab.ordinal,
-                { tab = InspectorTab.entries[it] }, compact = true, contentPadding = PaddingValues(0.dp))
+            InspectorTabs(tab) { tab = it }
             val scroll = InspectorTab.entries.map { key(it) { rememberScrollState() } }
             AnimatedContent(targetState = tab, modifier = Modifier.weight(1f).fillMaxWidth(),
                 transitionSpec = { thetaSessionCrossfade(style) }, label = "") { page ->
                 ThetaMotionTarget(page == tab) {
                     if (page == InspectorTab.Trail) {
-                        ChatTrailPanel(state, actions, trail, close)
+                        if (state.sessionId == null) InspectorEmpty(R.drawable.ic_chat_inspector, R.string.chat_nav_empty_trail)
+                        else ChatTrailPanel(state, actions, trail, close)
                     } else Column(Modifier.fillMaxSize().verticalScroll(scroll[page.ordinal]).padding(vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (page == InspectorTab.Overview) InspectorOverview(snapshot, actions, ::navigate,
@@ -130,6 +139,45 @@ internal fun SessionInspector(
                 }
             }
         }
+    }
+}
+
+/** Keep the tab labels still while the active line travels beneath them. */
+@Composable
+private fun InspectorTabs(tab: InspectorTab, select: (InspectorTab) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val tabs = InspectorTab.entries
+    val style = LocalThetaThemeTokens.current.uiStyle
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val cell = maxWidth / tabs.size
+        val offset = animateDpAsState(cell * tab.ordinal, tween(ThetaMotion.EXPAND, easing = ThetaMotion.easing(style)))
+        Row(Modifier.selectableGroup().fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            tabs.forEach { item ->
+                val selected = item == tab
+                Box(Modifier.weight(1f).clip(thetaShape(Corner.CONTROL))
+                    .selectable(selected, role = Role.Tab) { select(item) }.heightIn(min = 48.dp).padding(horizontal = 2.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center) {
+                    Text(uiStrings().get(item.label), color = thetaStateColor(if (selected) colors.primary else colors.onSurfaceVariant),
+                        style = MaterialTheme.typography.titleSmall, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                }
+            }
+        }
+        ThetaDivider(Modifier.align(Alignment.BottomCenter))
+        Box(Modifier.align(Alignment.BottomStart).offset { androidx.compose.ui.unit.IntOffset(offset.value.roundToPx(), 0) }
+            .width(cell).wrapContentWidth().width(28.dp).height(3.dp).background(colors.primary, CircleShape))
+    }
+}
+
+@Composable
+internal fun InspectorEmpty(icon: Int, message: Int) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+            Icon(thetaIconPainter(icon), null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(uiStrings().get(message), style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -153,12 +201,13 @@ private fun InspectorOverview(
         else duration ?: speed
     Column(Modifier.inspectorTile { openContext(false) }.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            ThetaLeadingIcon(R.drawable.ic_chat_model, Modifier.padding(end = 10.dp))
             Text(strings.get(R.string.chat_context_usage_title), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
             ThetaRowArrow()
         }
         if (summary != null) {
             Text(strings.get(R.string.context_last_report), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-            Text(summary, style = MaterialTheme.typography.titleMedium, color = colors.primary)
+            Text(summary, style = MaterialTheme.typography.titleLarge.tabularNums(), color = colors.primary)
             stats.progress(window)?.let { ratio -> ThetaLinearProgress(Modifier.fillMaxWidth(), progress = { ratio }) }
         } else if (metrics == null) {
             Text(strings.get(if (state.requests.items.isEmpty()) R.string.inspector_no_usage else R.string.insights_missing),
@@ -193,6 +242,23 @@ private fun InspectorTasks(
 ) {
     val strings = uiStrings()
     val counts = rememberBoardCounts(state.sessionId, actions.subagentReports)
+    var history by rememberSaveable(state.sessionId) { mutableStateOf(false) }
+    val trail = state.taskTrail
+    val issue = remember(trail) { latestTaskIssue(trail) }
+    if (history && trail.isNotEmpty()) {
+        ThetaBottomSheet(onDismissRequest = { history = false }, skipPartiallyExpanded = true) {
+            ThetaSheetHeader(strings.get(R.string.task_history_title), { history = false })
+            Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())
+                .navigationBarsPadding().padding(bottom = 16.dp)) {
+                TaskTrailRows(trail, showTitle = false)
+            }
+        }
+    }
+    ChatWaitingBanner(state.pendingWakeups, state.wakeupLimitReached, actions.triggerWakeupNow,
+        actions.cancelWakeup, onHold = actions.holdTaskDelivery, useMascot = false)
+    if (issue != null) {
+        InspectorRow(R.drawable.ic_chat_error, issue.phase.taskPhaseLabel(), issue.label, warning = true) { history = true }
+    }
     AgentPlanPanel(state, actions.appendQueueEdit, onDraft = { navigate {} })
     if (goal != null) {
         val objective = state.chatGoal?.let {
@@ -209,33 +275,41 @@ private fun InspectorTasks(
         InspectorRow(R.drawable.ic_theta_agent, R.string.subagents_board,
             if (counts.total > 0) strings.get(R.string.inspector_board_summary, counts.total, counts.active) else null) { navigate(board) }
     }
-    ChatWaitingBanner(state.pendingWakeups, state.wakeupLimitReached, actions.triggerWakeupNow,
-        actions.cancelWakeup, onHold = actions.holdTaskDelivery, useMascot = false)
-    if (state.taskTrail.isNotEmpty()) {
-        Column(Modifier.fillMaxWidth().padding(top = 8.dp)) { TaskTrailRows(state.taskTrail) }
-    } else if (state.pendingWakeups.isEmpty() && !state.wakeupLimitReached && state.chatGoal == null &&
-        state.agentPlan?.items.isNullOrEmpty() && counts.total == 0) {
-        Text(strings.get(R.string.inspector_no_tasks), Modifier.padding(vertical = 8.dp),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (trail.isNotEmpty() && issue == null) {
+        InspectorRow(R.drawable.ic_task_archive, R.string.task_center_history) { history = true }
+    }
+    if (goal == null && board == null && trail.isEmpty() && state.pendingWakeups.isEmpty() &&
+        !state.wakeupLimitReached && state.chatGoal == null && state.agentPlan?.items.isNullOrEmpty() && counts.total == 0) {
+        InspectorEmpty(R.drawable.ic_chat_task, R.string.inspector_no_tasks)
+    }
+}
+
+// A successful retry supersedes older failures in the same task, but not failures of other tasks.
+internal fun latestTaskIssue(trail: List<TaskCheckpoint>): TaskCheckpoint? {
+    val seen = mutableSetOf<String>()
+    return trail.asReversed().firstOrNull {
+        seen.add(it.group) && when (it.phase) {
+            WakeupTaskPhase.FAILED, WakeupTaskPhase.INTERRUPTED, WakeupTaskPhase.TIMED_OUT -> true
+            else -> false
+        }
     }
 }
 
 @Composable
 private fun Modifier.inspectorTile(click: () -> Unit): Modifier {
-    val source = remember { MutableInteractionSource() }
-    return fillMaxWidth().hyperPressScale(true, source).clip(thetaShape(Corner.TILE))
-        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-        .clickable(interactionSource = source, role = Role.Button, onClick = click)
+    return fillMaxWidth().clip(thetaShape(Corner.TILE))
+        .background(thetaPanelColor())
+        .clickable(role = Role.Button, onClick = click)
 }
 
 @Composable
-private fun InspectorRow(icon: Int, label: Int, value: String? = null, click: () -> Unit) {
+private fun InspectorRow(icon: Int, label: Int, value: String? = null, warning: Boolean = false, click: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.inspectorTile(click).heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+    Row(Modifier.inspectorTile(click).heightIn(min = 64.dp).padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Icon(painterResource(icon), null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+        ThetaLeadingIcon(icon, tint = if (warning) colors.error else colors.onSurfaceVariant)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(uiStrings().get(label), style = MaterialTheme.typography.titleSmall)
+            Text(uiStrings().get(label), style = MaterialTheme.typography.titleSmall, color = if (warning) colors.error else colors.onSurface)
             if (!value.isNullOrBlank()) Text(value, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
         }

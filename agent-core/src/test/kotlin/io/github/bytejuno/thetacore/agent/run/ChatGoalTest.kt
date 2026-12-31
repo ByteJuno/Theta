@@ -11,6 +11,19 @@ import kotlin.test.*
 class ChatGoalTest {
     @get:Rule val folder = TemporaryFolder()
 
+    @Test fun goalDraftValidationMatchesPersistedLimitsIncludingSurrogatePairs() {
+        val limit = "会".repeat(1022) + "📅"
+        assertTrue(ChatGoal.isValidField(limit))
+        assertEquals(limit, ChatGoal(limit, "OK").objective)
+        for (bad in listOf(limit + "字", limit.dropLast(1), "\uDC00")) {
+            assertFalse(ChatGoal.isValidField(bad))
+            assertFailsWith<IllegalArgumentException> { ChatGoal(bad, "OK") }
+        }
+        val outline = "task".padEnd(3400)
+        assertNotNull(GoalPlan.parse(outline))
+        assertNull(GoalPlan.parse(outline + " "))
+    }
+
     @Test fun roundAndAnswerAreBoundToTheSameDurableAdmission() {
         val path = folder.root.toPath().resolve(AgentDatabase.FILE_NAME)
         val event = java.util.UUID.randomUUID().toString()

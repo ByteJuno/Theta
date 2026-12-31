@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.usage
 
+import io.github.bytejuno.thetacore.settings.SettingsTabBody
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -116,118 +117,120 @@ internal fun UsageSettingsContent(
                 contentPadding = PaddingValues(0.dp),
             )
 
-            SettingsSectionTitle(strings.get(R.string.usage_overview_section))
-            SettingsCard {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(tokens.pageInset),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (report.totals.isEmpty) {
-                        Text(
-                            strings.get(R.string.usage_empty_state),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.onSurfaceVariant,
-                        )
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Top,
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    strings.get(R.string.usage_total_tokens),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = colors.onSurfaceVariant,
-                                )
-                                Text(
-                                    formatCompactTokens(report.totals.totalTokens),
-                                    style = MaterialTheme.typography.headlineSmall.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ).tabularNums(),
-                                    color = colors.onSurface,
-                                )
-                            }
-                            if (report.costsByCurrency.isNotEmpty()) {
-                                Column(
-                                    horizontalAlignment = Alignment.End,
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                                    modifier = Modifier.testTag(UsageUiKeys.COST_SUMMARY),
-                                ) {
+            SettingsTabBody(range, spacing = 10.dp) {
+                SettingsSectionTitle(strings.get(R.string.usage_overview_section))
+                SettingsCard {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(tokens.pageInset),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (report.totals.isEmpty) {
+                            Text(
+                                strings.get(R.string.usage_empty_state),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.onSurfaceVariant,
+                            )
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(
-                                        strings.get(R.string.usage_estimated_cost),
+                                        strings.get(R.string.usage_total_tokens),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = colors.onSurfaceVariant,
                                     )
                                     Text(
-                                        formatCurrencyList(report.costsByCurrency),
+                                        formatCompactTokens(report.totals.totalTokens),
                                         style = MaterialTheme.typography.headlineSmall.copy(
                                             fontWeight = FontWeight.SemiBold,
                                         ).tabularNums(),
-                                        color = colors.primary,
+                                        color = colors.onSurface,
                                     )
                                 }
+                                if (report.costsByCurrency.isNotEmpty()) {
+                                    Column(
+                                        horizontalAlignment = Alignment.End,
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        modifier = Modifier.testTag(UsageUiKeys.COST_SUMMARY),
+                                    ) {
+                                        Text(
+                                            strings.get(R.string.usage_estimated_cost),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = colors.onSurfaceVariant,
+                                        )
+                                        Text(
+                                            formatCurrencyList(report.costsByCurrency),
+                                            style = MaterialTheme.typography.headlineSmall.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                            ).tabularNums(),
+                                            color = colors.primary,
+                                        )
+                                    }
+                                }
+                            }
+                            if (report.unpricedModelCount > 0) {
+                                Text(
+                                    strings.get(R.string.usage_cost_unpriced_hint, report.unpricedModelCount),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant,
+                                )
+                            }
+                            SettingsCardDivider()
+                            UsageMetricRow(R.string.usage_requests, formatExactTokens(report.totals.requests))
+                            UsageMetricRow(R.string.usage_input_tokens, formatExactTokens(report.totals.inputTokens))
+                            UsageMetricRow(R.string.usage_output_tokens, formatExactTokens(report.totals.outputTokens))
+                            if (report.totals.cacheReadTokens > 0L) {
+                                UsageMetricRow(R.string.usage_cache_read, formatExactTokens(report.totals.cacheReadTokens))
+                            }
+                            report.cacheHitPercent?.let { hit ->
+                                UsageMetricRow(
+                                    R.string.usage_cache_hit,
+                                    strings.get(R.string.chat_context_percent_value, hit),
+                                )
+                            }
+                            if (report.totals.cacheWriteTokens > 0L) {
+                                UsageMetricRow(R.string.usage_cache_write, formatExactTokens(report.totals.cacheWriteTokens))
+                            }
+                            if (report.totals.reasoningTokens > 0L) {
+                                UsageMetricRow(R.string.usage_reasoning_tokens, formatExactTokens(report.totals.reasoningTokens))
                             }
                         }
-                        if (report.unpricedModelCount > 0) {
-                            Text(
-                                strings.get(R.string.usage_cost_unpriced_hint, report.unpricedModelCount),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.onSurfaceVariant,
-                            )
-                        }
-                        SettingsCardDivider()
-                        UsageMetricRow(R.string.usage_requests, formatExactTokens(report.totals.requests))
-                        UsageMetricRow(R.string.usage_input_tokens, formatExactTokens(report.totals.inputTokens))
-                        UsageMetricRow(R.string.usage_output_tokens, formatExactTokens(report.totals.outputTokens))
-                        if (report.totals.cacheReadTokens > 0L) {
-                            UsageMetricRow(R.string.usage_cache_read, formatExactTokens(report.totals.cacheReadTokens))
-                        }
-                        report.cacheHitPercent?.let { hit ->
-                            UsageMetricRow(
-                                R.string.usage_cache_hit,
-                                strings.get(R.string.chat_context_percent_value, hit),
-                            )
-                        }
-                        if (report.totals.cacheWriteTokens > 0L) {
-                            UsageMetricRow(R.string.usage_cache_write, formatExactTokens(report.totals.cacheWriteTokens))
-                        }
-                        if (report.totals.reasoningTokens > 0L) {
-                            UsageMetricRow(R.string.usage_reasoning_tokens, formatExactTokens(report.totals.reasoningTokens))
-                        }
                     }
                 }
-            }
 
-            if (range != UsageRange.TODAY && report.trend.isNotEmpty() && report.totals.totalTokens > 0L) {
-                SettingsSectionTitle(strings.get(R.string.usage_trend_section))
-                SettingsCard {
-                    DailyTrendChart(
-                        range = range,
-                        points = report.trend,
-                        modifier = Modifier.fillMaxWidth().padding(tokens.pageInset),
-                    )
-                }
-            }
-
-            if (report.byModel.isNotEmpty()) {
-                SettingsSectionTitle(strings.get(R.string.usage_by_model_section))
-                SettingsCard {
-                    report.byModel.forEachIndexed { index, row ->
-                        if (index > 0) SettingsCardDivider()
-                        ModelUsageRowItem(row) { editingModel = row }
+                if (range != UsageRange.TODAY && report.trend.isNotEmpty() && report.totals.totalTokens > 0L) {
+                    SettingsSectionTitle(strings.get(R.string.usage_trend_section))
+                    SettingsCard {
+                        DailyTrendChart(
+                            range = range,
+                            points = report.trend,
+                            modifier = Modifier.fillMaxWidth().padding(tokens.pageInset),
+                        )
                     }
                 }
-                SettingsHintText(strings.get(R.string.usage_model_tap_hint))
-            }
 
-            if (report.bySource.isNotEmpty()) {
-                SettingsSectionTitle(strings.get(R.string.usage_by_source_section))
-                SettingsCard {
-                    val total = report.totals.totalTokens.coerceAtLeast(1L)
-                    report.bySource.forEachIndexed { index, row ->
-                        if (index > 0) SettingsCardDivider()
-                        SourceUsageRowItem(row, total)
+                if (report.byModel.isNotEmpty()) {
+                    SettingsSectionTitle(strings.get(R.string.usage_by_model_section))
+                    SettingsCard {
+                        report.byModel.forEachIndexed { index, row ->
+                            if (index > 0) SettingsCardDivider()
+                            ModelUsageRowItem(row) { editingModel = row }
+                        }
+                    }
+                    SettingsHintText(strings.get(R.string.usage_model_tap_hint))
+                }
+
+                if (report.bySource.isNotEmpty()) {
+                    SettingsSectionTitle(strings.get(R.string.usage_by_source_section))
+                    SettingsCard {
+                        val total = report.totals.totalTokens.coerceAtLeast(1L)
+                        report.bySource.forEachIndexed { index, row ->
+                            if (index > 0) SettingsCardDivider()
+                            SourceUsageRowItem(row, total)
+                        }
                     }
                 }
             }

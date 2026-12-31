@@ -119,6 +119,9 @@ class ConversationSearchTest {
             rule.onNodeWithText(group.name).assertIsDisplayed()
             rule.onNodeWithText(question).assertIsDisplayed()
             rule.onNodeWithContentDescription(activity.getString(R.string.chat_drawer_new_chat)).assertIsDisplayed()
+            val width = rule.onNode(hasSetTextAction()).fetchSemanticsNode().boundsInRoot.width
+            val settings = rule.onNodeWithContentDescription(activity.getString(R.string.chat_settings)).fetchSemanticsNode().boundsInRoot
+            assertTrue("Query and clear affordance need room at large font sizes", width >= settings.width * 3)
             capture(if (hyper) "drawer-zh" else "drawer-en-large")
             rule.onNodeWithText(answer).performClick()
             settle()

@@ -58,3 +58,14 @@ internal fun SqliteRunHistory.appendGoalRound(loop: GoalContinuation, provider: 
     appendChatInput(revision(), message(Role.USER, textPart(text), taskEventId = eventId), identity, goalRound = point)
     return identity
 }
+
+/** A confirmed fresh round may follow a clean user interruption. Never bypass a
+ * pending tool, server uncertainty, unattended work or a checkpoint requiring recovery. */
+internal fun ChatState.goalNeedsRecovery(): Boolean {
+    val token = recovery ?: return false
+    return token.identity.sessionId != sessionId || token.identity.taskChainId != token.context.taskChainId ||
+        token.identity.unattended || token.reconciliation != null ||
+        token.checkpoint?.kind?.let { it != "VIEW" && it != "COMPLETE" } == true ||
+        result?.state != RunState.PAUSED || result.serverExecutionUnknown || result.reason != USER_INTERRUPTION ||
+        recoveries.isNotEmpty() || records.values.any { it.pending != null || it.recoveryPending }
+}

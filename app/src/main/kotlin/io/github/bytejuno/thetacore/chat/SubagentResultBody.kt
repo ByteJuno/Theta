@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.chat
 
+import io.github.bytejuno.thetacore.ui.theme.ThetaTabContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -40,17 +41,19 @@ internal fun SubagentResultBody(output: String, truncated: Boolean) {
         }
     }
     if (truncated && output.isBlank()) return
-    if (expanded) {
-        val height = LocalWindowInfo.current.containerSize.height
-        val limit = with(LocalDensity.current) { (height.toDp() * 0.28f).coerceIn(112.dp, 208.dp) }
-        val scroll = rememberScrollState()
-        Box(Modifier.fillMaxWidth().heightIn(max = limit)
-            .markdownOverflow(scroll, colors.onSurfaceVariant.copy(alpha = 0.55f), vertical = true)
-            .verticalScroll(scroll).padding(end = 10.dp)) {
-            SelectionContainer { Text(output, style = MaterialTheme.typography.bodyMedium) }
+    ThetaTabContent(expanded, Modifier.fillMaxWidth()) { showAll ->
+        if (showAll) {
+            val height = LocalWindowInfo.current.containerSize.height
+            val limit = with(LocalDensity.current) { (height.toDp() * 0.28f).coerceIn(112.dp, 208.dp) }
+            val scroll = rememberScrollState()
+            Box(Modifier.fillMaxWidth().heightIn(max = limit)
+                .markdownOverflow(scroll, colors.onSurfaceVariant.copy(alpha = 0.55f), vertical = true)
+                .verticalScroll(scroll).padding(end = 10.dp)) {
+                SelectionContainer { Text(output, style = MaterialTheme.typography.bodyMedium) }
+            }
+        } else SelectionContainer {
+            Text(output, style = MaterialTheme.typography.bodyMedium, maxLines = 5, overflow = TextOverflow.Ellipsis,
+                onTextLayout = { clipped = it.hasVisualOverflow })
         }
-    } else SelectionContainer {
-        Text(output, style = MaterialTheme.typography.bodyMedium, maxLines = 5, overflow = TextOverflow.Ellipsis,
-            onTextLayout = { clipped = it.hasVisualOverflow })
     }
 }

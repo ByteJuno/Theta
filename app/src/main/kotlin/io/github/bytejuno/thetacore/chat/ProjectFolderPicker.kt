@@ -10,7 +10,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -106,7 +105,7 @@ internal fun ProjectFolderPicker(initial: String, dismiss: () -> Unit, roots: Li
                 Text(current?.path ?: path.ifEmpty { strings.get(R.string.files_root) }, Modifier.weight(1f),
                     style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
                     maxLines = 3, overflow = TextOverflow.Ellipsis)
-                Icon(painterResource(R.drawable.ic_chat_edit), strings.get(R.string.project_path), tint = colors.primary)
+                Icon(thetaIconPainter(R.drawable.ic_chat_edit), strings.get(R.string.project_path), tint = colors.primary)
             }
             ThetaActionGroup {
                 ThetaTextButton(onClick = { path = "" }, enabled = path.isNotEmpty()) { Text(strings.get(R.string.drawer_workspace)) }
@@ -142,7 +141,7 @@ internal fun ProjectFolderPicker(initial: String, dismiss: () -> Unit, roots: Li
                             if (LocalThetaThemeTokens.current.hyper) {
                                 Icon(rememberSymbolPainter(MiuixIcons.Symbol.Folder), null, Modifier.size(20.dp), tint = colors.primary)
                             } else {
-                                Icon(painterResource(R.drawable.ic_session_groups), null, tint = colors.primary)
+                                Icon(thetaIconPainter(R.drawable.ic_session_groups), null, tint = colors.primary)
                             }
                             Text(entry.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }

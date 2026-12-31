@@ -121,6 +121,16 @@ class ComposerReferencesTest {
         assertEquals(expected.joinToString("\n\n"), referenceTranscript(messages))
     }
 
+    @Test fun referenceLimitUsesUtf16LengthAndRejectsRatherThanTruncates() {
+        val exact = "x".repeat(63_998) + "😀"
+        assertTrue(canAttachReference(exact))
+        assertEquals(exact, referenceDocument("exact", exact).text)
+        val oversized = "x$exact"
+        assertFalse(canAttachReference(oversized))
+        assertThrows(IllegalArgumentException::class.java) { referenceDocument("oversized", oversized) }
+        assertFalse(canAttachReference(" \t\n"))
+    }
+
     @Test fun onlyApprovedTextIsAttached() {
         val document = referenceDocument("../a\nb", "摘要")
         assertEquals("摘要", document.text)

@@ -84,8 +84,9 @@ internal fun TerminalDirectory(rows: List<TerminalSessionInfo>, selected: String
                 }
                 strings.get(option.label, count)
             }) { filter = it }
+            val results = Modifier.fillMaxWidth().weight(1f, fill = false).thetaSelectionMotion(filter)
             key(query, filter) {
-                LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), contentPadding = PaddingValues(bottom = 12.dp)) {
+                LazyColumn(results, contentPadding = PaddingValues(bottom = 12.dp)) {
                     if (matches.isEmpty()) item { SettingsHintText(strings.get(R.string.console_none)) }
                     itemsIndexed(matches, key = { _, row -> row.sessionId }) { index, row ->
                         TerminalSessionCard(row, row.sessionId == selected, true, index, matches.size) { choose(row.sessionId) }

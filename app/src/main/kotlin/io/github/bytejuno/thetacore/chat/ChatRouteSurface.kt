@@ -8,6 +8,8 @@ import androidx.compose.ui.Modifier
 import io.github.bytejuno.thetacore.*
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.provider.*
+import io.github.bytejuno.thetacore.agent.run.GoalPhase
+import io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime
 import io.github.bytejuno.thetacore.sdk.ChatSurface
 import io.github.bytejuno.thetacore.sdk.ChatSurfaceState
 import io.github.bytejuno.thetacore.sdk.SlashCommand
@@ -95,7 +97,11 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
     } else {
         ChatDraftSnapshot(composer.input, composer.images.toList(), composer.error, composer.documents.toList(), composer.importing)
     }
-    val snapshot = ChatUiSnapshot(state.copy(loading = state.loading || operating), modelState, approval,
+    val routes = VirtualDisplayRuntime.controlRoutes
+    val screenTargets by routes.active.collectAsState()
+    val displayed = state.copy(loading = state.loading || operating)
+    val snapshot = ChatUiSnapshot(displayed, modelState, approval,
+        screenTask = displayed.screenTask(screenTargets),
         quickChoice = quickChoice,
         persona = persona.state, stream = stream,
         draft = projectedDraft,
@@ -153,6 +159,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
     fun sendComposer(allowSlash: Boolean) {
         if (!locked() && state.sessionId != null && liveComposer()) {
             val text = composer.input
+            if (allowSlash && quick == null && parseComposerCommand(text)?.name != null) return
             val screenModel = if (allowSlash) screenOverride(text) else null
             val useScreenModel = screenModel != null
             val sendRoute = if (screenModel != null) screenModel.catalog(modelState.catalog).quickRoute() else route
@@ -245,6 +252,11 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         } },
         gallery = { if (!draftLocked() && liveComposer()) gallery() }, camera = { if (!draftLocked() && liveComposer()) camera() },
         send = { sendComposer(allowSlash = true) }, stop = { owner.stop(expectedExecutionId = state.executionId) }, plugins = onPlugins,
+        screenAction = { request, action ->
+            if (!operating && liveComposer() && !host.chatTaskPresence.isWaitingForUser(request.executionId)) {
+                request.perform(action, liveState(), routes) { owner.stop(expectedExecutionId = it) }
+            }
+        },
         settings = { settings.open(SettingsDestination.HOME) }, providers = { settings.open(SettingsDestination.PROVIDERS) },
         devicePermissions = { settings.open(SettingsDestination.DEVICE_PERMISSIONS) },
         personas = { settings.open(SettingsDestination.PERSONAS) },
@@ -253,6 +265,43 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         automation = { settings.open(SettingsDestination.AUTOMATION) },
         workspace = { settings.open(SettingsDestination.WORKSPACE) },
         openTerminal = { settings.open(SettingsDestination.TERMINAL) },
+        openSkills = { settings.open(SettingsDestination.SKILLS) },
+        openBrowser = if (quick != null || inRecoveryMode) null else { {
+            if (!navigationLocked()) io.github.bytejuno.thetacore.browser.BrowserRuntime.get(host).controller.openTakeoverFromStage()
+        } },
+        commandCurrent = { text ->
+            val live = liveState()
+            !draftLocked() && liveComposer() && composer.input == text && live.executionId == state.executionId &&
+                live.active == state.active && live.chatGoal == state.chatGoal && live.interruptedGoal == state.interruptedGoal
+        },
+        resumeGoalRun = state.chatGoal?.takeIf { it.phase == GoalPhase.PAUSED &&
+            it.reviewCandidate.isBlank() && state.sessionId != null && quick == null }?.let { goal -> {
+            if (liveComposer() && !locked() && liveState().chatGoal == goal) {
+                val next = goal.copy(phase = GoalPhase.ACTIVE)
+                tailAnchorToken++
+                launchTask { owner.saveGoal(requireNotNull(state.sessionId), goal, next, runAfterSave = true) }
+                requestNotifications()
+            }
+        } },
+        pauseGoalRun = state.executionId?.takeIf { state.goalRound != null }?.let { execution -> {
+            if (liveComposer()) owner.pauseGoalRun(execution)
+            Unit
+        } },
+        saveCommandGoal = state.sessionId?.takeIf { quick == null }?.let { id -> { goal, run ->
+            if (liveComposer() && !locked() && liveState().chatGoal == state.chatGoal &&
+                liveState().interruptedGoal == null && composer.input == projectedDraft.text) {
+                val version = composer.textVersion
+                fun persist() {
+                    val job = owner.saveGoal(id, state.chatGoal, goal, runAfterSave = run)
+                    scope.launch {
+                        job.join()
+                        if (liveComposer() && version == composer.textVersion && liveState().chatGoal == goal &&
+                            parseComposerCommand(composer.input) != null) composer.edit("")
+                    }
+                }
+                if (run) { tailAnchorToken++; launchTask { persist() }; requestNotifications() } else persist()
+            }
+        } },
         generatedGallery = { if (!navigationLocked()) settings.open(SettingsDestination.GALLERY) },
         memory = { settings.open(SettingsDestination.MEMORY) },
         openExternalSession = onOpenExternalSession,
@@ -370,6 +419,11 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
             }
         },
         fork = { point, edited -> if (!locked()) launchTask { owner.controls.fork(point, edited) } },
+        branchReply = { point ->
+            if (!locked() && point.sessionId == liveState().sessionId) {
+                navOperation { owner.controls.branchReply(point).join() }
+            }
+        },
         files = { if (!draftLocked() && liveComposer()) files() }, removeDocument = { id ->
             if (!draftLocked() && liveComposer()) composer.removeDocument(id)
         },

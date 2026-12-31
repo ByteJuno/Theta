@@ -118,8 +118,8 @@
     <string name="floating_guide_tap_desc">展開或收起</string>
     <string name="floating_guide_drag">拖到邊緣</string>
     <string name="floating_guide_drag_desc">貼邊收起</string>
-    <string name="floating_guide_stop">點紅色叉號</string>
-    <string name="floating_guide_stop_desc">取消任務</string>
+    <string name="floating_guide_stop">點選暫停</string>
+    <string name="floating_guide_stop_desc">手動接管</string>
     <string name="background_oem_caveat">已獲電池最佳化豁免不等於不會被廠商背景策略限制。</string>
     <string name="virtual_display_root_recheck_ready">已記錄 Root 授權：下次執行背景任務時會自動複核，或點選上方「檢測 Root 權限」立即確認。</string>
 </resources>

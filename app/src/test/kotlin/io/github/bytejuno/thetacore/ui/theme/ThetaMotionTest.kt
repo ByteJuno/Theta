@@ -79,7 +79,7 @@ class ThetaMotionTest {
             assertTrue(samples.all { it in 0f..1f })
             assertTrue(samples.zipWithNext().all { (a, b) -> b >= a })
         }
-        assertTrue(listOf(ThetaMotion.PAGE, ThetaMotion.PAGE_EXIT, ThetaMotion.HYPER_PAGE,
+        assertTrue(listOf(ThetaMotion.PAGE, ThetaMotion.PAGE_EXIT, ThetaMotion.PRESS,
             ThetaMotion.EXPAND, ThetaMotion.COLLAPSE, ThetaMotion.HYPER_EXPAND, ThetaMotion.HYPER_COLLAPSE,
             ThetaMotion.SESSION, ThetaMotion.SESSION_EXIT, ThetaMotion.CONTROL, ThetaMotion.HYPER_CONTROL).all { it in 1..280 })
         // Miuix (Hyper) and Material 3 must use distinct motion curves and transitions.

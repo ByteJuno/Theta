@@ -44,7 +44,7 @@ internal fun matchSlashSuggestions(draft: String, commands: List<SlashCommand>):
 /** Parses a submitted composer draft into a matching [SlashCommandInvocation], or null for normal chat. */
 internal fun parseSlashInvocation(draft: String, commands: List<SlashCommand>): SlashCommandInvocation? {
     val trimmed = draft.trim()
-    if (!trimmed.startsWith("/") || commands.isEmpty()) return null
+    if ((!trimmed.startsWith("/") && !trimmed.startsWith("／")) || commands.isEmpty()) return null
     val body = trimmed.substring(1)
     if (body.isEmpty()) return null
     val splitIndex = body.indexOfFirst { it.isWhitespace() }

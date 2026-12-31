@@ -81,7 +81,7 @@ internal class VirtualDisplayPreviewPanel(context: Context) : LinearLayout(conte
         minHeight = context.dp(48)
         minimumHeight = context.dp(48)
         gravity = Gravity.CENTER
-        stateListAnimator = null
+        bindThetaPress()
         elevation = 0f
     }
     private var bitmap: Bitmap? = null

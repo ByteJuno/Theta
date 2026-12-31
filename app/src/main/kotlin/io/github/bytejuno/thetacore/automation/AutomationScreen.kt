@@ -1,6 +1,6 @@
 package io.github.bytejuno.thetacore.automation
 
-import androidx.compose.foundation.LocalIndication
+import io.github.bytejuno.thetacore.settings.SettingsTabBody
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -31,7 +31,7 @@ import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSegmentedTabs
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.thetaPress
 import io.github.bytejuno.thetacore.ui.theme.tabularNums
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
@@ -49,7 +49,6 @@ import io.github.bytejuno.thetacore.settings.SettingsOptions
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.chat.ChatChoiceDirectory
 import io.github.bytejuno.thetacore.chat.ChatChoiceRow
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import io.github.bytejuno.thetacore.settings.SettingsPage
 import io.github.bytejuno.thetacore.uiStrings
 import java.time.*
@@ -336,180 +335,182 @@ internal fun AutomationEditor(
                     compact = true,
                     contentPadding = PaddingValues(0.dp),
                 )
-                if (eventMode) {
-                    AutomationChoice(
-                        strings.get(R.string.task_event_kind),
-                        currentEventKind.name,
-                        EventTriggerKind.entries.map { it.name to strings.get(it.titleRes()) },
-                        !busy,
-                    ) { picked ->
-                        eventKind = picked
-                        val nextKind = runCatching { EventTriggerKind.valueOf(picked) }.getOrDefault(EventTriggerKind.CHARGING)
-                        eventEdge = nextKind.defaultEdge().name
-                    }
-                    val allowedEdges = currentEventKind.allowedEdges().toList()
-                    if (allowedEdges.size > 1) {
+                SettingsTabBody(eventMode) {
+                    if (eventMode) {
                         AutomationChoice(
-                            strings.get(R.string.task_event_condition),
-                            currentEventEdge.name,
-                            allowedEdges.map { it.name to strings.get(it.titleRes(currentEventKind)) },
+                            strings.get(R.string.task_event_kind),
+                            currentEventKind.name,
+                            EventTriggerKind.entries.map { it.name to strings.get(it.titleRes()) },
                             !busy,
-                        ) { eventEdge = it }
-                    }
-                    when (currentEventKind) {
-                        EventTriggerKind.BATTERY_LEVEL -> {
-                            ThetaTextField(
-                                eventBattery,
-                                { eventBattery = it.take(3) },
-                                Modifier.fillMaxWidth().testTag(AutomationUiKeys.EVENT_BATTERY),
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                enabled = !busy,
-                                label = { Text(strings.get(R.string.task_event_battery_percent)) },
-                            )
-                            SettingsHintText(strings.get(R.string.task_event_battery_hint))
+                        ) { picked ->
+                            eventKind = picked
+                            val nextKind = runCatching { EventTriggerKind.valueOf(picked) }.getOrDefault(EventTriggerKind.CHARGING)
+                            eventEdge = nextKind.defaultEdge().name
                         }
-                        EventTriggerKind.NETWORK -> {
+                        val allowedEdges = currentEventKind.allowedEdges().toList()
+                        if (allowedEdges.size > 1) {
                             AutomationChoice(
-                                strings.get(R.string.task_event_network_type),
-                                eventTransport,
-                                NetworkTransportFilter.entries.map { it.name to strings.get(it.titleRes()) },
+                                strings.get(R.string.task_event_condition),
+                                currentEventEdge.name,
+                                allowedEdges.map { it.name to strings.get(it.titleRes(currentEventKind)) },
                                 !busy,
-                            ) { eventTransport = it }
+                            ) { eventEdge = it }
                         }
-                        EventTriggerKind.BLUETOOTH -> {
-                            ThetaTextField(
-                                eventText,
-                                { eventText = it.take(200) },
-                                Modifier.fillMaxWidth().testTag(AutomationUiKeys.EVENT_TEXT),
-                                singleLine = true,
-                                enabled = !busy,
-                                label = { Text(strings.get(R.string.task_event_device_filter)) },
-                            )
-                            SettingsHintText(strings.get(R.string.task_event_device_hint))
+                        when (currentEventKind) {
+                            EventTriggerKind.BATTERY_LEVEL -> {
+                                ThetaTextField(
+                                    eventBattery,
+                                    { eventBattery = it.take(3) },
+                                    Modifier.fillMaxWidth().testTag(AutomationUiKeys.EVENT_BATTERY),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true,
+                                    enabled = !busy,
+                                    label = { Text(strings.get(R.string.task_event_battery_percent)) },
+                                )
+                                SettingsHintText(strings.get(R.string.task_event_battery_hint))
+                            }
+                            EventTriggerKind.NETWORK -> {
+                                AutomationChoice(
+                                    strings.get(R.string.task_event_network_type),
+                                    eventTransport,
+                                    NetworkTransportFilter.entries.map { it.name to strings.get(it.titleRes()) },
+                                    !busy,
+                                ) { eventTransport = it }
+                            }
+                            EventTriggerKind.BLUETOOTH -> {
+                                ThetaTextField(
+                                    eventText,
+                                    { eventText = it.take(200) },
+                                    Modifier.fillMaxWidth().testTag(AutomationUiKeys.EVENT_TEXT),
+                                    singleLine = true,
+                                    enabled = !busy,
+                                    label = { Text(strings.get(R.string.task_event_device_filter)) },
+                                )
+                                SettingsHintText(strings.get(R.string.task_event_device_hint))
+                            }
+                            EventTriggerKind.NOTIFICATION -> {
+                                ThetaTextField(
+                                    eventPackage,
+                                    { eventPackage = it.take(512) },
+                                    Modifier.fillMaxWidth().testTag(AutomationUiKeys.EVENT_PACKAGE),
+                                    singleLine = true,
+                                    enabled = !busy,
+                                    label = { Text(strings.get(R.string.task_event_package_filter_optional)) },
+                                )
+                                SettingsHintText(strings.get(R.string.task_event_package_hint_optional))
+                                ThetaTextField(
+                                    eventText,
+                                    { eventText = it.take(200) },
+                                    Modifier.fillMaxWidth().testTag(AutomationUiKeys.EVENT_TEXT),
+                                    singleLine = true,
+                                    enabled = !busy,
+                                    label = { Text(strings.get(R.string.task_event_text_filter)) },
+                                )
+                                SettingsHintText(strings.get(R.string.task_event_text_hint_notification))
+                            }
+                            EventTriggerKind.FOREGROUND_APP -> {
+                                ThetaTextField(
+                                    eventPackage,
+                                    { eventPackage = it.take(512) },
+                                    Modifier.fillMaxWidth().testTag(AutomationUiKeys.EVENT_PACKAGE),
+                                    singleLine = true,
+                                    enabled = !busy,
+                                    label = { Text(strings.get(R.string.task_event_package_filter)) },
+                                )
+                                SettingsHintText(strings.get(R.string.task_event_package_hint_required))
+                            }
+                            EventTriggerKind.SHARED_CONTENT -> {
+                                ThetaTextField(
+                                    eventPackage,
+                                    { eventPackage = it.take(512) },
+                                    Modifier.fillMaxWidth().testTag(AutomationUiKeys.EVENT_PACKAGE),
+                                    singleLine = true,
+                                    enabled = !busy,
+                                    label = { Text(strings.get(R.string.task_event_share_source_filter)) },
+                                )
+                                SettingsHintText(strings.get(R.string.task_event_share_source_hint))
+                                ThetaTextField(
+                                    eventText,
+                                    { eventText = it.take(200) },
+                                    Modifier.fillMaxWidth().testTag(AutomationUiKeys.EVENT_TEXT),
+                                    singleLine = true,
+                                    enabled = !busy,
+                                    label = { Text(strings.get(R.string.task_event_text_filter)) },
+                                )
+                                SettingsHintText(strings.get(R.string.task_event_text_hint_share))
+                            }
+                            EventTriggerKind.CHARGING -> Unit
                         }
-                        EventTriggerKind.NOTIFICATION -> {
-                            ThetaTextField(
-                                eventPackage,
-                                { eventPackage = it.take(512) },
-                                Modifier.fillMaxWidth().testTag(AutomationUiKeys.EVENT_PACKAGE),
-                                singleLine = true,
-                                enabled = !busy,
-                                label = { Text(strings.get(R.string.task_event_package_filter_optional)) },
-                            )
-                            SettingsHintText(strings.get(R.string.task_event_package_hint_optional))
-                            ThetaTextField(
-                                eventText,
-                                { eventText = it.take(200) },
-                                Modifier.fillMaxWidth().testTag(AutomationUiKeys.EVENT_TEXT),
-                                singleLine = true,
-                                enabled = !busy,
-                                label = { Text(strings.get(R.string.task_event_text_filter)) },
-                            )
-                            SettingsHintText(strings.get(R.string.task_event_text_hint_notification))
+                        ThetaTextField(
+                            eventCooldown,
+                            { eventCooldown = it.take(4) },
+                            Modifier.fillMaxWidth().testTag(AutomationUiKeys.EVENT_COOLDOWN),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            enabled = !busy,
+                            label = { Text(strings.get(R.string.task_event_cooldown)) },
+                        )
+                        SettingsHintText(strings.get(R.string.task_event_cooldown_hint))
+                        ThetaTextField(
+                            eventMaxTriggers,
+                            { eventMaxTriggers = it.take(5) },
+                            Modifier.fillMaxWidth().testTag(AutomationUiKeys.EVENT_MAX_TRIGGERS),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            enabled = !busy,
+                            label = { Text(strings.get(R.string.task_event_max_triggers)) },
+                        )
+                        SettingsHintText(strings.get(R.string.task_event_max_triggers_hint))
+                    } else {
+                        AutomationChoice(strings.get(R.string.automation_schedule), kind, ScheduleKind.entries.map { it.name to strings.get(when (it) {
+                            ScheduleKind.ONCE -> R.string.automation_once
+                            ScheduleKind.DAILY -> R.string.automation_daily
+                            ScheduleKind.WEEKLY -> R.string.automation_weekly
+                            ScheduleKind.INTERVAL -> R.string.task_center_interval
+                            ScheduleKind.CRON -> R.string.task_center_cron
+                        }) }, !busy) { kind = it }
+                        when (kind) {
+                            ScheduleKind.CRON.name -> {
+                                ThetaTextField(cron, { cron = it },
+                                    Modifier.fillMaxWidth().testTag(AutomationUiKeys.CRON), singleLine = true,
+                                    enabled = !busy, label = { Text(strings.get(R.string.task_center_cron_label)) })
+                                SettingsHintText(strings.get(R.string.task_center_cron_hint, WEEKDAY_CRON))
+                            }
+                            ScheduleKind.INTERVAL.name -> {
+                                ThetaTextField(interval, { interval = it }, Modifier.fillMaxWidth().testTag(AutomationUiKeys.INTERVAL),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true, enabled = !busy, label = { Text(strings.get(R.string.task_center_minutes)) })
+                                SettingsHintText(strings.get(R.string.task_center_interval_hint, MIN_INTERVAL_MINUTES, MAX_INTERVAL_MINUTES))
+                            }
+                            else -> AutomationSelector(strings.get(R.string.automation_pick_time), time, !busy) { timeField = R.string.automation_pick_time }
                         }
-                        EventTriggerKind.FOREGROUND_APP -> {
-                            ThetaTextField(
-                                eventPackage,
-                                { eventPackage = it.take(512) },
-                                Modifier.fillMaxWidth().testTag(AutomationUiKeys.EVENT_PACKAGE),
-                                singleLine = true,
-                                enabled = !busy,
-                                label = { Text(strings.get(R.string.task_event_package_filter)) },
-                            )
-                            SettingsHintText(strings.get(R.string.task_event_package_hint_required))
+                        if (kind == ScheduleKind.ONCE.name) {
+                            AutomationSelector(strings.get(R.string.automation_pick_date), date, !busy) { showDatePicker = true }
                         }
-                        EventTriggerKind.SHARED_CONTENT -> {
-                            ThetaTextField(
-                                eventPackage,
-                                { eventPackage = it.take(512) },
-                                Modifier.fillMaxWidth().testTag(AutomationUiKeys.EVENT_PACKAGE),
-                                singleLine = true,
-                                enabled = !busy,
-                                label = { Text(strings.get(R.string.task_event_share_source_filter)) },
-                            )
-                            SettingsHintText(strings.get(R.string.task_event_share_source_hint))
-                            ThetaTextField(
-                                eventText,
-                                { eventText = it.take(200) },
-                                Modifier.fillMaxWidth().testTag(AutomationUiKeys.EVENT_TEXT),
-                                singleLine = true,
-                                enabled = !busy,
-                                label = { Text(strings.get(R.string.task_event_text_filter)) },
-                            )
-                            SettingsHintText(strings.get(R.string.task_event_text_hint_share))
-                        }
-                        EventTriggerKind.CHARGING -> Unit
-                    }
-                    ThetaTextField(
-                        eventCooldown,
-                        { eventCooldown = it.take(4) },
-                        Modifier.fillMaxWidth().testTag(AutomationUiKeys.EVENT_COOLDOWN),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        enabled = !busy,
-                        label = { Text(strings.get(R.string.task_event_cooldown)) },
-                    )
-                    SettingsHintText(strings.get(R.string.task_event_cooldown_hint))
-                    ThetaTextField(
-                        eventMaxTriggers,
-                        { eventMaxTriggers = it.take(5) },
-                        Modifier.fillMaxWidth().testTag(AutomationUiKeys.EVENT_MAX_TRIGGERS),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        enabled = !busy,
-                        label = { Text(strings.get(R.string.task_event_max_triggers)) },
-                    )
-                    SettingsHintText(strings.get(R.string.task_event_max_triggers_hint))
-                } else {
-                    AutomationChoice(strings.get(R.string.automation_schedule), kind, ScheduleKind.entries.map { it.name to strings.get(when (it) {
-                        ScheduleKind.ONCE -> R.string.automation_once
-                        ScheduleKind.DAILY -> R.string.automation_daily
-                        ScheduleKind.WEEKLY -> R.string.automation_weekly
-                        ScheduleKind.INTERVAL -> R.string.task_center_interval
-                        ScheduleKind.CRON -> R.string.task_center_cron
-                    }) }, !busy) { kind = it }
-                    when (kind) {
-                        ScheduleKind.CRON.name -> {
-                            ThetaTextField(cron, { cron = it },
-                                Modifier.fillMaxWidth().testTag(AutomationUiKeys.CRON), singleLine = true,
-                                enabled = !busy, label = { Text(strings.get(R.string.task_center_cron_label)) })
-                            SettingsHintText(strings.get(R.string.task_center_cron_hint, WEEKDAY_CRON))
-                        }
-                        ScheduleKind.INTERVAL.name -> {
-                            ThetaTextField(interval, { interval = it }, Modifier.fillMaxWidth().testTag(AutomationUiKeys.INTERVAL),
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true, enabled = !busy, label = { Text(strings.get(R.string.task_center_minutes)) })
-                            SettingsHintText(strings.get(R.string.task_center_interval_hint, MIN_INTERVAL_MINUTES, MAX_INTERVAL_MINUTES))
-                        }
-                        else -> AutomationSelector(strings.get(R.string.automation_pick_time), time, !busy) { timeField = R.string.automation_pick_time }
-                    }
-                    if (kind == ScheduleKind.ONCE.name) {
-                        AutomationSelector(strings.get(R.string.automation_pick_date), date, !busy) { showDatePicker = true }
-                    }
-                    if (kind == ScheduleKind.WEEKLY.name) {
-                        Text(strings.get(R.string.automation_weekday), style = MaterialTheme.typography.bodyLarge)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            automationWeekdays.forEachIndexed { index, label ->
-                                val day = index + 1
-                                ThetaFilterChip(day in weekdays, {
-                                    weekdays = if (day in weekdays) weekdays - day else weekdays + day
-                                }, strings.get(label), enabled = !busy)
+                        if (kind == ScheduleKind.WEEKLY.name) {
+                            Text(strings.get(R.string.automation_weekday), style = MaterialTheme.typography.bodyLarge)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                automationWeekdays.forEachIndexed { index, label ->
+                                    val day = index + 1
+                                    ThetaFilterChip(day in weekdays, {
+                                        weekdays = if (day in weekdays) weekdays - day else weekdays + day
+                                    }, strings.get(label), enabled = !busy)
+                                }
                             }
                         }
                     }
-                }
-                val selectedZoneChoice = if (customZoneMode) CUSTOM_TIME_ZONE_KEY else zone
-                AutomationChoice(strings.get(R.string.automation_pick_zone), selectedZoneChoice, zoneChoices, !busy) { picked ->
-                    if (picked == CUSTOM_TIME_ZONE_KEY) {
-                        customZoneMode = true
-                    } else {
-                        customZoneMode = false
-                        zone = picked
+                    val selectedZoneChoice = if (customZoneMode) CUSTOM_TIME_ZONE_KEY else zone
+                    AutomationChoice(strings.get(R.string.automation_pick_zone), selectedZoneChoice, zoneChoices, !busy) { picked ->
+                        if (picked == CUSTOM_TIME_ZONE_KEY) {
+                            customZoneMode = true
+                        } else {
+                            customZoneMode = false
+                            zone = picked
+                        }
                     }
-                }
-                if (customZoneMode) {
-                    ThetaTextField(zone, { zone = it }, label = { Text(strings.get(R.string.automation_zone)) }, modifier = Modifier.fillMaxWidth(), enabled = !busy, singleLine = true)
+                    if (customZoneMode) {
+                        ThetaTextField(zone, { zone = it }, label = { Text(strings.get(R.string.automation_zone)) }, modifier = Modifier.fillMaxWidth(), enabled = !busy, singleLine = true)
+                    }
                 }
             }
         }
@@ -611,8 +612,8 @@ internal fun AutomationEditor(
                     val hyper = LocalThetaThemeTokens.current.hyper
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            .hyperPressScale(true, dstSource)
-                            .clickable(interactionSource = dstSource, indication = if (hyper) null else LocalIndication.current) { dstExpanded = !dstExpanded }.padding(vertical = 4.dp),
+                            .thetaPress(true, dstSource)
+                            .clickable(interactionSource = dstSource, indication = if (hyper) null else androidx.compose.material3.ripple()) { dstExpanded = !dstExpanded }.padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {

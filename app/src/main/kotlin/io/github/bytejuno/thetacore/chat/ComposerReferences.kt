@@ -112,8 +112,13 @@ private fun referenceMessage(message: Message): ReferenceExcerpt? {
 internal fun referenceCaption(kind: ReferenceKind, title: String, fileLabel: () -> String): String =
     if (kind == ReferenceKind.FILE) fileLabel() else title
 
+internal const val REFERENCE_TEXT_LIMIT = 64_000
+
+internal fun canAttachReference(text: String): Boolean =
+    text.length <= REFERENCE_TEXT_LIMIT && text.isNotBlank()
+
 internal fun referenceDocument(label: String, text: String): ComposerDocument {
-    require(text.isNotBlank() && text.length <= 64_000)
+    require(canAttachReference(text))
     val safe = label.filterNot { it.isISOControl() || it in "/\\" }.trim().take(145).trimEnd { it.isHighSurrogate() }
     return ComposerDocument(UUID.randomUUID().toString(), "@$safe.txt", "text/plain", text.toByteArray().size.toLong(), text)
 }

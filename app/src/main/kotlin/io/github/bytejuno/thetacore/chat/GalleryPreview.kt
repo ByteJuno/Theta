@@ -72,7 +72,7 @@ internal fun GalleryPreview(source: GallerySource, items: List<GeneratedImageGal
                         Text(strings.get(R.string.gallery_position, pager.settledPage + 1, items.size),
                             Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                         ThetaIconButton(onClick = { delete(item) }, enabled = idle) {
-                            Icon(painterResource(R.drawable.ic_chat_delete), strings.get(R.string.gallery_delete))
+                            Icon(thetaIconPainter(R.drawable.ic_chat_delete), strings.get(R.string.gallery_delete))
                         }
                     }
                     HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), userScrollEnabled = !busy,

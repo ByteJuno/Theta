@@ -1,6 +1,8 @@
 package io.github.bytejuno.thetacore.chat
 
 import android.content.ClipData
+import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -31,6 +34,8 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaAbovePopupMenu
+import io.github.bytejuno.thetacore.ui.theme.ThetaMenuItem
 import io.github.bytejuno.thetacore.ui.theme.ThetaActionGroup
 import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
@@ -202,55 +207,46 @@ internal fun ChatQueueStatus(snapshot: ChatUiSnapshot, actions: ChatUiActions, m
 }
 
 @Composable
-internal fun ChatRunningSendActions(snapshot: ChatUiSnapshot, actions: ChatUiActions, editable: Boolean) {
-    if ((!snapshot.chat.active && snapshot.chat.queued == null) || snapshot.chat.queueLocksDraft()) return
-    val draft = snapshot.draft
-    val hasDraft = draft.text.isNotBlank() || draft.images.isNotEmpty() || draft.documents.isNotEmpty()
-    if (!hasDraft) return
+internal fun ComposerFollowUpButton(snapshot: ChatUiSnapshot, actions: ChatUiActions, editable: Boolean, boundary: Int) {
     val strings = uiStrings()
+    val colors = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current
     val haptic = LocalHapticFeedback.current
-    FlowRow(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        val full = snapshot.chat.followUps.size + 1 >= io.github.bytejuno.thetacore.agent.ledger.MAX_COMPOSER_FOLLOW_UPS
-        ThetaTonalButton(
-            onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                focus.clearFocus()
-                actions.queue(false)
-            },
-            enabled = editable && !full,
-            cornerRadius = thetaCorner(Corner.CONTROL),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+    val full = snapshot.chat.followUps.size + 1 >= io.github.bytejuno.thetacore.agent.ledger.MAX_COMPOSER_FOLLOW_UPS
+    val enabled = editable && !full
+    val label = strings.get(when {
+        full -> R.string.queue_full
+        snapshot.chat.active -> R.string.chat_follow_up_options
+        else -> R.string.chat_controls_queue
+    })
+    var expanded by remember { mutableStateOf(false) }
+    LaunchedEffect(enabled) { if (!enabled) expanded = false }
+    fun submit(interrupt: Boolean) {
+        expanded = false
+        if (!enabled) return
+        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+        focus.clearFocus()
+        actions.queue(interrupt)
+    }
+    Box {
+        ThetaIconButton(
+            onClick = { if (snapshot.chat.active) expanded = true else submit(false) },
+            enabled = enabled,
+            modifier = Modifier.size(48.dp).semantics { contentDescription = label },
         ) {
-            Text(
-                strings.get(if (full) R.string.queue_full else R.string.chat_controls_queue),
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Box(Modifier.size(32.dp).background(if (enabled) colors.primary else colors.surfaceVariant, CircleShape),
+                contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_composer_up), null, Modifier.size(19.dp),
+                    tint = if (enabled) colors.onPrimary else colors.onSurfaceVariant)
+            }
         }
-        if (snapshot.chat.active) ThetaTextButton(
-            onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                focus.clearFocus()
-                actions.queue(true)
-            },
-            enabled = editable && !full,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        ) {
-            Icon(painterResource(R.drawable.ic_chat_bolt), null, Modifier.size(15.dp))
-            Spacer(Modifier.width(4.dp))
-            Text(
-                strings.get(R.string.chat_controls_interrupt),
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-            )
+        ThetaAbovePopupMenu(expanded && enabled && snapshot.chat.active, { expanded = false }, boundary) {
+            ThetaMenuItem(text = { Text(strings.get(R.string.chat_controls_queue)) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_composer_up), null, Modifier.size(18.dp)) },
+                onClick = { submit(false) })
+            ThetaMenuItem(text = { Text(strings.get(R.string.chat_controls_interrupt)) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_chat_bolt), null, Modifier.size(18.dp)) },
+                onClick = { submit(true) })
         }
     }
 }
@@ -305,9 +301,25 @@ internal fun ChatMessageActions(
         }
     }
     val copyLabel = strings.get(if (copied) R.string.chat_controls_copied else R.string.chat_controls_copy)
+    val context = LocalContext.current
     val hyper = LocalThetaThemeTokens.current.hyper
     val isDark = colors.surface.luminance() < 0.5f
     val isAssistant = message.role == Role.ASSISTANT
+    val share = isAssistant && message.hasAnswerBody() && text.isNotBlank()
+    val branch = actions.branchReply?.takeIf { isAssistant && message.hasAnswerBody() && enabled }
+    fun shareText() {
+        menu = null
+        val intent = Intent(Intent.ACTION_SEND).setType(android.content.ClipDescription.MIMETYPE_TEXT_PLAIN).putExtra(Intent.EXTRA_TEXT, text)
+        try {
+            context.startActivity(Intent.createChooser(intent, strings.get(R.string.reply_share_text)))
+        } catch (_: RuntimeException) {
+            Toast.makeText(context, strings.get(R.string.reply_share_failed), Toast.LENGTH_SHORT).show()
+        }
+    }
+    fun branchHere() {
+        menu = null
+        if (branch != null && point != null) branch(point)
+    }
     val subtleIconTint = colors.onSurfaceVariant.copy(alpha = if (isDark) 0.86f else 0.80f)
     fun copyText() {
         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -334,7 +346,11 @@ internal fun ChatMessageActions(
                 val selectIcon = if (hyper) rememberSymbolPainter(MiuixIcons.Symbol.File)
                     else painterResource(R.drawable.ic_chat_file)
                 MessageMenuAction(label = selectLabel, icon = selectIcon) { menu = null; selecting = true }
+                if (share) MessageMenuAction(label = strings.get(R.string.reply_share_text),
+                    icon = painterResource(R.drawable.ic_chat_share)) { shareText() }
             }
+            if (branch != null) MessageMenuAction(label = strings.get(R.string.reply_branch),
+                icon = painterResource(R.drawable.ic_chat_branch)) { branchHere() }
             val forkIcon = if (isAssistant) {
                 if (hyper) rememberSymbolPainter(MiuixIcons.Symbol.Refresh)
                 else painterResource(R.drawable.ic_chat_refresh)
@@ -407,9 +423,9 @@ internal fun ChatMessageActions(
         )
         extras?.invoke()
     }
-    Row(
+    FlowRow(
         modifier = if (isAssistant) Modifier.fillMaxWidth() else Modifier,
-        verticalAlignment = Alignment.CenterVertically,
+        itemVerticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (isAssistant && text.isNotEmpty()) ThetaIconButton(
@@ -433,6 +449,14 @@ internal fun ChatMessageActions(
             }
         }
         if (isAssistant) io.github.bytejuno.thetacore.voice.ReadAloudAction(message)
+        if (share) ThetaIconButton(onClick = ::shareText, modifier = Modifier.size(40.dp)) {
+            Icon(painterResource(R.drawable.ic_chat_share), strings.get(R.string.reply_share_text),
+                Modifier.size(17.dp), tint = subtleIconTint)
+        }
+        if (branch != null) ThetaIconButton(onClick = ::branchHere, modifier = Modifier.size(40.dp)) {
+            Icon(painterResource(R.drawable.ic_chat_branch), strings.get(R.string.reply_branch),
+                Modifier.size(17.dp), tint = subtleIconTint)
+        }
         if (isAssistant && enabled && point != null) {
             ThetaIconButton(
                 onClick = {
@@ -483,7 +507,10 @@ internal fun ChatMessageActions(
             MessageActionPopup(expanded = menu == MessageMenuAnchor.BUTTON, onDismissRequest = { menu = null }, content = menuContent)
         }
         if (message.role == Role.ASSISTANT && showTurnStats && !snapshot.chat.active && snapshot.chat.usageStats.hasPerformanceStats) {
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+            // FlowRow probes weighted items before breaking lines. Give it a footprint
+            // without querying the pill's BoxWithConstraints for intrinsic measurements.
+            // The final weighted width still expands to the rest of the line.
+            Box(Modifier.weight(1f).size(width = 96.dp, height = 40.dp), contentAlignment = Alignment.CenterEnd) {
                 ChatTurnStatsPill(stats = snapshot.chat.usageStats)
             }
         }

@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.memory
 
+import io.github.bytejuno.thetacore.ui.theme.ThetaSelectionFade
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
@@ -38,11 +39,13 @@ internal fun MemoryBlockEditor(title: String, text: String, original: String?, l
                 SettingsFilterBar(listOf(false, true), preview, {
                     strings.get(if (it) R.string.memory_doc_preview else R.string.memory_doc_edit)
                 }) { preview = it }
-                if (preview) {
-                    if (text.isBlank()) SettingsHintText(strings.get(R.string.memory_doc_empty))
-                    else MarkdownText(text)
-                } else ThetaTextField(text, change, Modifier.fillMaxWidth().testTag(MemoryUiKeys.BLOCK_CONTENT),
-                    enabled = !busy, minLines = 5, maxLines = 12, isError = overLimit, label = { Text(title) })
+                ThetaSelectionFade(preview, Modifier.fillMaxWidth()) {
+                    if (preview) {
+                        if (text.isBlank()) SettingsHintText(strings.get(R.string.memory_doc_empty))
+                        else MarkdownText(text)
+                    } else ThetaTextField(text, change, Modifier.fillMaxWidth().testTag(MemoryUiKeys.BLOCK_CONTENT),
+                        enabled = !busy, minLines = 5, maxLines = 12, isError = overLimit, label = { Text(title) })
+                }
                 Text(strings.get(R.string.memory_length, text.length, MemoryStore.MAX_BLOCK_CHARS),
                     style = MaterialTheme.typography.labelMedium, color = if (overLimit) colors.error else colors.onSurfaceVariant)
                 if (overLimit) Text(strings.get(R.string.memory_doc_long), color = colors.error)

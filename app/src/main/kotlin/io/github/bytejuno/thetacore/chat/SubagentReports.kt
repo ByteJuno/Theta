@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.*
 
-internal enum class BoardItemKey { BATCH, TASK, RECEIPT, SAVED }
+internal enum class BoardItemKey { BATCH, TASK, HISTORY, RECEIPT, SAVED }
 
 private val childIdPattern = Regex("[A-Za-z0-9._-]{1,96}")
 
