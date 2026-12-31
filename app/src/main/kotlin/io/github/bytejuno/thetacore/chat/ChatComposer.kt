@@ -161,7 +161,7 @@ internal fun ChatComposerContent(
     val showUnattendedBar = !showPendingBar && !state.active && state.recovery?.identity?.unattended == true
 
     val speech = key(state.sessionId, state.acceptedMessages, edit) {
-        io.github.bytejuno.thetacore.voice.rememberSpeechReview(edit && state.sessionId != null, draft.text, actions.appendSpeech)
+        io.github.bytejuno.thetacore.voice.rememberSpeechReview(edit && state.sessionId != null, draft.text, actions.speechEdits.append)
     }
     val attachmentControl: @Composable () -> Unit = {
         val attachAnchor = rememberGlassPopupAnchor()
@@ -487,6 +487,14 @@ internal fun ChatComposerContent(
                 }
             }
             io.github.bytejuno.thetacore.voice.ChatVoiceFeedback(dictation)
+            if (edit && !dictation.listening && speech.enabled) actions.speechEdits.restore?.let { restore ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(strings.get(R.string.dictation_proofread_done), modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                    ThetaTextButton(onClick = restore) { Text(strings.get(R.string.file_voice_restore)) }
+                }
+            }
             snapshot.pluginNotice?.let { noticeText ->
                 ComposerPanel(
                     corner = 14.dp,

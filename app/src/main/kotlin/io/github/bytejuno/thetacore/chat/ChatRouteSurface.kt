@@ -446,11 +446,9 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         pinSession = { id, pinned -> navOperation { owner.sessions.pin(id, pinned).join() } },
         exportSession = exportSession, searchSessions = { owner.sessions.search(it) },
         prepareAssistantSpeech = ::prepareAssistantSpeech,
-        appendSpeech = { words ->
-            val id = state.sessionId
-            if (id != null && !draftLocked() && liveComposer()) {
-                val result = io.github.bytejuno.thetacore.voice.appendDictation(composer.input, words)
-                if (result.length <= 32_000) composer.edit(result) else composer.error = R.string.voice_draft_full
+        speechEdits = rememberSpeechEdits(composer, state.sessionId, state.acceptedMessages) {
+            state.sessionId != null && !draftLocked() && liveComposer() && liveState().let {
+                it.canEditComposer() && it.acceptedMessages == state.acceptedMessages
             }
         },
         runSlashCommand = ::executeSlashCommand,
