@@ -10,8 +10,12 @@ Unsupported, empty, unreadable or oversized attachments leave the existing draft
 
 The share alias also handles `ACTION_PROCESS_TEXT` for selected text. Sharing and
 private shortcuts stage content in the composer. A translucent assistant screen keeps
-the current app visible. The bottom composer sits above the keyboard. With a blank
-draft, tap the three dots for the model and full chat controls.
+the current app visible. The bottom composer sits above the keyboard. Tap the model
+name above the composer to choose a model and its reasoning effort in one sheet.
+Models without adjustable effort show only their name. The assistant can follow
+the main chat model or use its own selection. Changing the assistant's effort
+leaves the main chat setting intact. Tap the expand icon to continue the same
+conversation in full chat.
 Choosing a suggestion prepares a prompt and one screenshot for review before sending.
 
 Choose **Open on wakeup** in the floating assistant settings. **Main page** opens a
