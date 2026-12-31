@@ -217,8 +217,11 @@ internal fun SubagentTaskRow(number: Int, row: Subtask, stop: (() -> Unit)?,
                         Modifier.padding(horizontal = 10.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium)
                 }
             }
-            if (row.prompt.isNotBlank()) SelectionContainer {
-                Text(row.prompt, style = MaterialTheme.typography.bodyLarge,
+            if (row.promptTruncated) Text(strings.get(R.string.subagent_prompt_preview),
+                style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+            val description = row.receiptPrompt ?: row.prompt
+            if (description.isNotBlank()) SelectionContainer {
+                Text(description, style = MaterialTheme.typography.bodyLarge,
                     maxLines = if (inspect == null && row.childId.isNotBlank()) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis)
             }
             if (summary.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp),

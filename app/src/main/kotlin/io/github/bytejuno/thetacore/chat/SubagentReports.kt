@@ -16,18 +16,22 @@ private val childIdPattern = Regex("[A-Za-z0-9._-]{1,96}")
 internal fun Subtask.canDraftContinuation() =
     (stage == TaskStage.COMPLETED || stage == TaskStage.PAUSED) && childId.matches(childIdPattern)
 
-internal val Subtask.hasResultPreview get() = !active && (outputTruncated || (problem && reasonTruncated))
+internal val Subtask.hasResultPreview get() = !active && (outputTruncated || (problem && reasonTruncated) ||
+    (promptTruncated && childId.isNotBlank()))
 
 private fun String.matchesPreview(preview: String, truncated: Boolean) =
     if (truncated) length > preview.length && startsWith(preview) else this == preview
 
-// Match both fields before replacing either. Live identity, actions and counters belong to the monitor.
+// Never substitute the receipt's prompt for a complete monitor prompt. Only a matching,
+// strictly longer prefix can extend a truncated one; counters still belong to the monitor.
 internal fun Subtask.withReceiptOutput(saved: Subtask?): Subtask {
     if (!hasResultPreview || childId.isBlank() || saved == null || saved.outputTruncated ||
         saved.childId != childId || saved.stage != stage ||
+        (promptTruncated && !saved.prompt.matchesPreview(prompt, true)) ||
         !saved.output.matchesPreview(output, outputTruncated) ||
         !saved.reason.matchesPreview(reason, reasonTruncated)) return this
-    return copy(output = saved.output, outputTruncated = false,
+    return copy(receiptPrompt = saved.prompt.takeIf { promptTruncated },
+        promptTruncated = promptTruncated && saved.promptTruncated, output = saved.output, outputTruncated = false,
         reason = saved.reason, reasonTruncated = saved.reasonTruncated)
 }
 
@@ -74,8 +78,11 @@ internal suspend fun subagentHistory(session: String, record: InvocationRecord,
             ?.takeUnless { it == TaskStage.RUNNING || it == TaskStage.QUEUED } ?: return@withContext emptyList()
         val task = if (batch.isNullOrEmpty()) args else batch.getOrNull(i) as? JsonObject
         val metrics = result["activity"] as? JsonObject
+        // Match the worker's trimmed prompt rather than the wire formatting around it.
+        val prompt = task?.text("prompt").orEmpty().trim()
+        val promptPreview = prompt.taskPreview(8192)
         val reason = result.text("reason")
-        val reasonPreview = reason.take(2048).dropLastWhile { it.isHighSurrogate() }
+        val reasonPreview = reason.taskPreview(2048)
         // Do not infer a skipped task from model text or an old receipt with no host marker.
         val blocked = (metrics?.get("blockedByTask") as? JsonPrimitive)?.takeUnless { it.isString }
             ?.intOrNull?.takeIf { number ->
@@ -87,7 +94,7 @@ internal suspend fun subagentHistory(session: String, record: InvocationRecord,
                 SubagentStatus.entries.firstOrNull { it.name == upstream && it != SubagentStatus.COMPLETED }
                     ?.let { DependencyBlock(number, it) }?.takeIf { it.reason == reason }
             }
-        Subtask(prompt = task?.text("prompt").orEmpty().take(8192), stage = phase,
+        Subtask(prompt = promptPreview, promptTruncated = promptPreview.length < prompt.length, stage = phase,
             blockedBy = blocked,
             readonly = (metrics?.get("readonly") as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull,
             inheritedTurns = (metrics?.get("inheritedTurns") as? JsonPrimitive)?.takeUnless { it.isString }
@@ -102,7 +109,7 @@ internal suspend fun subagentHistory(session: String, record: InvocationRecord,
                 "DISCARDED" -> SupplementState.DISCARDED
                 else -> null
             },
-            model = (metrics?.text("model") ?: task?.text("model_id"))?.take(160),
+            model = (metrics?.text("model") ?: task?.text("model_id"))?.taskPreview(160),
             steps = result.count("steps") ?: 0, limit = metrics?.count("stepLimit"),
             childId = result.text("sessionId").takeIf { it.length <= 96 }.orEmpty(),
             elapsedMs = (metrics?.get("elapsedMs") as? JsonPrimitive)?.longOrNull ?: 0,

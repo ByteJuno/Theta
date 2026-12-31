@@ -36,6 +36,25 @@ class BuiltinSubagentsTest {
     private val policy = SubagentPreferences(model = secondary, reasoning = "medium", parallel = 2, steps = 8)
     private fun runtime() = BuiltinSubagents(policy, {}) { sampleCatalog }
 
+    @Test fun previewBoundariesPreserveSurrogatePairsAndNeverShortenWorkerInput() = runBlocking<Unit> {
+        val runtime = runtime()
+        val exact = "a".repeat(2046) + "😀"
+        val cut = "a".repeat(2047) + "😀tail"
+        val prompts = listOf(exact, cut, exact + "more")
+        val receipts = runtime.run("utf", "home", prompts.map { subagentTask(it) }) { request ->
+            assertEquals(prompts[taskIndex], request.prompt)
+            result("ok")
+        }
+        assertEquals(3, receipts.size)
+        val rows = runtime.batches("home").getValue("utf")
+        assertEquals(listOf(exact, "a".repeat(2047), exact), rows.map { it.prompt })
+        assertEquals(listOf(false, true, true), rows.map { it.promptTruncated })
+        val model = "m".repeat(159) + "😀"
+        val tracked = TaskProgress(Subtask("prompt", model)) {}.finish(result("ok")) as TrackedResult
+        assertEquals("m".repeat(159), tracked.metrics().getValue("model").jsonPrimitive.content)
+        assertEquals("x".repeat(127), ("x".repeat(127) + "😀").taskPreview(128))
+    }
+
     @Test fun batchListSeparatesActiveSuccessAndIssuesWithoutDisclosingText() = runBlocking<Unit> {
         withTimeout(5000) {
             val runtime = runtime()

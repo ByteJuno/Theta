@@ -138,7 +138,7 @@ internal fun SubagentBoard(session: String, records: Map<String, InvocationRecor
                             } else emptyList()
                             if (previews.isNotEmpty()) {
                                 val opened = record?.callId == call
-                                ThetaDisclosureRow(strings.get(if (previews.any { it.reasonTruncated }) R.string.subagent_saved_receipt
+                                ThetaDisclosureRow(strings.get(if (previews.any { it.reasonTruncated || it.promptTruncated }) R.string.subagent_saved_receipt
                                     else R.string.subagent_saved_results), opened) {
                                     selected = if (opened) null else call
                                 }
