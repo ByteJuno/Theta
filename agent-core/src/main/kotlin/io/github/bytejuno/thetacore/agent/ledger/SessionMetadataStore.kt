@@ -129,9 +129,6 @@ class SessionMetadataStore(private val database: AgentDatabase) {
     fun isDraft(id: String) = composerKind(id) != null || assistantDraft() == id
     fun isQuickDraft(id: String) = composerKind(id) == true || assistantDraft() == id
 
-    /** A capture must have a durable target for interrupted tool recovery. */
-    fun prepareCapture(id: String) = database.materializeComposer(id)
-
     fun assistantDraft(): String? = database.access {
         database.connection.prepare("SELECT session_id FROM assistant_draft WHERE slot=1").use {
             if (it.step()) it.getText(0) else null

@@ -13,13 +13,16 @@ import kotlinx.coroutines.*
 internal suspend fun captureQuickAttachment(service: HostToolExecutionService, sessionId: String,
     validate: (ByteArray) -> ValidatedUserImage = ::validateAndDecodeAndroidUserImage): PendingUserImage =
     withContext(Dispatchers.IO) {
-        service.sessionStore?.sessionMetadata?.prepareCapture(sessionId)
         val run = "quick-screen-${UUID.randomUUID()}"
         val call = UUID.randomUUID().toString()
         try {
-            val definition = service.catalog.freeze(run).values.single { it.toolKey == QuickEntryContract.CAPTURE_TOOL }
+            val definition = service.catalog.freezeSubset(run, setOf(QuickEntryContract.CAPTURE_TOOL))
+                .values.singleOrNull { it.toolKey == QuickEntryContract.CAPTURE_TOOL }
+                ?: error("Screenshot tool unavailable")
             val input = InvocationInput(BindingValue(QuickEntryContract.CAPTURE_PROVIDER, run, null, 0, null, call),
                 run, sessionId, run, run, 0, "{}", definition, false, definition.initialRisk)
+            ensureActive()
+            // The first ledger write also saves a transient editor for crash recovery.
             service.prepare(input)
             // Clicking the accurately labelled chip is consent for this one screen READ only.
             service.ledger.get(call)?.pending?.let { service.decide(call, it.id, Decision.ALLOW_ONCE) }
