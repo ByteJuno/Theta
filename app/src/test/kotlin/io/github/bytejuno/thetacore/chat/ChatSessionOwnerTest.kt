@@ -689,6 +689,49 @@ class ChatSessionOwnerTest {
         assertEquals(listOf(doc), draft.documents)
     }
 
+    @Test fun implicitRemoteMessagesPublishOnlyTheirOwnFirstTurnAndPreserveTheOpenDraft() = runBlocking {
+        val root = Files.createTempDirectory("remote-shortcuts").toFile()
+        val model = provider(false)
+        val f = fixture(root, AtomicInteger(), model)
+        try {
+            f.owner.open().join()
+            val current = requireNotNull(f.owner.state.value.sessionId)
+            f.owner.composerDrafts[current].edit("unsent")
+            val bridge = HostSessionBridge({ f.host }, HostBlobStore({ f.host }), { provider, selected ->
+                check(provider == "test" && selected == "other")
+                OpenAiRunSnapshot(OpenAiProviderSettings(provider, "https://example.invalid/v1", selected),
+                    ApiKeyCredentials("test-key"))
+            }, { _, _ -> ModelTarget("test", model, Credentials { "test-key" }) },
+                sendToSession = f.owner.sdkSessions::send)
+            val plain = bridge.prepareRemoteMessage(null, "first", null, null, null)
+            val custom = bridge.prepareRemoteMessage(null, "second", "instructions", "test", "other")
+            val discarded = bridge.prepareRemoteMessage(null, "never sent", null, null, null)
+            val failed = bridge.prepareRemoteMessage(null, "invalid", null, "test", "missing")
+            val oversized = bridge.prepareRemoteMessage(null, "a".repeat(32_001), null, null, null)
+            val ids = listOf(plain, custom, discarded, failed, oversized).map { it.sessionId }
+            assertEquals(ids.size, ids.distinct().size)
+            assertFalse(current in ids)
+            assertTrue(runCatching { failed.send() }.exceptionOrNull() is IllegalStateException)
+            assertTrue(runCatching { oversized.send() }.exceptionOrNull() is IllegalArgumentException)
+            assertTrue(ids.none(f.store.sessionMetadata::hasSession))
+            assertTrue(f.store.sessionIds().isEmpty())
+            for ((request, text) in listOf(plain to "first", custom to "second")) {
+                val result = withTimeout(10_000) { request.send() }
+                assertEquals(SubagentStatus.COMPLETED, result.status)
+                assertEquals(request.sessionId, result.sessionId)
+                assertTrue(f.store.sessionMetadata.isVisibleChat(request.sessionId))
+                val transcript = requireNotNull(f.store.sessionMetadata.readTranscript(request.sessionId))
+                val user = transcript.messages.single { it.role == Role.USER }
+                assertEquals(text, (user.parts.single() as ContentPart.Text).text)
+                assertEquals(current, f.owner.state.value.sessionId)
+                assertEquals("unsent", f.owner.composerDrafts[current].input)
+            }
+            assertEquals(setOf(plain.sessionId, custom.sessionId), f.store.sessionIds().toSet())
+            assertTrue(ids.drop(2).none(f.store.sessionMetadata::hasSession))
+            assertTrue(f.failures.toString(), f.failures.isEmpty())
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
     @Test fun sdkBridgeSendsToDisplayedIdleSessionAndQueuesDuringRun() = runBlocking {
         val root = Files.createTempDirectory("sdk-chat-owner").toFile()
         val release = CompletableDeferred<Unit>()

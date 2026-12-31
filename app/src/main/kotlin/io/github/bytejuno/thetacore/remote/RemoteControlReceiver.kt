@@ -79,10 +79,8 @@ internal class RemoteIntentDispatcher(
             RemoteControlIntents.ACTION_SEND_MESSAGE -> {
                 val prompt = command.prompt?.trim()?.takeIf { it.isNotEmpty() }
                     ?: return RemoteIntentOutcome(false, "missing_prompt")
-                val targetSessionId = command.sessionId?.trim()?.takeIf { it.isNotEmpty() }
-                    ?: backend.createSession(prompt.take(40)).sessionId
                 val accepted = backend.sendMessage(
-                    targetSessionId,
+                    command.sessionId?.trim()?.takeIf { it.isNotEmpty() },
                     RemoteMessageRequest(
                         text = prompt,
                         systemPrompt = command.systemPrompt,

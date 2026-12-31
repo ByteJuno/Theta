@@ -62,7 +62,11 @@ class RemoteControlEndToEndTest {
             return RemoteSessionItem(id, title.orEmpty())
         }
 
-        override suspend fun sendMessage(sessionId: String, request: RemoteMessageRequest): RemoteRunAccepted {
+        val targets = mutableListOf<String?>()
+
+        override suspend fun sendMessage(targetId: String?, request: RemoteMessageRequest): RemoteRunAccepted {
+            targets += targetId
+            val sessionId = targetId ?: "shortcut-${targets.size}"
             val runId = "run-$sessionId"
             val stream = flowOf(sessionId)
             stream.emit(RemoteSessionEvent("started", buildJsonObject { put("runId", runId) }))
@@ -165,6 +169,21 @@ class RemoteControlEndToEndTest {
         } finally {
             server.stop()
         }
+    }
+
+    @Test
+    fun shortcutsNeverCreateAnExplicitSessionOrReuseTheLastTarget() = runBlocking {
+        val backend = FakeRemoteBackend()
+        val dispatcher = RemoteIntentDispatcher({ RemoteControlConfig() }, { false }, backend)
+        val command = RemoteIntentCommand(RemoteControlIntents.ACTION_SEND_MESSAGE, prompt = "hello")
+        val first = dispatcher.dispatch(command)
+        val second = dispatcher.dispatch(command.copy(sessionId = "  ", modelId = "other"))
+        val explicit = dispatcher.dispatch(command.copy(sessionId = " existing "))
+        assertTrue(first.accepted && second.accepted && explicit.accepted)
+        assertFalse(first.sessionId == second.sessionId)
+        assertEquals("existing", explicit.sessionId)
+        assertEquals(listOf(null, null, "existing"), backend.targets)
+        assertTrue(backend.sessions.isEmpty())
     }
 
     @Test
