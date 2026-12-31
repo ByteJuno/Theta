@@ -1,38 +1,35 @@
 package io.github.bytejuno.thetacore.ui.plugins
 
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import io.github.bytejuno.thetacore.ui.theme.Corner
-import io.github.bytejuno.thetacore.ui.theme.ThetaActionGroup
-import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
-import io.github.bytejuno.thetacore.ui.theme.ThetaMenuItem
-import io.github.bytejuno.thetacore.ui.theme.ThetaRowArrow
-import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
-import androidx.compose.ui.text.style.TextOverflow
-import io.github.bytejuno.thetacore.settings.SettingsCardDivider
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.*
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.plugin.*
 import io.github.bytejuno.thetacore.sdk.SettingsPage
-import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.settings.SettingsCard
-import io.github.bytejuno.thetacore.settings.SettingsEmptyStateCard
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.text.font.FontWeight
+import io.github.bytejuno.thetacore.settings.SettingsCardDivider
+import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
+import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.EditorialLineHeightStyle
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaActionGroup
+import io.github.bytejuno.thetacore.ui.theme.ThetaActionLabel
 import io.github.bytejuno.thetacore.ui.theme.ThetaDropdownMenu
+import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaLeadingIcon
+import io.github.bytejuno.thetacore.ui.theme.ThetaMenuItem
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
-import io.github.bytejuno.thetacore.ui.theme.thetaPress
 import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import io.github.bytejuno.thetacore.ui.theme.thetaIconPainter
 import top.yukonga.miuix.kmp.squircle.squircleSurface
@@ -51,7 +48,7 @@ internal fun DataPackages(
     val colors = MaterialTheme.colorScheme
     SettingsSectionTitle(strings.get(R.string.data_packages))
     if (dataInventory.isEmpty()) {
-        SettingsEmptyStateCard(R.drawable.ic_drawer_plugins, strings.get(R.string.no_data_packages),
+        PluginEmptyState(R.drawable.ic_theta_data, strings.get(R.string.no_data_packages),
             strings.get(R.string.plugin_empty_data_hint))
     } else {
         Text(strings.get(R.string.data_ownership_notice), Modifier.padding(horizontal = 6.dp),
@@ -77,7 +74,7 @@ internal fun DataPackages(
                     )
                 },
                 icon = PluginIconSpec.data(plugin.id, plugin.record.selection, preview = marketIcons[plugin.id]),
-                trailing = {
+                metadata = {
                     SettingsStatusBadge(strings.get(plugin.status), positive = plugin.state.enabled && !plugin.state.pendingDelete)
                 },
             )
@@ -114,7 +111,7 @@ internal fun DataPackages(
                 }
             }
             plugin.page?.takeIf { it.active }?.let { page ->
-                ThetaTextButton(onClick = { onOpenData(page) }) { Text(strings.get(R.string.view_data_content)) }
+                PluginLinkRow(strings.get(R.string.view_data_content), R.drawable.ic_theta_data) { onOpenData(page) }
             }
         }
     }
@@ -139,7 +136,7 @@ internal fun CodePackages(
     SettingsSectionTitle(strings.get(R.string.code_packages))
     val statusesById = remember(hookStatuses) { hookStatuses.groupBy { it.id } }
     if (plugins.isEmpty()) {
-        SettingsEmptyStateCard(R.drawable.ic_drawer_plugins, strings.get(R.string.no_plugins),
+        PluginEmptyState(R.drawable.ic_drawer_plugins, strings.get(R.string.no_plugins),
             strings.get(R.string.plugin_empty_code_hint))
     }
     plugins.forEach { plugin ->
@@ -164,7 +161,7 @@ internal fun CodePackages(
                 title = strings.get(R.string.package_name_version, displayName, plugin.manifest.version),
                 subtitle = summarySubtitle,
                 icon = PluginIconSpec.code(plugin, preview = marketIcons[plugin.manifest.id]),
-                trailing = {
+                metadata = {
                     SettingsStatusBadge(
                         label = strings.get(plugin.status),
                         positive = plugin.enabled && !plugin.pendingDelete,
@@ -214,35 +211,7 @@ internal fun CodePackages(
             // Promote primary settings entry right below the status so it is one tap away.
             plugin.pages.forEach { page ->
                 SettingsCardDivider(insetStart = 0.dp)
-                val tokens = LocalThetaThemeTokens.current
-                val source = remember { MutableInteractionSource() }
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .thetaPress(true, source)
-                        .clickable(interactionSource = source, indication = if (tokens.hyper) null else androidx.compose.material3.ripple()) { onOpen(page) }
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            page.title,
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium, lineHeightStyle = EditorialLineHeightStyle),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        page.summary?.takeIf { it.isNotBlank() }?.let { summary ->
-                            Text(
-                                summary,
-                                style = MaterialTheme.typography.bodySmall.copy(lineHeightStyle = EditorialLineHeightStyle),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    ThetaRowArrow()
-                }
+                PluginLinkRow(page.title, R.drawable.ic_drawer_settings, page.summary) { onOpen(page) }
             }
             // Show concise warning / quick action only if embedded Hook is missing or unhealthy.
             plugin.embeddedHook?.let { hook ->
@@ -280,59 +249,36 @@ internal fun CodePackages(
             }
             SettingsCardDivider(insetStart = 0.dp)
             var moreMenu by remember(plugin.manifest.id) { mutableStateOf(false) }
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            ThetaActionGroup {
                 ThetaTextButton(
                     onClick = { onToggle(plugin) },
-                    modifier = Modifier.weight(1f),
                     enabled = !plugin.busy && !plugin.pendingDelete,
                     contentColor = if (plugin.enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
                 ) {
-                    Text(
-                        strings.get(R.string.toggle_plugin, if (plugin.enabled) strings.get(R.string.disable) else strings.get(R.string.enable), displayName),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Text(strings.get(R.string.toggle_plugin, if (plugin.enabled) strings.get(R.string.disable) else strings.get(R.string.enable), displayName))
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (onOpenDetail != null) {
-                        ThetaTextButton(onClick = { onOpenDetail(plugin) }) {
-                            Text(strings.get(R.string.plugin_details_action))
-                        }
+                if (onOpenDetail != null) {
+                    ThetaTextButton(onClick = { onOpenDetail(plugin) }) {
+                        ThetaActionLabel(strings.get(R.string.plugin_details_action), R.drawable.ic_chat_file)
                     }
-                    Box {
-                        ThetaIconButton(
-                            onClick = { moreMenu = true },
-                            enabled = !plugin.busy && !plugin.pendingDelete,
-                        ) {
-                            Icon(
-                                thetaIconPainter(R.drawable.ic_session_more),
-                                strings.get(R.string.plugin_more_actions, displayName),
-                            )
-                        }
-                        ThetaDropdownMenu(
-                            expanded = moreMenu,
-                            onDismissRequest = { moreMenu = false },
-                        ) {
-                            if (plugin.canRollback) {
-                                ThetaMenuItem(
-                                    text = { Text(strings.get(R.string.rollback_plugin_named, displayName), maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                                    onClick = { moreMenu = false; onRollback(plugin) },
-                                )
-                            }
+                }
+                Box {
+                    ThetaIconButton(onClick = { moreMenu = true }, enabled = !plugin.busy && !plugin.pendingDelete) {
+                        Icon(thetaIconPainter(R.drawable.ic_session_more), strings.get(R.string.plugin_more_actions, displayName))
+                    }
+                    ThetaDropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
+                        if (plugin.canRollback) {
                             ThetaMenuItem(
-                                text = {
-                                    Text(
-                                        strings.get(R.string.uninstall_plugin_named, displayName),
-                                        color = MaterialTheme.colorScheme.error,
-                                    )
-                                },
-                                onClick = { moreMenu = false; onUninstall(plugin) },
+                                text = { Text(strings.get(R.string.rollback_plugin_named, displayName)) },
+                                leadingIcon = { ThetaLeadingIcon(R.drawable.ic_chat_refresh) },
+                                onClick = { moreMenu = false; onRollback(plugin) },
                             )
                         }
+                        ThetaMenuItem(
+                            text = { Text(strings.get(R.string.uninstall_plugin_named, displayName), color = MaterialTheme.colorScheme.error) },
+                            leadingIcon = { ThetaLeadingIcon(R.drawable.ic_chat_delete, tint = MaterialTheme.colorScheme.error) },
+                            onClick = { moreMenu = false; onUninstall(plugin) },
+                        )
                     }
                 }
             }
@@ -347,14 +293,14 @@ internal fun PluginPackageHeading(
     title: String,
     subtitle: String?,
     icon: PluginIconSpec,
-    trailing: (@Composable () -> Unit)? = null,
+    metadata: (@Composable () -> Unit)? = null,
 ) {
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
     ) {
-        PluginIcon(icon)
+        Box(Modifier.heightIn(min = 32.dp), contentAlignment = Alignment.Center) { PluginIcon(icon) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 title,
@@ -370,20 +316,20 @@ internal fun PluginPackageHeading(
                     subtitle,
                     style = MaterialTheme.typography.labelSmall.copy(lineHeightStyle = EditorialLineHeightStyle),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            if (metadata != null) Box(Modifier.padding(top = 4.dp)) { metadata() }
         }
-        trailing?.invoke()
     }
 }
 
 @Composable
-internal fun PluginCard(content: @Composable ColumnScope.() -> Unit) {
+internal fun PluginCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val tokens = LocalThetaThemeTokens.current
-    SettingsCard {
-        Column(Modifier.padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(tokens.smallGap), content = content)
+    SettingsCard(modifier) {
+        Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(tokens.smallGap), content = content)
     }
 }
 

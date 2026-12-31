@@ -30,6 +30,7 @@ import io.github.bytejuno.thetacore.plugin.script.runScriptEntryForTest
 import io.github.bytejuno.thetacore.plugin.script.scriptStarterTemplate
 import io.github.bytejuno.thetacore.settings.SettingsCodeBlock
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
+import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSegmentedTabs
@@ -199,17 +200,19 @@ internal fun ScriptTestRunDialog(
             ) {
                 Text(strings.get(if (running) R.string.script_run_running else R.string.script_run_execute))
             }
-            if (running) ThetaLinearProgress(Modifier.fillMaxWidth())
+            ThetaExpandable(running) { ThetaLinearProgress(Modifier.fillMaxWidth()) }
             output?.let { text ->
-                Text(
-                    strings.get(if (isError) R.string.script_run_status_err else R.string.script_run_status_ok),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                )
-                Text(strings.get(R.string.script_run_output_label), style = MaterialTheme.typography.labelSmall)
-                SettingsCodeBlock(text.ifBlank { strings.get(R.string.script_run_output_empty) })
-                ThetaTextButton(onClick = { copyScriptOutputToClipboard(context, text) }) {
-                    Text(strings.get(R.string.script_run_copy_output))
+                PluginCard {
+                    Text(
+                        strings.get(if (isError) R.string.script_run_status_err else R.string.script_run_status_ok),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    )
+                    Text(strings.get(R.string.script_run_output_label), style = MaterialTheme.typography.labelSmall)
+                    SettingsCodeBlock(text.ifBlank { strings.get(R.string.script_run_output_empty) })
+                    ThetaTextButton(onClick = { copyScriptOutputToClipboard(context, text) }) {
+                        Text(strings.get(R.string.script_run_copy_output))
+                    }
                 }
             }
         }

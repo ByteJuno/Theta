@@ -1,7 +1,5 @@
 package io.github.bytejuno.thetacore.ui.plugins
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -21,7 +19,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -39,15 +36,11 @@ import io.github.bytejuno.thetacore.plugin.resolvePluginDisplayName
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsCodeBlock
-import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaCheckbox
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
-import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
-import io.github.bytejuno.thetacore.ui.theme.thetaPress
-import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import io.github.bytejuno.thetacore.uiStrings
 
 /**
@@ -361,32 +354,8 @@ internal fun InstallTechnicalDetailsSection(
     onToggle: () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    val tokens = LocalThetaThemeTokens.current
-    val colors = MaterialTheme.colorScheme
-    val source = remember { MutableInteractionSource() }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(
-            Modifier.fillMaxWidth()
-                .thetaPress(true, source)
-                .clip(thetaShape(Corner.CONTROL))
-                .clickable(
-                    interactionSource = source,
-                    indication = if (tokens.hyper) null else androidx.compose.material3.ripple(),
-                    onClick = onToggle,
-                )
-                .heightIn(min = 48.dp)
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                label,
-                Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.onSurfaceVariant,
-            )
-            ThetaExpandChevron(expanded)
-        }
+        PluginDisclosureRow(label, R.drawable.ic_chat_file, expanded, onToggle)
         ThetaExpandable(expanded) {
             SettingsCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
