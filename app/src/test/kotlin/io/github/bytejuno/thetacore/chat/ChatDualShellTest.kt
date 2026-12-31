@@ -331,6 +331,34 @@ class ChatDualShellTest {
         rule.onNodeWithText("Tool output").assertDoesNotExist()
     }
 
+    @Test fun observationToolsUseOneCompactTimelineRowUntilExpanded() = withActivity { activity, view ->
+        val tools = listOf("screen_observe" to R.string.chat_builtin_screen_observe,
+            "device_status" to R.string.chat_builtin_device_status)
+        val observations = tools.map { (key, _) ->
+            val binding = callBinding(key, "request-$key", "response-$key", 0, "wire-$key")
+            val definition = FrozenDefinition("host/$key", key, key, "Read-only observation", "{}",
+                Risk.READ, Source.FIRST_PARTY, "host", "1", 1, true, null, true, null)
+            val base = record(binding)
+            val completed = base.copy(input = base.input.copy(definition = definition, modelName = key),
+                definitionDigest = definition.digest)
+            toolCallPart(binding, key, "{}") to completed
+        }
+        view.setContent { ThetaTheme { Column {
+            observations.forEach { (call, completed) -> ToolCard(call, completed, null, null, null, false, actions()) }
+        } } }
+        tools.forEach { (_, label) ->
+            val title = activity.getString(label)
+            val row = rule.onNodeWithText(title).assertIsDisplayed().assertHasClickAction()
+            val bounds = row.getUnclippedBoundsInRoot()
+            assertTrue(bounds.bottom - bounds.top < 48.dp)
+            rule.onNodeWithText(activity.getString(R.string.chat_tool_details)).assertDoesNotExist()
+            rule.onNodeWithText(title).performClick()
+            rule.onNodeWithText(activity.getString(R.string.chat_arguments)).assertIsDisplayed()
+            rule.onNodeWithText(title).performClick()
+            rule.onNodeWithText(activity.getString(R.string.chat_arguments)).assertDoesNotExist()
+        }
+    }
+
     @Test fun runningGroupStartsOpenThenCollapsesOnCompletion() = withActivity { activity, view ->
         val binding = callBinding("one", "request", "response", 0, "wire")
         var current by mutableStateOf(snapshot(ChatState(loading = false, active = true, sessionId = "s", messages = listOf(

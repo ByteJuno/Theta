@@ -58,6 +58,10 @@ internal fun isTerminalToolKey(toolKey: String?): Boolean = toolKey in TERMINAL_
 internal fun formatTimelineToolTitle(baseTitle: String, argPreview: String?): String =
     if (argPreview.isNullOrBlank()) baseTitle else "$baseTitle · $argPreview"
 
+/** Use the same compact row for built-in observations even outside grouped steps. */
+internal fun isCompactObservationTool(toolKey: String?): Boolean = toolKey == "host/screen_observe" ||
+    toolKey == io.github.bytejuno.thetacore.utility.DEVICE_STATUS_TOOL_KEY
+
 /** Extract a concise single-line argument preview for known tool keys inside the timeline. */
 internal fun toolTimelineArgPreview(toolKey: String?, argsJson: String): String? {
     val obj = runCatching { Json.parseToJsonElement(argsJson).jsonObject }.getOrNull() ?: return null
