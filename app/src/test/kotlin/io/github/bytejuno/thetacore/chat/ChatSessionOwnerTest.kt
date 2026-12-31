@@ -3027,6 +3027,80 @@ class ChatSessionOwnerTest {
         } finally { f.close(); root.deleteRecursively() }
     }
 
+    @Test fun branchEditAndRegenerationUseSourceProjectNotTheActiveDrawerFilter() = runBlocking<Unit> {
+        val root = Files.createTempDirectory("fork-project").toFile()
+        val prompts = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val model = object : ModelProvider {
+            override fun executionMode(request: ChatRequest) = ModelExecutionMode.GENERATION_ONLY
+            override fun chat(request: ChatRequest, auth: Credentials): Flow<ModelEvent> = flow {
+                prompts.add(request.system.orEmpty())
+                emit(Events.started("answer-${prompts.size}", request.model))
+                emit(Events.text(0, "Ready")); emit(Events.end(0)); emit(Events.finished(FinishReason.STOP))
+            }
+        }
+        val f = fixture(root, AtomicInteger(), model)
+        try {
+            with(f.owner) {
+                open().join()
+                val original = requireNotNull(state.value.sessionId)
+                sessions.createGroup("A", setOf(original)).join()
+                assertTrue(saveProject(requireNotNull(state.value.currentGroup), "source-only-guidance", ""))
+                val source = requireNotNull(state.value.currentGroup)
+                sessions.createGroup("B").join()
+                val other = state.value.groups.single { it.id != source.id }
+                assertTrue(saveProject(other, "wrong-project-guidance", ""))
+                send("Question").join(); await { !state.value.active }
+                val answer = requireNotNull(chatForkPoint(state.value, state.value.messages.last()))
+                sessions.selectGroup(SessionGroupFilter.Group(other.id)).join()
+                controls.branchReply(answer).join()
+                assertNotEquals(original, state.value.sessionId)
+                assertEquals(source, state.value.currentGroup)
+                assertEquals(1, prompts.size) // History-only branch does not start a request.
+                send("Follow up").join(); await { !state.value.active }
+                select(original).join()
+                controls.fork(answer).join(); await { !state.value.active }
+                assertEquals(source, state.value.currentGroup)
+                select(original).join()
+                controls.fork(requireNotNull(chatForkPoint(state.value, state.value.messages.first())), "Edited").join()
+                await { !state.value.active }
+                assertEquals(source, state.value.currentGroup)
+                assertEquals(4, prompts.size)
+                assertTrue(prompts.all { "source-only-guidance" in it && "wrong-project-guidance" !in it })
+                assertEquals(source, f.store.sessionMetadata.groupForSession(original))
+                assertTrue(f.failures.toString(), f.failures.isEmpty())
+            }
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
+    @Test fun staleProjectCannotRetargetAForkEvenWhenHistoryRevisionIsUnchanged() = runBlocking<Unit> {
+        val root = Files.createTempDirectory("fork-stale-project").toFile()
+        val model = provider(false)
+        val f = fixture(root, AtomicInteger(), model)
+        try {
+            with(f.owner) {
+                open().join(); send("Question").join(); await { !state.value.active }
+                val id = requireNotNull(state.value.sessionId)
+                val ids = f.store.sessionIds()
+                val loose = requireNotNull(chatForkPoint(state.value, state.value.messages.last()))
+                sessions.createGroup("Moved", setOf(id)).join()
+                controls.branchReply(loose).join()
+                assertEquals(R.string.reply_project_changed, state.value.error)
+                val grouped = requireNotNull(chatForkPoint(state.value, state.value.messages.last()))
+                assertTrue(saveProject(requireNotNull(state.value.currentGroup), "New settings", ""))
+                controls.fork(grouped).join()
+                assertEquals(R.string.reply_project_changed, state.value.error)
+                val latest = requireNotNull(chatForkPoint(state.value, state.value.messages.last()))
+                sessions.deleteGroup(requireNotNull(state.value.currentGroup).id).join()
+                controls.branchReply(latest).join()
+                assertEquals(loose.revision, state.value.historyRevision)
+                assertEquals(id, state.value.sessionId)
+                assertEquals(ids, f.store.sessionIds())
+                assertEquals(1, model.requests)
+                assertTrue(f.failures.toString(), f.failures.isEmpty())
+            }
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
     @Test fun branchIncludesSelectedReplyWithoutNewRunAndNextSendIsIndependent() = runBlocking {
         val root = Files.createTempDirectory("chat-branch-reply").toFile()
         val count = AtomicInteger()

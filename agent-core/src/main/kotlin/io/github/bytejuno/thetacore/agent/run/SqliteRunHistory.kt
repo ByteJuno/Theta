@@ -979,6 +979,13 @@ open class SqliteRunHistory private constructor(
                     messageCount = Math.addExact(imported.messageCount, batch.size.toLong()), hash = hash)
             }
             require(imported.messageCount == messages.size.toLong())
+            // Publish membership with the prefix. Never copy a drawer filter, a pending
+            // run's directory, or a detached snapshot of the project's instructions.
+            if (source != null) db.prepare("""UPDATE sessions SET group_id=(
+                SELECT g.group_id FROM sessions s JOIN session_groups g ON g.group_id=s.group_id
+                WHERE s.session_id=?) WHERE session_id=? AND revision=0""").use {
+                it.bindText(1, source.sessionId); it.bindText(2, sessionId); it.step()
+            }
             if (source != null) db.prepare("""INSERT INTO chat_reply_models(session_id,message_index,model)
                 SELECT ?, message_index, model FROM chat_reply_models WHERE session_id=? AND message_index<?""").use {
                 it.bindText(1, sessionId); it.bindText(2, source.sessionId); it.bindLong(3, imported.messageCount); it.step()
