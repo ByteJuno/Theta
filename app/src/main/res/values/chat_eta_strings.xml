@@ -52,11 +52,10 @@
     <string name="chat_context_token_unit">%1$s tok</string>
     <string name="chat_context_percent_value">%1$d%%</string>
 
-    <!-- Quick reasoning effort chip -->
-    <string name="chat_reasoning_chip_off">Think off</string>
-    <string name="chat_reasoning_chip_level">Think · %1$s</string>
+    <!-- Composer model and reasoning effort -->
+    <string name="chat_model_effort_suffix">· %1$s</string>
+    <string name="chat_model_effort">Reasoning effort</string>
     <string name="chat_reasoning_chip_cd">Reasoning effort: %1$s</string>
-    <string name="chat_reasoning_option_off">Off / Model default</string>
 
     <!-- Welcome quick-start suggestions -->
     <string name="chat_welcome_card_1_title">Organize a task</string>
