@@ -455,7 +455,7 @@ class SubagentCardTest {
             val record = saved.copy(result = result.copy(text = result.text.replace("\"output\":", "\"sessionId\":\"child\",\"output\":")))
             val activity = controller.get()
             activity.setContentView(ComposeView(activity).apply { setContent {
-                ThetaTheme { SubagentBoard("s", mapOf(id to record), reports, null) {} }
+                ThetaTheme { SubagentBoard("s", mapOf(record.callId to record), reports, null) {} }
             } })
             val toggle = "查看已保存的回执"
             val label = "任务要求预览 · 内容已截短"
