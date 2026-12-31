@@ -5,7 +5,7 @@
     <string name="memory_doc_empty">暫無內容</string>
     <string name="memory_doc_long">內容超過上限，請精簡後儲存。</string>
     <string name="memory_doc_dirty">有未儲存的修改</string>
-    <string name="memory_doc_clear">儲存後將清空這一欄。</string>
+    <string name="memory_doc_clear">儲存後將清空這一欄及其所有歷史版本。</string>
     <string name="memory_doc_discard">放棄修改</string>
     <string name="memory_doc_leave">放棄後將保留已儲存的內容，本次修改會丟失。</string>
     <string name="memory_doc_continue">繼續編輯</string>

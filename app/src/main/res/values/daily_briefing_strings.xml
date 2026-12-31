@@ -80,7 +80,7 @@
     <string name="focus_forget_preferences">Include reply preferences</string>
     <string name="focus_forget_preview">Preview matches</string>
     <string name="focus_forget_no_matches">No related records found</string>
-    <string name="focus_forget_counts">Memories %1$d · Profile lines %2$d · Topics %3$d · Briefings %4$d · Notes %5$d</string>
+    <string name="focus_forget_counts">Memories %1$d · Profile lines %2$d · History %3$d · Topics %4$d · Briefings %5$d · Notes %6$d</string>
     <string name="focus_forget_limits">Matching records will be deleted. Automatic processing will skip exact matching text for 30 days. Original chats, apps and exported files are kept.</string>
     <string name="focus_forget_changed">Matching records changed. Preview them again before deleting.</string>
     <string name="focus_forget_partial">Related memories were deleted, but saved briefings could not be updated. Preview again to remove the remaining records.</string>

@@ -80,7 +80,7 @@
     <string name="focus_forget_preferences">同時清理互動偏好</string>
     <string name="focus_forget_preview">預覽符合的記錄</string>
     <string name="focus_forget_no_matches">找不到關聯記錄</string>
-    <string name="focus_forget_counts">記憶 %1$d 條 · 個人檔案 %2$d 行 · 主題 %3$d 個 · 簡報 %4$d 份 · 筆記 %5$d 篇</string>
+    <string name="focus_forget_counts">記憶 %1$d 條 · 個人檔案 %2$d 行 · 歷史 %3$d 個 · 主題 %4$d 個 · 簡報 %5$d 份 · 筆記 %6$d 篇</string>
     <string name="focus_forget_limits">符合的記錄將被刪除。30 天內自動處理會略過完全相符的文字。原始聊天、系統資料和匯出副本會保留。</string>
     <string name="focus_forget_changed">符合的記錄已有變更，請重新預覽後再刪除。</string>
     <string name="focus_forget_partial">關聯記憶已刪除，但本機簡報未能更新。請重新預覽並移除剩餘記錄。</string>

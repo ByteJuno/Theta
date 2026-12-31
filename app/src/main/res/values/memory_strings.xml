@@ -21,7 +21,7 @@
     <string name="memory_unpin">Unpin</string>
     <string name="memory_delete">Delete memory</string>
     <string name="memory_clear">Clear all memories</string>
-    <string name="memory_clear_confirm">Delete every saved memory, including entries outside this search? This cannot be undone. Chat history is kept.</string>
+    <string name="memory_clear_confirm">Delete all memories, including profile history and entries outside this search? This cannot be undone. Chat history is kept.</string>
     <string name="memory_delete_confirm">Delete this saved memory? This cannot be undone.</string>
     <string name="memory_confirm">Delete</string>
     <string name="memory_cancel">Cancel</string>
@@ -62,4 +62,16 @@
     <string name="memory_tab_records">Memories</string>
     <string name="memory_tab_profile">Profile</string>
     <string name="memory_tab_manage">Manage</string>
+    <string name="memory_history">Version history</string>
+    <string name="memory_history_count">%1$d saved versions</string>
+    <string name="memory_history_current">Current version</string>
+    <string name="memory_history_revision">Revision %1$d · %2$d characters</string>
+    <string name="memory_history_empty">No previous versions</string>
+    <string name="memory_history_empty_hint">Older profile content appears here after an edit.</string>
+    <string name="memory_history_restore">Restore this version</string>
+    <string name="memory_history_restore_confirm">Replace the current profile with this saved version? The current version will be saved in history.\n\n%1$s</string>
+    <string name="memory_history_draft">You can browse previous versions. Save or discard your draft before restoring one.</string>
+    <string name="memory_history_changed">The profile or its history changed. Cancel and review the latest version.</string>
+    <string name="memory_history_remove">%1$s · Delete all of revision %2$d</string>
+    <string name="memory_history_restored">Profile version restored</string>
 </resources>

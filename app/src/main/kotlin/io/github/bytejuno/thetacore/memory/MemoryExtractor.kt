@@ -328,12 +328,9 @@ internal class MemoryExtractor(
                 }
                 "UPSERT_BLOCK" -> {
                     val key = requireNotNull(action.blockKey); val old = blocks.firstOrNull { it.key == key }
-                    if (store.getBlock(key) != old) continue
-                    if (action.content.isNullOrEmpty()) store.clearBlock(key, requireEnabled = true)
-                    else store.writeExtracted(action.content) {
-                        store.saveBlock(key, action.content, sourceSessionId = session, requireEnabled = true)
-                    } ?: continue
-                    notices?.block(session, key, old, store.getBlock(key)); changes++
+                    val updated = store.applyLearnedBlock(key, old, requireNotNull(action.content), session) ?: continue
+                    if (updated == old) continue
+                    notices?.block(session, key, old, updated); changes++
                 }
             }
         }

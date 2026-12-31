@@ -158,7 +158,7 @@ internal fun BriefCard(
 }
 
 internal data class MemoryForgetPreview(val memory: MemoryForgetPlan, val briefs: BriefForgetPlan) {
-    val hasMatches get() = memory.entries.isNotEmpty() || memory.blocks.isNotEmpty() || briefs.topics.isNotEmpty() ||
+    val hasMatches get() = memory.entries.isNotEmpty() || memory.blocks.isNotEmpty() || memory.history.isNotEmpty() || briefs.topics.isNotEmpty() ||
         briefs.notes.isNotEmpty() || briefs.research.isNotEmpty() || briefs.preference != null
 
     fun briefTexts(): List<String> = briefs.topics + listOfNotNull(briefs.preference) + briefs.notes.flatMap { note ->
@@ -416,12 +416,17 @@ internal fun ForgetMatches(preview: MemoryForgetPreview) {
     if (!preview.hasMatches) Text(strings.get(R.string.focus_forget_no_matches))
     else {
         Text(strings.get(R.string.focus_forget_counts, preview.memory.entries.size,
-            preview.memory.blocks.sumOf { it.lines.size }, preview.briefs.topics.size, preview.briefs.notes.size,
+            preview.memory.blocks.sumOf { it.lines.size }, preview.memory.history.size, preview.briefs.topics.size, preview.briefs.notes.size,
             preview.briefs.research.size))
         preview.memory.entries.forEach { Text(it.content, style = MaterialTheme.typography.bodySmall) }
         preview.memory.blocks.forEach { block ->
-            Text(block.original.title, style = MaterialTheme.typography.labelMedium)
+            Text(strings.get(memoryBlockLabel(block.original.key)), style = MaterialTheme.typography.labelMedium)
             block.lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+        }
+        preview.memory.history.forEach { snapshot ->
+            Text(strings.get(R.string.memory_history_remove, strings.get(memoryBlockLabel(snapshot.key)), snapshot.revision),
+                style = MaterialTheme.typography.labelMedium)
+            Text(snapshot.content, style = MaterialTheme.typography.bodySmall)
         }
         preview.briefs.topics.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
         preview.briefs.notes.forEach { note ->

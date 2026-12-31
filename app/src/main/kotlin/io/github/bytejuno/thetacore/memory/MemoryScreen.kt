@@ -72,14 +72,22 @@ internal fun MemoryScreen(host: ThetaApplication, back: () -> Unit) {
     }
 }
 
+internal fun memoryBlockLabel(key: String) = when (key) {
+    MemoryUiKeys.USER_PROFILE -> R.string.memory_user_profile
+    MemoryUiKeys.PREFERENCES -> R.string.memory_preferences
+    else -> R.string.memory_active_context
+}
+
 private data class MemoryPage(val enabled: Boolean, val usage: MemoryUsage, val items: List<MemoryEntry>, val more: Boolean,
-    val categories: List<String>, val blocks: List<MemoryBlock>, val autoExtract: Boolean, val sessionTitles: Map<String, String>)
+    val categories: List<String>, val blocks: List<MemoryBlock>, val history: List<MemoryBlockHistory>,
+    val autoExtract: Boolean, val sessionTitles: Map<String, String>)
 
 private sealed interface MemoryRoute {
     data object List : MemoryRoute
     data object Proposals : MemoryRoute
     data object Preview : MemoryRoute
     data object EditItem : MemoryRoute
+    data class History(val key: String) : MemoryRoute
     data class EditBlock(val key: String) : MemoryRoute
 }
 
@@ -115,6 +123,7 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
     var clear by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
     var blockKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var showHistory by rememberSaveable { mutableStateOf(false) }
     var blockText by rememberSaveable { mutableStateOf("") }
     var original by rememberSaveable { mutableStateOf<String?>(null) }
     var preview by rememberSaveable { mutableStateOf(false) }
@@ -123,7 +132,8 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
     var maintenance by remember { mutableStateOf<MemoryMaintenanceResult?>(null) }
     val revision by store.changes.collectAsState()
 
-    LaunchedEffect(store, query, category, offset, revision, reload) {
+    LaunchedEffect(store, query, category, offset, revision, reload, blockKey) {
+        val selectedKey = blockKey
         loading = true
         loadError = null
         try {
@@ -135,7 +145,7 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
                     catch (_: Exception) { null }
                 }.toMap()
                 MemoryPage(store.enabled(), store.usage(), entries.take(20), entries.size > 20, store.categories(),
-                    store.blocks(), store.autoExtractEnabled(), titles)
+                    store.blocks(), selectedKey?.let { store.blockHistory(it) }.orEmpty(), store.autoExtractEnabled(), titles)
             }
             if (category.isNotEmpty() && category !in result.categories) {
                 category = ""
@@ -154,7 +164,8 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
         scope.launch {
             try {
                 withContext(Dispatchers.IO) { action() }
-                feedback = success; editing = false; deleteId = null; clear = false; blockKey = null; reload++
+                feedback = success; editing = false; deleteId = null; clear = false
+                showHistory = false; blockKey = null; reload++
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: StaleBlockEdit) { error = R.string.memory_changed; reload++ }
             catch (_: MemoryCapacityException) { error = R.string.memory_capacity_error }
@@ -170,11 +181,7 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
-    fun blockTitle(key: String) = strings.get(when (key) {
-        MemoryUiKeys.USER_PROFILE -> R.string.memory_user_profile
-        MemoryUiKeys.PREFERENCES -> R.string.memory_preferences
-        else -> R.string.memory_active_context
-    })
+    fun blockTitle(key: String) = strings.get(memoryBlockLabel(key))
     fun maintain(action: suspend () -> MemoryMaintenanceResult) {
         if (busy) return
         busy = true; maintenance = null; feedback = null; error = null
@@ -196,12 +203,13 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
         showProposals && proposals != null -> MemoryRoute.Proposals
         preview -> MemoryRoute.Preview
         editing -> MemoryRoute.EditItem
+        showHistory && blockKey != null -> MemoryRoute.History(requireNotNull(blockKey))
         blockKey != null -> MemoryRoute.EditBlock(requireNotNull(blockKey))
         else -> MemoryRoute.List
     }
     io.github.bytejuno.thetacore.ui.theme.ThetaSubpageTransition(
         targetState = memoryRoute,
-        depthOf = { if (it is MemoryRoute.List) 0 else 1 },
+        depthOf = { when (it) { MemoryRoute.List -> 0; is MemoryRoute.History -> 2; else -> 1 } },
     ) { activeRoute ->
         when (activeRoute) {
             MemoryRoute.Proposals -> if (proposals != null) {
@@ -237,12 +245,30 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
                     }
                 }
             }
+            is MemoryRoute.History -> {
+                val activeKey = activeRoute.key
+                MemoryHistory(
+                    title = blockTitle(activeKey),
+                    current = page?.blocks?.firstOrNull { it.key == activeKey },
+                    history = page?.history.orEmpty().filter { it.key == activeKey },
+                    dirty = blockText != original.orEmpty(),
+                    busy = busy,
+                    error = error ?: loadError,
+                    back = { showHistory = false; error = null },
+                    restore = { snapshot, currentRevision ->
+                        mutate(R.string.memory_history_restored) {
+                            if (!store.rollbackBlock(activeKey, snapshot.snapshotId, currentRevision)) throw StaleBlockEdit()
+                        }
+                    },
+                )
+            }
             is MemoryRoute.EditBlock -> {
                 val activeKey = activeRoute.key.ifEmpty { lastBlockKey.orEmpty() }
                 val current = page?.blocks?.firstOrNull { it.key == activeKey }?.content
-                MemoryBlockEditor(blockTitle(activeKey), blockText, original, current, busy, page != null && !loading,
+                MemoryBlockEditor(blockTitle(activeKey), blockText, original, current, page?.history.orEmpty().filter { it.key == activeKey }, busy, page != null && !loading,
                     error ?: loadError, change = { blockText = it },
                     useLatest = { original = current; blockText = current.orEmpty(); error = null },
+                    openHistory = { showHistory = true; error = null },
                     back = { blockKey = null; error = null }, save = { baseline, draft ->
                         mutate { if (!store.editBlock(activeKey, baseline, draft)) throw StaleBlockEdit() }
                     })

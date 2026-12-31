@@ -19,7 +19,7 @@ internal class MemoryTool(override val id: String, private val store: MemoryStor
             risk = ToolRisk.WRITE, exclusiveResource = "host/memory")
         "memory_update" -> ToolSpec(id, "Update an existing user fact. Omitted fields are preserved.",
             schema(idField + "," + contentFields + "," + retentionFields, "id"), risk = ToolRisk.WRITE, exclusiveResource = "host/memory")
-        "memory_block_update" -> ToolSpec(id, "Update a core profile slot. Empty content clears it.",
+        "memory_block_update" -> ToolSpec(id, "Update a core profile slot. Empty content clears it and all its saved versions. Only clear when explicitly requested.",
             schema(""""block_key":{"type":"string","enum":["user_profile","preferences","active_context"]},"content":{"type":"string","maxLength":1200}""", "block_key", "content"),
             risk = ToolRisk.WRITE, exclusiveResource = "host/memory")
         "memory_delete" -> ToolSpec(id, "Delete the remembered fact with this ID.",

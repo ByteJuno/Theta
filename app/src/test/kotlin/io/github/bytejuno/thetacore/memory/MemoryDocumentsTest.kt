@@ -120,6 +120,65 @@ class MemoryDocumentsTest {
         }
     }
 
+    private fun openPreferencesHistory(draft: String? = null) {
+        text("核心画像").performScrollTo().performClick()
+        rule.onNodeWithTag(MemoryUiKeys.BLOCK_PREFIX + "preferences").performScrollTo().performClick()
+        waitFor("版本历史")
+        draft?.let { field(MemoryUiKeys.BLOCK_CONTENT).performTextReplacement(it) }
+        text("版本历史").performScrollTo().performClick()
+        waitFor("当前版本")
+    }
+
+    private fun restoreConfirmation() = rule.onNode(
+        hasText("恢复此版本") and hasAnyAncestor(isDialog()) and hasClickAction())
+
+    @Test fun historyPreservesTheUnsavedDraftAndRequiresAnExplicitChoiceBeforeRestoring() = screen(seed = {
+        it.saveBlock("preferences", "旧偏好")
+        it.saveBlock("preferences", "新偏好")
+    }) { store ->
+        openPreferencesHistory("未保存的偏好")
+        text("第 1 版 · 3 字符").assertExists()
+        text("旧偏好").assertExists()
+        text("新偏好").assertExists()
+        text("恢复此版本").performScrollTo().assertIsNotEnabled()
+        capture("memory-history-draft.png")
+        rule.onNodeWithContentDescription("返回").performClick()
+        field(MemoryUiKeys.BLOCK_CONTENT).assertTextContains("未保存的偏好")
+        assertEquals("新偏好", store.getBlock("preferences")?.content)
+    }
+
+    @Test fun restoreCanBeCancelledAndKeepsTheDisplacedVersionOnConfirmation() = screen(dark = true, seed = {
+        it.saveBlock("preferences", "偏好旧内容")
+        it.saveBlock("preferences", "偏好新内容")
+    }) { store ->
+        openPreferencesHistory()
+        capture("memory-history-restore.png")
+        text("恢复此版本").performScrollTo().performClick()
+        text("取消").performClick()
+        assertEquals("偏好新内容", store.getBlock("preferences")?.content)
+        text("恢复此版本").performScrollTo().performClick()
+        restoreConfirmation().performClick()
+        waitFor("已恢复画像版本")
+        text("当前版本").assertDoesNotExist()
+        assertEquals("偏好旧内容", store.getBlock("preferences")?.content)
+        assertEquals("偏好新内容", store.blockHistory("preferences").first().content)
+    }
+
+    @Test fun restoreConfirmationCannotOverwriteAnInterveningEdit() = screen(style = UiStyle.MATERIAL3, seed = {
+        it.saveBlock("preferences", "第一版")
+        it.saveBlock("preferences", "第二版")
+    }) { store ->
+        openPreferencesHistory()
+        text("恢复此版本").performScrollTo().performClick()
+        restoreConfirmation().assertIsEnabled()
+        store.saveBlock("preferences", "第三版")
+        waitFor("画像或历史记录已更新，请取消后重新核对。")
+        restoreConfirmation().assertIsNotEnabled()
+        text("取消").performClick()
+        text("第三版").assertExists()
+        assertEquals("第三版", store.getBlock("preferences")?.content)
+    }
+
     @Test fun swipeBackFromAnEditedDocumentKeepsTheDraftUntilDiscardIsConfirmed() = screen(seed = {
         it.saveBlock("preferences", "原来的偏好")
     }) { store ->

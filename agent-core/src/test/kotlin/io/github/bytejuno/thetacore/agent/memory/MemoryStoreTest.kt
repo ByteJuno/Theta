@@ -294,6 +294,135 @@ class MemoryStoreTest {
         assertFalse(store.editBlock("preferences", "my draft", "restore deleted"))
     }
 
+    @Test fun blockHistoryKeepsPreviousContentAndSkipsIdenticalWrites() = database().use { db ->
+        var now = 10L
+        val store = MemoryStore(db) { now++ }
+        val first = store.saveBlock("preferences", "中文优先")
+        assertTrue(store.blockHistory("preferences").isEmpty())
+        val same = store.saveBlock("preferences", "中文优先")
+        assertEquals(first, same)
+        assertTrue(store.blockHistory("preferences").isEmpty())
+        val second = store.saveBlock("preferences", "先给结论")
+        val history = store.blockHistory("preferences")
+        assertEquals(1, history.size)
+        assertEquals(first.content, history.single().content)
+        assertEquals(first.revision, history.single().revision)
+        assertEquals(second.revision, first.revision + 1)
+        assertTrue(history.single().byteSize > 0)
+    }
+
+    @Test fun blockHistoryKeepsTenNewestVersionsAndUsesSnapshotIdAsTieBreaker() = database().use { db ->
+        val store = MemoryStore(db) { 100L }
+        store.saveBlock("active_context", "version-0")
+        repeat(11) { index -> store.saveBlock("active_context", "version-" + (index + 1)) }
+        val history = store.blockHistory("active_context")
+        assertEquals(MemoryStore.MAX_BLOCK_HISTORY_VERSIONS, history.size)
+        assertEquals("version-10", history.first().content)
+        assertEquals("version-1", history.last().content)
+        assertTrue(history.zipWithNext().all { (a, b) -> a.snapshotId > b.snapshotId })
+        val rows = db.connection.prepare("SELECT snapshot_id FROM memory_block_history WHERE block_key='active_context' ORDER BY revision DESC, snapshot_id DESC").use { cursor ->
+            buildList { while (cursor.step()) add(cursor.getLong(0)) }
+        }
+        assertEquals(history.map { it.snapshotId }, rows)
+    }
+
+    @Test fun rollbackRequiresCurrentRevisionAndContinuesRevisionSequence() = database().use { db ->
+        var now = 1L
+        val store = MemoryStore(db) { now++ }
+        val first = store.saveBlock("user_profile", "first")
+        val second = store.saveBlock("user_profile", "second")
+        val snapshot = store.blockHistory("user_profile").single()
+        assertFalse(store.rollbackBlock("user_profile", snapshot.snapshotId, first.revision))
+        assertEquals(second.content, store.getBlock("user_profile")!!.content)
+        assertTrue(store.rollbackBlock("user_profile", snapshot.snapshotId, second.revision))
+        val restored = store.getBlock("user_profile")!!
+        assertEquals(first.content, restored.content)
+        assertEquals(second.revision + 1, restored.revision)
+        assertEquals(2, store.blockHistory("user_profile").size)
+    }
+
+    @Test fun clearAndForgetRemoveBlockHistory() = database().use { db ->
+        val store = MemoryStore(db)
+        store.saveBlock("active_context", "remove this later")
+        store.saveBlock("active_context", "keep this")
+        assertTrue(store.blockHistory("active_context").isNotEmpty())
+        val plan = store.previewForget("remove this", includePreferences = true)
+        assertEquals(1, plan.history.size)
+        assertTrue(store.forget(plan))
+        assertTrue(store.blockHistory("active_context").isEmpty())
+        store.saveBlock("active_context", "one")
+        store.saveBlock("active_context", "two")
+        store.clearBlock("active_context")
+        assertTrue(store.blockHistory("active_context").isEmpty())
+        assertEquals(AgentDatabase.SCHEMA_VERSION.toLong(), db.connection.longValue("PRAGMA user_version"))
+        assertEquals(1L, db.connection.longValue("SELECT count(*) FROM sqlite_master WHERE name='memory_block_history'"))
+    }
+
+    @Test fun upgradeFromVersion28PreservesProfileAndSupportsRollbackAfterReopen() {
+        val file = Files.createTempDirectory("memory-v28").resolve(AgentDatabase.FILE_NAME)
+        AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            MemoryStore(db).saveBlock("user_profile", "升级前", sourceSessionId = "original")
+            db.connection.execute("DROP TABLE memory_block_history")
+            db.connection.execute("ALTER TABLE memory_blocks DROP COLUMN revision")
+            db.connection.execute("PRAGMA user_version=28")
+        }
+        AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            val store = MemoryStore(db)
+            assertEquals("升级前", store.getBlock("user_profile")?.content)
+            assertTrue(store.blockHistory("user_profile").isEmpty())
+            store.saveBlock("user_profile", "升级后", sourceSessionId = "changed")
+        }
+        AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            val store = MemoryStore(db)
+            val old = store.blockHistory("user_profile").single()
+            assertEquals(1L, old.revision)
+            assertTrue(store.rollbackBlock("user_profile", old.snapshotId, 2L))
+            val restored = store.getBlock("user_profile")!!
+            assertEquals("升级前", restored.content)
+            assertEquals("original", restored.sourceSessionId)
+            assertEquals(3L, restored.revision)
+            assertEquals("升级后", store.blockHistory("user_profile").first().content)
+        }
+    }
+
+    @Test fun forgettingEveryCurrentLinePreservesUnmatchedHistoryAndSuppressesOnlyMatchingLines() = database().use { db ->
+        val store = MemoryStore(db)
+        val key = "user_profile"
+        store.saveBlock(key, "keep old")
+        val mixed = store.saveBlock(key, "keep this\nOrchid notes")
+        store.saveBlock(key, "Orchid today")
+        val plan = store.previewForget("orchid", false)
+        assertEquals(mixed.content, plan.history.single().content)
+        assertTrue(store.forget(plan))
+        val blank = store.getBlock(key)!!
+        assertEquals("", blank.content)
+        assertFalse(store.suppresses("keep this"))
+        assertFalse(store.suppresses(key))
+        assertTrue(store.suppresses("Orchid notes"))
+        assertFalse(store.restoreBlock(key, blank, mixed))
+        assertFalse(store.rollbackBlock(key, plan.history.single().snapshotId, blank.revision))
+        val remaining = store.blockHistory(key).single()
+        assertEquals("keep old", remaining.content)
+        assertTrue(store.rollbackBlock(key, remaining.snapshotId, blank.revision))
+        assertEquals("keep old", store.getBlock(key)?.content)
+        store.clear()
+        assertTrue(store.blockHistory(key).isEmpty())
+    }
+
+    @Test fun undoCreatesANewRevisionAndInvalidatesOpenHistoryAndForgetPlans() = database().use { db ->
+        val store = MemoryStore(db) { 10L }
+        val key = "user_profile"
+        val first = store.saveBlock(key, "Orchid")
+        val second = store.saveBlock(key, "Iris")
+        val plan = store.previewForget("orchid", false)
+        assertTrue(store.restoreBlock(key, second, first))
+        assertEquals(second.revision + 1, store.getBlock(key)?.revision)
+        assertEquals(second.content, store.blockHistory(key).first().content)
+        assertFalse(store.rollbackBlock(key, plan.history.single().snapshotId, second.revision))
+        assertFalse(store.forget(plan))
+        assertFalse(store.suppresses(first.content))
+    }
+
     @Test fun previewUsesExactlyTheLongestPrefixThatFitsIncludingEscaping() {
         val source = "茶😀\"\n".repeat(200)
         val block = MemoryBlock("preferences", "prefs", source, 10)
