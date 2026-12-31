@@ -10,6 +10,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.unit.Density
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.agent.ledger.ComposerDocument
 import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.agent.run.*
 import io.github.bytejuno.thetacore.plugin.DataSkill
@@ -36,6 +37,7 @@ class ComposerCommandsTest {
     private val goal = ChatGoal("整理明天的会议资料", "列出待办和负责人", plan = listOf(GoalItem("核对时间", done = true), GoalItem("列出待办")))
     private var chat by mutableStateOf(ChatState(sessionId = "current", loading = false))
     private var draft by mutableStateOf("")
+    private var documents = emptyList<ComposerDocument>()
     private var launches = 0
     private var pauses = 0
     private var settings = 0
@@ -76,9 +78,9 @@ class ComposerCommandsTest {
                 },
                 queue = { fail("unexpected queue") }, saveGoal = { chat = chat.copy(chatGoal = it) },
                 runGoal = { launches++ }, pauseGoalRun = { pauses++ }, resumeGoalRun = { launches++ },
-                saveCommandGoal = { saved, run ->
+                saveCommandGoal = { saved, run, consumedDraft ->
                     chat = chat.copy(chatGoal = saved)
-                    if (parseComposerCommand(draft) != null) draft = ""
+                    if (draft == consumedDraft) draft = ""
                     if (run) launches++
                 },
                 compactContext = { compactions++ }, openSkills = {}, openBrowser = { browser++ }, openTerminal = {}, commandCurrent = { live && it == draft },
@@ -87,7 +89,7 @@ class ComposerCommandsTest {
                 CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
                     ThetaTheme(systemDark = style == UiStyle.HYPER) {
                         val snapshot = ChatUiSnapshot(chat, ModelSelectionState(catalog), ChatApprovalSettings(),
-                            ChatPersonaState(busy = false, skills = listOf(skill)), "", ChatDraftSnapshot(draft, emptyList(), null),
+                            ChatPersonaState(busy = false, skills = listOf(skill)), "", ChatDraftSnapshot(draft, emptyList(), null, documents),
                             1, slashCommands = commands)
                         DefaultChatSurface(snapshot, actions)
                     }
@@ -181,7 +183,7 @@ class ComposerCommandsTest {
     private fun openCommands(activity: ComponentActivity) {
         rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_commands)).assertDoesNotExist()
         rule.onNodeWithContentDescription(activity.getString(R.string.chat_add_attachment)).performClick()
-        rule.onNodeWithText(activity.getString(R.string.chat_shell_commands)).performScrollTo().performClick()
+        rule.onNode(hasText(activity.getString(R.string.chat_shell_commands)) and hasClickAction()).performScrollTo().performClick()
     }
 
     private fun hideCommands(activity: ComponentActivity) {
@@ -284,6 +286,56 @@ class ComposerCommandsTest {
             }
             editor.performTextInput("这份材料")
             rule.runOnIdle { assertEquals("请看，这份材料。还有 @计划。", draft) }
+        }
+    }
+
+    @Test fun manualCommandsIgnoreSlashPathsAndKeepAttachmentsAndCaret() {
+        documents = listOf(ComposerDocument("doc", "notes.txt", "text/plain", 4, "body"))
+        ui { activity ->
+            val editor = rule.onNode(hasSetTextAction())
+            editor.performTextInput("/tmp")
+            editor.performTextInputSelection(androidx.compose.ui.text.TextRange(1))
+            openCommands(activity)
+            rule.onNodeWithText("/goal").assertIsDisplayed()
+            capture("manual-path")
+            hideCommands(activity)
+            editor.performTextInput("var/")
+            rule.runOnIdle { assertEquals("/var/tmp", draft) }
+            rule.onNodeWithText("notes.txt", substring = true).assertExists()
+        }
+    }
+
+    @Test fun manualGoalDoesNotTakeArgumentsFromAnUnrelatedSlashDraft() {
+        draft = "／custom 保留这段文字"
+        ui { activity ->
+            openCommands(activity)
+            rule.onNodeWithText("/goal").performClick()
+            val fields = rule.onAllNodes(hasSetTextAction() and hasAnyAncestor(isDialog()))
+            fields[0].performScrollTo().performTextInput("核对资料")
+            fields[1].performScrollTo().performTextInput("列出来源")
+            rule.onNodeWithText(activity.getString(R.string.goal_save)).performClick()
+            rule.runOnIdle {
+                assertEquals("核对资料", chat.chatGoal?.objective)
+                assertEquals("／custom 保留这段文字", draft)
+                assertEquals(0, launches)
+            }
+        }
+    }
+
+    @Test fun manualCompactionLeavesTypedGoalAlone() {
+        chat = chat.copy(messages = listOf(
+            message(Role.USER, textPart("Question")), message(Role.ASSISTANT, textPart("Answer"))))
+        draft = "/goal 之后再处理"
+        ui { activity ->
+            openCommands(activity)
+            rule.onNodeWithText("/compact").performClick()
+            rule.onNode(hasText(activity.getString(R.string.chat_context_compact_action)) and hasClickAction()).performClick()
+            rule.runOnIdle {
+                assertEquals(1, compactions)
+                assertEquals("/goal 之后再处理", draft)
+                assertNull(chat.chatGoal)
+            }
+            rule.onNodeWithText("/goal").assertDoesNotExist()
         }
     }
 

@@ -142,7 +142,7 @@ internal data class ChatUiActions(
     val commandCurrent: (String) -> Boolean = { true },
     val resumeGoalRun: (() -> Unit)? = null,
     val pauseGoalRun: (() -> Unit)? = null,
-    val saveCommandGoal: ((io.github.bytejuno.thetacore.agent.run.ChatGoal, Boolean) -> Unit)? = null,
+    val saveCommandGoal: ((goal: io.github.bytejuno.thetacore.agent.run.ChatGoal, run: Boolean, consumedDraft: String?) -> Unit)? = null,
     val screenAction: (ComposerScreenTask, ScreenTaskAction) -> Unit = { _, _ -> },
     val openTerminal: (() -> Unit)? = null,
     val saveLesson: SaveLesson? = null,

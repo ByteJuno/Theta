@@ -49,6 +49,8 @@ internal fun rememberComposerCommands(
     val input = remember(text) { parseComposerCommand(text) }
     val session = state.sessionId
     var dialogText by remember(session) { mutableStateOf("") }
+    // Only a typed suggestion owns the draft. A menu action can run over arbitrary text.
+    var dialogInput by remember(session) { mutableStateOf<CommandInput?>(null) }
     var manual by remember(session, text) { mutableStateOf(false) }
     var hidden by remember(session, text) { mutableStateOf(false) }
     var dialog by remember(session, state.chatGoal, state.interruptedGoal) { mutableStateOf<CommandDialog?>(null) }
@@ -100,9 +102,9 @@ internal fun rememberComposerCommands(
     val list = rememberLazyListState()
     var selected by remember(session, text, manual) { mutableIntStateOf(0) }
     LaunchedEffect(query, selected) { if (rows.isNotEmpty()) list.scrollToItem(selected.coerceIn(rows.indices)) }
-    val picked = rows.firstOrNull { it.builtin == exact && exact != null }
-    val intercept = exact != null || (builtin && input != null && !manual && !hidden &&
-        (input.query.isEmpty() || (rows.any { it.plugin == null } && rows.none { it.plugin != null })))
+    val picked = if (manual || exact == null) null else rows.firstOrNull { it.builtin == exact }
+    val intercept = exact != null || (builtin && input != null && !hidden &&
+        (manual || input.query.isEmpty() || (rows.any { it.plugin == null } && rows.none { it.plugin != null })))
     val show = !hidden && query != null && edit && dialog == null && (rows.isNotEmpty() || intercept)
     fun dismissPanel() {
         manual = false
@@ -112,16 +114,18 @@ internal fun rememberComposerCommands(
         if (!row.enabled || !actions.commandCurrent(text)) return
         val command = row.builtin
         val keepDraft = manual
-        manual = false
-        if (command == ComposerCommand.GOAL) {
+        if (keepDraft) dismissPanel()
+        if (command == ComposerCommand.GOAL || command == ComposerCommand.COMPACT) {
             dialogText = text
-            dialog = if (!keepDraft && !input?.args.isNullOrEmpty() && state.chatGoal != null) CommandDialog.REPLACE
+            dialogInput = input.takeUnless { keepDraft }
+        }
+        if (command == ComposerCommand.GOAL) {
+            dialog = if (!dialogInput?.args.isNullOrEmpty() && state.chatGoal != null) CommandDialog.REPLACE
                 else CommandDialog.GOAL
             focus.clearFocus()
         } else if (command != null) {
             focus.clearFocus()
-            if (command == ComposerCommand.COMPACT) dialogText = text
-            else if (!keepDraft) actions.edit("")
+            if (command != ComposerCommand.COMPACT && !keepDraft) actions.edit("")
             when (command) {
                 ComposerCommand.GOAL -> Unit
                 ComposerCommand.STATUS -> dialog = CommandDialog.STATUS
@@ -156,14 +160,15 @@ internal fun rememberComposerCommands(
             confirmLabel = strings.get(R.string.command_goal_replace_edit), dismissLabel = strings.get(R.string.cancel),
             destructive = false, onConfirm = { dialog = CommandDialog.GOAL }, onDismiss = dismiss)
         CommandDialog.GOAL -> {
-            val seed = parseComposerCommand(dialogText)?.args.orEmpty()
+            val seed = dialogInput?.args.orEmpty()
             val current = if (seed.isEmpty()) state else state.copy(chatGoal = null)
             fun save(goal: ChatGoal?, run: Boolean) {
                 if (text != dialogText || !actions.commandCurrent(dialogText)) return
-                if (goal != null && actions.saveCommandGoal != null) actions.saveCommandGoal.invoke(goal, run)
-                else {
+                if (goal != null && actions.saveCommandGoal != null) {
+                    actions.saveCommandGoal.invoke(goal, run, dialogText.takeIf { dialogInput != null })
+                } else {
                     actions.saveGoal?.invoke(goal)
-                    if (input != null) actions.edit("")
+                    if (dialogInput != null) actions.edit("")
                 }
             }
             GoalSheet(current, { save(it, false) }, actions.runGoal, actions.stop, actions.resolveGoal,
@@ -174,7 +179,7 @@ internal fun rememberComposerCommands(
             dismissLabel = strings.get(R.string.cancel), destructive = false, onConfirm = {
                 dismiss()
                 if (actions.commandCurrent(dialogText) && state.canCompactContext) {
-                    if (parseComposerCommand(dialogText) != null) actions.edit("")
+                    if (dialogInput != null) actions.edit("")
                     actions.compactContext()
                 }
             }, onDismiss = dismiss)
@@ -185,7 +190,7 @@ internal fun rememberComposerCommands(
     return ComposerCommands(
         visible = show, intercept = intercept, canSubmit = picked?.enabled == true,
         // Opening the picker is navigation, not an edit. Even an empty draft stays untouched.
-        trigger = { hidden = false; manual = input == null },
+        trigger = { hidden = false; manual = true },
         submit = { picked?.let(::choose) },
         onKey = { event ->
             if (!show || event.type != KeyEventType.KeyDown || event.isShiftPressed) false else when (event.key) {
