@@ -105,6 +105,20 @@ internal class AndroidAgendaStore(private val app: Context) : AgendaStore {
         }
     }
 
+    override fun occurrenceEnd(event: Appointment, start: Long): Long? {
+        check(permitted(false))
+        val uri = I.CONTENT_URI.buildUpon().appendPath((start - ONE_DAY_MS).toString())
+            .appendPath((start + ONE_DAY_MS).toString()).build()
+        val where = "${I.EVENT_ID}=? AND ${I.CALENDAR_ID}=? AND ${I.BEGIN}=? AND ${I.VISIBLE}=1" +
+            " AND (${I.STATUS} IS NULL OR ${I.STATUS} != ?)"
+        val args = arrayOf(event.id.toString(), event.calendar.toString(), start.toString(), E.STATUS_CANCELED.toString())
+        return checkNotNull(resolver.query(uri, arrayOf(I.END, I.ALL_DAY), where, args, null)).use { cursor ->
+            if (!cursor.moveToFirst() || cursor.isNull(0) || (cursor.long(I.ALL_DAY) != 0L) != event.allDay) return@use null
+            val end = cursor.long(I.END)
+            if (cursor.moveToNext()) null else end
+        }
+    }
+
     override fun event(id: Long): Appointment? {
         check(permitted(false) && id > 0)
         val projection = basic + arrayOf(E.DTSTART, E.DTEND, E.DESCRIPTION, E.RRULE, E.RDATE, E.ORIGINAL_ID,
@@ -116,8 +130,12 @@ internal class AndroidAgendaStore(private val app: Context) : AgendaStore {
             val title = cursor.text(E.TITLE)
             val location = cursor.text(E.EVENT_LOCATION)
             val description = cursor.text(E.DESCRIPTION)
-            var simple = cursor.text(E.RRULE).isEmpty() && cursor.text(E.RDATE).isEmpty() &&
-                cursor.text(E.ORIGINAL_ID).isEmpty() && cursor.long(E.HAS_ATTENDEE_DATA) == 0L &&
+            val rule = cursor.text(E.RRULE)
+            val dates = cursor.text(E.RDATE)
+            val original = cursor.text(E.ORIGINAL_ID)
+            val hasEnd = !cursor.isNull(cursor.getColumnIndexOrThrow(E.DTEND))
+            var simple = hasEnd && rule.isEmpty() && dates.isEmpty() && original.isEmpty() &&
+                cursor.long(E.HAS_ATTENDEE_DATA) == 0L &&
                 cursor.long(E.HAS_EXTENDED_PROPERTIES) == 0L && cursor.long(E.DTEND) > cursor.long(E.DTSTART) &&
                 cursor.long(E.STATUS) != E.STATUS_CANCELED.toLong() && cursor.long(E.ACCESS_LEVEL) == E.ACCESS_DEFAULT.toLong() &&
                 cursor.long(E.AVAILABILITY) == E.AVAILABILITY_BUSY.toLong() &&
@@ -132,7 +150,8 @@ internal class AndroidAgendaStore(private val app: Context) : AgendaStore {
                 }
             }
             Appointment(id, cursor.long(E.CALENDAR_ID), title, cursor.long(E.DTSTART), cursor.long(E.DTEND),
-                cursor.text(E.EVENT_TIMEZONE), cursor.long(E.ALL_DAY) != 0L, location, description, minutes, simple)
+                cursor.text(E.EVENT_TIMEZONE), cursor.long(E.ALL_DAY) != 0L, location, description, minutes, simple,
+                rule, dates, original.toLongOrNull(), hasEnd)
         }
     }
 

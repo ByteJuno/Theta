@@ -18,6 +18,8 @@ class CalendarServiceTest {
         var sources = listOf(Agenda(1, "Local", true), Agenda(2, "Shared", false))
         override fun calendars() = sources
         override fun event(id: Long) = rows[id]
+        var lookup: (Appointment, Long) -> Long? = { _, _ -> null }
+        override fun occurrenceEnd(event: Appointment, start: Long) = lookup(event, start)
         override fun instances(start: Long, end: Long, limit: Int, filter: String) =
             rows.values.filter { it.start < end && it.end > start && it.title.contains(filter) }.take(limit)
         override fun search(query: AgendaSearch) = AgendaPage(query).apply {
@@ -57,6 +59,54 @@ class CalendarServiceTest {
     private fun rejected(block: () -> Unit) {
         try { block(); fail("Expected rejection") }
         catch (_: IllegalArgumentException) { } catch (_: IllegalStateException) { }
+    }
+
+    @Test fun readByIdKeepsRecurrenceSeparateFromTheSelectedOccurrence() {
+        val series = Appointment(100, 1, "Walk", 1000, 0, "UTC", editable = false,
+            rule = "FREQ=WEEKLY;BYDAY=SA", recurrenceDates = "20300201T120000Z", hasEnd = false)
+        store.rows[100] = series
+        fun read(extra: String = "") = service.query("A", json("""{"action":"read","id":100$extra}"""))
+        val first = read()
+        assertEquals(JsonNull, first["end_ms"])
+        assertEquals(JsonPrimitive(series.rule), first["rrule"])
+        assertEquals(JsonPrimitive(series.recurrenceDates), first["rdate"])
+        assertEquals(JsonPrimitive(true), first["recurring"])
+        assertFalse(first.containsKey("occurrence"))
+        store.lookup = { event, start -> if (event == series && start == 7000L) 8000L else null }
+        val actual = read(""","occurrence_start_ms":7000""")
+        assertEquals(JsonPrimitive(true), actual["occurrence"])
+        assertEquals(JsonPrimitive(false), actual["editable"])
+        assertEquals(JsonPrimitive(7000), actual["start_ms"])
+        assertEquals(JsonPrimitive(8000), actual["end_ms"])
+        assertEquals(JsonPrimitive(1000), actual["event_start_ms"])
+        rejected { read(""","occurrence_start_ms":6000""") }
+        rejected { read(""","occurrence_start_ms":"7000" """) }
+        rejected { read(""","occurrence_start_ms":-1""") }
+        rejected { service.query("A", json("""{"action":"search","occurrence_start_ms":7000}""")) }
+        rejected { preview(delete) }
+        rejected { preview("""{"operation":"update","id":100,"title":"Changed"}""") }
+        assertEquals(series, store.rows[100])
+    }
+
+    @Test fun readFailsClosedIfTheOccurrenceOrPermissionChanges() {
+        val event = Appointment(100, 1, "Walk", 1000, 3000, "UTC", editable = false, originalId = 90)
+        store.rows[100] = event
+        val args = json("""{"action":"read","id":100,"occurrence_start_ms":1000}""")
+        assertEquals(JsonPrimitive(90), event.json()["original_id"])
+        store.lookup = { _, _ -> 999L }
+        rejected { service.query("A", args) }
+        store.lookup = { _, _ -> store.rows[100] = event.copy(title = "Changed"); 3000L }
+        rejected { service.query("A", args) }
+        store.lookup = { _, _ -> store.read = false; 3000L }
+        rejected { service.query("A", args) }
+    }
+
+    @Test fun longRecurrenceIsBoundedAndSingleEventsKeepTheirShape() {
+        val event = Appointment(100, 1, "Walk", 1000, 3000, "UTC")
+        assertFalse(event.json().keys.any { it in setOf("recurring", "rrule", "rdate", "original_id", "occurrence") })
+        val data = event.copy(recurrenceDates = "20260101,".repeat(100), editable = false).json()
+        assertEquals(512, data.getValue("rdate").jsonPrimitive.content.length)
+        assertEquals(JsonPrimitive(true), data["recurrence_truncated"])
     }
 
     @Test fun dailyRangeUsesLocalMidnightAndHandlesDstAndUtcDates() {

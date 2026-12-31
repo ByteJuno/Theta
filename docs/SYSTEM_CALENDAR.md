@@ -11,6 +11,8 @@
 ## 工具约定
 
 - calendar_query 使用 calendars 列出可读日历与可写状态，使用 read 按 id 读取详情。search 按 day 选择 today 或 tomorrow，也可同时传入 start_ms 与 end_ms 指定左闭右开的时间范围，最长 366 天。query 按标题、地点和备注匹配，搜索结果仅显示摘要。sort 可选 oldest（默认）或 newest，每页最多 50 条。有 next_offset 时，沿用返回的 start_ms、end_ms 以及原筛选和排序继续查询。偏移上限为 10,000，达到上限后可缩小时间范围。每一页都读取实时日历，期间编辑可能改变后续页。
+- 查询重复日程时，read 返回原始记录的重复规则 rrule、附加日期 rdate 或例外场次的 original_id（仅在系统提供时返回）。规则与附加日期各最多 512 个字符，超出时标记 recurrence_truncated。日历未提供原始结束时间时，end_ms 为 null。
+- 要查看某一次的详情，请把 search 结果的 id 和 start_ms 原样传给 read 的 id 和 occurrence_start_ms。全天事件也沿用原始毫秒值。返回 occurrence 为 true 时，start_ms 与 end_ms 是本次的实际时间，event_start_ms 是原始记录的开始时间。场次不存在、不再可见或时间有歧义时，请重新搜索。此查询不改变日程，也不产生写入凭证。
 - preview 一次接受 1 到 10 个 events。每项 operation 为 create、update 或 delete。新建需要 calendar_id、title、start_ms 和 end_ms，修改和删除需要原始 id。时间使用 Unix 毫秒。全天事件以 UTC 零点标记日期，结束日期不含在内。reminders 为提前分钟数，最多 5 项。
 - 同一日历一次新建最多 30 条，使用 calendar_query 的 batch_create 动作。顶层 calendar_id 指定一个可写日历，只有一个可写日历且清单完整时可省略。events 每项提供 title、start_ms 和 end_ms，可分别设置时区、全天、地点、说明和提醒。不能混入修改、删除或其他日历。此操作只生成预览，未确认时不会写入系统日历。整批确认后可以按同一批次撤销。
 - calendar_apply 复制预览中的 ticket、changes 和 undo。重叠时需要明确接受冲突。修改逐次确认，全自动模式也需审批，后台任务不能写入。整批在系统提供程序中执行并回读核对。返回状态不明确时请先查询，避免重复写入。
