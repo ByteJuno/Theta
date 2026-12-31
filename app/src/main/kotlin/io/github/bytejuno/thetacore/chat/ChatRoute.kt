@@ -35,8 +35,8 @@ internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resum
     val freshRequest = wakeupRequest?.takeIf { quick == null }
     var target by remember(freshRequest) { mutableStateOf<String?>(null) }
     val consumeRequest by rememberUpdatedState(onWakeupConsumed)
-    LaunchedEffect(freshRequest) {
-        if (freshRequest == null) return@LaunchedEffect
+    LaunchedEffect(freshRequest, resumed) {
+        if (!resumed || freshRequest == null || target != null) return@LaunchedEffect
         try {
             target = owner.shortcutSession()
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
@@ -156,7 +156,7 @@ internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resum
     val files = rememberDocumentPicker(drafts, state.sessionId, owner)
     ChatRouteSurface(host, drafts, state, composer, frame?.text.orEmpty(), frame?.reasoning.orEmpty(), modelSelection, modelState, approvalSettings,
         launchTask, onPlugins, quick, onOpenExternalSession = onOpenExternalSession,
-        wakeupRequest = wakeupRequest, onWakeupConsumed = onWakeupConsumed,
+        wakeupRequest = wakeupRequest, wakeupResumed = resumed, onWakeupConsumed = onWakeupConsumed,
         onPluginsData = onPluginsData,
         onDiscoverMagpie = onDiscoverMagpie,
         onOpenPluginPage = onOpenPluginPage,

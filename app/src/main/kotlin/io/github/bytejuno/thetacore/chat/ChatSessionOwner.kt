@@ -387,6 +387,15 @@ internal class ChatSessionOwner(
         selectInternal(store.sessionMetadata.newComposer(quick = false), admit = sessions::admitNewSession)
     }
 
+    /** A restored delivery with no matching payload may only reopen an existing receipt.
+     * Bind the draft store here too, as this can be the first call after process death. */
+    suspend fun receivedShareSession(requestId: String): String? = withContext(Dispatchers.IO) {
+        gate.withLock {
+            val store = requireNotNull((tools ?: service().also { tools = it }).sessionStore)
+            store.composerDrafts.sharedImportSession(requestId)
+        }
+    }
+
     /** Never derive an incoming request's destination from the currently displayed chat.
      * A restored share keeps its receipt target (including a deleted target). */
     suspend fun shortcutSession(requestId: String? = null, restored: String? = null,

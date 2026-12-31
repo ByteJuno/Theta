@@ -2,6 +2,7 @@ package io.github.bytejuno.thetacore.entry
 
 import android.app.Application
 import android.content.Intent
+import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.collectAsState
@@ -38,6 +39,63 @@ import java.nio.file.Files
 @Config(application = ThetaApplication::class, shadows = [QuickEntryTestApplication::class], sdk = [33], qualifiers = "en-w360dp-h640dp-mdpi")
 class WakeupPreferencesAndRoutingTest {
     @get:Rule val compose = createEmptyComposeRule()
+
+    @Test fun equalDeliveriesAreIndependentAndConsumptionAfterSaveIsFinal() {
+        val pending = PendingWakeup()
+        val first = WakeupRequest(1, "voice", autoSend = true, autoStartVoice = true)
+        pending.replace(first)
+        val next = first.copy()
+        pending.replace(next)
+        pending.consume(first)
+        assertTrue(next === pending.request)
+        val state = Bundle().also(pending::save)
+        pending.restore(state, null)
+        assertEquals(WakeupRequest(1, "voice"), pending.request)
+        pending.consume(next)
+        assertNotNull(pending.request)
+        pending.consume(pending.request)
+        pending.restore(state, null)
+        assertNull(pending.request)
+        pending.save(state)
+        assertNull(PendingWakeup().apply { restore(state, null) }.request)
+    }
+
+    @Test fun processRestorationCanOnlyPrefillMatchingTextAndCannotAuthorizeAutomation() {
+        val original = WakeupRequest(5, "private text", autoSend = true, autoStartVoice = true)
+        val state = Bundle()
+        PendingWakeup().apply { replace(original); save(state) }
+        assertEquals(setOf("quick_entry_is_share", "quick_entry_share_digest", "pending_wakeup_id",
+            "pending_wakeup_text_digest"), state.keySet())
+        assertEquals(32, state.getByteArray("pending_wakeup_text_digest")?.size)
+        fun restored(text: String) = PendingWakeup().apply {
+            restore(state, Intent(Intent.ACTION_ASSIST).putExtra(Intent.EXTRA_TEXT, text)
+                .putExtra(QuickEntryContract.EXTRA_AUTO_SEND, true)
+                .putExtra(QuickEntryContract.EXTRA_AUTO_START_VOICE, true))
+        }.request
+        assertEquals(WakeupRequest(5, original.initialText), restored("private text"))
+        assertEquals(WakeupRequest(5), restored("stale"))
+    }
+
+    @Test fun retainedShareWinsOverLaunchIntentAndProcessDeathRequiresTheSameContentAndMetadata() {
+        fun share(file: String) = Intent(Intent.ACTION_SEND).setType("image/png")
+            .putExtra(Intent.EXTRA_TEXT, "private text")
+            .putExtra(Intent.EXTRA_STREAM, android.net.Uri.parse("content://example.files/" + file))
+        val latest = share("latest")
+        val pending = PendingWakeup()
+        val expected = pending.bindShare(null, latest, "app") { "source" }
+        val state = Bundle().also(pending::save)
+        assertEquals(setOf("quick_entry_is_share", "quick_entry_share_digest"), state.keySet())
+        assertEquals(32, state.getByteArray("quick_entry_share_digest")?.size)
+        assertTrue(expected === pending.bindShare(state, share("old"), "app") { "other" })
+        fun restored(intent: Intent, source: String = "source") =
+            requireNotNull(PendingWakeup().bindShare(state, intent, "app") { source })
+        assertNotNull(expected?.content)
+        assertEquals(expected?.content, restored(latest).content)
+        assertNull(restored(share("old")).content)
+        assertNull(restored(Intent(latest).putExtra(Intent.EXTRA_SUBJECT, "other")).content)
+        assertNull(restored(latest, "other").content)
+        assertNull(restored(Intent(Intent.ACTION_ASSIST)).content)
+    }
 
     @Test fun wakeupPreferencesPersistAtomicallyAndFallBackOnCorruption() {
         val dir = Files.createTempDirectory("wakeup-prefs").toFile()

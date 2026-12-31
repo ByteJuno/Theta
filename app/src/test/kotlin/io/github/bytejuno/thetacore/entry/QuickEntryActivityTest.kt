@@ -301,6 +301,113 @@ class QuickEntryActivityTest {
         } finally { release.complete(Unit); controller.pause().stop().destroy() }
     }
 
+    @Test fun restoredAssistantCannotImportThePreviousShareOrTriggerAnOldCapture() {
+        val share = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "first share")
+        val first = Robolectric.buildActivity(QuickAskActivity::class.java, share).setup().visible()
+        renderedView = first.get().window.decorView
+        val saved = Bundle()
+        val assistant: String
+        try {
+            await { entryMessage(first.get()) == R.string.quick_share_ready }
+            first.newIntent(QuickEntryContract.shortcutIntent(host, "current workflow"))
+            await { first.get().assistantId?.let { owner.composerDrafts[it].input == "current workflow" } == true }
+            assistant = requireNotNull(first.get().assistantId)
+            owner.composerDrafts[assistant].edit("edited")
+            first.saveInstanceState(saved)
+        } finally { first.pause().stop().destroy(); renderedView = null }
+        val request = requireNotNull(saved.getString("share_request_id"))
+        var captures = 0
+        captureReply = { captures++; error("unexpected capture") }
+        for (stale in listOf(share, QuickEntryContract.shortcutIntent(host, "old", attachScreenshot = true))) {
+            val next = Robolectric.buildActivity(QuickAskActivity::class.java, stale)
+                .create(saved).start().restoreInstanceState(saved).resume().visible()
+            renderedView = next.get().window.decorView
+            try {
+                await { next.get().assistantId == assistant }
+                compose.waitForIdle()
+                repeat(8) { pump() }
+                assertNull(importJob(next.get()))
+                assertNull(store.composerDrafts.sharedImportSession(request))
+                assertEquals("edited", owner.composerDrafts[assistant].input)
+                assertNull(entryMessage(next.get()))
+                assertEquals(0, captures)
+            } finally { next.pause().stop().destroy(); renderedView = null }
+        }
+    }
+
+    @Test fun processRestartRejectsStaleShareBeforeImportWithoutCreatingADraft() {
+        val saved = Bundle()
+        val gate = ChatSessionOwner::class.java.getDeclaredField("gate").apply { isAccessible = true }.get(owner) as Mutex
+        assertTrue(gate.tryLock())
+        try {
+            val current = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "latest")
+            Robolectric.buildActivity(QuickAskActivity::class.java, current).create().saveInstanceState(saved).destroy()
+        } finally { gate.unlock() }
+        val launch = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "earlier")
+        val next = Robolectric.buildActivity(QuickAskActivity::class.java, launch)
+            .create(saved).start().restoreInstanceState(saved).resume()
+        try {
+            await { entryMessage(next.get()) == R.string.quick_share_invalid }
+            assertNull(store.composerDrafts.sharedImportSession(requireNotNull(saved.getString("share_request_id"))))
+            assertEquals(session, owner.state.value.sessionId)
+            assertEquals("", owner.composerDrafts[session].input)
+            assertTrue(store.sessionIds().isEmpty())
+        } finally { next.pause().stop().destroy() }
+    }
+
+    @Test fun completedShareReopensByReceiptEvenIfTheLaunchActionIsDifferent() {
+        val saved = Bundle()
+        val latest = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "latest")
+        val first = Robolectric.buildActivity(QuickAskActivity::class.java, latest).setup()
+        try {
+            await { entryMessage(first.get()) == R.string.quick_share_ready }
+            first.saveInstanceState(saved)
+        } finally { first.pause().stop().destroy() }
+        val original = requireNotNull(owner.state.value.sessionId)
+        owner.composerDrafts[original].edit("edited")
+        runBlocking { owner.newSession().join() }
+        assertNotEquals(original, owner.state.value.sessionId)
+        val next = Robolectric.buildActivity(QuickAskActivity::class.java, Intent(Intent.ACTION_ASSIST))
+            .create(saved).start().restoreInstanceState(saved).resume()
+        try {
+            await { entryMessage(next.get()) == R.string.quick_share_ready && owner.state.value.sessionId == original }
+            assertEquals("edited", owner.composerDrafts[original].input)
+            assertNull(next.get().assistantId)
+            assertEquals(0L, owner.state.value.acceptedMessages)
+        } finally { next.pause().stop().destroy() }
+    }
+
+    @Test fun receiptOnlyRestartInitializesTheColdOwnerAndPreservesEditedText() {
+        val saved = Bundle()
+        val share = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "original text")
+        val first = Robolectric.buildActivity(QuickAskActivity::class.java, share).setup()
+        try {
+            await { entryMessage(first.get()) == R.string.quick_share_ready }
+            first.saveInstanceState(saved)
+        } finally { first.pause().stop().destroy() }
+        val target = requireNotNull(owner.state.value.sessionId)
+        owner.composerDrafts[target].edit("revised text")
+        owner.composerDrafts.checkpoint()
+        // Process death releases the previous owner's exclusive history handle. Reopen
+        // the database so neither the receipt nor the revised draft can come from memory.
+        store.close()
+        store = AndroidAgentStore.open(host.noBackupFilesDir, BundledSQLiteDriver())
+        service = runBlocking { HostToolBridgeRoot(budget).initialize { store } }
+        ThetaApplication::class.java.getDeclaredField("hostToolsStartup").apply { isAccessible = true }
+            .set(host, CompletableDeferred(service))
+        val cold = ChatSessionOwner(scope, { service }, { error("No inference on restore") })
+        assertNull(cold.composerStore)
+        ThetaApplication::class.java.getDeclaredField("chat\$delegate").apply { isAccessible = true }.set(host, lazy { cold })
+        val next = Robolectric.buildActivity(QuickAskActivity::class.java, Intent(Intent.ACTION_ASSIST))
+            .create(saved).start().restoreInstanceState(saved).resume()
+        try {
+            await { entryMessage(next.get()) == R.string.quick_share_ready && cold.state.value.sessionId == target }
+            assertEquals("revised text", cold.composerDrafts[target].input)
+            assertEquals(0L, cold.state.value.acceptedMessages)
+            assertTrue(store.sessionIds().isEmpty())
+        } finally { next.pause().stop().destroy() }
+    }
+
     @Test fun repeatedShareInTheSameWindowGetsANewReceiptAndNeverReusesTheOldText() {
         fun share(text: String) = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
         val controller = Robolectric.buildActivity(QuickAskActivity::class.java, share("alpha")).setup().visible()
@@ -875,6 +982,112 @@ class QuickEntryActivityTest {
             assertTrue("The restored Activity must recognize the original result request", dispatched)
             assertEquals("A returned photo must reach its original composer after recreation", 1, images)
         } finally { restored.pause().stop().destroy() }
+    }
+
+    @Test fun latestFullChatRequestClearsThePreviousReturnNoticeEvenAfterProcessDeath() {
+        val stale = Intent(host, MainActivity::class.java).setAction(QuickEntryContract.ACTION_FULL_CHAT)
+            .putExtra(QuickEntryContract.PENDING_SHARE, true)
+        val saved = Bundle()
+        val first = Robolectric.buildActivity(MainActivity::class.java, Intent(stale)).setup().visible()
+        try {
+            compose.onNodeWithText(host.getString(R.string.quick_share_pending_navigation)).assertExists()
+            first.newIntent(Intent(host, MainActivity::class.java).setAction(QuickEntryContract.ACTION_FULL_CHAT)
+                .putExtra(QuickEntryContract.START_NEW, true))
+            first.saveInstanceState(saved)
+        } finally { first.pause().stop().destroy() }
+        val restored = Robolectric.buildActivity(MainActivity::class.java, stale)
+            .create(saved).start().restoreInstanceState(saved).resume().visible()
+        try {
+            compose.waitForIdle()
+            compose.onNodeWithText(host.getString(R.string.quick_share_pending_navigation)).assertDoesNotExist()
+            assertTrue(store.sessionIds().isEmpty())
+        } finally { restored.pause().stop().destroy() }
+    }
+
+    @Test fun fullChatWaitsForResumeBeforeSwitchingFromAnExistingDraft() {
+        owner.composerDrafts[session].edit("old draft")
+        val intent = Intent(host, MainActivity::class.java).setAction(QuickEntryContract.ACTION_FULL_CHAT)
+            .putExtra(QuickEntryContract.START_NEW, true)
+            .putExtra(QuickEntryContract.EXTRA_INITIAL_TEXT, "voice prompt")
+        val controller = Robolectric.buildActivity(MainActivity::class.java, intent).create().start().visible()
+        renderedView = controller.get().window.decorView
+        try {
+            await { host.plugins.dataThemesReady }
+            repeat(8) { pump() }
+            assertEquals(session, owner.state.value.sessionId)
+            controller.resume()
+            await { owner.state.value.sessionId?.let { it != session && owner.composerDrafts[it].input == "voice prompt" } == true }
+            assertEquals("old draft", owner.composerDrafts[session].input)
+            assertTrue(store.sessionIds().isEmpty())
+        } finally { controller.pause().stop().destroy(); renderedView = null }
+    }
+
+    @Test fun pendingEmptyFullChatStillStartsFreshAfterRecreation() = restoreBeforeChatIsReady(null)
+
+    @Test fun pendingFullChatRestoresOnlyTextThenKeepsUserEdits() = restoreBeforeChatIsReady("from assistant")
+
+    private fun restoreBeforeChatIsReady(text: String?) {
+        owner.composerDrafts[session].edit("original draft")
+        val intent = Intent(host, MainActivity::class.java).setAction(QuickEntryContract.ACTION_FULL_CHAT)
+            .putExtra(QuickEntryContract.START_NEW, true)
+            .putExtra(QuickEntryContract.EXTRA_INITIAL_TEXT, text)
+        val saved = Bundle()
+        Robolectric.buildActivity(MainActivity::class.java, Intent(intent)).create().saveInstanceState(saved).destroy()
+        val next = Robolectric.buildActivity(MainActivity::class.java, Intent(intent))
+            .create(saved).start().restoreInstanceState(saved).resume().visible()
+        renderedView = next.get().window.decorView
+        val consumed = Bundle()
+        val target: String
+        try {
+            await { owner.state.value.sessionId?.let { it != session && owner.composerDrafts[it].input == text.orEmpty() } == true }
+            compose.waitForIdle()
+            target = requireNotNull(owner.state.value.sessionId)
+            owner.composerDrafts[target].edit("my edit")
+            next.saveInstanceState(consumed)
+        } finally { next.pause().stop().destroy(); renderedView = null }
+        val last = Robolectric.buildActivity(MainActivity::class.java, Intent(intent))
+            .create(consumed).start().restoreInstanceState(consumed).resume().visible()
+        renderedView = last.get().window.decorView
+        try {
+            compose.waitForIdle()
+            repeat(8) { pump() }
+            assertEquals(target, owner.state.value.sessionId)
+            assertEquals("my edit", owner.composerDrafts[target].input)
+            assertEquals("original draft", owner.composerDrafts[session].input)
+            assertEquals(0L, owner.state.value.acceptedMessages)
+            assertTrue(store.sessionIds().isEmpty())
+        } finally { last.pause().stop().destroy() }
+    }
+
+    @Test fun pendingVoiceTextSurvivesQuickRecreationExactlyOnce() {
+        owner.composerDrafts[session].edit("full chat")
+        val intent = buildVoiceAssistWakeupIntent(host, Bundle().apply { putString(Intent.EXTRA_TEXT, "new dictation") })
+        val saved = Bundle()
+        Robolectric.buildActivity(QuickAskActivity::class.java, Intent(intent)).create().saveInstanceState(saved).destroy()
+        fun restored(state: Bundle) = Robolectric.buildActivity(QuickAskActivity::class.java, Intent(intent))
+            .create(state).start().restoreInstanceState(state).resume().visible()
+        val next = restored(saved)
+        renderedView = next.get().window.decorView
+        val consumed = Bundle()
+        val target: String
+        try {
+            await { next.get().assistantId?.let { owner.composerDrafts[it].input == "new dictation" } == true }
+            target = requireNotNull(next.get().assistantId)
+            owner.composerDrafts[target].edit("edited voice")
+            next.saveInstanceState(consumed)
+        } finally { next.pause().stop().destroy(); renderedView = null }
+        val last = restored(consumed)
+        renderedView = last.get().window.decorView
+        try {
+            await { last.get().assistantId != null }
+            compose.waitForIdle()
+            assertEquals(target, last.get().assistantId)
+            assertEquals("edited voice", owner.composerDrafts[target].input)
+            assertEquals("full chat", owner.composerDrafts[session].input)
+            assertEquals(session, owner.state.value.sessionId)
+            assertEquals(0L, owner.state.value.acceptedMessages)
+            assertTrue(store.sessionIds().isEmpty())
+        } finally { last.pause().stop().destroy() }
     }
 
     @Test fun fullWakeupReplacesPreviousContextButExpansionDoesNot() {
