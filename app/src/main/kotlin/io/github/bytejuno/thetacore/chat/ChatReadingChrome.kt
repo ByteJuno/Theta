@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.chat
 
+import io.github.bytejuno.thetacore.ui.theme.ThetaAccessoryButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -25,7 +26,8 @@ import io.github.bytejuno.thetacore.provider.availableChatModel
 import io.github.bytejuno.thetacore.provider.resolveModelBrand
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaMascot
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.thetaPress
+import io.github.bytejuno.thetacore.ui.theme.thetaIconPainter
 import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.blur.Backdrop
@@ -59,8 +61,8 @@ internal fun NewConversationButton(
             )
         }
     } else {
-        FilledTonalIconButton(onClick = onClick, enabled = enabled) {
-            Icon(painterResource(R.drawable.ic_chat_new), description, Modifier.size(20.dp),
+        ThetaAccessoryButton(onClick = onClick, enabled = enabled) {
+            Icon(thetaIconPainter(R.drawable.ic_chat_new), description, Modifier.size(20.dp),
                 tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else .38f))
         }
     }
@@ -138,7 +140,7 @@ internal fun MiuixChatTopBar(
             val enabledModel = !snapshot.models.loading && !snapshot.models.saving && !snapshot.persona.busy
             Row(
                 modifier = Modifier
-                    .hyperPressScale(enabledModel, source)
+                    .thetaPress(enabledModel, source)
                     .clickable(enabled = enabledModel, role = Role.Button, interactionSource = source, indication = null, onClick = openModel)
                     .widthIn(max = 228.dp)
                     .heightIn(min = 48.dp)
@@ -203,7 +205,7 @@ internal fun ChatTopBarActions(snapshot: ChatUiSnapshot, actions: ChatUiActions,
             }
             Box(contentAlignment = Alignment.Center) {
                 if (hyper) GlassIconButton(onClick = open, backdrop = backdrop) { icon() }
-                else FilledTonalIconButton(onClick = open) { icon() }
+                else ThetaAccessoryButton(onClick = open) { icon() }
                 if (counts.active > 0) {
                     Badge(Modifier.align(Alignment.TopEnd).clearAndSetSemantics {},
                         containerColor = MaterialTheme.colorScheme.primary,

@@ -267,13 +267,25 @@ internal class ChatControls(
         selected()
     }
 
-    fun fork(point: ChatForkPoint, edited: String? = null) = operation {
+    private fun forkSource(point: ChatForkPoint): SqliteRunHistory? {
         val disk = history()
-        if (executionOf(point.sessionId) != null || state.value.sessionId != point.sessionId || disk.revision() != point.revision ||
-            chatControlsBlocked(disk, host())) {
+        val current = state.value
+        if (current.loading || current.pending || current.active || executionOf(point.sessionId) != null ||
+            current.sessionId != point.sessionId || disk.sessionId != point.sessionId ||
+            disk.revision() != point.revision || chatControlsBlocked(disk, host())) {
             state.update { it.copy(error = R.string.chat_controls_recovery_required) }
-            return@operation
+            return null
         }
+        return disk
+    }
+
+    fun branchReply(point: ChatForkPoint) = operation {
+        val disk = forkSource(point) ?: return@operation
+        select(createReplyBranch(disk, host(), point))
+    }
+
+    fun fork(point: ChatForkPoint, edited: String? = null) = operation {
+        val disk = forkSource(point) ?: return@operation
         val config = configuration() // Fail before creating a new session if not configured.
         val fork = createChatFork(disk, host(), point, edited)
         select(fork.sessionId)
@@ -292,7 +304,7 @@ internal fun mergeRecalledQueueText(queuedText: String, currentDraft: String): S
     else -> "$queuedText\n$currentDraft"
 }
 
-private const val USER_INTERRUPTION = "Interrupted by user"
+internal const val USER_INTERRUPTION = "Interrupted by user"
 internal fun ChatState.queueNeedsRecovery() = !active && forkBlocked && result?.reason != USER_INTERRUPTION
 
 internal fun ChatState.queueHoldLabel(): Int = queued?.blockedReason ?: when {

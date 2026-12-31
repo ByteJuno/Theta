@@ -11,7 +11,7 @@
     <string name="web_key">API 密钥</string>
     <string name="web_key_hint">在本机加密保存，仅发送到所选服务。</string>
     <string name="web_keep_key">留空保留此服务已保存的密钥。</string>
-    <string name="web_save">保存搜索与读取设置</string>
+    <string name="web_save">保存</string>
     <string name="web_saved">联网设置已保存。</string>
     <string name="web_clear">清除搜索设置</string>
     <string name="web_cleared">已恢复 DuckDuckGo 搜索和直接读取网页。</string>
@@ -30,4 +30,10 @@
     <string name="web_rate_limited_error">搜索服务要求稍后重试或完成验证，请稍后再试，或在「设置 → 联网搜索」配置 Tavily、Brave Search 或 SearXNG。</string>
     <string name="web_fetch_rate_limited_error">该网站限制了请求频率，请稍后再试。</string>
     <string name="web_input_error">请提供有效网址，或 1–2000 字的搜索词及 1–10 条结果数量。</string>
+    <string name="settings_section_expanded">已展开</string>
+    <string name="settings_section_collapsed">已收起</string>
+    <string name="web_http_method">请求方法</string>
+    <string name="web_request_options">请求设置</string>
+    <string name="web_response_mapping">响应映射</string>
+    <string name="web_test_tools">离线预览</string>
 </resources>

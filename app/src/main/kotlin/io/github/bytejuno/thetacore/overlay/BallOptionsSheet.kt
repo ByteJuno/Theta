@@ -11,7 +11,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
@@ -172,7 +171,7 @@ internal fun BallOptionsSheet(initial: BallOptions, items: List<QuickWorkflowPre
                             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             ThetaChoiceIndicator(selected, enabled = true)
                             Text(item.title, Modifier.weight(1f))
-                            if (item.attachScreenshot) Icon(painterResource(R.drawable.ic_chat_camera),
+                            if (item.attachScreenshot) Icon(thetaIconPainter(R.drawable.ic_chat_camera),
                                 strings.get(R.string.quick_workflow_screenshot), tint = colors.onSurfaceVariant)
                         }
                     }

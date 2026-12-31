@@ -10,7 +10,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,7 +43,7 @@ internal fun ProjectWelcome(group: SessionGroup, compact: Boolean,
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { entry = ProjectEntry.SETTINGS }
         .padding(horizontal = 10.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Icon(painterResource(R.drawable.ic_session_groups), null, Modifier.size(28.dp), tint = colors.primary)
+        Icon(thetaIconPainter(R.drawable.ic_session_groups), null, Modifier.size(28.dp), tint = colors.primary)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(group.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -61,7 +60,7 @@ internal fun ProjectWelcome(group: SessionGroup, compact: Boolean,
                     maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
-        Icon(painterResource(R.drawable.ic_chat_edit), strings.get(R.string.project_settings),
+        Icon(thetaIconPainter(R.drawable.ic_chat_edit), strings.get(R.string.project_settings),
             Modifier.size(20.dp), tint = colors.primary)
     }
     if (!compact && group.workingDirectory.isNotEmpty()) {
@@ -99,7 +98,7 @@ private fun ProjectGuideShortcut(group: SessionGroup, available: Boolean, open: 
     val description = if (names.size == 1) strings.get(R.string.project_guide_view, names.first())
         else strings.get(R.string.project_guide_pair, names.first(), names.last())
     ThetaTonalButton(onClick = open, enabled = active) {
-        Icon(painterResource(R.drawable.ic_chat_file), null, Modifier.size(18.dp))
+        Icon(thetaIconPainter(R.drawable.ic_chat_file), null, Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Text(description, style = MaterialTheme.typography.labelLarge)
     }
@@ -172,17 +171,17 @@ internal fun ProjectEditor(group: SessionGroup, save: SaveProject, startWithGuid
                 Row(Modifier.fillMaxWidth().clickable(enabled = !saving, role = Role.Button) { choosing = true }
                     .padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Icon(painterResource(R.drawable.ic_session_groups), null, tint = colors.primary)
+                    Icon(thetaIconPainter(R.drawable.ic_session_groups), null, tint = colors.primary)
                     Column(Modifier.weight(1f)) {
                         Text(strings.get(R.string.project_folder), style = MaterialTheme.typography.titleMedium)
                         Text(directory.ifEmpty { strings.get(R.string.project_default) }, color = colors.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    Icon(painterResource(R.drawable.ic_chat_edit), strings.get(R.string.project_choose), tint = colors.primary)
+                    Icon(thetaIconPainter(R.drawable.ic_chat_edit), strings.get(R.string.project_choose), tint = colors.primary)
                 }
                 if (directory.isNotEmpty()) {
                     ThetaTextButton(onClick = { importing = true }, enabled = !saving && !stale && !invalid) {
-                        Icon(painterResource(R.drawable.ic_chat_file), null)
+                        Icon(thetaIconPainter(R.drawable.ic_chat_file), null)
                         Spacer(Modifier.width(8.dp))
                         Text(strings.get(R.string.project_guide_import))
                     }

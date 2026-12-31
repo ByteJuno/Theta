@@ -321,12 +321,15 @@ class SystemSettingsPolishTest {
         val store = WebSearchSettingsStore(directory, AesGcmSecretCipher("fixture") { key }, CoroutineScope(job + Dispatchers.IO))
         try {
             screen(content = { WebSearchSettingsScreen(store) {} }) { activity ->
-                val searx = rule.onNodeWithText(activity.getString(R.string.web_searxng))
-                rule.waitUntil { rule.onAllNodes(hasText(activity.getString(R.string.web_searxng)) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+                val selector = rule.onNodeWithText(activity.getString(R.string.batch_d_web_backend))
+                val searx = rule.onNodeWithText(activity.getString(R.string.settings_web_searxng_short))
+                rule.waitUntil { rule.onAllNodes(hasText(activity.getString(R.string.batch_d_web_backend)) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+                searx.assertDoesNotExist()
+                selector.performClick()
                 searx.performClick()
                 rule.onNode(hasSetTextAction()).performScrollTo().performTextInput("https://search.example.org/search")
                 rule.onNodeWithText(activity.getString(R.string.web_endpoint)).assertIsDisplayed()
-                rule.onNodeWithText(activity.getString(R.string.system_settings_search_endpoint_example)).assertIsDisplayed()
+                rule.onNodeWithText(activity.getString(R.string.web_endpoint_hint)).assertIsDisplayed()
                 capture("web-searxng-en")
                 rule.onNodeWithText(activity.getString(R.string.web_save)).performScrollTo().performClick()
                 rule.waitUntil { rule.onAllNodesWithText(activity.getString(R.string.web_saved)).fetchSemanticsNodes().isNotEmpty() }

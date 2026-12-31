@@ -24,6 +24,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
+import io.github.bytejuno.thetacore.ui.theme.thetaIconPainter
 import io.github.bytejuno.thetacore.uiStrings
 
 @Composable
@@ -74,7 +75,7 @@ internal fun SettingsCodeBlock(text: String, copyLabel: String? = null, onCopy: 
                     if (tokens.hyper) {
                         Icon(rememberSymbolPainter(MiuixIcons.Symbol.Copy), null, Modifier.size(16.dp))
                     } else {
-                        Icon(painterResource(R.drawable.ic_chat_copy), null, Modifier.size(16.dp))
+                        Icon(thetaIconPainter(R.drawable.ic_chat_copy), null, Modifier.size(16.dp))
                     }
                     Spacer(Modifier.width(6.dp))
                     Text(copyLabel, style = MaterialTheme.typography.labelSmall)

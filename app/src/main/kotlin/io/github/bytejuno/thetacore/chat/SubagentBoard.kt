@@ -7,6 +7,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
@@ -50,6 +51,7 @@ internal fun SubagentBoard(session: String, records: Map<String, InvocationRecor
         receipts.orEmpty().filter { records[it.callId] == it }.associateBy { it.callId }
     }
     val older = available.values.filter { it.callId !in current }
+    var showHistory by rememberSaveable(session) { mutableStateOf(false) }
     var selected by remember(session) { mutableStateOf<String?>(null) }
     val record = selected?.let { available[it] }?.takeIf {
         it.callId !in current || current[it.callId].orEmpty().any { row -> row.hasResultPreview }
@@ -84,17 +86,18 @@ internal fun SubagentBoard(session: String, records: Map<String, InvocationRecor
             }
             ThetaSheetHeader(strings.get(if (child == null) R.string.subagents_board else R.string.subagents_child_tasks),
                 ::back, back = child != null)
-            if (child == null && rows.isNotEmpty()) {
+            ThetaExpandable(child == null && rows.isNotEmpty(), spacing = 6.dp) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(strings.get(R.string.subagents_activity, running, busy.size - running), Modifier.weight(1f),
                         style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                     if (issues > 0) ThetaFilterChip(onlyIssues, {
                         onlyIssues = !onlyIssues
+                        if (onlyIssues && older.any { it.callId == selected }) selected = null
                         boardList.requestScrollToItem(0)
                     }, strings.get(R.string.subagents_issues, issues))
                 }
-                ThetaLinearProgress(progress = { (rows.size - busy.size).toFloat() / rows.size }, modifier = Modifier.fillMaxWidth())
+                ThetaLinearProgress(progress = { (rows.size - busy.size).toFloat() / rows.size.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth())
             }
             LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), state = if (child == null) boardList else rememberLazyListState(),
                 verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
@@ -145,7 +148,7 @@ internal fun SubagentBoard(session: String, records: Map<String, InvocationRecor
                         items(indices, key = { Triple(BoardItemKey.TASK, call, it) }) { index ->
                             val preview = tasks[index]
                             val loaded = record?.callId == call && history != null && preview.hasResultPreview
-                            val row = if (loaded) preview.withReceiptOutput(history?.takeIf { it.size == tasks.size }?.get(index)) else preview
+                            val row = if (loaded) preview.withReceiptOutput(history.takeIf { it.size == tasks.size }?.get(index)) else preview
                             var stopFailed by remember { mutableStateOf(false) }
                             SubagentTaskRow(index + 1, row, reports.stop?.let { cancel ->
                                 { stopFailed = !cancel(session, call, index) }
@@ -160,10 +163,15 @@ internal fun SubagentBoard(session: String, records: Map<String, InvocationRecor
                                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         }
                     }
-                // Do not eagerly decode older receipts for the recent-task filter.
+                // Older receipts are outside the recent-task filter.
                 if (filtering) return@LazyColumn
-                if (child == null && older.isNotEmpty()) item { Text(strings.get(R.string.subagents_history), style = MaterialTheme.typography.titleMedium) }
-                older.forEach { receipt ->
+                if (child == null && older.isNotEmpty()) item(key = BoardItemKey.HISTORY) {
+                    ThetaDisclosureRow(strings.get(R.string.subagents_history), showHistory) {
+                        showHistory = !showHistory
+                        if (!showHistory && older.any { it.callId == selected }) selected = null
+                    }
+                }
+                if (showHistory || child != null) older.forEach { receipt ->
                     val call = receipt.callId
                     if (child == null) item(key = BoardItemKey.RECEIPT to call) {
                         ThetaDisclosureRow(strings.get(R.string.subagents_receipt, call.take(8)), selected == call) {

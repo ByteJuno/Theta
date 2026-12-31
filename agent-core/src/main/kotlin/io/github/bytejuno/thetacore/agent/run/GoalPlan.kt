@@ -12,9 +12,10 @@ data class GoalItem(val title: String, val child: Boolean = false, val done: Boo
 
 object GoalPlan {
     const val MAX_ITEMS = 24
+    const val MAX_TEXT_LENGTH = 3400
 
     fun parse(text: String): List<GoalItem>? {
-        if (text.length > 3400) return null
+        if (text.length > MAX_TEXT_LENGTH) return null
         val items = mutableListOf<GoalItem>()
         for (line in text.lineSequence()) {
             if (line.isBlank()) continue

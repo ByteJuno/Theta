@@ -10,7 +10,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -21,6 +20,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaChoiceIndicator
 import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSearchField
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
+import io.github.bytejuno.thetacore.ui.theme.thetaIconPainter
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -146,7 +146,7 @@ private fun VoiceItem(voice: ReadingVoice, selected: Boolean, preview: VoicePrev
             }
         }
         ThetaIconButton(onClick = { preview.toggle(voice.id) }, enabled = preview.enabled) {
-            Icon(painterResource(if (playing) R.drawable.ic_chat_stop else R.drawable.ic_chat_speaker),
+            Icon(thetaIconPainter(if (playing) R.drawable.ic_chat_stop else R.drawable.ic_chat_speaker),
                 if (playing) strings.get(R.string.voice_stop_read) else strings.get(R.string.speech_preview_name, voice.name),
                 modifier = Modifier.size(20.dp), tint = if (playing) colors.primary else LocalContentColor.current)
         }

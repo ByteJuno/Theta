@@ -78,9 +78,8 @@ internal class VirtualDisplayRuntime private constructor(private val context: Co
         fun get(context: Context) = instance ?: synchronized(this) {
             instance ?: VirtualDisplayRuntime(context.applicationContext).also { instance = it }
         }
-        fun finish(runId: String?) {
-            if (runId != null) {
-                controlRoutes.finish(runId)
+        fun finish(runId: String?, executionId: String) {
+            if (runId != null && controlRoutes.finish(runId, executionId)) {
                 runCanvasOverrides.remove(runId)
                 approvedMainRuns.remove(runId)
                 instance?.session?.requestStop(runId)

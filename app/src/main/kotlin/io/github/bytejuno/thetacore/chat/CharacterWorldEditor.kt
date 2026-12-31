@@ -7,7 +7,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -43,7 +42,7 @@ internal fun WorldEditorItem(index: Int, entry: EditableLore, busy: Boolean, rem
                 Text(strings.get(R.string.character_world_entry, index + 1), Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 ThetaIconButton(onClick = remove, enabled = !busy) {
-                    Icon(painterResource(R.drawable.ic_chat_delete), strings.get(R.string.character_remove))
+                    Icon(thetaIconPainter(R.drawable.ic_chat_delete), strings.get(R.string.character_remove))
                 }
             }
             SettingsSwitchRow(strings.get(R.string.character_lore_always), entry.always, { entry.always = it }, enabled = !busy)

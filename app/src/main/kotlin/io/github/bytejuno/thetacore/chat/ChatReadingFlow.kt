@@ -594,7 +594,7 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                                 modifier = Modifier.size(16.dp),
                             )
                         } else {
-                            Icon(painterResource(R.drawable.ic_chat_chevron_down), null, Modifier.size(16.dp))
+                            Icon(thetaIconPainter(R.drawable.ic_chat_chevron_down), null, Modifier.size(16.dp))
                         }
                     }
                 }
@@ -668,7 +668,7 @@ private fun ArchivedTaskPreviewBanner(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(painterResource(R.drawable.ic_task_archive), null, Modifier.size(18.dp), tint = colors.primary)
+                Icon(thetaIconPainter(R.drawable.ic_task_archive), null, Modifier.size(18.dp), tint = colors.primary)
                 Text(
                     strings.get(R.string.task_timeline_preview_banner, taskName),
                     Modifier.weight(1f),
@@ -775,7 +775,7 @@ private fun QaOnlyTopBanner(
             val source = remember { MutableInteractionSource() }
             if (tokens.hyper) {
                 WithSafeSquircle {
-                    Box(Modifier.heightIn(min = 48.dp).hyperPressScale(true, source)
+                    Box(Modifier.heightIn(min = 48.dp).thetaPress(true, source)
                         .squircleSurface(color = colors.primary, cornerRadius = thetaCorner(Corner.TILE))
                         .clickable(role = SemanticsRole.Button, interactionSource = source, indication = null, onClick = onExit)
                         .padding(horizontal = 14.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
@@ -783,7 +783,8 @@ private fun QaOnlyTopBanner(
                     }
                 }
             } else {
-                Surface(onClick = onExit, shape = CircleShape, color = colors.primaryContainer,
+                Surface(onClick = onExit, modifier = Modifier.thetaPress(true, source), interactionSource = source,
+                    shape = CircleShape, color = colors.primaryContainer,
                     contentColor = colors.onPrimaryContainer, tonalElevation = 2.dp) {
                     Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 6.dp),
                         contentAlignment = Alignment.Center) {
@@ -801,20 +802,21 @@ private fun ReadingNavigationPill(onClick: () -> Unit, modifier: Modifier = Modi
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
     val borderColor = colors.outlineVariant.copy(alpha = 0.32f)
+    val source = remember { MutableInteractionSource() }
     if (tokens.hyper) {
-        val source = remember { MutableInteractionSource() }
         val pillCorner = thetaCorner(Corner.TILE)
         val shape = remember(pillCorner) { GlassShape(pillCorner) }
         val fallback = Modifier
             .squircleSurface(color = tokens.composerContainer.copy(alpha = 0.90f), cornerRadius = pillCorner)
             .squircleBorder(0.5.dp, borderColor, cornerRadius = pillCorner)
         WithSafeSquircle {
-            Box(modifier.padding(2.dp).sizeIn(minWidth = 34.dp, minHeight = 34.dp).hyperPressScale(true, source)
+            Box(modifier.padding(2.dp).sizeIn(minWidth = 34.dp, minHeight = 34.dp).thetaPress(true, source)
                 .thetaGlassPanel(backdrop = LocalGlassPageBackdrop.current, shape = shape, isDark = isDark, fallback = fallback)
                 .clickable(role = SemanticsRole.Button, interactionSource = source, indication = null, onClick = onClick),
                 contentAlignment = Alignment.Center) { content() }
         }
-    } else Surface(onClick = onClick, modifier = modifier.sizeIn(minWidth = 34.dp, minHeight = 34.dp), shape = CircleShape,
+    } else Surface(onClick = onClick, interactionSource = source, shape = CircleShape,
+        modifier = modifier.sizeIn(minWidth = 34.dp, minHeight = 34.dp).thetaPress(true, source),
         color = colors.surfaceContainerHigh.copy(alpha = 0.90f), contentColor = colors.onSurface,
         border = BorderStroke(0.5.dp, borderColor), shadowElevation = 1.dp) { content() }
 }

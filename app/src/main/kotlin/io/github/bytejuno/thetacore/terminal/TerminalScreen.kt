@@ -18,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -401,7 +400,7 @@ private fun ColumnScope.SessionOutput(session: TerminalSessionInfo, output: Cons
             }
             ThetaIconButton(enabled = text.isNotEmpty(), onClick = {
                 scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(String(), text))) }
-            }) { Icon(painterResource(R.drawable.ic_chat_copy), strings.get(R.string.chat_controls_copy)) }
+            }) { Icon(thetaIconPainter(R.drawable.ic_chat_copy), strings.get(R.string.chat_controls_copy)) }
             ThetaTextButton(enabled = !busy, onClick = close) {
                 Text(strings.get(if (session.running) R.string.console_stop else R.string.console_remove))
             }
@@ -422,7 +421,7 @@ private fun ColumnScope.SessionOutput(session: TerminalSessionInfo, output: Cons
             if (session.running || !follow || scroll.canScrollForward) {
                 ThetaFilterChip(follow, { frozen = if (follow) output else null },
                     strings.get(if (follow) R.string.console_follow else R.string.console_resume), enabled = output != null,
-                    leadingIcon = { Icon(painterResource(R.drawable.ic_chat_chevron_down), null, Modifier.size(17.dp)) })
+                    leadingIcon = { Icon(thetaIconPainter(R.drawable.ic_chat_chevron_down), null, Modifier.size(17.dp)) })
             }
         }
         if (rerun != null) ThetaPrimaryButton(rerun, Modifier.fillMaxWidth(), enabled = !busy) {
@@ -449,7 +448,7 @@ private fun ColumnScope.SessionOutput(session: TerminalSessionInfo, output: Cons
                     keyboardActions = KeyboardActions(onSend = { if (!busy) send(line, true, true) }),
                     placeholder = { Text(strings.get(R.string.console_input), maxLines = 1, overflow = TextOverflow.Ellipsis) })
                 ThetaIconButton(enabled = !busy, onClick = { send(line, true, true) }) {
-                    Icon(painterResource(R.drawable.ic_chat_send), strings.get(R.string.chat_send))
+                    Icon(thetaIconPainter(R.drawable.ic_chat_send), strings.get(R.string.chat_send))
                 }
             }
         }

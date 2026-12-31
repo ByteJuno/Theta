@@ -61,7 +61,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
@@ -73,8 +72,9 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.thetaPress
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
+import io.github.bytejuno.thetacore.ui.theme.thetaIconPainter
 import io.github.bytejuno.thetacore.uiStrings
 import kotlin.math.PI
 import kotlin.math.cos
@@ -288,7 +288,7 @@ internal fun GeminiInlineVoiceBar(control: Dictation) {
                                 Box(
                                     modifier = Modifier
                                         .size(30.dp)
-                                        .hyperPressScale(true, cancelSource)
+                                        .thetaPress(true, cancelSource)
                                         .clip(CircleShape)
                                         .background(colors.onSurface.copy(alpha = if (isDark) 0.10f else 0.06f))
                                         .clickable(
@@ -303,7 +303,7 @@ internal fun GeminiInlineVoiceBar(control: Dictation) {
                                     if (hyper) {
                                         Icon(rememberSymbolPainter(MiuixIcons.Symbol.Close1), null, Modifier.size(15.dp), tint = colors.onSurfaceVariant)
                                     } else {
-                                        Icon(painterResource(R.drawable.ic_chat_remove_image), null, Modifier.size(15.dp), tint = colors.onSurfaceVariant)
+                                        Icon(thetaIconPainter(R.drawable.ic_chat_remove_image), null, Modifier.size(15.dp), tint = colors.onSurfaceVariant)
                                     }
                                 }
                                 val doneEnabled = !control.processing
@@ -312,7 +312,7 @@ internal fun GeminiInlineVoiceBar(control: Dictation) {
                                 Box(
                                     modifier = Modifier
                                         .size(30.dp)
-                                        .hyperPressScale(doneEnabled, doneSource)
+                                        .thetaPress(doneEnabled, doneSource)
                                         .clip(CircleShape)
                                         .background(
                                             if (doneEnabled) colors.primaryContainer else colors.onSurface.copy(alpha = 0.08f),
@@ -331,7 +331,7 @@ internal fun GeminiInlineVoiceBar(control: Dictation) {
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
-                                        painterResource(R.drawable.ic_chat_check),
+                                        thetaIconPainter(R.drawable.ic_chat_check),
                                         null,
                                         Modifier.size(15.dp),
                                         tint = if (doneEnabled) colors.onPrimaryContainer else colors.onSurfaceVariant.copy(alpha = 0.45f),
@@ -429,7 +429,7 @@ private fun GeminiHoldOverlay(control: Dictation) {
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                painterResource(R.drawable.ic_voice_mic),
+                                thetaIconPainter(R.drawable.ic_voice_mic),
                                 null,
                                 Modifier.size(15.dp),
                                 tint = if (cancel) colors.onErrorContainer else colors.onPrimaryContainer,

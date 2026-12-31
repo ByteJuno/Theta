@@ -249,7 +249,7 @@ private fun AssistantSuggestions(enabled: Boolean, more: () -> Unit, onSuggest: 
         }
         ThetaIconButton(onClick = more, modifier = Modifier.size(48.dp), contentColor = colors.onSurfaceVariant) {
             Box(Modifier.size(38.dp).background(paper, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.ic_session_more), strings.get(R.string.session_more), Modifier.size(20.dp))
+                Icon(thetaIconPainter(R.drawable.ic_session_more), strings.get(R.string.session_more), Modifier.size(20.dp))
             }
         }
     }
@@ -277,7 +277,7 @@ private fun AssistantOptions(
                     Text(snapshot.models.catalog.availableChatModel()?.label ?: strings.get(R.string.quick_model_choose),
                         Modifier.widthIn(max = 160.dp), style = MaterialTheme.typography.labelLarge, color = colors.onSurface,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Icon(painterResource(R.drawable.ic_chat_chevron_down), null, Modifier.size(14.dp), tint = colors.onSurfaceVariant)
+                    Icon(thetaIconPainter(R.drawable.ic_chat_chevron_down), null, Modifier.size(14.dp), tint = colors.onSurfaceVariant)
                 }
             }
             ComposerReasoningControl(snapshot, actions, top)
@@ -289,7 +289,7 @@ private fun AssistantOptions(
             }
             ThetaIconButton(onClick = controls.close, enabled = !controls.capturing,
                 modifier = Modifier.size(48.dp), contentColor = colors.onSurfaceVariant) {
-                Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_close), Modifier.size(18.dp))
+                Icon(thetaIconPainter(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_close), Modifier.size(18.dp))
             }
         }
     }

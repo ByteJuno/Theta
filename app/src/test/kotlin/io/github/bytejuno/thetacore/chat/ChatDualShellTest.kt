@@ -155,13 +155,23 @@ class ChatDualShellTest {
         } else rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_island)).assertIsDisplayed()
         rule.onNodeWithContentDescription(activity.getString(R.string.chat_new)).performClick()
         rule.runOnIdle { assertEquals(1, created) }
+        rule.onNodeWithContentDescription(activity.getString(R.string.chat_composer_model, "Alpha"))
+            .assertIsDisplayed().assertIsEnabled().performClick()
+        rule.onNode(isDialog()).assertIsDisplayed()
+        rule.onNodeWithText(activity.getString(R.string.chat_session_model_title)).assertIsDisplayed()
+        rule.onNode(hasContentDescription(activity.getString(R.string.close)) and hasAnyAncestor(isDialog())).performClick()
+        rule.waitUntil(5000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
         rule.onNode(hasSetTextAction()).performTextInput("Send this")
         rule.onNodeWithContentDescription(activity.getString(R.string.chat_send)).assertIsEnabled().performClick()
         rule.runOnIdle { assertEquals(1, sent); current = current.copy(chat = current.chat.copy(active = true)) }
         rule.onNodeWithContentDescription(activity.getString(R.string.chat_stop)).performClick()
         rule.runOnIdle { assertEquals(1, stopped); current = current.copy(chat = current.chat.copy(active = false)) }
-        // Slash command shortcut stays hidden when no plugin registers slash commands.
-        rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_commands)).assertDoesNotExist()
+        // Built-ins work without a plugin and opening the menu preserves existing drafts.
+        val shortcut = rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_commands))
+        shortcut.assertIsDisplayed().performClick()
+        rule.onNodeWithText("/goal").assertIsDisplayed()
+        rule.runOnIdle { assertEquals("Send this", current.draft.text) }
+        shortcut.performClick()
         val sampleCmd = object : SlashCommand {
             override val id = "ping"
             override val name = "ping"
@@ -170,7 +180,7 @@ class ChatDualShellTest {
         }
         rule.runOnIdle { current = current.copy(slashCommands = listOf(sampleCmd)) }
         rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_commands)).performClick()
-        rule.runOnIdle { assertEquals("/Send this", current.draft.text); current = current.copy(draft = current.draft.copy(text = "")) }
+        rule.runOnIdle { assertEquals("Send this", current.draft.text); current = current.copy(draft = current.draft.copy(text = "")) }
         rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_commands)).performClick()
         rule.runOnIdle { assertEquals("/", current.draft.text) }
         rule.onNodeWithContentDescription(activity.getString(R.string.chat_add_attachment)).performClick()
@@ -329,6 +339,34 @@ class ChatDualShellTest {
         rule.onNodeWithText("Read").performClick()
         summary.performClick()
         rule.onNodeWithText("Tool output").assertDoesNotExist()
+    }
+
+    @Test fun observationToolsUseOneCompactTimelineRowUntilExpanded() = withActivity { activity, view ->
+        val tools = listOf("screen_observe" to R.string.chat_builtin_screen_observe,
+            "device_status" to R.string.chat_builtin_device_status)
+        val observations = tools.map { (key, _) ->
+            val binding = callBinding(key, "request-$key", "response-$key", 0, "wire-$key")
+            val definition = FrozenDefinition("host/$key", key, key, "Read-only observation", "{}",
+                Risk.READ, Source.FIRST_PARTY, "host", "1", 1, true, null, true, null)
+            val base = record(binding)
+            val completed = base.copy(input = base.input.copy(definition = definition, modelName = key),
+                definitionDigest = definition.digest)
+            toolCallPart(binding, key, "{}") to completed
+        }
+        view.setContent { ThetaTheme { Column {
+            observations.forEach { (call, completed) -> ToolCard(call, completed, null, null, null, false, actions()) }
+        } } }
+        tools.forEach { (_, label) ->
+            val title = activity.getString(label)
+            val row = rule.onNodeWithText(title).assertIsDisplayed().assertHasClickAction()
+            val bounds = row.getUnclippedBoundsInRoot()
+            assertTrue(bounds.bottom - bounds.top < 48.dp)
+            rule.onNodeWithText(activity.getString(R.string.chat_tool_details)).assertDoesNotExist()
+            rule.onNodeWithText(title).performClick()
+            rule.onNodeWithText(activity.getString(R.string.chat_arguments)).assertIsDisplayed()
+            rule.onNodeWithText(title).performClick()
+            rule.onNodeWithText(activity.getString(R.string.chat_arguments)).assertDoesNotExist()
+        }
     }
 
     @Test fun runningGroupStartsOpenThenCollapsesOnCompletion() = withActivity { activity, view ->

@@ -21,14 +21,13 @@ import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaRowArrow
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.ThetaCircularProgress
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.thetaPress
 import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator as MiuixCircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator as MiuixInfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults as MiuixProgressIndicatorDefaults
 
 import top.yukonga.miuix.kmp.squircle.squircleSurface
-import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 @Composable
 internal fun ChatToolPill(title: String, state: Int, expand: () -> Unit) {
@@ -87,7 +86,7 @@ internal fun ChatToolPill(title: String, state: Int, expand: () -> Unit) {
         WithSafeSquircle {
             Box(
                 Modifier
-                    .hyperPressScale(true, source)
+                    .thetaPress(true, source)
                     .squircleSurface(color = background, cornerRadius = tokens.statusCorner)
                     .clickable(role = Role.Button, interactionSource = source, indication = null, onClick = expand),
             ) {

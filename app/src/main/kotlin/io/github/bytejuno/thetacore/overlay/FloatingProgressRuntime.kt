@@ -30,7 +30,7 @@ import io.github.bytejuno.thetacore.chat.messageCopyText
 import io.github.bytejuno.thetacore.screen.ScreenCaptureVisibilityHook
 import io.github.bytejuno.thetacore.screen.ScreenRuntime
 import io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime
-import io.github.bytejuno.thetacore.screen.virtualdisplay.activeFor
+import io.github.bytejuno.thetacore.screen.virtualdisplay.ScreenPause
 import io.github.bytejuno.thetacore.screen.ThetaAccessibilityService
 import io.github.bytejuno.thetacore.sdk.DeviceInfo
 import io.github.bytejuno.thetacore.sdk.OutputSurface
@@ -103,39 +103,24 @@ internal class FloatingProgressRuntime(private val host: Application,
         open = { openChat(sessionId) },
         supplement = ::supplement,
         onWindowLost = ::windowLost,
-        onOutsideTouch = { takeoverController.onUserTouchSignal() },
-    )
-    private val touchWatcher = MainScreenTouchWatcherWindow(host) { takeoverController.onUserTouchSignal() }
-    private val takeoverController = io.github.bytejuno.thetacore.screen.MainScreenTakeoverController(
-        onActiveChanged = { active -> main.post { syncOutsideTouchWatch(active) } },
-        onTakeover = { runId, sessionId ->
-            val execution = runId?.let(VirtualDisplayRuntime.controlRoutes::executionId)
-            main.post { handleUserTakeover(execution, sessionId) }
-        },
+        onPauseChange = ::changePause,
     )
     private val glowWindow = OverlayGlowWindow(host)
     private var capturedGlowTask: String? = null
     private val resultCard = OverlayResultCardWindow(host) { openChat(it) }
     private var leavingForeground = false
 
-    private fun syncOutsideTouchWatch(active: Boolean) {
-        if (active && window.isAttached) {
-            // Mutual exclusion: reuse FloatingProgressWindow when attached, never add a second window.
-            touchWatcher.setActive(false)
-            window.setWatchOutsideTouch(true)
-        } else {
-            window.setWatchOutsideTouch(false)
-            touchWatcher.setActive(active)
+    fun changePause(request: FloatingTask) {
+        refreshTask(chat().state.value)
+        val current = state.task ?: return
+        if (current.taskId != request.taskId || !current.canPause || !request.canPause ||
+            current.pause != request.pause) return
+        val routes = VirtualDisplayRuntime.controlRoutes
+        when (current.pause) {
+            null -> routes.pause(current.taskId)
+            ScreenPause.PAUSED -> routes.resume(current.taskId)
+            ScreenPause.PAUSING -> return
         }
-    }
-
-    private fun handleUserTakeover(execution: String?, sessionId: String?) {
-        val current = chat().state.value
-        val target = if (sessionId != null) current.activeExecutionIds[sessionId] else current.executionId
-        if (target == null || execution != target ||
-            VirtualDisplayRuntime.controlRoutes.active.value.main.lastOrNull() != target) return
-        chat().stop(target, userAction = true)
-        Toast.makeText(host, R.string.main_screen_takeover_toast, Toast.LENGTH_SHORT).show()
     }
 
     private fun openChat(targetSession: String?) {
@@ -157,16 +142,18 @@ internal class FloatingProgressRuntime(private val host: Application,
     private var waitingForUser: (String) -> Boolean = { false }
     private val foregroundControl = MutableStateFlow<ControlTarget?>(null)
     val inAppControl = foregroundControl.asStateFlow()
+    private val fallbackTask = MutableStateFlow<FloatingTask?>(null)
+    val inAppTask = fallbackTask.asStateFlow()
     var onOverlayActiveChanged: ((Boolean) -> Unit)? = null
     private val state: FloatingProgressState = FloatingProgressState(window::render).apply {
         onOverlayOwnedChanged = { owned ->
-            syncOutsideTouchWatch(takeoverController.isControlActive)
             onOverlayActiveChanged?.invoke(owned)
         }
         onGlowVisibleChanged = { visible ->
             glowWindow.render(visible, restoring = capturedGlowTask != null && capturedGlowTask == task?.taskId)
         }
         onPresentationChanged = { notice, fallback ->
+            fallbackTask.value = task?.takeIf { fallback != null }
             foregroundControl.value = fallback
             controlObserver?.invoke(notice)
         }
@@ -185,7 +172,7 @@ internal class FloatingProgressRuntime(private val host: Application,
     fun observeControl(waiting: (String) -> Boolean = { false }, observer: (ControlNotice?) -> Unit) {
         waitingForUser = waiting
         controlObserver = observer
-        observer(state.task?.let { task -> task.control?.let { ControlNotice(task.taskId, it, state.overlayOwned) } })
+        observer(state.task?.let { task -> task.control?.let { ControlNotice(task.taskId, it, state.overlayOwned, task.pause) } })
     }
 
     fun observeForeground(observer: (Boolean) -> Unit) {
@@ -212,7 +199,6 @@ internal class FloatingProgressRuntime(private val host: Application,
         if (visible) {
             resultCard.dismiss()
         }
-        takeoverController.setAppForeground(visible)
         val wasLeaving = leavingForeground
         if (visible && wasLeaving) {
             leavingForeground = false
@@ -239,15 +225,11 @@ internal class FloatingProgressRuntime(private val host: Application,
     private fun windowLost() {
         glowWindow.remove()
         state.windowLost()
-        syncOutsideTouchWatch(takeoverController.isControlActive)
     }
 
     fun install() {
         if (installed) return
         installed = true
-        ScreenRuntime.mainScreenGuard = takeoverController
-        ScreenRuntime.disarmMainScreenRun = { runId -> takeoverController.disarmRun(runId) }
-        ScreenRuntime.onGestureCancelledByUser = { takeoverController.onGestureCancelledByUser() }
         state.enabled(enabled.value)
         refreshPermission()
         scope.launch { chat().state.collect(::refreshTask) }
@@ -268,13 +250,11 @@ internal class FloatingProgressRuntime(private val host: Application,
         }
         val virtualDisplay = VirtualDisplayRuntime.get(host)
         scope.launch {
-            combine(virtualDisplay.session.state, VirtualDisplayRuntime.controlRoutes.active) { display, routes ->
-                display to routes
-            }.collect { (display, routes) ->
-                updateForeground()
-                takeoverController.setVirtualDisplayActive(display.activeFor(routes) && routes.main.isEmpty())
-                refreshTask(chat().state.value)
-            }
+            combine(virtualDisplay.session.state, VirtualDisplayRuntime.controlRoutes.active) { _, _ -> Unit }
+                .collect {
+                    updateForeground()
+                    refreshTask(chat().state.value)
+                }
         }
         ScreenRuntime.captureVisibilityHook = this
         // Like AndroidX ProcessLifecycleOwner, count started activities rather than retaining
@@ -354,7 +334,8 @@ internal class FloatingProgressRuntime(private val host: Application,
         if (progress?.taskId !in activeExecutions) progress = null
         val display = VirtualDisplayRuntime.get(host).session.state.value
         // Another conversation can keep the service running while a screen task awaits approval.
-        val control = activeControl(activeExecutions, VirtualDisplayRuntime.controlRoutes.active.value, display, waitingForUser)
+        val routes = VirtualDisplayRuntime.controlRoutes.active.value
+        val control = activeControl(activeExecutions, routes, display, waitingForUser)
         if (chat.active || activeExecutions.isNotEmpty() || chat.monitorSessions.isNotEmpty()) resultCard.dismiss()
         // Runtime events describe an admitted execution. Saved approvals and late exits
         // are durable chat state and can arrive without any runtime event at all.
@@ -374,7 +355,7 @@ internal class FloatingProgressRuntime(private val host: Application,
         sessionId = monitorSession ?: chat.activeExecutionIds.entries.firstOrNull { it.value == displayedTask?.taskId }?.key
             ?: chat.sessionId
         state.present(displayedTask, control?.second, canSupplement = chat.acceptsTaskSupplement(displayedTask?.taskId),
-            monitoring = monitorSession != null)
+            monitoring = monitorSession != null, pause = control?.first?.let(routes.pauses::get))
         refreshSubtitle(chat)
     }
 

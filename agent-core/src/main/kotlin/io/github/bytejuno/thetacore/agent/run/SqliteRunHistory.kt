@@ -922,12 +922,31 @@ open class SqliteRunHistory private constructor(
         source: SqliteRunHistory? = null, editedInput: Boolean = false) {
         ready()
         require(!editedInput || context.priorMessageCount == messages.lastIndex)
-        require(source == null || source.database === database && source.sessionId != sessionId)
-        require(head.revision == 0L && head.messageCount == 0L && identity.sessionId == sessionId)
+        require(identity.sessionId == sessionId)
         require(identity.taskChainId == sessionId && context.taskChainId == sessionId && context.goal.isNotBlank())
         require(context.priorMessageCount in messages.indices && messages[context.priorMessageCount].role == Role.USER)
-        require(!identity.unattended && !hasPendingIntent())
+        require(!identity.unattended)
         val accounting = RunAccounting(sessionId, identity.taskChainId, identity.runId, 0, 0, false)
+        importChatPrefix(messages, source, editedInput) {
+            writeValue(accountingPath(identity.taskChainId), accounting)
+            writeValue("chat-context", HistoryCodec.json.encodeToString(context))
+            writeValue("chat-result", HistoryCodec.json.encodeToString(
+                RunResult(RunState.PAUSED, "Fork accepted; awaiting foreground admission", 0, 0)))
+        }
+    }
+
+    /** A completed reply is history only. The next user message will establish its own task. */
+    @Synchronized fun appendReplyBranch(messages: List<Message>, source: SqliteRunHistory) {
+        ready()
+        val answer = messages.last()
+        require(answer.role == Role.ASSISTANT && answer.parts.none { it is ContentPart.ToolCall })
+        importChatPrefix(messages, source, editedInput = false) {}
+    }
+
+    private fun importChatPrefix(messages: List<Message>, source: SqliteRunHistory?, editedInput: Boolean,
+        admit: () -> Unit) {
+        require(source == null || source.database === database && source.sessionId != sessionId)
+        require(head.revision == 0L && head.messageCount == 0L && !hasPendingIntent())
         var imported = head
         var preview: String? = null
         transaction("fork") {
@@ -977,10 +996,7 @@ open class SqliteRunHistory private constructor(
             require(db.longValue("SELECT changes()") == 1L) { "Revision conflict" }
             writeValue("head", imported)
             preview?.let { writeValue(SESSION_PREVIEW_KEY, "1$it") }
-            writeValue(accountingPath(identity.taskChainId), accounting)
-            writeValue("chat-context", HistoryCodec.json.encodeToString(context))
-            writeValue("chat-result", HistoryCodec.json.encodeToString(
-                RunResult(RunState.PAUSED, "Fork accepted; awaiting foreground admission", 0, 0)))
+            admit()
         }
         head = imported
         verifiedChainHead = null

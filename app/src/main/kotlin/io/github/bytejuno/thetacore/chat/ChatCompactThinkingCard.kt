@@ -24,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.MotionDurationScale
@@ -40,7 +39,8 @@ import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.thetaPress
+import io.github.bytejuno.thetacore.ui.theme.thetaIconPainter
 
 internal val TimelineRowHeight = 32.dp
 private val TimelineGutterWidth = 18.dp
@@ -171,7 +171,7 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TimelineGutterGap)) {
                 val pulse = rememberPulseAlpha(working && !requiresAction)
                 Box(Modifier.width(TimelineGutterWidth), contentAlignment = Alignment.Center) {
-                    Icon(painterResource(headerIcon), null, Modifier.size(15.dp).graphicsLayer { alpha = pulse }, tint = tint)
+                    Icon(thetaIconPainter(headerIcon), null, Modifier.size(15.dp).graphicsLayer { alpha = pulse }, tint = tint)
                 }
                 Text(taskTitle ?: summary, Modifier.weight(1f),
                     style = MaterialTheme.typography.bodyMedium.chatStepStyle(),
@@ -191,7 +191,7 @@ internal fun Modifier.timelineToggle(expanded: Boolean, onClick: () -> Unit): Mo
     val strings = uiStrings()
     val source = remember { MutableInteractionSource() }
     val onExpandItem = LocalOnChatItemExpand.current
-    return clip(thetaShape(Corner.TAG)).hyperPressScale(true, source)
+    return clip(thetaShape(Corner.TAG)).thetaPress(true, source)
         .semantics {
             stateDescription = strings.get(if (expanded) R.string.chat_diagnostic_expanded else R.string.chat_diagnostic_collapsed)
         }
@@ -295,17 +295,17 @@ internal fun ChatStepTimeline(
                                 .clip(CircleShape).background(colors.primary.copy(alpha = 0.12f)),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(painterResource(iconRes), null, Modifier.size(12.dp), tint = colors.primary)
+                            Icon(thetaIconPainter(iconRes), null, Modifier.size(12.dp), tint = colors.primary)
                         }
                         alert -> Box(
                             Modifier.size(TimelineHaloSize)
                                 .clip(CircleShape).background(colors.error.copy(alpha = 0.10f)),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(painterResource(iconRes), null, Modifier.size(12.dp), tint = colors.error)
+                            Icon(thetaIconPainter(iconRes), null, Modifier.size(12.dp), tint = colors.error)
                         }
                         else -> Icon(
-                            painterResource(iconRes),
+                            thetaIconPainter(iconRes),
                             null,
                             Modifier.size(TimelineDoneIconSize),
                             tint = colors.onSurfaceVariant.copy(alpha = 0.72f),

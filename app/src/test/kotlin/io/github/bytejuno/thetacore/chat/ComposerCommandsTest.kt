@@ -1,0 +1,375 @@
+package io.github.bytejuno.thetacore.chat
+
+import android.app.Application
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.unit.Density
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.agent.protocol.*
+import io.github.bytejuno.thetacore.agent.run.*
+import io.github.bytejuno.thetacore.plugin.DataSkill
+import io.github.bytejuno.thetacore.provider.*
+import io.github.bytejuno.thetacore.sdk.*
+import io.github.bytejuno.thetacore.ui.theme.*
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [33], qualifiers = "zh-w360dp-h760dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ComposerCommandsTest {
+    @get:Rule val rule = createEmptyComposeRule()
+    private val goal = ChatGoal("整理明天的会议资料", "列出待办和负责人", plan = listOf(GoalItem("核对时间", done = true), GoalItem("列出待办")))
+    private var chat by mutableStateOf(ChatState(sessionId = "current", loading = false))
+    private var draft by mutableStateOf("")
+    private var launches = 0
+    private var pauses = 0
+    private var settings = 0
+    private var stops = 0
+    private var browser = 0
+    private var compactions = 0
+    private var live = true
+    private var skill = DataSkill("local/research", "research", "Read")
+    private val catalog = ProviderCatalog(listOf(ConfiguredProvider(
+        ProviderConnection("local", "Local", "https://example.invalid"), listOf(EnabledModel("Atlas")))),
+        ModelBindings(ModelRef("local", "Atlas")))
+    private val shadow = object : SlashCommand {
+        override val id = "unrelated"
+        override val name = "goal"
+        override val description = "should never be called"
+        override suspend fun execute(args: String, ctx: SlashCommandContext) = SlashCommandResult.Handled
+    }
+    private fun ui(style: UiStyle = UiStyle.MATERIAL3, scale: Float = 1f, body: (ComponentActivity) -> Unit) {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            runBlocking { themePreferenceStore(activity).setUiStyle(style) }
+            val actions = ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, { draft = it }, {}, {}, {},
+                { fail("Unexpected model request") }, { stops++ }, {}, { settings++ }, {}, {}, {}, {},
+                { _, _, _ -> }, { _, _, _ -> }, { _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> null }, { _, _ -> null },
+                queue = { fail("unexpected queue") }, saveGoal = { chat = chat.copy(chatGoal = it) },
+                runGoal = { launches++ }, pauseGoalRun = { pauses++ }, resumeGoalRun = { launches++ },
+                saveCommandGoal = { saved, run ->
+                    chat = chat.copy(chatGoal = saved)
+                    if (parseComposerCommand(draft) != null) draft = ""
+                    if (run) launches++
+                },
+                compactContext = { compactions++ }, openSkills = {}, openBrowser = { browser++ }, openTerminal = {}, commandCurrent = { live && it == draft },
+                runSlashCommand = { _, _ -> fail("builtin leaked to plugin") })
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
+                    ThetaTheme(systemDark = style == UiStyle.HYPER) {
+                        val snapshot = ChatUiSnapshot(chat, ModelSelectionState(catalog), ChatApprovalSettings(),
+                            ChatPersonaState(busy = false, skills = listOf(skill)), "", ChatDraftSnapshot(draft, emptyList(), null),
+                            1, slashCommands = listOf(shadow))
+                        DefaultChatSurface(snapshot, actions)
+                    }
+                }
+            } })
+            body(activity)
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    private fun capture(name: String) {
+        val folder = System.getenv("THETA_UI_EVIDENCE") ?: return
+        val file = File(folder, "goal-$name.png")
+        file.parentFile!!.mkdirs()
+        file.outputStream().use { check(rule.onRoot().captureToImage().asAndroidBitmap()
+            .compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
+    }
+
+    @Test fun leadingCommandsOnlyAndFullWidthArgumentsPreserved() {
+        for (text in listOf("https://example.com/goal", "//goal", "/tmp/file", "text /goal", "/ a", "／／x", "abc"))
+            assertNull(text, parseComposerCommand(text))
+        assertEquals(CommandInput("GOAL", "第一行\n第二行", true), parseComposerCommand("  ／GOAL  第一行\n第二行"))
+        assertEquals(ComposerCommand.GOAL, parseComposerCommand("/GoAl")?.name)
+        assertNull(parseComposerCommand("/goals")?.name)
+    }
+
+    @Test fun slashGoalPrefillsAndStartsOnlyAfterExplicitConfirmation() = ui { activity ->
+        fun button(id: Int) = rule.onNodeWithContentDescription(activity.getString(id))
+        fun label(id: Int) = rule.onNodeWithText(activity.getString(id))
+        button(R.string.chat_shell_commands).assertIsDisplayed().performClick()
+        rule.onNodeWithText("/goal").assertIsDisplayed()
+        capture("commands")
+        rule.onNode(hasSetTextAction()).performTextReplacement("／goal 核对交付")
+        button(R.string.chat_send).assertIsEnabled().performClick()
+        rule.onNode(isDialog()).assertIsDisplayed()
+        rule.onNode(hasText("核对交付") and hasSetTextAction()).assertExists()
+        label(R.string.goal_save).assertIsNotEnabled()
+        val fields = rule.onAllNodes(hasSetTextAction() and hasAnyAncestor(isDialog()))
+        fields[1].performScrollTo().performTextInput("检查结果")
+        label(R.string.command_goal_start).assertIsEnabled().performClick()
+        assertEquals(0, launches)
+        assertNull(chat.chatGoal)
+        label(R.string.goal_run_confirm).performClick()
+        rule.runOnIdle {
+            assertEquals(1, launches)
+            assertEquals(ChatGoal("核对交付", "检查结果"), chat.chatGoal)
+            assertEquals("", draft)
+        }
+    }
+
+    @Test fun shortcutPlacesCursorAfterSlashAndKeyboardCanPickOrDismiss() = ui { activity ->
+        val editor = rule.onNode(hasSetTextAction())
+        rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_commands)).performClick()
+        editor.performTextInput("go")
+        rule.runOnIdle { assertEquals("/go", draft) }
+        rule.onNodeWithText("/goal").assertIsDisplayed()
+        editor.performKeyInput { pressKey(androidx.compose.ui.input.key.Key.Escape) }
+        rule.onNodeWithText("/goal").assertDoesNotExist()
+        editor.performTextReplacement("/goal")
+        editor.performKeyInput { pressKey(androidx.compose.ui.input.key.Key.Enter) }
+        rule.onNodeWithText(activity.getString(R.string.goal_new)).assertIsDisplayed()
+        rule.onNode(hasContentDescription(activity.getString(R.string.close)) and hasAnyAncestor(isDialog())).performClick()
+        rule.runOnIdle { assertEquals("/goal", draft); assertNull(chat.chatGoal) }
+    }
+
+    @Test fun escapeAllowsReopeningMenuForUnchangedDraft() = ui { activity ->
+        val editor = rule.onNode(hasSetTextAction())
+        editor.performTextInput("会议材料")
+        editor.performTextInputSelection(androidx.compose.ui.text.TextRange(2))
+        val menu = rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_commands))
+        menu.performClick()
+        rule.onNodeWithText("/goal").assertIsDisplayed()
+        editor.performKeyInput { pressKey(androidx.compose.ui.input.key.Key.Escape) }
+        rule.onNodeWithText("/goal").assertDoesNotExist()
+        menu.performClick()
+        rule.onNodeWithText("/goal").assertIsDisplayed()
+        menu.performClick()
+        editor.performTextInput("补充")
+        rule.runOnIdle { assertEquals("会议补充材料", draft) }
+    }
+
+    @Test fun manualMenuKeepsChineseDraftAndItsMidSentenceSelection() = ui { activity ->
+        val editor = rule.onNode(hasSetTextAction())
+        editor.performTextInput("会议材料")
+        editor.performTextInputSelection(androidx.compose.ui.text.TextRange(2))
+        val menu = rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_commands))
+        menu.performClick()
+        rule.onNodeWithText("/goal").assertIsDisplayed()
+        menu.performClick()
+        editor.performTextInput("补充")
+        rule.runOnIdle { assertEquals("会议补充材料", draft) }
+        menu.performClick()
+        rule.onNodeWithText("/goal").performClick()
+        val fields = rule.onAllNodes(hasSetTextAction() and hasAnyAncestor(isDialog()))
+        fields[0].performScrollTo().performTextInput("整理材料")
+        fields[1].performScrollTo().performTextInput("列出待办")
+        rule.onNodeWithText(activity.getString(R.string.goal_save)).performClick()
+        rule.runOnIdle {
+            assertEquals("会议补充材料", draft)
+            assertEquals("整理材料", chat.chatGoal?.objective)
+            assertEquals(0, launches)
+        }
+    }
+
+    @Test fun oversizedGoalEditsStayVisibleAndBlockSavingOrStartingStaleValues() {
+        draft = "/goal 原标题"
+        ui { activity ->
+            rule.onNodeWithContentDescription(activity.getString(R.string.chat_send)).performClick()
+            val fields = rule.onAllNodes(hasSetTextAction() and hasAnyAncestor(isDialog()))
+            val save = rule.onNodeWithText(activity.getString(R.string.goal_save))
+            val start = rule.onNodeWithText(activity.getString(R.string.command_goal_start))
+            fields[1].performScrollTo().performTextInput("验收")
+            val corrected = listOf("新标题", "新验收", "[x] 新清单", "已核对", "验收结果")
+            for ((index, replacement) in corrected.withIndex()) {
+                val oversized = "字".repeat(if (index == 2) 3401 else 1025)
+                fields[index].performScrollTo().performTextReplacement(oversized)
+                save.assertIsNotEnabled()
+                start.assertIsNotEnabled()
+                fields[index].assertTextContains(oversized)
+                fields[index].performTextReplacement(replacement)
+                save.assertIsEnabled()
+                start.assertIsEnabled()
+            }
+            rule.runOnIdle { assertNull(chat.chatGoal); assertEquals(0, launches) }
+            save.performClick()
+            rule.runOnIdle {
+                assertEquals(ChatGoal("新标题", "新验收", "已核对", "验收结果",
+                    plan = listOf(GoalItem("新清单", done = true))), chat.chatGoal)
+                assertEquals(0, launches)
+            }
+        }
+    }
+
+    @Test fun oversizedReviewEvidenceCannotCompleteOrResumeWithOldEvidence() {
+        val pending = goal.copy(phase = GoalPhase.PAUSED, reviewCandidate = "待核验",
+            evidence = "旧记录", plan = emptyList())
+        chat = chat.copy(chatGoal = pending)
+        ui(UiStyle.HYPER) { activity ->
+            rule.onNodeWithText(pending.objective).performClick()
+            val field = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+            field.performScrollTo().performTextReplacement("字".repeat(1025))
+            val finish = rule.onNodeWithText(activity.getString(R.string.goal_finish))
+            val resume = rule.onNodeWithText(activity.getString(R.string.goal_resume))
+            finish.assertIsNotEnabled()
+            resume.assertIsNotEnabled()
+            rule.runOnIdle { assertEquals(pending, chat.chatGoal) }
+            field.performTextReplacement("新记录")
+            resume.assertIsEnabled()
+            finish.performScrollTo().performClick()
+            rule.runOnIdle {
+                assertEquals(pending.copy(phase = GoalPhase.COMPLETED, reviewCandidate = "", evidence = "新记录"), chat.chatGoal)
+            }
+        }
+    }
+
+    @Test fun compactRequiresConfirmationAndStatusPreservesExistingDraft() {
+        chat = chat.copy(messages = listOf(
+            message(Role.USER, textPart("Question")), message(Role.ASSISTANT, textPart("Answer"))))
+        draft = "keep this"
+        ui { activity ->
+            rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_commands)).performClick()
+            rule.onNodeWithText("/status").performClick()
+            rule.onNodeWithText(activity.getString(R.string.chat_context_usage_title)).assertIsDisplayed()
+            rule.onNode(hasContentDescription(activity.getString(R.string.close)) and hasAnyAncestor(isDialog())).performClick()
+            rule.runOnIdle { assertEquals("keep this", draft); draft = "/compact" }
+            rule.onNode(hasText("/compact") and !hasSetTextAction()).performClick()
+            rule.onNodeWithText(activity.getString(R.string.cancel)).performClick()
+            rule.runOnIdle { assertEquals("/compact", draft); assertEquals(0, compactions) }
+            rule.onNode(hasText("/compact") and !hasSetTextAction()).performClick()
+            rule.onNode(hasText(activity.getString(R.string.chat_context_compact_action)) and hasClickAction()).performClick()
+            rule.runOnIdle { assertEquals(1, compactions); assertEquals("", draft) }
+        }
+    }
+
+    @Test fun cardPositionsAndActions() = exerciseCard(UiStyle.MATERIAL3, 1f)
+    @Test @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
+    fun narrowDarkCardPositionsAndActions() = exerciseCard(UiStyle.HYPER, 1.35f)
+
+    private fun exerciseCard(style: UiStyle, scale: Float) {
+        draft = "我的补充"
+        chat = chat.copy(chatGoal = goal)
+        ui(style, scale) { activity ->
+            fun button(id: Int) = rule.onNodeWithContentDescription(activity.getString(id))
+            fun label(id: Int) = rule.onNodeWithText(activity.getString(id))
+            val remove = button(R.string.goal_card_delete)
+            val pause = button(R.string.goal_pause)
+            val edit = button(R.string.goal_card_edit)
+            val bounds = listOf(remove, pause, edit).map { it.assertIsDisplayed().fetchSemanticsNode().boundsInRoot }
+            assertTrue(bounds.all { it.width >= 48f && it.height >= 48f })
+            assertTrue(bounds.zipWithNext().all { (a, b) -> a.right <= b.left })
+            assertTrue(bounds.last().bottom <= rule.onNode(hasSetTextAction()).fetchSemanticsNode().boundsInRoot.top)
+            capture("$style-active")
+            pause.performClick()
+            rule.runOnIdle { assertEquals(goal.copy(phase = GoalPhase.PAUSED), chat.chatGoal) }
+            capture("$style-paused")
+            button(R.string.goal_card_continue).performClick()
+            assertEquals(0, launches)
+            label(R.string.goal_run_confirm).performClick()
+            assertEquals(1, launches)
+            edit.performClick()
+            rule.onNode(hasText(goal.objective) and hasSetTextAction()).performScrollTo().performTextReplacement("修改标题")
+            label(R.string.command_goal_save_paused).performClick()
+            rule.runOnIdle {
+                assertEquals(goal.copy(objective = "修改标题", phase = GoalPhase.PAUSED), chat.chatGoal)
+                assertEquals("我的补充", draft)
+            }
+            remove.performClick()
+            label(R.string.cancel).performClick()
+            assertNotNull(chat.chatGoal)
+            remove.performClick()
+            rule.onNode(hasText(activity.getString(R.string.goal_card_delete)) and hasClickAction()).performClick()
+            rule.runOnIdle { assertNull(chat.chatGoal); assertEquals("我的补充", draft) }
+            edit.assertDoesNotExist()
+        }
+    }
+
+    @Test fun goalStaysAboveTheEditorWhileReadingHistory() = scrollHistory(UiStyle.MATERIAL3)
+    @Test fun darkGoalStaysAboveTheEditorWhileReadingHistory() = scrollHistory(UiStyle.HYPER)
+
+    private fun scrollHistory(style: UiStyle) {
+        val plan = requireNotNull(GoalPlan.parse("准备资料\n  [x] 核对时间\n  列出待办"))
+        chat = chat.copy(chatGoal = goal.copy(plan = plan), messages = List(48) { index ->
+            message(if (index % 2 == 0) Role.USER else Role.ASSISTANT, textPart("会议记录 $index"))
+        })
+        ui(style) { activity ->
+            val editor = rule.onNode(hasSetTextAction())
+            val edit = rule.onNodeWithContentDescription(activity.getString(R.string.goal_card_edit))
+            val position = edit.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val progress = activity.getString(R.string.goal_card_progress, 1, 2)
+            val history = rule.onNode(hasScrollToIndexAction())
+            // Detach from the live tail the same way a reader does before seeking.
+            history.performTouchInput { swipeDown(startY = height * 0.25f, endY = height * 0.6f, durationMillis = 600) }
+            rule.waitForIdle()
+            for (index in listOf(4, 40)) {
+                history.performScrollToIndex(index - 2)
+                rule.onNodeWithText("会议记录 $index").assertIsDisplayed()
+                rule.onNodeWithText(progress).assertIsDisplayed()
+                assertEquals(position, edit.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
+                assertTrue(position.bottom <= editor.fetchSemanticsNode().boundsInRoot.top)
+            }
+            capture("$style-history")
+        }
+    }
+
+    @Test fun replacementAndLateClicksDoNotEraseOldGoalOrDraft() {
+        chat = chat.copy(chatGoal = goal)
+        draft = "/goal 新目标"
+        ui { activity ->
+            val submit = rule.onNodeWithContentDescription(activity.getString(R.string.chat_send))
+            live = false
+            submit.performClick()
+            rule.onNode(isDialog()).assertDoesNotExist()
+            live = true
+            submit.performClick()
+            rule.onNodeWithText(activity.getString(R.string.command_goal_replace)).assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.cancel)).performClick()
+            rule.runOnIdle { assertEquals(goal, chat.chatGoal); assertEquals("/goal 新目标", draft) }
+            submit.performClick()
+            rule.onNodeWithText(activity.getString(R.string.command_goal_replace_edit)).performClick()
+            rule.onNode(hasText("新目标") and hasSetTextAction()).assertExists()
+            rule.runOnIdle { chat = chat.copy(sessionId = "another", chatGoal = null); draft = "new draft" }
+            rule.onNode(isDialog()).assertDoesNotExist()
+            assertEquals(0, launches)
+        }
+    }
+
+    @Test fun localCommandsDoNotLeakToModelOrInterruptUnrelatedWork() = ui { activity ->
+        fun button(id: Int) = rule.onNodeWithContentDescription(activity.getString(id))
+        val send = button(R.string.chat_send)
+        fun input(value: String) = rule.runOnIdle { draft = value }
+        input("/goal " + "x".repeat(1025))
+        send.assertIsNotEnabled()
+        input("/compact")
+        send.assertIsNotEnabled()
+        input("/browser")
+        send.performClick()
+        rule.runOnIdle { assertEquals(1, browser); assertEquals("", draft) }
+        input("/settings")
+        send.performClick()
+        rule.runOnIdle { assertEquals(1, settings) }
+        input("/res")
+        rule.onNodeWithText("/research").assertIsDisplayed().performClick()
+        rule.runOnIdle {
+            assertTrue(draft.contains("local/research"))
+            chat = chat.copy(active = true, executionId = "abc", chatGoal = goal, goalRound = 1)
+            draft = "/goal other"
+        }
+        send.assertIsNotEnabled()
+        button(R.string.goal_card_delete).assertIsNotEnabled()
+        button(R.string.goal_card_edit).assertIsNotEnabled()
+        input("")
+        button(R.string.chat_stop).assertDoesNotExist()
+        button(R.string.goal_pause).assertIsEnabled().performClick()
+        assertEquals(1, pauses)
+        assertEquals(0, stops)
+        input("/stop")
+        send.performClick()
+        assertEquals(1, stops)
+    }
+}

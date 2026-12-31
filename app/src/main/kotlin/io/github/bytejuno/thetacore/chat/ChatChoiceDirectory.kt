@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaChoiceIndicator
 import io.github.bytejuno.thetacore.ui.theme.ThetaSearchField
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.thetaPress
 import io.github.bytejuno.thetacore.uiStrings
 
 @Composable
@@ -59,7 +59,7 @@ internal fun ChatChoiceRow(
     val colors = MaterialTheme.colorScheme
     val hyper = LocalThetaThemeTokens.current.hyper
     val source = remember { MutableInteractionSource() }
-    Row(Modifier.fillMaxWidth().hyperPressScale(enabled, source)
+    Row(Modifier.fillMaxWidth().thetaPress(enabled, source)
         .selectable(selected, enabled = enabled, role = Role.RadioButton, interactionSource = source,
             indication = if (hyper) null else ripple(), onClick = choose)
         .heightIn(min = 50.dp).padding(vertical = 6.dp),

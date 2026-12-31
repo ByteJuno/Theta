@@ -125,7 +125,9 @@ internal fun LinuxFileBrowser(manager: LinuxEnvironmentManager, state: LinuxEnvi
         SettingsSectionTitle(uiStrings().get(R.string.linux_browse_selection))
         SettingsFilterBar(state.installations, selected, { it.label() }) { selected = it }
     }
-    key(selected) { LinuxDirectoryView(manager, selected) }
+    SettingsTabBody(selected) {
+        key(selected) { LinuxDirectoryView(manager, selected) }
+    }
 }
 
 @Composable

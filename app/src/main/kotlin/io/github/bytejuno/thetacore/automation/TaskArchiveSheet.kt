@@ -1,5 +1,8 @@
 package io.github.bytejuno.thetacore.automation
 
+import androidx.compose.animation.animateContentSize
+import io.github.bytejuno.thetacore.ui.theme.thetaContentSizeSpec
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import android.icu.text.DateFormat
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -177,7 +180,7 @@ internal fun TaskArchiveSheet(
                 }
                 val visibleRows = if (promotedOnly) rows.filter { it.opened } else rows
                 if (loading) ThetaLinearProgress(Modifier.fillMaxWidth())
-                LazyColumn(Modifier.weight(1f, fill = false), contentPadding = PaddingValues(bottom = 12.dp)) {
+                LazyColumn(Modifier.weight(1f, fill = false).thetaSelectionMotion(promotedOnly), contentPadding = PaddingValues(bottom = 12.dp)) {
                     if (visibleRows.isEmpty() && !loading && !failure) item {
                         SettingsHintText(strings.get(if (query.isBlank() && !promotedOnly) R.string.task_archive_empty else R.string.task_history_none))
                     }
@@ -266,13 +269,13 @@ private fun TaskTimelineRow(
             if (onRequestDelete == null) ThetaRowArrow() else Box {
                 var menu by remember { mutableStateOf(false) }
                 ThetaIconButton({ menu = true }, Modifier.width(40.dp).height(28.dp)) {
-                    Icon(painterResource(R.drawable.ic_session_more), strings.get(R.string.item_actions, item.key.name),
+                    Icon(thetaIconPainter(R.drawable.ic_session_more), strings.get(R.string.item_actions, item.key.name),
                         Modifier.size(18.dp), tint = colors.onSurfaceVariant)
                 }
                 ThetaDropdownMenu(menu, { menu = false }) {
                     ThetaMenuItem(
                         text = { Text(strings.get(R.string.task_timeline_delete_item), color = colors.error) },
-                        leadingIcon = { Icon(painterResource(R.drawable.ic_chat_delete), null, tint = colors.error) },
+                        leadingIcon = { Icon(thetaIconPainter(R.drawable.ic_chat_delete), null, tint = colors.error) },
                         onClick = { menu = false; onRequestDelete() },
                     )
                 }
@@ -286,7 +289,8 @@ private fun TaskTimelineRow(
         val preview = taskPreview(item.excerpt.ifBlank { strings.get(R.string.task_archive_placeholder) })
         Text(
             preview,
-            Modifier.padding(top = 4.dp).keepChineseEnding(preview, MaterialTheme.typography.bodyMedium),
+            Modifier.padding(top = 4.dp).animateContentSize(thetaContentSizeSpec(LocalThetaThemeTokens.current.uiStyle))
+                .keepChineseEnding(preview, MaterialTheme.typography.bodyMedium),
             style = MaterialTheme.typography.bodyMedium,
             color = colors.onSurface,
             maxLines = if (expanded) Int.MAX_VALUE else 4,

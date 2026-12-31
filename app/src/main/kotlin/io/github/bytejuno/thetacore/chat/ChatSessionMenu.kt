@@ -8,7 +8,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
@@ -22,6 +21,7 @@ import io.github.bytejuno.thetacore.agent.ledger.normalizedSessionTitle
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaDropdownMenu
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
+import io.github.bytejuno.thetacore.ui.theme.thetaIconPainter
 import io.github.bytejuno.thetacore.workspace.WorkspaceChangesSheet
 import io.github.bytejuno.thetacore.workspace.WorkspaceManager
 
@@ -41,7 +41,7 @@ internal fun ChatSessionMenu(entry: SessionPreview, enabled: Boolean, actions: C
     Box {
         ThetaIconButton(onClick = { expanded = true }, enabled = enabled, modifier = Modifier.size(48.dp)) {
             Icon(
-                painterResource(R.drawable.ic_session_more),
+                thetaIconPainter(R.drawable.ic_session_more),
                 strings.get(R.string.session_more),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 0.55f else 0.38f),
             )

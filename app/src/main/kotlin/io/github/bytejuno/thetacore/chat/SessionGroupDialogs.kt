@@ -12,7 +12,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -30,8 +29,9 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaSheetAction
 import io.github.bytejuno.thetacore.ui.theme.ThetaSheetHeader
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.thetaPress
 import io.github.bytejuno.thetacore.ui.theme.tabularNums
+import io.github.bytejuno.thetacore.ui.theme.thetaIconPainter
 import io.github.bytejuno.thetacore.uiStrings
 
 @Composable
@@ -75,16 +75,16 @@ internal fun SessionGroupFilters(
             val source = remember { MutableInteractionSource() }
             val tint = if (selected == SessionGroupFilter.All) colors.onSurfaceVariant else colors.primary
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                Row(Modifier.hyperPressScale(enabled, source).clip(CircleShape)
+                Row(Modifier.thetaPress(enabled, source).clip(CircleShape)
                     .clickable(enabled = enabled, role = Role.Button, interactionSource = source,
                         indication = if (tokens.hyper) null else ripple()) { expanded = true }
                     .heightIn(min = 48.dp).padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Icon(painterResource(R.drawable.ic_project_closed), strings.get(R.string.group_switch),
+                    Icon(thetaIconPainter(R.drawable.ic_project_closed), strings.get(R.string.group_switch),
                         Modifier.size(17.dp), tint = tint)
                     Text(label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelLarge,
                         color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Icon(painterResource(R.drawable.ic_chat_chevron_down), null, Modifier.size(14.dp), tint = tint)
+                    Icon(thetaIconPainter(R.drawable.ic_chat_chevron_down), null, Modifier.size(14.dp), tint = tint)
                 }
             }
         }
@@ -157,7 +157,7 @@ private fun GroupPickerSheet(state: ChatState, enabled: Boolean, select: (Sessio
             io.github.bytejuno.thetacore.ui.theme.ThetaDivider(color = colors.outlineVariant)
             ThetaTextButton(onClick = create, enabled = enabled && state.groups.size < SESSION_GROUP_LIMIT,
                 modifier = Modifier.fillMaxWidth()) {
-                Icon(painterResource(R.drawable.ic_chat_new), null, Modifier.size(18.dp))
+                Icon(thetaIconPainter(R.drawable.ic_chat_new), null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(strings.get(R.string.session_group_create))
             }
@@ -189,7 +189,7 @@ internal fun SessionGroupManager(groups: List<SessionGroup>, enabled: Boolean, a
     val deleting = groups.find { it.id == deletingId }
     if (trigger != null) trigger { managing = true }
     else ThetaIconButton(onClick = { managing = true }, enabled = enabled) {
-        Icon(painterResource(R.drawable.ic_project_closed), strings.get(R.string.session_group_manage))
+        Icon(thetaIconPainter(R.drawable.ic_project_closed), strings.get(R.string.session_group_manage))
     }
     if (!managing) return
     when {
@@ -236,13 +236,13 @@ internal fun SessionGroupManager(groups: List<SessionGroup>, enabled: Boolean, a
                     if (actions.saveProject != null) {
                         ThetaIconButton(onClick = { projectId = group.id }, enabled = enabled) {
                             val configured = group.instructions.isNotBlank() || group.workingDirectory.isNotEmpty()
-                            Icon(painterResource(R.drawable.ic_chat_edit),
+                            Icon(thetaIconPainter(R.drawable.ic_chat_edit),
                                 strings.get(if (configured) R.string.project_edit_named else R.string.project_add_named, group.name),
                                 tint = if (configured) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     ThetaIconButton(onClick = { deletingId = group.id }, enabled = enabled) {
-                        Icon(painterResource(R.drawable.ic_chat_delete), strings.get(R.string.session_group_delete_named, group.name))
+                        Icon(thetaIconPainter(R.drawable.ic_chat_delete), strings.get(R.string.session_group_delete_named, group.name))
                     }
                 }
             }

@@ -95,6 +95,53 @@ class ScreenCanvasRoutingTest {
         assertEquals(ScreenControlTargets(), routes.active.value)
     }
 
+    @Test fun pausedOwnerKeepsResumeButtonWhenAnotherRunLeavesApproval() {
+        val routes = ScreenControlRoutes()
+        routes.bind("a", "owner")
+        routes.bind("b", "awaiting")
+        routes.routed("a", RequestedDisplay.MAIN)
+        routes.routed("b", RequestedDisplay.MAIN)
+        val ids = setOf("owner", "awaiting")
+        val display = VirtualDisplayState()
+        assertEquals("owner" to ControlTarget.MAIN, activeControl(ids, routes.active.value, display) { it == "awaiting" })
+        assertTrue(routes.pause("owner"))
+        assertEquals("owner" to ControlTarget.MAIN, activeControl(ids, routes.active.value, display))
+        assertTrue(routes.resume("owner"))
+        assertEquals("awaiting" to ControlTarget.MAIN, activeControl(ids, routes.active.value, display))
+    }
+
+    @Test fun pausedMainIsReservedAcrossConsentAndBackgroundRoutesStillWork() = runTest {
+        val routes = ScreenControlRoutes()
+        routes.bind("run-1", "owner")
+        routes.bind("other", "second")
+        routes.routed("other", RequestedDisplay.MAIN)
+        routes.routed("run-1", RequestedDisplay.MAIN)
+        val session = VirtualDisplaySession(FakeTransport(), scope = backgroundScope, executionId = routes::executionId)
+        val route = VirtualDisplayRoute({ true }, session, { _, _ -> null }, { "com.example.app/.Main" },
+            confirmMainSwitch = { assertTrue(routes.pause("owner")); true }, routed = routes::routed)
+        val action = ScreenAction("app_launch", buildJsonObject {
+            put("packageName", "com.example.shop"); put("display", "main")
+        })
+        val denied = checkNotNull(route.execute(action, env("other")))
+        assertTrue(denied.isError)
+        assertEquals(ToolEffect.NONE, denied.effect)
+        assertFalse(routes.pause("second"))
+        assertFalse(routes.routed("run-1", RequestedDisplay.VIRTUAL))
+        assertNull(routes.beginAction("other", false))
+        assertNull(routes.beginAction("standalone", true))
+        val virtual = action.copy(args = buildJsonObject {
+            put("packageName", "com.example.shop"); put("display", "virtual")
+        })
+        assertFalse(checkNotNull(route.execute(virtual, env("other"))).isError)
+        assertEquals(setOf("second"), routes.active.value.virtual)
+        assertEquals("owner" to ControlTarget.MAIN,
+            activeControl(setOf("owner", "second"), routes.active.value, session.state.value))
+        assertTrue(routes.resume("owner"))
+        assertTrue(routes.needsObservation("other"))
+        assertTrue(routes.routed("other", RequestedDisplay.MAIN))
+        assertFalse(routes.canDispatch("other", true))
+    }
+
     @Test fun latestPhysicalActionOwnsTheIndicatorEvenWhenBothRunsAlreadyUsedMain() {
         val routes = ScreenControlRoutes()
         val display = VirtualDisplayState(displayId = 5, executionId = "a")

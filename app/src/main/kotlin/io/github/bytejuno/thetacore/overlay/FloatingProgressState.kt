@@ -1,6 +1,7 @@
 package io.github.bytejuno.thetacore.overlay
 
 import io.github.bytejuno.thetacore.chat.OutputTaskProgress
+import io.github.bytejuno.thetacore.screen.virtualdisplay.ScreenPause
 import io.github.bytejuno.thetacore.sdk.TaskPhase
 import io.github.bytejuno.thetacore.sdk.TaskProgress
 
@@ -13,7 +14,9 @@ internal data class FloatingTask(
     val control: ControlTarget? = null,
     val canSupplement: Boolean = true,
     val monitoring: Boolean = false,
+    val pause: ScreenPause? = null,
 ) {
+    val canPause get() = !monitoring && !needsAttention && (control == ControlTarget.MAIN || control == ControlTarget.SELF)
     val virtualDisplay get() = control == ControlTarget.VIRTUAL
     val needsAttention get() = phase == TaskPhase.APPROVAL || phase == TaskPhase.RECOVERY
 }
@@ -44,13 +47,14 @@ internal class FloatingProgressState(private val render: (FloatingTask?) -> Bool
     var onPresentationChanged: (ControlNotice?, ControlTarget?) -> Unit = { _, _ -> }
 
     fun present(progress: TaskProgress?, control: ControlTarget? = null, canSupplement: Boolean = true,
-        monitoring: Boolean = false) {
+        monitoring: Boolean = false, pause: ScreenPause? = null) {
         if (task?.taskId != progress?.taskId) subtitle = ""
         task = progress?.takeUnless { it.phase == TaskPhase.COMPLETED }
             ?.let { progress ->
                 val target = if (progress.waitingUser) null else control?.forForeground(foreground)
                 FloatingTask(progress.taskId, progress.phase, progress.toolName, (progress as? OutputTaskProgress)?.builtinToolKey,
-                    if (target != null || task?.control != null) "" else subtitle, target, canSupplement && !monitoring, monitoring)
+                    if (target != null || task?.control != null) "" else subtitle, target, canSupplement && !monitoring, monitoring,
+                    pause.takeIf { target == ControlTarget.MAIN || target == ControlTarget.SELF })
             }
         if (task?.control != null) subtitle = ""
         refresh()
@@ -81,13 +85,13 @@ internal class FloatingProgressState(private val render: (FloatingTask?) -> Bool
         val attached = render(shown)
         setOwned(eligible != null && (attached || (captures > 0 && overlayOwned)))
         // A tool name or a previously closed virtual display is not evidence of physical control.
-        setGlow(attached && (shown?.control == ControlTarget.MAIN || shown?.control == ControlTarget.SELF))
+        setGlow(attached && shown?.canPause == true && shown.pause == null)
         publishControl()
     }
 
     private fun publishControl() {
         val current = task
-        val notice = current?.control?.let { ControlNotice(current.taskId, it, overlayOwned) }
+        val notice = current?.control?.let { ControlNotice(current.taskId, it, overlayOwned, current.pause) }
         // System promotion does not imply the capsule is visible over its own app.
         val inApp = notice?.target?.takeIf { foreground && !capturing && !overlayOwned }
         onPresentationChanged(notice, inApp)

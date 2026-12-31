@@ -172,7 +172,11 @@ class ChatControlSurfacesTest {
             editor.performTextReplacement("corrected")
             click(node(R.string.chat_controls_fork_send).performScrollTo())
             rule.runOnIdle { assertEquals("corrected", selected!!.second); state = state.copy(active = true) }
+            fun openFollowUp() = click(rule.onNodeWithContentDescription(activity.getString(R.string.chat_follow_up_options)))
+            node(R.string.chat_controls_queue).assertDoesNotExist()
+            openFollowUp()
             click(node(R.string.chat_controls_queue)); rule.runOnIdle { assertEquals(false, queued) }
+            openFollowUp()
             click(node(R.string.chat_controls_interrupt)); rule.runOnIdle {
                 assertEquals(true, queued)
                 state = state.copy(queued = QueuedChatMessage("q", "s", "next", emptyList(), emptyList(), null, "run", false, true))
@@ -230,6 +234,84 @@ class ChatControlSurfacesTest {
             rule.onNodeWithContentDescription(activity.getString(R.string.chat_message_actions)).assertDoesNotExist()
             rule.onNodeWithText(add).assertDoesNotExist()
             assertEquals(1, saves.size)
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun replyFooterWrapsStatsWithoutCoveringShareBranchOrRegenerate() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val reply = message(Role.ASSISTANT, textPart("Answer"))
+            val stats = ChatUsageStats(lastTurnTtftMs = 1200, lastTurnDecodeMs = 1000, lastTurnOutputTokens = 138)
+            val state = ChatState(loading = false, sessionId = "s", historyRevision = 2, usageStats = stats,
+                messages = listOf(message(Role.USER, textPart("Question")), reply))
+            val snapshot = ChatUiSnapshot(state, ModelSelectionState(), ChatApprovalSettings(), ChatPersonaState(busy = false),
+                "", ChatDraftSnapshot("", emptyList(), null), 0)
+            val callbacks = actions().copy(branchReply = {})
+            var width by mutableStateOf(196.dp)
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                MaterialTheme {
+                    Box(Modifier.fillMaxSize()) {
+                        Column(Modifier.width(width)) {
+                            ChatMessage(reply, snapshot, callbacks, isLatestAssistant = true, messageIndex = 1)
+                        }
+                    }
+                }
+            } })
+            val timing = rule.onNodeWithContentDescription(activity.getString(R.string.chat_turn_stats_cd,
+                requireNotNull(formatTurnStatsPill(stats))))
+            val buttons = listOf(R.string.chat_controls_copy, R.string.reply_share_text, R.string.reply_branch,
+                R.string.chat_controls_regenerate).map { rule.onNodeWithContentDescription(activity.getString(it)) }
+            val narrow = timing.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            fun captureFooter(name: String) {
+                val dir = System.getenv("THETA_UI_EVIDENCE") ?: return
+                java.io.File(dir).mkdirs()
+                java.io.File(dir, "reply-$name.png").outputStream().use {
+                    check(rule.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                }
+            }
+            captureFooter("narrow")
+            for (button in buttons) {
+                val bounds = button.assertIsDisplayed().assertHasClickAction().fetchSemanticsNode().boundsInRoot
+                assertTrue("button=$bounds timing=$narrow", bounds.bottom <= narrow.top)
+            }
+            rule.runOnIdle { width = 360.dp }
+            val wide = timing.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val last = buttons.last().assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            captureFooter("wide")
+            assertTrue("last=$last timing=$wide", wide.left >= last.right && wide.top < last.bottom)
+            timing.performClick()
+            rule.onNodeWithText(activity.getString(R.string.chat_context_perf_title)).assertIsDisplayed()
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun replyButtonsShareOnlyAnswerTextAndCanBranchWithoutRegenerating() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val reply = message(Role.ASSISTANT, reasoningPart("private reasoning", null), textPart("Public answer"))
+            val chat = ChatState(loading = false, sessionId = "s", historyRevision = 2,
+                messages = listOf(message(Role.USER, textPart("private question")), reply))
+            var branched: ChatForkPoint? = null
+            val callbacks = actions().copy(branchReply = { branched = it }, fork = { _, _ -> error("must not regenerate") })
+            val snapshot = ChatUiSnapshot(chat, ModelSelectionState(), ChatApprovalSettings(), ChatPersonaState(busy = false),
+                "", ChatDraftSnapshot("", emptyList(), null), 0)
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                MaterialTheme { Column { ChatMessage(reply, snapshot, callbacks, messageIndex = 1) } }
+            } })
+            val share = rule.onNodeWithContentDescription(activity.getString(R.string.reply_share_text))
+            val branch = rule.onNodeWithContentDescription(activity.getString(R.string.reply_branch))
+            share.assertIsDisplayed().performClick()
+            val chooser = org.robolectric.Shadows.shadowOf(activity).nextStartedActivity
+            assertEquals(android.content.Intent.ACTION_CHOOSER, chooser.action)
+            @Suppress("DEPRECATION")
+            val payload = requireNotNull(chooser.getParcelableExtra<android.content.Intent>(android.content.Intent.EXTRA_INTENT))
+            assertEquals(android.content.Intent.ACTION_SEND, payload.action)
+            assertEquals("Public answer", payload.getStringExtra(android.content.Intent.EXTRA_TEXT))
+            assertTrue(branched == null)
+            branch.assertIsDisplayed().performClick()
+            assertEquals(ChatForkPoint("s", 2, 1, Role.ASSISTANT), branched)
         } finally { controller.pause().stop().destroy() }
     }
 

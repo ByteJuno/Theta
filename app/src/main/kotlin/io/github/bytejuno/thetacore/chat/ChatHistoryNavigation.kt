@@ -1,6 +1,10 @@
 package io.github.bytejuno.thetacore.chat
 
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.agent.ledger.Effect
+import io.github.bytejuno.thetacore.agent.ledger.InstanceState
+import io.github.bytejuno.thetacore.agent.ledger.InvocationRecord
+import io.github.bytejuno.thetacore.agent.ledger.Risk
 import io.github.bytejuno.thetacore.agent.run.RunState
 import io.github.bytejuno.thetacore.subagent.BUILTIN_SUBAGENT_KEY
 import io.github.bytejuno.thetacore.agent.protocol.*
@@ -90,6 +94,18 @@ internal fun Message.hasAnswerBody(): Boolean = role == Role.ASSISTANT &&
     parts.none { it is ContentPart.ToolCall } &&
     parts.any { it is ContentPart.Media || (it is ContentPart.Text && it.text.isNotBlank()) }
 
+// A screenshot used for grounding is not a generated deliverable. Keep the entire assistant
+// step on the rail, but retain the existing media guards against repeat folding and Q&A omission.
+private fun InvocationRecord.isObservationFrame(state: ChatState): Boolean {
+    if (input.definition?.builtinToolKey != "host/screen_observe" || input.sessionId != state.sessionId ||
+        effectiveRisk != Risk.READ || !isTimelineSuccess() || restartRequired ||
+        instance?.state != InstanceState.EXIT_CONFIRMED || callId in state.recoveries || callId in state.toolInputs) return false
+    val outcome = result ?: return false
+    val output = outcome.output ?: return false
+    return outcome.effect == Effect.NONE && !outcome.inconsistentRead && output.warning == null &&
+        output.media.singleOrNull()?.mimeType == "image/jpeg" && evidence.none { it.outcome?.effect == Effect.UNKNOWN }
+}
+
 // Deliverables have their own viewers or actions. Keep those cards at their original positions.
 private fun Message.standalone(state: ChatState): Boolean = role != Role.ASSISTANT || parts.any { part ->
     when (part) {
@@ -98,7 +114,7 @@ private fun Message.standalone(state: ChatState): Boolean = role != Role.ASSISTA
             val record = state.records[part.binding.callId]
             record?.input?.definition?.toolKey == IMAGE_TOOL_KEY ||
                 record?.input?.definition?.builtinToolKey == BUILTIN_SUBAGENT_KEY ||
-                !record?.result?.output?.media.isNullOrEmpty()
+                (record != null && !record.result?.output?.media.isNullOrEmpty() && !record.isObservationFrame(state))
         }
         else -> false
     }

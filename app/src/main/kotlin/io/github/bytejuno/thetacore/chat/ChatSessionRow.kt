@@ -1,5 +1,9 @@
 package io.github.bytejuno.thetacore.chat
 
+import io.github.bytejuno.thetacore.ui.theme.thetaStateColor
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import io.github.bytejuno.thetacore.ui.theme.ThetaMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -33,7 +37,7 @@ import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaCheckbox
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.thetaPress
 import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import io.github.bytejuno.thetacore.uiStrings
@@ -74,6 +78,7 @@ internal fun ChatSessionRow(entry: SessionPreview, title: String, selected: Bool
     selecting: Boolean, toggleSelection: () -> Unit) {
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
+    val titleColor = thetaStateColor(if (selected) colors.primary else colors.onSurface)
     val statusLabel = status?.let { uiStrings().get(it.label) }
     val source = remember { MutableInteractionSource() }
     val indication = if (tokens.hyper) null else ripple()
@@ -100,7 +105,7 @@ internal fun ChatSessionRow(entry: SessionPreview, title: String, selected: Bool
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 21.sp, letterSpacing = 0.sp),
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                color = colors.onSurface,
+                color = titleColor,
             )
         }
         if (selecting) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
@@ -108,18 +113,23 @@ internal fun ChatSessionRow(entry: SessionPreview, title: String, selected: Bool
         } else ChatSessionMenu(entry, enabled, actions, groups, canExport = canExport, canDelete = canDelete,
             selectMultiple = toggleSelection, delete = delete)
     }
-    val background = if (selected) colors.surfaceContainerHigh else Color.Transparent
+    val background = thetaStateColor(if (selected) colors.primary.copy(alpha = .105f) else Color.Transparent)
+    val marker = animateDpAsState(if (selected && !selecting) 18.dp else 0.dp,
+        tween(ThetaMotion.CONTROL, easing = ThetaMotion.easing(tokens.uiStyle)))
     val row: @Composable (Modifier) -> Unit = { surface ->
         Row(
             Modifier.fillMaxWidth().then(surface)
                 .semantics { if (statusLabel != null) stateDescription = statusLabel }
                 .then(interaction)
-                .heightIn(min = 48.dp).padding(start = 12.dp, end = 4.dp),
+                .heightIn(min = 48.dp).padding(start = 4.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            content = content,
-        )
+        ) {
+            if (marker.value > 0.dp) Box(Modifier.width(3.dp).height(marker.value).background(colors.primary, CircleShape))
+            Spacer(Modifier.width(if (marker.value > 0.dp) 7.dp else 10.dp))
+            content()
+        }
     }
     if (tokens.hyper) WithSafeSquircle {
-        row(Modifier.hyperPressScale(enabled, source).squircleSurface(color = background, cornerRadius = thetaCorner(Corner.TILE)))
-    } else row(Modifier.clip(thetaShape(Corner.TILE)).background(background))
+        row(Modifier.thetaPress(enabled, source).squircleSurface(color = background, cornerRadius = thetaCorner(Corner.TILE)))
+    } else row(Modifier.thetaPress(enabled, source).clip(thetaShape(Corner.TILE)).background(background))
 }

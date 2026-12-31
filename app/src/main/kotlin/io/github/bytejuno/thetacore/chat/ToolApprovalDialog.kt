@@ -1,6 +1,6 @@
 package io.github.bytejuno.thetacore.chat
 
-import androidx.compose.foundation.LocalIndication
+import io.github.bytejuno.thetacore.ui.theme.thetaSelectionMotion
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -34,7 +34,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaSearchField
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.thetaPress
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -177,7 +177,7 @@ internal fun ToolRulesContent(data: ToolApprovalSnapshot, saved: ChatApprovalSet
         }
         matchesSearch && matchesFilter
     }
-    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize().thetaSelectionMotion(filter), state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
             Text(strings.get(R.string.tool_rules_explanation), style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
@@ -235,8 +235,8 @@ internal fun ToolRulesContent(data: ToolApprovalSnapshot, saved: ChatApprovalSet
                 val toolSource = remember { MutableInteractionSource() }
                 val hyper = LocalThetaThemeTokens.current.hyper
                 Row(Modifier.fillMaxWidth()
-                    .hyperPressScale(true, toolSource)
-                    .clickable(interactionSource = toolSource, indication = if (hyper) null else LocalIndication.current) { expandedTool = if (expandedTool == tool.toolKey) null else tool.toolKey }
+                    .thetaPress(true, toolSource)
+                    .clickable(interactionSource = toolSource, indication = if (hyper) null else androidx.compose.material3.ripple()) { expandedTool = if (expandedTool == tool.toolKey) null else tool.toolKey }
                     .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

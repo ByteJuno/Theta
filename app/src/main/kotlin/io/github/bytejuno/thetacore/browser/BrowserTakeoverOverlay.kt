@@ -36,7 +36,6 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -215,7 +214,7 @@ internal fun BrowserReader(controller: SharedBrowserController, state: BrowserCo
                         Row(Modifier.clickable(role = Role.Button, onClick = ::edit).semantics { contentDescription = editLabel }
                             .padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(painterResource(if (blank) R.drawable.ic_chat_search else R.drawable.ic_settings_web),
+                            Icon(thetaIconPainter(if (blank) R.drawable.ic_chat_search else R.drawable.ic_settings_web),
                                 null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
                             Text(site.ifBlank { strings.get(if (blank) R.string.browser_read_hint else R.string.browser_read_title) },
                                 Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -296,7 +295,7 @@ internal fun BrowserReader(controller: SharedBrowserController, state: BrowserCo
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
                         Surface(shape = CircleShape, color = colors.primaryContainer) {
-                            Icon(painterResource(R.drawable.ic_settings_web), null, Modifier.padding(18.dp).size(36.dp),
+                            Icon(thetaIconPainter(R.drawable.ic_settings_web), null, Modifier.padding(18.dp).size(36.dp),
                                 tint = colors.onPrimaryContainer)
                         }
                         Text(strings.get(R.string.browser_read_empty), style = MaterialTheme.typography.headlineSmall)
@@ -313,7 +312,7 @@ internal fun BrowserReader(controller: SharedBrowserController, state: BrowserCo
 @Composable
 private fun BrowserIcon(icon: Int, label: Int, enabled: Boolean = true, rotation: Float = 0f, action: () -> Unit) {
     ThetaIconButton(onClick = action, enabled = enabled, modifier = Modifier.size(48.dp)) {
-        Icon(painterResource(icon), uiStrings().get(label), Modifier.rotate(rotation).size(22.dp))
+        Icon(thetaIconPainter(icon), uiStrings().get(label), Modifier.rotate(rotation).size(22.dp))
     }
 }
 
@@ -341,7 +340,7 @@ private fun RowScope.AddressField(value: TextFieldValue, change: (TextFieldValue
             if (searching && tokens.hyper) {
                 Icon(rememberSymbolPainter(MiuixIcons.Symbol.Search), null, Modifier.size(18.dp), tint = iconTint)
             } else {
-                Icon(painterResource(if (searching) R.drawable.ic_chat_search else R.drawable.ic_settings_web),
+                Icon(thetaIconPainter(if (searching) R.drawable.ic_chat_search else R.drawable.ic_settings_web),
                     null, Modifier.size(18.dp), tint = iconTint)
             }
             BasicTextField(value, change, Modifier.weight(1f).focusRequester(request)
@@ -365,7 +364,7 @@ private fun RowScope.AddressField(value: TextFieldValue, change: (TextFieldValue
                     if (tokens.hyper) {
                         Icon(rememberSymbolPainter(MiuixIcons.Symbol.Close1), strings.get(R.string.chat_search_clear), Modifier.size(18.dp))
                     } else {
-                        Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_search_clear), Modifier.size(18.dp))
+                        Icon(thetaIconPainter(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_search_clear), Modifier.size(18.dp))
                     }
                 }
             }

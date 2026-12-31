@@ -1,7 +1,10 @@
 package io.github.bytejuno.thetacore.screen
 
 import io.github.bytejuno.thetacore.sdk.*
+import io.github.bytejuno.thetacore.screen.virtualdisplay.ScreenControlRoutes
+import io.github.bytejuno.thetacore.screen.virtualdisplay.screenHandoffResult
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.*
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -99,7 +102,7 @@ internal class ScreenController(
     private val afterActionPolicy: ScreenAfterActionPolicy? = null,
     private val treeCollector: (suspend (Int) -> CompactTreeResult?)? = null,
     private val preferredRoute: ScreenRoute? = null,
-    private val mainScreenGuardProvider: () -> MainScreenControlGuard? = { null },
+    private val controlRoutes: ScreenControlRoutes? = null,
     private val activityProvider: () -> ScreenActivity? = { null },
     private val confirmRoot: suspend (ToolEnv) -> Boolean = { false },
 ) {
@@ -195,47 +198,52 @@ internal class ScreenController(
         return snap
     }
 
-    private suspend inline fun <T> withMainScreenWriteGuard(
-        env: ToolEnv?,
-        actionWrites: Boolean,
-        block: () -> T,
-    ): T {
-        val guard = if (actionWrites) mainScreenGuardProvider() else null
-        if (guard == null) return block()
-        guard.armForRun(env?.runId, env?.sessionId)
-        guard.beginControlWindow(env?.runId, env?.sessionId)
-        return try {
-            block()
-        } finally {
-            guard.endControlWindow()
-        }
-    }
+    private suspend fun blocked(env: ToolEnv?, writes: Boolean = true) =
+        env != null && controlRoutes?.canDispatch(env.runId, writes, currentCoroutineContext()[ScreenControlRoutes.Action]) == false
 
-    private suspend inline fun <T> withSelfInjection(guard: MainScreenControlGuard?, block: () -> T): T {
-        if (guard == null) return block()
-        guard.beginSelfInjection()
-        return try {
-            block()
-        } finally {
-            guard.endSelfInjection()
-        }
+    // No need to wait out a long idle interval while the user is asking for control.
+    private suspend fun screenDelay(ms: Long) {
+        if (controlRoutes == null) delay(ms)
+        else withTimeoutOrNull(ms) { controlRoutes.active.first { it.pauses.isNotEmpty() } }
     }
 
     suspend fun execute(action: ScreenAction, env: ToolEnv? = null): ToolResult {
         currentCoroutineContext().ensureActive()
+        val routes = controlRoutes
+        val owner = env?.let { routes?.executionId(it.runId) }
+        if (routes != null && owner != null && owner in routes.active.value.pauses) return screenHandoffResult()
         preferredRoute?.execute(action, env)?.let { return it }
-        return when (action.name) {
-            "screen_ui_tree" -> readTree(action, env)
-            "screen_observe" -> observeScreen(action, env)
-            "screen_capture" -> captureScreen(action, env)
-            "screen_zoom" -> executeZoom(action, env)
-            "screen_wait" -> executeWait(action, env)
-            "screen_actions" -> withMainScreenWriteGuard(env, true) { executeBatch(action, env) }
-            "screen_tap_element", "screen_long_press_element", "screen_scroll" -> withMainScreenWriteGuard(env, action.writes) { executeIndexedOrScroll(action, env) }
-            "screen_input_text" -> withMainScreenWriteGuard(env, action.writes) { executeInputText(action, env) }
-            "screen_tap", "screen_long_press", "screen_swipe" -> withMainScreenWriteGuard(env, action.writes) { executeCoordinateGesture(action, env) }
-            else -> withMainScreenWriteGuard(env, action.writes) { executeStandard(action, env) }
+        if (routes == null || env == null) return executeHere(action, env)
+        val admission = routes.beginAction(env.runId, action.writes, owner) ?: return screenHandoffResult()
+        var observed = false
+        try {
+            if (routes.needsObservation(env.runId)) clearSnapshot()
+            val result = withContext(admission) { executeHere(action, env) }
+            if (!result.isError && action.name in setOf("screen_observe", "screen_capture", "screen_ui_tree")) {
+                val data = result.structured as? JsonObject
+                val protected = data?.get("protectedBlackScreen") == JsonPrimitive(true) ||
+                    data?.get("protectedDisplay") == JsonPrimitive(true)
+                observed = !protected && (latestSnapshot.get()?.nodes?.isNotEmpty() == true ||
+                    (data?.get("ocrLines") as? JsonArray)?.isNotEmpty() == true ||
+                    result.content.any { it is ToolContent.Media && it.kind == ToolMediaKind.IMAGE })
+            }
+            return result
+        } finally {
+            routes.endAction(admission, observed)
         }
+    }
+
+    private suspend fun executeHere(action: ScreenAction, env: ToolEnv?): ToolResult = when (action.name) {
+        "screen_ui_tree" -> readTree(action, env)
+        "screen_observe" -> observeScreen(action, env)
+        "screen_capture" -> captureScreen(action, env)
+        "screen_zoom" -> executeZoom(action, env)
+        "screen_wait" -> executeWait(action, env)
+        "screen_actions" -> executeBatch(action, env)
+        "screen_tap_element", "screen_long_press_element", "screen_scroll" -> executeIndexedOrScroll(action, env)
+        "screen_input_text" -> executeInputText(action, env)
+        "screen_tap", "screen_long_press", "screen_swipe" -> executeCoordinateGesture(action, env)
+        else -> executeStandard(action, env)
     }
 
     private suspend fun executeSingleInBatch(action: ScreenAction, env: ToolEnv?): ToolResult = when (action.name) {
@@ -337,7 +345,7 @@ internal class ScreenController(
                 checkBatchFocus = checkFocus,
                 skillStep = skillPackage != null,
             )
-            val stepRes = executeSingleInBatch(subAction, env)
+            val stepRes = if (blocked(env)) screenHandoffResult() else executeSingleInBatch(subAction, env)
             val stepData = stepRes.structured as? JsonObject
             val waitMissed = subName == "screen_wait" && !stepRes.isError && stepData?.get("matched") != JsonPrimitive(true)
             val submitFailed = subName == "screen_input_text" && subAction.boolean("submit") &&
@@ -369,7 +377,7 @@ internal class ScreenController(
                 val (dw, dh) = currentDisplayDimensions()
                 val afterFailure = when {
                     waitMissed -> latestSnapshot.get()?.takeIf { stepData?.get("observationId") == JsonPrimitive(it.observationId) }
-                    settleEnabled -> collectLightweightObservation(dw, dh)
+                    settleEnabled && !blocked(env, writes = false) -> collectLightweightObservation(dw, dh)
                     else -> null
                 }
                 val structured = buildJsonObject {
@@ -423,7 +431,7 @@ internal class ScreenController(
             if (idx < steps.lastIndex) {
                 val gap = customDelayMs?.toLong()
                     ?: if (zeroGap) 0L else defaultBatchStepDelayMs(subName)
-                if (gap > 0L) delay(gap)
+                if (gap > 0L) screenDelay(gap)
             }
         }
 
@@ -557,9 +565,9 @@ internal class ScreenController(
             if (useRoot) {
                 val reply = root.execute(action)
                 if (!reply.unavailableBeforeStart) reply.result
-                else executeAccessibilityFallback(action, attemptRecovery)
+                else executeAccessibilityFallback(action, attemptRecovery, env)
             } else {
-                executeAccessibilityFallback(action, attemptRecovery)
+                executeAccessibilityFallback(action, attemptRecovery, env)
             }
         } finally {
             withContext(NonCancellable) { visibility?.afterCapture() }
@@ -654,7 +662,6 @@ internal class ScreenController(
         if (targeted) resolveObservationNode(action.args).second?.let { return it }
         val enriched = action.copy(displayWidth = dw, displayHeight = dh)
         val before = latestSnapshot.get()
-        val guard = mainScreenGuardProvider()
         val mode = action.optionalText("mode") ?: "replace"
         val submit = action.boolean("submit", false)
         // Prefer Accessibility ACTION_SET_TEXT when targeting a node or appending so the user's
@@ -669,7 +676,8 @@ internal class ScreenController(
                     enriched.copy(targetBounds = editor.bounds, targetEditor = editor)
                 } else if (checkBatchTarget(enriched)) enriched else return staleTarget()
                 markDispatch()
-                accessReply = withSelfInjection(guard) { accessibility.execute(checked) }
+                if (blocked(env)) return screenHandoffResult()
+                accessReply = accessibility.execute(checked)
                 if (!accessReply.unavailableBeforeStart) {
                     return if (skipAfterAction) accessReply.result
                     else maybeAttachAfterAction(action, accessReply.result, before)
@@ -685,9 +693,8 @@ internal class ScreenController(
                         visibility?.beforeCapture()
                         val editor = freshTarget(action)?.takeIf { it.editable && !it.password } ?: return staleTarget()
                         val tapArgs = buildJsonObject { put("x", editor.centerX); put("y", editor.centerY) }
-                        withSelfInjection(guard) {
-                            root.execute(ScreenAction("screen_tap", tapArgs, displayWidth = dw, displayHeight = dh))
-                        }
+                        if (blocked(env)) return screenHandoffResult()
+                        root.execute(ScreenAction("screen_tap", tapArgs, displayWidth = dw, displayHeight = dh))
                     } finally {
                         withContext(NonCancellable) { visibility?.afterCapture() }
                     }
@@ -701,7 +708,8 @@ internal class ScreenController(
                     delay(120)
                     if (freshTarget(action)?.focused != true) return staleTarget().copy(effect = ToolEffect.APPLIED)
                     markDispatch()
-                    val pasteReply = withSelfInjection(guard) { root.execute(enriched) }
+                    if (blocked(env)) return screenHandoffResult().copy(effect = ToolEffect.APPLIED)
+                    val pasteReply = root.execute(enriched)
                     val finalResult = if (pasteReply.result.isError && pasteReply.result.effect == ToolEffect.NONE) {
                         pasteReply.result.copy(effect = ToolEffect.APPLIED)
                     } else {
@@ -712,7 +720,8 @@ internal class ScreenController(
                 }
                 if (!checkBatchTarget(enriched)) return staleTarget()
                 markDispatch()
-                val pasteReply = withSelfInjection(guard) { root.execute(enriched) }
+                if (blocked(env)) return screenHandoffResult()
+                val pasteReply = root.execute(enriched)
                 return if (skipAfterAction) pasteReply.result
                 else maybeAttachAfterAction(action, pasteReply.result, before)
             }
@@ -862,7 +871,8 @@ internal class ScreenController(
 
         if (waitText == null && waitPkg == null) {
             val durationMs = action.number("durationMs", 1000).coerceIn(100, 10_000).toLong()
-            delay(durationMs)
+            screenDelay(durationMs)
+            if (blocked(env, writes = false)) return screenHandoffResult()
             val snap = collectLightweightObservation(dw, dh)
             return buildWaitResult(matched = true, elapsedMs = durationMs, snap = snap, waitText = null, waitPkg = null)
         }
@@ -872,6 +882,7 @@ internal class ScreenController(
         var latest: ScreenObservationSnapshot? = null
         while (true) {
             currentCoroutineContext().ensureActive()
+            if (blocked(env, writes = false)) return screenHandoffResult()
             latest = if (action.skillStep) {
                 val tree = collectSafely(SCREEN_NODE_LIMIT)
                 if (tree != null && (tree.containsPassword || tree.truncated)) return staleTarget()
@@ -949,18 +960,18 @@ internal class ScreenController(
         var dispatched = action
         val result = try {
             if (hideOverlay) visibility?.beforeCapture()
-            val guard = if (action.writes) mainScreenGuardProvider() else null
             dispatched = prepareGesture(action) ?: return staleTarget()
+            if (blocked(env, action.writes)) return screenHandoffResult()
             if (action.writes) markDispatch()
             if (useRoot) {
-                val reply = withSelfInjection(guard) { root.execute(dispatched) }
+                val reply = root.execute(dispatched)
                 if (!reply.unavailableBeforeStart) reply.result
                 else {
                     dispatched = prepareGesture(action) ?: return staleTarget()
-                    executeAccessibilityFallback(dispatched, attemptRecovery)
+                    executeAccessibilityFallback(dispatched, attemptRecovery, env)
                 }
             } else {
-                executeAccessibilityFallback(dispatched, attemptRecovery)
+                executeAccessibilityFallback(dispatched, attemptRecovery, env)
             }
         } finally {
             if (hideOverlay) withContext(NonCancellable) { visibility?.afterCapture() }
@@ -968,11 +979,11 @@ internal class ScreenController(
         return if (skipAfterAction || !action.writes) result else maybeAttachAfterAction(dispatched, result, before)
     }
 
-    private suspend fun executeAccessibilityFallback(action: ScreenAction, attemptRecovery: Boolean): ToolResult {
+    private suspend fun executeAccessibilityFallback(action: ScreenAction, attemptRecovery: Boolean, env: ToolEnv?): ToolResult {
         currentCoroutineContext().ensureActive()
         if (!accessibility.ready && !attemptRecovery) ensureAccessibilityReady()
-        val guard = if (action.writes) mainScreenGuardProvider() else null
-        if (accessibility.ready) return withSelfInjection(guard) { accessibility.execute(action).result }
+        if (blocked(env, action.writes)) return screenHandoffResult()
+        if (accessibility.ready) return accessibility.execute(action).result
         return ToolResult(unavailableMessage(), isError = true, effect = ToolEffect.NONE)
     }
 

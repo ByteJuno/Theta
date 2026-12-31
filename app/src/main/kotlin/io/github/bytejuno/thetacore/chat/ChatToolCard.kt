@@ -29,7 +29,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -49,7 +48,7 @@ import io.github.bytejuno.thetacore.plugin.PluginToolProgress
 import io.github.bytejuno.thetacore.plugin.ToolInputRequest
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.thetaPress
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
@@ -96,6 +95,7 @@ internal fun ToolCard(
     val toolName = builtinToolTitle(call.name, record)?.let { strings.get(it) } ?: call.name
     val title = if (callNumber != null) strings.get(R.string.timeline_call_number, toolName, callNumber) else toolName
     val toolKey = record?.input?.definition?.toolKey
+    val compactObservation = inTimeline || isCompactObservationTool(record?.input?.definition?.builtinToolKey)
     val effectiveArgsJson = if (record?.input?.catalogMetaTool != null) {
         record.executionArgs ?: io.github.bytejuno.thetacore.agent.ledger.extractCatalogCallArgs(call.argsJson) ?: call.argsJson
     } else {
@@ -115,7 +115,7 @@ internal fun ToolCard(
     }
     if (!visible) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (inTimeline) {
+            if (compactObservation) {
                 val colors = MaterialTheme.colorScheme
                 val running = record?.state == Status.RUNNING
                 val status = strings.get(toolState(record))
@@ -123,7 +123,7 @@ internal fun ToolCard(
                 val hyper = LocalThetaThemeTokens.current.hyper
                 Row(
                     Modifier.fillMaxWidth()
-                        .hyperPressScale(true, rowSource)
+                        .thetaPress(true, rowSource)
                         .semantics { stateDescription = status }
                         .clickable(role = Role.Button, onClickLabel = strings.get(R.string.chat_tool_details),
                             interactionSource = rowSource, indication = if (hyper) null else ripple()) {
@@ -168,8 +168,8 @@ internal fun ToolCard(
                             strings.get(R.string.mcp_running) else progress.text,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = if (inTimeline) 1 else Int.MAX_VALUE,
-                        softWrap = !inTimeline,
+                        maxLines = if (compactObservation) 1 else Int.MAX_VALUE,
+                        softWrap = !compactObservation,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -193,7 +193,7 @@ internal fun ToolCard(
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
-    val compactIssue = inTimeline && attention && !actionRequired && !showRaw
+    val compactIssue = compactObservation && attention && !actionRequired && !showRaw
     // Keep the original failure label and disclosure. Only the visual emphasis changes.
     val quiet = inTimeline && settledIssue && !actionRequired && record?.result?.effect == Effect.NONE
     val alert = attention && !quiet

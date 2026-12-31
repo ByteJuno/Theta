@@ -27,7 +27,7 @@
     <string name="system_settings_overlay_return">How to return</string>
     <string name="system_settings_overlay_return_detail">Tap the capsule, then the diagonal arrow to open Theta. For approval or recovery, tap the title directly.</string>
     <string name="system_settings_overlay_stop">How to stop</string>
-    <string name="system_settings_overlay_stop_detail">Expand the capsule and tap the red × to stop. You can also tap Stop in the standard notification.</string>
+    <string name="system_settings_overlay_stop_detail">For main-screen control, tap the status above the chat editor and choose Stop. Other tasks can be stopped with the red × in the expanded capsule or from a standard notification.</string>
     <string name="system_settings_background_exempt">Exempt from battery optimization</string>
     <string name="system_settings_background_restricted">Restricted by battery optimization</string>
     <string name="system_settings_background_help">Interrupted in background?</string>

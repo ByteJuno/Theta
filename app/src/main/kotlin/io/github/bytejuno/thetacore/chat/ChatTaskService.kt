@@ -15,6 +15,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import io.github.bytejuno.thetacore.overlay.ControlNotice
+import io.github.bytejuno.thetacore.overlay.statusLabel
+import io.github.bytejuno.thetacore.screen.virtualdisplay.ScreenPause
 import io.github.bytejuno.thetacore.overlay.floatingTaskIntent
 import io.github.bytejuno.thetacore.overlay.primaryDisplayOptions
 import io.github.bytejuno.thetacore.R
@@ -296,12 +298,15 @@ internal class AndroidChatTaskPresence(
         .setOnlyAlertOnce(true)
 
     private fun showActive(service: ChatTaskService, token: String, progress: ChatTaskProgress) {
-        // Heartbeat-only observers already have an alarm. Visibility must not keep the CPU awake.
-        service.keepAwake = runningTasks.values.any { (it.progress as? ChatTaskProgress.BackgroundWait)?.alarmOnly != true }
+        // A paused screen task can stay visible indefinitely. Only active work needs the CPU.
+        val paused = control?.takeIf { it.pause == ScreenPause.PAUSED }?.executionId
+        service.keepAwake = runningTasks.any { (id, task) ->
+            id != paused && (task.progress as? ChatTaskProgress.BackgroundWait)?.alarmOnly != true
+        }
         if (!service.keepAwake) service.releaseWakeLock()
         val promote = canPromote(token, progress) && fallbackToken != token && Build.VERSION.SDK_INT >= 36
-        val target = control?.takeIf { it.executionId == token }?.target
-        val signature = "${token}|${promote}|${runningTasks.size}|${activeMeta?.sessionId}|${activeMeta?.title}|${progress}|$target|${service.keepAwake}"
+        val notice = control?.takeIf { it.executionId == token }
+        val signature = "${token}|${promote}|${runningTasks.size}|${activeMeta?.sessionId}|${activeMeta?.title}|${progress}|$notice|${service.keepAwake}"
         if (signature == lastNotificationSignature && (promotedToken == token) == promote) return
         if (promote) {
             val allowed = runCatching {
@@ -322,7 +327,7 @@ internal class AndroidChatTaskPresence(
             }
             fallbackToken = token
         }
-        val fallbackSig = "${token}|false|${runningTasks.size}|${activeMeta?.sessionId}|${activeMeta?.title}|${progress}|$target|${service.keepAwake}"
+        val fallbackSig = "${token}|false|${runningTasks.size}|${activeMeta?.sessionId}|${activeMeta?.title}|${progress}|$notice|${service.keepAwake}"
         service.show(notification(token, progress, promote = false))
         lastNotificationSignature = fallbackSig
         releasePromotion()
@@ -364,19 +369,20 @@ internal class AndroidChatTaskPresence(
         meta: ChatTaskRunMeta? = this.activeMeta,
         runningCount: Int = this.runningTasks.size.coerceAtLeast(1),
     ): Notification {
-        val target = control?.takeIf { it.executionId == token }?.target
+        val notice = control?.takeIf { it.executionId == token }
+        val target = notice?.target
         val toolTitle = (progress as? ChatTaskProgress.Tool)?.let { localizedToolTitle(context, it.name, it.builtinToolKey) }.orEmpty()
         val isBgWait = progress is ChatTaskProgress.BackgroundWait
         val delegation = isBgWait && isDelegationPresence(token)
         val headline = when {
-            target != null -> context.getString(target.label)
+            target != null -> context.getString(target.statusLabel(notice.pause))
             delegation -> context.getString(R.string.chat_background_delegation)
             isBgWait -> context.getString(R.string.chat_wakeup_codex_watching)
             progress is ChatTaskProgress.Tool && toolTitle.isNotBlank() -> toolTitle
             progress is ChatTaskProgress.Tool -> context.getString(R.string.chat_capsule_tool)
             else -> context.getString(R.string.chat_task_title_model)
         }
-        val body = when (progress) {
+        val body = if (notice?.pause != null) context.getString(R.string.main_screen_pause_notice) else when (progress) {
             is ChatTaskProgress.BackgroundWait -> if (promote || delegation) headline else
                 context.getString(R.string.chat_task_waiting_background, progress.label)
             is ChatTaskProgress.Tool -> context.getString(R.string.chat_task_tool, toolTitle.ifBlank { progress.name.take(80) })
@@ -392,6 +398,7 @@ internal class AndroidChatTaskPresence(
         }
         val brandColor = io.github.bytejuno.thetacore.overlay.resolveOverlayThemePalette(context).primary
         val phaseIcon = when {
+            notice?.pause != null -> R.drawable.ic_floating_pause
             isBgWait -> R.drawable.ic_chat_task
             target != null || progress is ChatTaskProgress.Tool -> R.drawable.ic_theta_working
             else -> R.drawable.ic_theta_thinking
@@ -416,11 +423,15 @@ internal class AndroidChatTaskPresence(
                 .build()
             builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
                 .setShowWhen(false)
-                .setShortCriticalText(context.getString(target?.shortLabel ?: when {
-                    delegation -> R.string.chat_capsule_delegation
-                    isBgWait -> R.string.chat_capsule_monitor
-                    progress is ChatTaskProgress.Tool -> R.string.chat_capsule_tool
-                    else -> R.string.chat_capsule_model
+                .setShortCriticalText(context.getString(when (notice?.pause) {
+                    ScreenPause.PAUSED -> R.string.main_screen_paused_short
+                    ScreenPause.PAUSING -> R.string.main_screen_pausing
+                    null -> target?.shortLabel ?: when {
+                        delegation -> R.string.chat_capsule_delegation
+                        isBgWait -> R.string.chat_capsule_monitor
+                        progress is ChatTaskProgress.Tool -> R.string.chat_capsule_tool
+                        else -> R.string.chat_capsule_model
+                    }
                 }))
                 .setPublicVersion(publicNotification)
             // Call the official API 36+ setter when available at runtime; keep the extra for Robolectric SDK 36 stubs.

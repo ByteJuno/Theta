@@ -20,7 +20,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
@@ -173,7 +172,7 @@ private fun GalleryTile(source: GallerySource, item: GeneratedImageGalleryItem, 
                 GalleryBitmap(source, item, thumbnail = true)
                 ThetaIconButton(onClick = delete, modifier = Modifier.align(Alignment.TopEnd)) {
                     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)) {
-                        Icon(painterResource(R.drawable.ic_chat_delete), strings.get(R.string.gallery_delete),
+                        Icon(thetaIconPainter(R.drawable.ic_chat_delete), strings.get(R.string.gallery_delete),
                             Modifier.padding(7.dp).size(17.dp))
                     }
                 }
@@ -219,7 +218,7 @@ internal fun GalleryBitmap(source: GallerySource, item: GeneratedImageGalleryIte
         bitmap != null && !thumbnail -> ZoomablePhoto(bitmap, uiStrings().get(R.string.gallery_preview), Modifier.fillMaxSize())
         bitmap != null -> Image(bitmap, uiStrings().get(R.string.chat_image_description), Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop)
-        failed && thumbnail -> Icon(painterResource(R.drawable.ic_chat_gallery), uiStrings().get(R.string.chat_image_unavailable))
+        failed && thumbnail -> Icon(thetaIconPainter(R.drawable.ic_chat_gallery), uiStrings().get(R.string.chat_image_unavailable))
         failed -> Text(uiStrings().get(R.string.chat_image_unavailable), Modifier.padding(24.dp))
         else -> ThetaCircularProgress()
     }

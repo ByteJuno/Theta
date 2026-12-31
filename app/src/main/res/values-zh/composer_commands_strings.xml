@@ -1,0 +1,22 @@
+<resources>
+    <string name="command_compact_hint">将较早的消息整理成摘要供后续请求使用？此操作可能调用付费模型，原消息会保留在对话中。</string>
+    <string name="command_goal">设置或查看目标</string>
+    <string name="command_goal_seed">/goal 后面可以直接写目标</string>
+    <string name="command_goal_replace">替换当前目标？</string>
+    <string name="command_goal_warning">当前目标为“%1$s”。保存新目标时会替换原有清单、进度和验收依据。</string>
+    <string name="command_goal_replace_edit">编辑新目标</string>
+    <string name="command_goal_start">保存并执行…</string>
+    <string name="command_goal_limit">请将目标缩短至 1024 字以内。</string>
+    <string name="command_unavailable">当前会话暂不可用</string>
+    <string name="command_skill">使用技能 %1$s 完成以下任务：</string>
+    <string name="command_skills">已启用的技能</string>
+    <string name="command_plugins">插件命令</string>
+    <string name="command_goal_save_paused">保存并保持暂停</string>
+    <string name="goal_card_delete">删除目标</string>
+    <string name="goal_card_continue">继续目标</string>
+    <string name="goal_card_edit">编辑目标</string>
+    <string name="goal_card_progress">已完成 %1$d/%2$d</string>
+    <string name="command_no_match">没有匹配的命令</string>
+    <string name="goal_field_limit">已输入 %1$d 字，请缩短至 %2$d 字以内。</string>
+    <string name="goal_field_invalid">请删除不完整的字符后再继续。</string>
+</resources>

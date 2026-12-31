@@ -35,19 +35,30 @@ import javax.crypto.KeyGenerator
 @Config(application = Application::class, sdk = [33], qualifiers = "en-w360dp-h640dp-mdpi")
 class SettingsIntegrationScreenTest {
     @get:Rule val rule = createEmptyComposeRule()
-    private fun screen(fontScale: Float = 1f, dark: Boolean = false, content: @Composable () -> Unit,
+    private fun screen(fontScale: Float = 1f, dark: Boolean = false, style: UiStyle? = null, content: @Composable () -> Unit,
         block: (ComponentActivity) -> Unit) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {
             val activity = controller.get()
+            if (style != null) runBlocking {
+                themePreferenceStore(activity).setUiStyle(style)
+                themePreferenceStore(activity).setEnableBlur(false)
+            }
+            var rendered = style == null
             activity.setContentView(ComposeView(activity).apply {
                 setContent {
                     CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
-                        MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) { content() }
+                        if (style == null) MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) { content() }
+                        else ThetaTheme(systemDark = dark) {
+                            if (LocalThetaThemeTokens.current.uiStyle == style) {
+                                SideEffect { rendered = true }
+                                content()
+                            }
+                        }
                     }
                 }
             })
-            rule.waitForIdle(); block(activity)
+            rule.waitUntil(5000) { rendered }; rule.waitForIdle(); block(activity)
         } finally { controller.pause().stop().destroy() }
     }
 
@@ -384,7 +395,7 @@ class SettingsIntegrationScreenTest {
                 rule.onNodeWithText(activity.getString(R.string.web_confirm)).performClick()
                 rule.waitUntil(5000) { rule.onAllNodesWithText(activity.getString(R.string.web_cleared)).fetchSemanticsNodes().isNotEmpty() }
                 assertNull(runBlocking { store.read().value })
-                rule.onNodeWithText(activity.getString(R.string.web_default)).assertIsSelected()
+                rule.onNodeWithText(activity.getString(R.string.settings_web_default_short)).assertIsDisplayed()
                 rule.onNodeWithContentDescription(activity.getString(R.string.settings_back)).performClick()
                 assertEquals(1, back)
             }
@@ -405,7 +416,7 @@ class SettingsIntegrationScreenTest {
             screen(content = { WebSearchSettingsScreen(store) {} }) { activity ->
                 fun node(id: Int) = rule.onNodeWithText(activity.getString(id))
                 rule.waitUntil(5000) { rule.onAllNodesWithText(activity.getString(R.string.web_unreadable)).fetchSemanticsNodes().isNotEmpty() }
-                node(R.string.web_default).assertIsSelected()
+                node(R.string.settings_web_default_short).assertIsDisplayed()
                 node(R.string.web_save).performScrollTo().performClick()
                 node(R.string.web_replace).assertIsDisplayed()
                 node(R.string.web_cancel).performClick()
@@ -422,6 +433,48 @@ class SettingsIntegrationScreenTest {
         } finally { job.cancelAndJoin(); directory.deleteRecursively() }
     }
 
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun customSearchAndReaderRevealOnlyTheirOwnSettingsInMaterial() = verifyWebOptions(UiStyle.MATERIAL3)
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun customSearchAndReaderRevealOnlyTheirOwnSettingsInMiuix() = verifyWebOptions(UiStyle.HYPER)
+
+    private fun verifyWebOptions(style: UiStyle) = runBlocking {
+        val directory = Files.createTempDirectory("web-options").toFile()
+        val job = SupervisorJob()
+        val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val store = WebSearchSettingsStore(directory, AesGcmSecretCipher("settings-test") { key }, CoroutineScope(job + Dispatchers.IO))
+        try {
+            screen(fontScale = 1.35f, style = style, content = { WebSearchSettingsScreen(store) {} }) { activity ->
+                fun node(id: Int) = rule.onNodeWithText(activity.getString(id))
+                val searchTitle = R.string.batch_d_web_backend
+                val readerTitle = R.string.web_fetch_section
+                rule.waitUntil(5000) { rule.onAllNodesWithText(activity.getString(searchTitle)).fetchSemanticsNodes().isNotEmpty() }
+                fun choose(title: Int, option: Int) {
+                    node(title).performScrollTo().performClick()
+                    node(option).assertIsDisplayed().performClick()
+                }
+                node(R.string.web_custom_search).assertDoesNotExist()
+                node(R.string.web_service_endpoint).assertDoesNotExist()
+                choose(searchTitle, R.string.web_custom_search)
+                node(R.string.web_service_endpoint).performScrollTo().assertIsDisplayed()
+                node(R.string.web_headers).assertDoesNotExist()
+                node(R.string.web_request_options).performScrollTo().performClick()
+                node(R.string.web_headers).performScrollTo().assertIsDisplayed()
+                node(R.string.web_request_options).performScrollTo().performClick()
+                node(R.string.web_headers).assertDoesNotExist()
+                choose(searchTitle, R.string.settings_web_default_short)
+                node(R.string.web_service_endpoint).assertDoesNotExist()
+                choose(readerTitle, R.string.web_custom_reader)
+                node(R.string.web_fetch_key).performScrollTo().assertIsDisplayed()
+                node(R.string.web_key).assertDoesNotExist()
+                choose(readerTitle, R.string.web_direct)
+                node(R.string.web_fetch_key).assertDoesNotExist()
+                assertNull(runBlocking { store.read().value })
+            }
+        } finally { job.cancelAndJoin(); directory.deleteRecursively() }
+    }
+
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "zh-w360dp-h640dp-mdpi")
     fun savingDefaultRemovesBraveConfigurationAtLargeFont() = webDefaultScreen(savedBrave = true)
 
@@ -434,23 +487,29 @@ class SettingsIntegrationScreenTest {
             if (savedBrave) store.save(WebSearchSettings(SearchBackend.BRAVE, WebSearchSettings.BRAVE_ENDPOINT, "fixture"))
             screen(fontScale = if (savedBrave) 1.4f else 1f, dark = savedBrave, content = { WebSearchSettingsScreen(store) {} }) { activity ->
                 fun node(id: Int) = rule.onNodeWithText(activity.getString(id))
-                val default = node(R.string.web_default)
-                rule.waitUntil(5000) { rule.onAllNodes(hasText(activity.getString(R.string.web_default)) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+                val default = node(R.string.settings_web_default_short)
+                val selector = node(R.string.batch_d_web_backend)
+                rule.waitUntil(5000) { rule.onAllNodes(hasText(activity.getString(R.string.batch_d_web_backend)) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
                 if (savedBrave) {
-                    node(R.string.web_brave).assertIsSelected()
-                    default.performScrollTo().performClick()
+                    node(R.string.settings_web_brave_short).assertIsDisplayed()
+                    default.assertDoesNotExist()
+                    selector.performScrollTo().performClick()
+                    default.assertIsNotSelected().performClick()
                 }
-                default.assertIsSelected()
+                default.assertIsDisplayed()
+                node(R.string.settings_web_brave_short).assertDoesNotExist()
                 rule.onAllNodes(hasSetTextAction()).assertCountEquals(0)
-                node(R.string.web_default_hint).performScrollTo().assertIsDisplayed()
                 if (savedBrave) {
+                    rule.onNodeWithText(activity.getString(R.string.web_active_label,
+                        activity.getString(R.string.settings_web_brave_short))).performScrollTo().assertIsDisplayed()
                     node(R.string.web_save).performScrollTo().performClick()
                     rule.waitUntil(5000) { rule.onAllNodesWithText(activity.getString(R.string.web_saved)).fetchSemanticsNodes().isNotEmpty() }
                     node(R.string.web_saved).performScrollTo().assertIsDisplayed()
                     assertNull(runBlocking { store.read().value })
                     assertEquals("THETA-WEB-CLEARED-1", directory.resolve("web-search.bin").readText())
                 } else {
-                    node(R.string.web_restore_default).assertIsNotEnabled()
+                    node(R.string.web_restore_default).assertDoesNotExist()
+                    node(R.string.web_default_hint).performScrollTo().assertIsDisplayed()
                     default.performScrollTo().assertIsDisplayed()
                 }
                 System.getenv("THETA_WEB_UI_EVIDENCE")?.let { dir ->

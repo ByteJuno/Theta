@@ -1,5 +1,8 @@
 package io.github.bytejuno.thetacore.chat
 
+import androidx.compose.animation.animateContentSize
+import io.github.bytejuno.thetacore.ui.theme.thetaContentSizeSpec
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -33,7 +36,8 @@ internal fun CharacterOpening(character: CharacterChat, compact: Boolean) {
             Text(character.card.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (greeting.isNotBlank()) Text(greeting, style = MaterialTheme.typography.bodyLarge,
+        if (greeting.isNotBlank()) Text(greeting, Modifier.animateContentSize(thetaContentSizeSpec(LocalThetaThemeTokens.current.uiStyle)),
+            style = MaterialTheme.typography.bodyLarge,
             maxLines = if (expanded) Int.MAX_VALUE else if (compact) 3 else 10, overflow = TextOverflow.Ellipsis,
             onTextLayout = { if (!expanded) clipped = it.hasVisualOverflow })
         if (clipped || expanded) ThetaTextButton(onClick = { expanded = !expanded }) {
