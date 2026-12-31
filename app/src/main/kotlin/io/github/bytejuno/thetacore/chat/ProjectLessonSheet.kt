@@ -36,6 +36,8 @@ internal fun ProjectLessonSheet(session: String, group: SessionGroup, source: St
     val stale = conflict || canReview
     val check = remember(target, note) { target.checkLesson(note) }
     val valid = check == LessonCheck.READY
+    val length = remember(note) { lessonLength(note) }
+    val tooLong = length > capacity || note.length > LESSON_LIMIT * 2
     var expanded by remember(group) { mutableStateOf(false) }
     ThetaBottomSheet(onDismissRequest = { if (!saving) close() }, skipPartiallyExpanded = true) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
@@ -62,17 +64,20 @@ internal fun ProjectLessonSheet(session: String, group: SessionGroup, source: St
                     }
                 }
                 if (capacity > 0 || note.isNotEmpty()) {
-                    ThetaTextField(note, { if (it.length <= LESSON_LIMIT * 2) { note = it; failed = false } },
+                    // Never leave the previous excerpt ready to save when a paste exceeds the limit.
+                    ThetaTextField(note, { note = it; failed = false },
                         Modifier.fillMaxWidth(), enabled = !saving, readOnly = capacity == 0, minLines = 3, maxLines = 7,
+                        isError = tooLong && capacity > 0,
                         label = { Text(strings.get(R.string.lesson_label, capacity)) })
-                    Text(strings.get(R.string.project_count, lessonLength(note), capacity),
+                    Text(strings.get(R.string.project_count, length, capacity),
                         Modifier.align(androidx.compose.ui.Alignment.End), style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        color = if (tooLong && capacity > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (stale || failed || (capacity > 0 && !valid && note.isNotBlank())) Text(strings.get(when {
                     canReview -> R.string.project_conflict
                     conflict -> R.string.lesson_wait_for_update
                     failed -> R.string.project_failed
+                    tooLong -> R.string.lesson_shorten
                     check == LessonCheck.DUPLICATE -> R.string.lesson_duplicate
                     else -> R.string.lesson_invalid
                 }), color = MaterialTheme.colorScheme.error)
@@ -88,7 +93,7 @@ internal fun ProjectLessonSheet(session: String, group: SessionGroup, source: St
             }
             ThetaPrimaryButton(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 enabled = valid && !saving && !stale, onClick = {
-                    if (saving || conflict || target != group || !valid) return@ThetaPrimaryButton
+                    if (saving || conflict || target != group || target.checkLesson(note) != LessonCheck.READY) return@ThetaPrimaryButton
                     val expected = target
                     val draft = note
                     saving = true
