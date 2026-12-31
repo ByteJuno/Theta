@@ -233,6 +233,35 @@ class ChatControlSurfacesTest {
         } finally { controller.pause().stop().destroy() }
     }
 
+    @Test fun replyButtonsShareOnlyAnswerTextAndCanBranchWithoutRegenerating() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val reply = message(Role.ASSISTANT, reasoningPart("private reasoning", null), textPart("Public answer"))
+            val chat = ChatState(loading = false, sessionId = "s", historyRevision = 2,
+                messages = listOf(message(Role.USER, textPart("private question")), reply))
+            var branched: ChatForkPoint? = null
+            val callbacks = actions().copy(branchReply = { branched = it }, fork = { _, _ -> error("must not regenerate") })
+            val snapshot = ChatUiSnapshot(chat, ModelSelectionState(), ChatApprovalSettings(), ChatPersonaState(busy = false),
+                "", ChatDraftSnapshot("", emptyList(), null), 0)
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                MaterialTheme { Column { ChatMessage(reply, snapshot, callbacks, messageIndex = 1) } }
+            } })
+            val share = rule.onNodeWithContentDescription(activity.getString(R.string.reply_share_text))
+            val branch = rule.onNodeWithContentDescription(activity.getString(R.string.reply_branch))
+            share.assertIsDisplayed().performClick()
+            val chooser = org.robolectric.Shadows.shadowOf(activity).nextStartedActivity
+            assertEquals(android.content.Intent.ACTION_CHOOSER, chooser.action)
+            @Suppress("DEPRECATION")
+            val payload = requireNotNull(chooser.getParcelableExtra<android.content.Intent>(android.content.Intent.EXTRA_INTENT))
+            assertEquals(android.content.Intent.ACTION_SEND, payload.action)
+            assertEquals("Public answer", payload.getStringExtra(android.content.Intent.EXTRA_TEXT))
+            assertTrue(branched == null)
+            branch.assertIsDisplayed().performClick()
+            assertEquals(ChatForkPoint("s", 2, 1, Role.ASSISTANT), branched)
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun toolTurnShowsOneCardAndOnlyVisibleRepliesHaveActions() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {

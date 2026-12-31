@@ -1,6 +1,8 @@
 package io.github.bytejuno.thetacore.chat
 
 import android.content.ClipData
+import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -305,9 +308,25 @@ internal fun ChatMessageActions(
         }
     }
     val copyLabel = strings.get(if (copied) R.string.chat_controls_copied else R.string.chat_controls_copy)
+    val context = LocalContext.current
     val hyper = LocalThetaThemeTokens.current.hyper
     val isDark = colors.surface.luminance() < 0.5f
     val isAssistant = message.role == Role.ASSISTANT
+    val share = isAssistant && message.hasAnswerBody() && text.isNotBlank()
+    val branch = actions.branchReply?.takeIf { isAssistant && message.hasAnswerBody() && enabled }
+    fun shareText() {
+        menu = null
+        val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        try {
+            context.startActivity(Intent.createChooser(intent, strings.get(R.string.reply_share_text)))
+        } catch (_: RuntimeException) {
+            Toast.makeText(context, strings.get(R.string.reply_share_failed), Toast.LENGTH_SHORT).show()
+        }
+    }
+    fun branchHere() {
+        menu = null
+        if (branch != null && point != null) branch(point)
+    }
     val subtleIconTint = colors.onSurfaceVariant.copy(alpha = if (isDark) 0.86f else 0.80f)
     fun copyText() {
         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -334,7 +353,11 @@ internal fun ChatMessageActions(
                 val selectIcon = if (hyper) rememberSymbolPainter(MiuixIcons.Symbol.File)
                     else painterResource(R.drawable.ic_chat_file)
                 MessageMenuAction(label = selectLabel, icon = selectIcon) { menu = null; selecting = true }
+                if (share) MessageMenuAction(label = strings.get(R.string.reply_share_text),
+                    icon = painterResource(R.drawable.ic_chat_share)) { shareText() }
             }
+            if (branch != null) MessageMenuAction(label = strings.get(R.string.reply_branch),
+                icon = painterResource(R.drawable.ic_chat_branch)) { branchHere() }
             val forkIcon = if (isAssistant) {
                 if (hyper) rememberSymbolPainter(MiuixIcons.Symbol.Refresh)
                 else painterResource(R.drawable.ic_chat_refresh)
@@ -407,9 +430,9 @@ internal fun ChatMessageActions(
         )
         extras?.invoke()
     }
-    Row(
+    FlowRow(
         modifier = if (isAssistant) Modifier.fillMaxWidth() else Modifier,
-        verticalAlignment = Alignment.CenterVertically,
+        itemVerticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (isAssistant && text.isNotEmpty()) ThetaIconButton(
@@ -433,6 +456,14 @@ internal fun ChatMessageActions(
             }
         }
         if (isAssistant) io.github.bytejuno.thetacore.voice.ReadAloudAction(message)
+        if (share) ThetaIconButton(onClick = ::shareText, modifier = Modifier.size(40.dp)) {
+            Icon(painterResource(R.drawable.ic_chat_share), strings.get(R.string.reply_share_text),
+                Modifier.size(17.dp), tint = subtleIconTint)
+        }
+        if (branch != null) ThetaIconButton(onClick = ::branchHere, modifier = Modifier.size(40.dp)) {
+            Icon(painterResource(R.drawable.ic_chat_branch), strings.get(R.string.reply_branch),
+                Modifier.size(17.dp), tint = subtleIconTint)
+        }
         if (isAssistant && enabled && point != null) {
             ThetaIconButton(
                 onClick = {
@@ -483,7 +514,7 @@ internal fun ChatMessageActions(
             MessageActionPopup(expanded = menu == MessageMenuAnchor.BUTTON, onDismissRequest = { menu = null }, content = menuContent)
         }
         if (message.role == Role.ASSISTANT && showTurnStats && !snapshot.chat.active && snapshot.chat.usageStats.hasPerformanceStats) {
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+            Box(Modifier.weight(1f).widthIn(min = 96.dp), contentAlignment = Alignment.CenterEnd) {
                 ChatTurnStatsPill(stats = snapshot.chat.usageStats)
             }
         }
