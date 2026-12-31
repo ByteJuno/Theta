@@ -6,13 +6,15 @@ import android.graphics.Canvas
 import android.graphics.Color
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
@@ -90,6 +92,68 @@ class ThetaMascotTest {
 
         val settled = thetaMascotPose(228f, amplitude = 0f)
         assertEquals(ThetaMascotPose(), settled)
+    }
+
+    @Test fun greetingsIdleAndWorkHaveDistinctExpressionsAndSettleBetweenMoves() {
+        val rest = ThetaMascotPose()
+        assertEquals(MascotMove.WINK, mascotRoutine(MascotSpot.DRAWER, false).first())
+        assertEquals(MascotMove.GREET, mascotRoutine(MascotSpot.WELCOME, false).first())
+        assertEquals(MascotMove.WORK, mascotRoutine(MascotSpot.DRAWER, true).first())
+        assertTrue(mascotGesture(MascotMove.GLANCE, .23f).lookX > 4f)
+        assertTrue(mascotGesture(MascotMove.GLANCE, .7f).lookX < -4f)
+        val wink = mascotGesture(MascotMove.WINK, .4f)
+        assertEquals(1f, wink.eyeScaleY, .001f)
+        assertTrue(wink.wink > .95f && wink.sparkle > .95f)
+        assertTrue(mascotGesture(MascotMove.STRETCH, .32f).scaleY < .95f)
+        assertTrue(mascotGesture(MascotMove.BOUNCE, .38f).translateY < -4f)
+        assertTrue(mascotGesture(MascotMove.SHIMMY, .125f).tilt > 8f)
+        for (move in MascotMove.entries) for (direction in listOf(-1f, 1f)) {
+            assertEquals(rest, mascotGesture(move, 0f, direction))
+            assertEquals(rest, mascotGesture(move, 1f, direction))
+            for (i in 0..500) {
+                val frame = mascotGesture(move, i / 500f, direction)
+                assertTrue(frame.eyeScaleY in .1f..1f && frame.wink in 0f..1f)
+                assertTrue(frame.glow in 0f..1f && frame.sparkle in 0f..1f)
+                assertTrue(frame.tilt in -10.1f..10.1f && frame.antennaRotation in -28f..28f)
+                assertTrue(frame.scaleX in .9f..1.1f && frame.scaleY in .85f..1.08f)
+            }
+        }
+    }
+
+    @Test fun tappingChangesTheDrawingWithoutMovingTheTargetAndInactivePagesGoQuiet() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            var activePage by mutableStateOf(true)
+            var busy by mutableStateOf(false)
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                ThetaTheme { CompositionLocalProvider(LocalThetaPageActive provides activePage) {
+                    PlayfulThetaMascot(MascotSpot.WELCOME, Modifier.size(72.dp), active = busy)
+                } }
+            } })
+            val mascot = rule.onNodeWithContentDescription(activity.getString(R.string.mascot_play))
+            val bounds = mascot.assertIsDisplayed().assertHasClickAction().fetchSemanticsNode().boundsInRoot
+            rule.mainClock.autoAdvance = false
+            mascot.performClick()
+            rule.mainClock.advanceTimeBy(300)
+            val midHop = mascot.captureToImage().asAndroidBitmap()
+            rule.mainClock.advanceTimeBy(800)
+            val after = mascot.captureToImage().asAndroidBitmap()
+            assertTrue(!midHop.sameAs(after))
+            assertEquals(bounds, mascot.fetchSemanticsNode().boundsInRoot)
+            rule.mainClock.autoAdvance = true
+            rule.runOnIdle { activePage = false }
+            mascot.assertDoesNotExist()
+            rule.runOnIdle { activePage = true; busy = true }
+            mascot.assertHasClickAction()
+            durationScale = 0f
+            rule.runOnIdle { busy = false }
+            mascot.assertDoesNotExist()
+        } finally {
+            durationScale = 1f
+            rule.mainClock.autoAdvance = true
+            controller.pause().stop().destroy()
+        }
     }
 
     @Test fun mascotRendersInLightDarkAndReducedMotionWithoutBlocking() {

@@ -44,6 +44,8 @@ import io.github.bytejuno.thetacore.automation.taskPreview
 import io.github.bytejuno.thetacore.sdk.ExternalSessionItem
 import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.MascotSpot
+import io.github.bytejuno.thetacore.ui.theme.PlayfulThetaMascot
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaMascot
 import io.github.bytejuno.thetacore.ui.theme.ThetaSearchEntry
@@ -230,7 +232,8 @@ internal fun ColumnScope.ChatSessionDrawer(
                 Modifier.chatHeaderRow(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ThetaMascot(Modifier.size(38.dp), active = open && runningIds.isNotEmpty())
+                if (open) PlayfulThetaMascot(MascotSpot.DRAWER, Modifier.size(38.dp), active = runningIds.isNotEmpty())
+                else ThetaMascot(Modifier.size(38.dp))
                 val brand = strings.get(R.string.app_name)
                 val brandStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                 val brandWidth = rememberTextMeasurer().measure(brand, brandStyle, softWrap = false).size.width

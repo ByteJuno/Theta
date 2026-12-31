@@ -22,7 +22,8 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.UiStrings
 import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
-import io.github.bytejuno.thetacore.ui.theme.ThetaMascot
+import io.github.bytejuno.thetacore.ui.theme.MascotSpot
+import io.github.bytejuno.thetacore.ui.theme.PlayfulThetaMascot
 import io.github.bytejuno.thetacore.ui.theme.ThetaMonospace
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.thetaCorner
@@ -58,7 +59,7 @@ internal fun AboutThetaScreen(back: () -> Unit) {
     SettingsPage(title, back, compactTopBar = true) {
         Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            ThetaMascot(Modifier.size(88.dp))
+            PlayfulThetaMascot(MascotSpot.ABOUT, Modifier.size(88.dp))
             Text(strings.get(R.string.app_name), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
             if (tokens.hyper) {
                 WithSafeSquircle {

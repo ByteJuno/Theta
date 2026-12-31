@@ -1,4 +1,5 @@
 <resources>
     <string name="chat_add_attachment">附件和工具</string>
     <string name="composer_hide_commands">收起命令</string>
+    <string name="mascot_play">逗逗 Theta 团子</string>
 </resources>

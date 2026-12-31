@@ -1,4 +1,5 @@
 <resources>
     <string name="chat_add_attachment">Attachments and tools</string>
     <string name="composer_hide_commands">Hide commands</string>
+    <string name="mascot_play">Play with the Theta mascot</string>
 </resources>
