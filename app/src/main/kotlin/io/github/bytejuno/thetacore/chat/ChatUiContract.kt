@@ -39,7 +39,7 @@ internal data class ChatUiSnapshot(
     val remote: RemotePresentation? = null,
 )
 internal data class ChatDraftSnapshot(val text: String, val images: List<PendingUserImage>, val error: Int?,
-    val documents: List<ComposerDocument> = emptyList(), val importing: Boolean = false)
+    val documents: List<ComposerDocument> = emptyList(), val importing: Boolean = false, val reviewing: Boolean = false)
 internal data class ChatUiActions(
     val newSession: () -> Unit,
     val selectSession: (String) -> Unit,

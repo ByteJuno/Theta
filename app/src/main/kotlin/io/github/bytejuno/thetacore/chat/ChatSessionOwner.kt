@@ -124,7 +124,7 @@ internal class ChatSessionOwner(
     internal suspend fun transferDraft(expected: ChatState, draft: ChatComposerDraft,
         recall: ComposerFollowUp? = null, interrupt: Boolean = false, modelRoute: ChatModelRoute? = null): Boolean {
         val id = expected.sessionId ?: return false
-        if (draft.importing || !composerDrafts.isLiveDraft(id, draft) || state.value.sessionId != id) return false
+        if (draft.importing || draft.review != null || !composerDrafts.isLiveDraft(id, draft) || state.value.sessionId != id) return false
         draft.transferring = true
         try {
             val source = composerDrafts.identities(listOf(id)).single()
