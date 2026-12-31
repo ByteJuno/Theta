@@ -191,6 +191,42 @@ class QuickEntryActivityTest {
         } finally { quick.pause().stop().destroy() }
     }
 
+    @Test fun floatingNewChatDoesNotReopenTheCurrentProjectOrSaveAnEmptyConversation() {
+        runBlocking {
+            owner.sessions.createGroup("Work").join()
+            owner.sessions.selectGroup(SessionGroupFilter.Group(owner.state.value.groups.single().id)).join()
+            owner.newSession().join()
+        }
+        val work = requireNotNull(owner.state.value.sessionId)
+        assertNotNull(store.sessionPreview(work).groupId)
+        owner.composerDrafts[work].edit("project only")
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true)
+        val ball = host.quickFloatingBall
+        ball.install()
+        try {
+            ball.setEnabled(true)
+            pump()
+            (ball.view as android.widget.LinearLayout).getChildAt(0).performLongClick()
+            val menu = requireNotNull(ball.wheel)
+            val action = io.github.bytejuno.thetacore.overlay.BallCommand.NEW
+            menu.getChildAt(menu.commands.indexOf(action) * 2).performClick()
+            val intent = requireNotNull(shadowOf(host).nextStartedActivity)
+            ball.dismissPanel()
+            val window = Robolectric.buildActivity(MainActivity::class.java, intent).setup().visible()
+            renderedView = window.get().window.decorView
+            try {
+                await { owner.state.value.sessionId != null && owner.state.value.sessionId != work }
+                val fresh = requireNotNull(owner.state.value.sessionId)
+                assertTrue(store.sessionMetadata.isQuickDraft(fresh))
+                assertNull(store.sessionPreview(fresh).groupId)
+                assertEquals("", owner.composerDrafts[fresh].input)
+                assertEquals("project only", owner.composerDrafts[work].input)
+                assertFalse(store.sessionMetadata.hasSession(fresh))
+                assertTrue(store.sessionIds().isEmpty())
+            } finally { window.pause().stop().destroy() }
+        } finally { ball.destroy() }
+    }
+
     @Test fun manualShortcutUsesATranslucentFullScreenHostAndLetsTheKeyboardResizeIt() {
         val controller = Robolectric.buildActivity(QuickAskActivity::class.java, QuickEntryContract.shortcutIntent(host)).setup()
         try {
@@ -875,42 +911,6 @@ class QuickEntryActivityTest {
             assertTrue("The restored Activity must recognize the original result request", dispatched)
             assertEquals("A returned photo must reach its original composer after recreation", 1, images)
         } finally { restored.pause().stop().destroy() }
-    }
-
-    @Test fun floatingNewChatDoesNotReopenTheCurrentProjectOrSaveAnEmptyConversation() {
-        runBlocking {
-            owner.sessions.createGroup("Work").join()
-            owner.sessions.selectGroup(SessionGroupFilter.Group(owner.state.value.groups.single().id)).join()
-            owner.newSession().join()
-        }
-        val work = requireNotNull(owner.state.value.sessionId)
-        assertNotNull(store.sessionPreview(work).groupId)
-        owner.composerDrafts[work].edit("project only")
-        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true)
-        val ball = host.quickFloatingBall
-        ball.install()
-        try {
-            ball.setEnabled(true)
-            pump()
-            (ball.view as android.widget.LinearLayout).getChildAt(0).performLongClick()
-            val menu = requireNotNull(ball.wheel)
-            val action = io.github.bytejuno.thetacore.overlay.BallCommand.NEW
-            menu.getChildAt(menu.commands.indexOf(action) * 2).performClick()
-            val intent = requireNotNull(shadowOf(host).nextStartedActivity)
-            ball.dismissPanel()
-            val window = Robolectric.buildActivity(MainActivity::class.java, intent).setup().visible()
-            renderedView = window.get().window.decorView
-            try {
-                await { owner.state.value.sessionId != null && owner.state.value.sessionId != work }
-                val fresh = requireNotNull(owner.state.value.sessionId)
-                assertTrue(store.sessionMetadata.isQuickDraft(fresh))
-                assertNull(store.sessionPreview(fresh).groupId)
-                assertEquals("", owner.composerDrafts[fresh].input)
-                assertEquals("project only", owner.composerDrafts[work].input)
-                assertFalse(store.sessionMetadata.hasSession(fresh))
-                assertTrue(store.sessionIds().isEmpty())
-            } finally { window.pause().stop().destroy() }
-        } finally { ball.destroy() }
     }
 
     @Test fun fullWakeupReplacesPreviousContextButExpansionDoesNot() {
