@@ -633,6 +633,9 @@ class McpIntegrationTest {
                 val manager = McpManager(store, f.owner, dataAdmissionAllowed = { allowed })
                 manager.attach(f.catalog)
                 await { manager.connections.value.single().ready }
+                // The manager publishes ready before starting the 2026 subscription. Include
+                // that background request in the baseline, not in the picker-only interval.
+                await { requests.any { it["method"] == JsonPrimitive("subscriptions/listen") } }
                 val initial = requests.size
                 val result = io.github.bytejuno.thetacore.chat.mcpReferences("MCP:Local/remote", manager::referenceServers)
                 val selected = result.single().tools.single()
