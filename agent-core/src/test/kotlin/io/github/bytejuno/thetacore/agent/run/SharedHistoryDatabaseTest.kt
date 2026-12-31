@@ -84,6 +84,50 @@ class SharedHistoryDatabaseTest {
         }
     }
 
+    @Test fun firstShareRejectionCanRetryAndStorageRollbackCannotPublishAnEmptyChat() {
+        val file = Files.createTempDirectory("draft-retry").resolve(AgentDatabase.FILE_NAME)
+        val request = "one-share"
+        fun stageShare(store: SessionComposerStore, id: String, text: String) =
+            store.saveSharedImport(id, request, ComposerSnapshot("v1", text, emptyList()), emptyList(), emptyList(), "v0")
+        val failed = AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            val metadata = SessionMetadataStore(db)
+            SqliteRunHistory.create(db, "existing").close()
+            metadata.selectChat("existing")
+            val target = metadata.newComposer(quick = true)
+            val store = SessionComposerStore(db)
+            assertFailsWith<IllegalArgumentException> { stageShare(store, target, "x".repeat(32_001)) }
+            assertTrue(metadata.isQuickDraft(target))
+            assertFalse(metadata.hasSession(target))
+            assertNull(store.sharedImportSession(request))
+            val accepted = metadata.newComposer(quick = true)
+            assertTrue(store.saveSharedImport(accepted, "other", ComposerSnapshot("v1", "kept", emptyList()), emptyList(), emptyList(), "old"))
+            // Fail after both the private session and its contents have been written.
+            db.connection.execute("""CREATE TEMP TRIGGER fail_receipt BEFORE INSERT ON shared_import_receipts
+                BEGIN SELECT RAISE(ABORT, 'simulated receipt failure'); END""")
+            val failure = assertFails { stageShare(store, target, "retry me") }
+            assertTrue(failure.toString().contains("simulated receipt failure"), failure.toString())
+            target
+        }
+        // A transaction failure requires reopening the database, then rebinding the pending request.
+        AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            val metadata = SessionMetadataStore(db)
+            val store = SessionComposerStore(db)
+            assertFalse(metadata.hasSession(failed))
+            assertNull(store.sharedImportSession(request))
+            assertEquals(1L, db.connection.longValue("SELECT count(*) FROM chat_drafts"))
+            val kept = assertNotNull(store.sharedImportSession("other"))
+            assertEquals("kept", store.read(kept).text)
+            assertEquals(0L, db.connection.longValue("SELECT count(*) FROM composer_parts WHERE session_id NOT IN (SELECT session_id FROM chat_drafts)"))
+            val retry = metadata.newComposer(quick = true)
+            assertTrue(stageShare(store, retry, "retry me"))
+            assertFalse(stageShare(store, retry, "duplicate"))
+            assertEquals(retry, store.sharedImportSession(request))
+            assertEquals("retry me", store.read(retry).text)
+            assertEquals("existing", metadata.selectedChat())
+            assertEquals(listOf("existing"), db.sessionIds())
+        }
+    }
+
     @Test fun assistantSlotUpgradesWithoutHidingExistingBlankChatsAndPublishesOnlyOnCommit() {
         val file = Files.createTempDirectory("assistant-upgrade").resolve(AgentDatabase.FILE_NAME)
         AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
