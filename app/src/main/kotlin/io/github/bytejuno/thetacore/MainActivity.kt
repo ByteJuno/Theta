@@ -8,8 +8,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.viewModels
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -45,6 +45,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import io.github.bytejuno.thetacore.entry.PendingWakeup
+import io.github.bytejuno.thetacore.entry.QuickEntryContract
+import io.github.bytejuno.thetacore.entry.WakeupRequest
 import io.github.bytejuno.thetacore.hook.HookHost
 import io.github.bytejuno.thetacore.plugin.AndroidHostEnvironmentDetector
 import io.github.bytejuno.thetacore.plugin.HostEnvironmentStatus
@@ -74,8 +77,8 @@ class MainActivity : ComponentActivity() {
     private var incoming by mutableStateOf<Uri?>(null)
     private var resumed by mutableStateOf(false)
     private var fullChatRequest by mutableIntStateOf(0)
-    private var pendingWakeup by mutableStateOf<io.github.bytejuno.thetacore.entry.WakeupRequest?>(null)
-    private var wakeupSeq = 0
+    private val wakeup by viewModels<PendingWakeup>()
+    private var pendingShare by mutableStateOf(false)
     private lateinit var pageLease: HostPageLease
 
     private companion object {
@@ -108,8 +111,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) installStartupHop()
         enableEdgeToEdge()
-        fullChatRequest = savedInstanceState?.getInt(io.github.bytejuno.thetacore.entry.QuickEntryContract.SAVED_FULL_CHAT_REQUEST) ?: 0
+        fullChatRequest = savedInstanceState?.getInt(QuickEntryContract.SAVED_FULL_CHAT_REQUEST) ?: 0
         if (savedInstanceState == null) receive(intent)
+        else {
+            pendingShare = savedInstanceState.getBoolean(QuickEntryContract.PENDING_SHARE)
+            wakeup.restore(savedInstanceState, intent.takeIf { it.action == QuickEntryContract.ACTION_FULL_CHAT })
+        }
         val host = application as ThetaApplication
         io.github.bytejuno.thetacore.backup.BackupRestart.consumeResult(this)?.let {
             android.widget.Toast.makeText(this, it, android.widget.Toast.LENGTH_LONG).show()
@@ -119,6 +126,7 @@ class MainActivity : ComponentActivity() {
         pageLease = HostPageLease(pageAttribution, host.crashRecovery::enterPluginPage, host.crashRecovery::leavePluginPage)
         setContent {
             ProvideLocalePacks(manager) {
+                val pending = wakeup.request
                 ThetaCoreApp(
                     manager = manager,
                     incoming = incoming,
@@ -127,8 +135,9 @@ class MainActivity : ComponentActivity() {
                     pageLease = pageLease,
                     resumed = resumed,
                     fullChatRequest = fullChatRequest,
-                    wakeupRequest = pendingWakeup,
-                    onWakeupConsumed = { pendingWakeup = null },
+                    pendingShare = pendingShare,
+                    wakeupRequest = pending,
+                    onWakeupConsumed = { wakeup.consume(pending) },
                     onIncomingTaken = { incoming = null },
                 )
             }
@@ -137,7 +146,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         // This is also ChatRoute's saveable-state identity, including pending picker results.
-        outState.putInt(io.github.bytejuno.thetacore.entry.QuickEntryContract.SAVED_FULL_CHAT_REQUEST, fullChatRequest)
+        outState.putInt(QuickEntryContract.SAVED_FULL_CHAT_REQUEST, fullChatRequest)
+        outState.putBoolean(QuickEntryContract.PENDING_SHARE, pendingShare)
+        wakeup.save(outState)
         super.onSaveInstanceState(outState)
     }
 
@@ -148,14 +159,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun receive(intent: Intent) {
+        pendingShare = intent.action == QuickEntryContract.ACTION_FULL_CHAT &&
+            intent.getBooleanExtra(QuickEntryContract.PENDING_SHARE, false)
         if (intent.action == Intent.ACTION_VIEW) incoming = intent.data
-        if (intent.action == io.github.bytejuno.thetacore.entry.QuickEntryContract.ACTION_FULL_CHAT) {
+        if (intent.action == QuickEntryContract.ACTION_FULL_CHAT) {
             fullChatRequest++
-            pendingWakeup = io.github.bytejuno.thetacore.entry.QuickEntryContract.extractWakeupRequest(
-                intent = intent,
-                requestId = ++wakeupSeq,
-            ) ?: if (intent.getBooleanExtra(io.github.bytejuno.thetacore.entry.QuickEntryContract.START_NEW, false))
-                io.github.bytejuno.thetacore.entry.WakeupRequest(wakeupSeq) else null
+            val request = QuickEntryContract.extractWakeupRequest(intent, fullChatRequest)
+                ?: if (intent.getBooleanExtra(QuickEntryContract.START_NEW, false)) WakeupRequest(fullChatRequest) else null
+            wakeup.replace(request)
         }
     }
 }
@@ -169,7 +180,8 @@ private fun ThetaCoreApp(
     pageLease: HostPageLease,
     resumed: Boolean,
     fullChatRequest: Int,
-    wakeupRequest: io.github.bytejuno.thetacore.entry.WakeupRequest?,
+    pendingShare: Boolean,
+    wakeupRequest: WakeupRequest?,
     onWakeupConsumed: () -> Unit,
     onIncomingTaken: () -> Unit,
 ) {
@@ -202,8 +214,10 @@ private fun ThetaCoreApp(
     var stagedLocalHook by remember { mutableStateOf<io.github.bytejuno.thetacore.plugin.StagedLocalHook?>(null) }
     var stagedLocalScriptZip by remember { mutableStateOf<io.github.bytejuno.thetacore.plugin.StagedLocalScriptZip?>(null) }
     var stagedLocalScriptFile by remember { mutableStateOf<io.github.bytejuno.thetacore.plugin.StagedLocalScriptFile?>(null) }
-    var pendingScriptPrompt by remember { mutableStateOf<io.github.bytejuno.thetacore.entry.WakeupRequest?>(null) }
-    var scriptPromptSeq by remember { mutableIntStateOf(10_000) }
+    var pendingScriptId by androidx.compose.runtime.saveable.rememberSaveable(fullChatRequest) { mutableIntStateOf(0) }
+    var scriptPromptSeq by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(10_000) }
+    val scriptId = pendingScriptId
+    val pendingScriptPrompt = if (scriptId == 0) null else WakeupRequest(scriptId, strings.get(R.string.script_ai_create_prompt))
     var importKindUri by remember { mutableStateOf<Uri?>(null) }
     var dataUninstall by remember { mutableStateOf<String?>(null) }
     var staged by remember { mutableStateOf<StagedPlugin?>(null) }
@@ -398,9 +412,6 @@ private fun ThetaCoreApp(
     // Journal BEFORE plugin Content, including a retained Activity returning from another
     // Activity. A stopped/non-owner host list must never clear the foreground journal.
     val pageAdmitted = resumed && pageLease.beforeRender(selectedOwner)
-    val pendingShare = LocalActivity.current?.intent?.getBooleanExtra(
-        io.github.bytejuno.thetacore.entry.QuickEntryContract.PENDING_SHARE, false,
-    ) == true
 
     val hostStateHolder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
 
@@ -449,8 +460,8 @@ private fun ThetaCoreApp(
                                     resumed = resumed && !showPlugins,
                                     wakeupRequest = pendingScriptPrompt ?: wakeupRequest,
                                     onWakeupConsumed = {
-                                        if (pendingScriptPrompt != null) pendingScriptPrompt = null
-                                        else onWakeupConsumed()
+                                        if (scriptId == 0) onWakeupConsumed()
+                                        else if (pendingScriptId == scriptId) pendingScriptId = 0
                                     },
                                     onPlugins = {
                                         magpieVisit = null
@@ -519,11 +530,7 @@ private fun ThetaCoreApp(
                                 onPickSmart = { smartPicker.launch(arrayOf("*/*")) },
                                 onRestartApp = { io.github.bytejuno.thetacore.plugin.restartThetaApp(application) },
                                 onAskAiCreateScript = {
-                                    pendingScriptPrompt = io.github.bytejuno.thetacore.entry.WakeupRequest(
-                                        id = ++scriptPromptSeq,
-                                        initialText = strings.get(R.string.script_ai_create_prompt),
-                                        autoSend = false,
-                                    )
+                                    pendingScriptId = ++scriptPromptSeq
                                     showPlugins = false
                                 },
                                 onOpenData = { page ->

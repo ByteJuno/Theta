@@ -35,6 +35,17 @@ same assistant window. Rotation and share retries keep their original target, an
 notifications return to the specified task. Normal app launches retain the
 previous selection. Choosing New chat inside a project keeps that project.
 
+Only a fresh invocation can start voice, send automatically or request a screenshot.
+After recreation an unhandled prompt can prefill its own draft once. A full chat
+records an opaque delivery ID before opening the draft. Within the running app,
+a window recreated between selection and prefill can reuse that draft. A later
+invocation with identical text still gets a separate draft. If Android
+returns an older launch intent after process death, unmatched text leaves a blank
+new chat. An unfinished share needs matching content, attachment URIs and source
+metadata. A completed share reopens its recorded destination without importing
+again. A deleted destination stays deleted. The saved request markers contain
+identifiers and digests only, with no duplicate prompt or URI list.
+
 Replies appear in a separate scrollable card capped at 56% of the screen. Drag its
 header down or tap the backdrop to dismiss. Open full chat to continue there.
 
