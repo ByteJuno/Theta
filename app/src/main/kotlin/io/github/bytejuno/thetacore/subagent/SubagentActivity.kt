@@ -16,6 +16,11 @@ internal enum class TaskStage { QUEUED, RUNNING, COMPLETED, PAUSED, FAILED, CANC
 internal enum class SupplementState { AVAILABLE, QUEUED, INCLUDED, DISCARDED }
 internal enum class LiveNoteState { AVAILABLE, WAITING, SUBMITTED, DISCARDED }
 
+internal const val LIVE_TASK_PROMPT_LIMIT = 2048
+
+/** UI and receipt prefixes only. Never trim the request sent to a worker. */
+internal fun String.taskPreview(limit: Int) = take(limit).dropLastWhile { it.isHighSurrogate() }
+
 /** Only the scheduler can establish that a worker was skipped before admission. */
 internal data class DependencyBlock(val number: Int, val status: SubagentStatus) {
     val reason get() = "DEPENDENCY_NOT_COMPLETED #$number: ${status.name}"
@@ -45,6 +50,9 @@ internal data class Subtask(
     val reasonTruncated: Boolean = false,
     val waitingForTask: Int? = null,
     val blockedBy: DependencyBlock? = null,
+    val promptTruncated: Boolean = false,
+    // Receipt display only; keep the original monitor prompt as the note editor identity.
+    val receiptPrompt: String? = null,
 ) {
     val active get() = stage == TaskStage.RUNNING || stage == TaskStage.QUEUED
     val problem get() = !active && stage != TaskStage.COMPLETED
@@ -61,7 +69,11 @@ internal class SubagentMonitor {
 
     fun start(session: String, callId: String, tasks: List<SubagentTaskRequest>): List<TaskProgress> {
         val key = session to callId
-        val rows = tasks.map { Subtask(it.prompt.take(2048), it.modelId, limit = it.maxSteps) }
+        val rows = tasks.map { task ->
+            val prompt = task.prompt
+            val preview = prompt.taskPreview(LIVE_TASK_PROMPT_LIMIT)
+            Subtask(preview, task.modelId, limit = task.maxSteps, promptTruncated = preview.length < prompt.length)
+        }
         active.update { it + (key to rows) }
         return rows.mapIndexed { index, initial ->
             TaskProgress(initial, index) { row ->
@@ -180,7 +192,7 @@ internal class TaskProgress(private var state: Subtask, val taskIndex: Int = 0, 
 
         override suspend fun beforeToolCall(identity: RunIdentity, callId: String, toolKey: String,
             modelToolName: String, argsJson: String): ToolHookDecision {
-            update { it.copy(tools = it.tools + 1, currentTool = toolKey.take(128)) }
+            update { it.copy(tools = it.tools + 1, currentTool = toolKey.taskPreview(128)) }
             return delegate.beforeToolCall(identity, callId, toolKey, modelToolName, argsJson)
         }
     }
@@ -207,8 +219,8 @@ internal class TaskProgress(private var state: Subtask, val taskIndex: Int = 0, 
         allowLive = false
         // Bound only the monitor copy. The parent's durable receipt still owns the original.
         val output = result.outputText
-        val preview = output.take(4096).dropLastWhile { it.isHighSurrogate() }
-        val reason = result.reason.take(512).dropLastWhile { it.isHighSurrogate() }
+        val preview = output.taskPreview(4096)
+        val reason = result.reason.taskPreview(512)
         val completed = update { it.copy(stage = when (result.status) {
             SubagentStatus.COMPLETED -> TaskStage.COMPLETED
             SubagentStatus.CANCELLED -> TaskStage.CANCELLED
@@ -233,7 +245,7 @@ internal class TaskProgress(private var state: Subtask, val taskIndex: Int = 0, 
 /** Added only to built-in results, never to plugin template or SDK calls. */
 internal class TrackedResult(result: SubagentRunResult, private val row: Subtask) : SubagentRunResult by result {
     fun metrics() = buildJsonObject {
-        row.model?.let { put("model", it.take(160)) }
+        row.model?.let { put("model", it.taskPreview(160)) }
         row.limit?.let { put("stepLimit", it) }
         row.tokens?.let { put("tokens", it) }
         put("toolCalls", row.tools)

@@ -188,6 +188,19 @@ class SubagentCardTest {
         }
     }
 
+    @Test fun receiptPromptAndModelDoNotSplitEmojiWhenBounded() = runBlocking<Unit> {
+        val original = done()
+        val model = "m".repeat(159)
+        for (n in listOf(8190, 8191)) {
+            val prefix = "a".repeat(n)
+            val args = """{"tasks":[{"prompt":"  ${prefix}😀  ","model_id":"${model}😀"},{"prompt":"other"}]}"""
+            val row = subagentHistory("s", original.copy(executionArgs = args), null).first()
+            assertEquals(if (n == 8190) prefix + "😀" else prefix, row.prompt)
+            assertEquals(n == 8191, row.promptTruncated)
+            assertEquals(model, row.model)
+        }
+    }
+
     @Test fun historyKeepsWholeEmojiAtTheReasonLimitAndFlagsOnlyOmittedText() = runBlocking<Unit> {
         val record = done()
         val result = requireNotNull(record.result)
@@ -415,6 +428,50 @@ class SubagentCardTest {
         }
         assertTrue(preview.copy(childId = "").withReceiptOutput(saved.copy(childId = "")).outputTruncated)
         assertTrue(preview.copy(stage = TaskStage.RUNNING).withReceiptOutput(saved.copy(stage = TaskStage.RUNNING)).outputTruncated)
+    }
+
+    @Test fun onlyTheSameFinishedTaskCanExtendItsPromptWithoutChangingTheMonitorIdentity() {
+        val preview = Subtask("开头", childId = "child", stage = TaskStage.COMPLETED, promptTruncated = true,
+            readonly = true, output = "answer")
+        val saved = preview.copy(prompt = "开头和后文", promptTruncated = false, readonly = false)
+        assertFalse(preview.hasResultPreview)
+        assertTrue(preview.hasReceiptPreview)
+        assertFalse(preview.copy(stage = TaskStage.RUNNING).hasReceiptPreview)
+        assertFalse(preview.copy(childId = "").hasReceiptPreview)
+        assertEquals(preview.copy(receiptPrompt = saved.prompt, promptTruncated = false), preview.withReceiptOutput(saved))
+        assertEquals(preview.copy(receiptPrompt = saved.prompt), preview.withReceiptOutput(saved.copy(promptTruncated = true)))
+        for (other in listOf(saved.copy(childId = "other"), saved.copy(prompt = "开头"), saved.copy(prompt = "另一条"),
+            saved.copy(output = "changed"), saved.copy(stage = TaskStage.PAUSED))) assertSame(preview, preview.withReceiptOutput(other))
+    }
+
+    @Test fun boardCanOpenAndCollapseATruncatedPromptEvenWhenTheAnswerIsShort() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val preview = Subtask("写一", childId = "child", stage = TaskStage.COMPLETED, promptTruncated = true, output = "山间月")
+            val current = MutableStateFlow(mapOf(id to listOf(preview, Subtask("检查", stage = TaskStage.PAUSED))))
+            val reports = SubagentReports({ _, _ -> error("not a card") }, { _, _ -> error("inline only") }, board = { current })
+            val saved = done()
+            val result = requireNotNull(saved.result)
+            val record = saved.copy(result = result.copy(text = result.text.replace("\"output\":", "\"sessionId\":\"child\",\"output\":")))
+            val activity = controller.get()
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                ThetaTheme { SubagentBoard("s", mapOf(record.callId to record), reports, null) {} }
+            } })
+            val toggle = "查看已保存的回执"
+            val label = "任务要求预览 · 内容已截短"
+            fun await(value: String) = rule.waitUntil(5000) { rule.onAllNodesWithText(value).fetchSemanticsNodes().isNotEmpty() }
+            await(toggle)
+            settle()
+            text(label).assertIsDisplayed()
+            text("写一首诗").assertDoesNotExist()
+            text(toggle).performClick()
+            await("写一首诗")
+            text(label).assertDoesNotExist()
+            text("山间月").assertExists()
+            text(toggle).performClick()
+            text(label).assertExists()
+            text("写一").assertExists()
+        } finally { controller.pause().stop().destroy() }
     }
 
     @Test fun boardLoadsRecentResultsOnDemandAndFallsBackWhenReceiptChanges() {
