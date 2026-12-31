@@ -49,6 +49,7 @@ internal fun Md3ChatShell(
                         isAssistantStreamingText = snapshot.chat.draft.isNotEmpty(),
                         modifier = Modifier.padding(horizontal = ChatComposerInset, vertical = ChatChromeGap),
                     )
+                    ChatGoalStrip(snapshot.chat, actions)
                     Md3ComposerIsland(compact, snapshot, actions, autoStartVoiceToken, openModel,
                         Modifier.navigationBarsPadding().padding(horizontal = ChatComposerInset, vertical = ChatChromeGap))
                 }

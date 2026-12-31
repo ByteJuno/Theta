@@ -1,0 +1,20 @@
+<resources>
+    <string name="command_compact_hint">要將較早的訊息整理成摘要供後續請求使用嗎？此操作可能會呼叫付費模型，原訊息會保留在對話中。</string>
+    <string name="command_goal">設定或查看目標</string>
+    <string name="command_goal_seed">/goal 後面可以直接寫目標</string>
+    <string name="command_goal_replace">取代目前的目標？</string>
+    <string name="command_goal_warning">目前目標為「%1$s」。儲存新目標時會取代原本的清單、進度和驗收依據。</string>
+    <string name="command_goal_replace_edit">編輯新目標</string>
+    <string name="command_goal_start">儲存並執行…</string>
+    <string name="command_goal_limit">請將目標縮短至 1024 字以內。</string>
+    <string name="command_unavailable">目前對話暫時無法使用</string>
+    <string name="command_skill">使用技能 %1$s 完成以下任務：</string>
+    <string name="command_skills">已啟用的技能</string>
+    <string name="command_plugins">外掛指令</string>
+    <string name="command_goal_save_paused">儲存並保持暫停</string>
+    <string name="goal_card_delete">刪除目標</string>
+    <string name="goal_card_continue">繼續目標</string>
+    <string name="goal_card_edit">編輯目標</string>
+    <string name="goal_card_progress">已完成 %1$d/%2$d</string>
+    <string name="command_no_match">沒有符合的指令</string>
+</resources>

@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import io.github.bytejuno.thetacore.*
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.provider.*
+import io.github.bytejuno.thetacore.agent.run.GoalPhase
 import io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime
 import io.github.bytejuno.thetacore.sdk.ChatSurface
 import io.github.bytejuno.thetacore.sdk.ChatSurfaceState
@@ -158,6 +159,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
     fun sendComposer(allowSlash: Boolean) {
         if (!locked() && state.sessionId != null && liveComposer()) {
             val text = composer.input
+            if (allowSlash && quick == null && parseComposerCommand(text)?.name != null) return
             val screenModel = if (allowSlash) screenOverride(text) else null
             val useScreenModel = screenModel != null
             val sendRoute = if (screenModel != null) screenModel.catalog(modelState.catalog).quickRoute() else route
@@ -263,6 +265,43 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         automation = { settings.open(SettingsDestination.AUTOMATION) },
         workspace = { settings.open(SettingsDestination.WORKSPACE) },
         openTerminal = { settings.open(SettingsDestination.TERMINAL) },
+        openSkills = { settings.open(SettingsDestination.SKILLS) },
+        openBrowser = if (quick != null || inRecoveryMode) null else { {
+            if (!navigationLocked()) io.github.bytejuno.thetacore.browser.BrowserRuntime.get(host).controller.openTakeoverFromStage()
+        } },
+        commandCurrent = { text ->
+            val live = liveState()
+            !draftLocked() && liveComposer() && composer.input == text && live.executionId == state.executionId &&
+                live.active == state.active && live.chatGoal == state.chatGoal && live.interruptedGoal == state.interruptedGoal
+        },
+        resumeGoalRun = state.chatGoal?.takeIf { it.phase == GoalPhase.PAUSED &&
+            it.reviewCandidate.isBlank() && state.sessionId != null && quick == null }?.let { goal -> {
+            if (liveComposer() && !locked() && liveState().chatGoal == goal) {
+                val next = goal.copy(phase = GoalPhase.ACTIVE)
+                tailAnchorToken++
+                launchTask { owner.saveGoal(requireNotNull(state.sessionId), goal, next, runAfterSave = true) }
+                requestNotifications()
+            }
+        } },
+        pauseGoalRun = state.executionId?.takeIf { state.goalRound != null }?.let { execution -> {
+            if (liveComposer()) owner.pauseGoalRun(execution)
+            Unit
+        } },
+        saveCommandGoal = state.sessionId?.takeIf { quick == null }?.let { id -> { goal, run ->
+            if (liveComposer() && !locked() && liveState().chatGoal == state.chatGoal &&
+                liveState().interruptedGoal == null && composer.input == projectedDraft.text) {
+                val version = composer.textVersion
+                fun persist() {
+                    val job = owner.saveGoal(id, state.chatGoal, goal, runAfterSave = run)
+                    scope.launch {
+                        job.join()
+                        if (liveComposer() && version == composer.textVersion && liveState().chatGoal == goal &&
+                            parseComposerCommand(composer.input) != null) composer.edit("")
+                    }
+                }
+                if (run) { tailAnchorToken++; launchTask { persist() }; requestNotifications() } else persist()
+            }
+        } },
         generatedGallery = { if (!navigationLocked()) settings.open(SettingsDestination.GALLERY) },
         memory = { settings.open(SettingsDestination.MEMORY) },
         openExternalSession = onOpenExternalSession,

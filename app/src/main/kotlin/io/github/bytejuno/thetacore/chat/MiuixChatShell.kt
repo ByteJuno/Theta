@@ -82,6 +82,7 @@ internal fun MiuixChatShell(
                                 isAssistantStreamingText = snapshot.chat.draft.isNotEmpty(),
                                 modifier = Modifier.padding(horizontal = ChatComposerInset, vertical = ChatChromeGap),
                             )
+                            ChatGoalStrip(snapshot.chat, actions)
                             ThetaProgressiveBottomBarBackdrop(
                                 backdrop = stageBackdrop,
                                 backgroundColor = tokens.canvas,

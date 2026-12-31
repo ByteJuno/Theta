@@ -268,12 +268,33 @@ internal class ChatSessionOwner(
         }
         return label
     }
-    fun saveGoal(session: String, expected: ChatGoal?, goal: ChatGoal?) = launchOperation {
+    fun saveGoal(session: String, expected: ChatGoal?, goal: ChatGoal?, runAfterSave: Boolean = false) = launchOperation {
+        if (runAfterSave) require(goal?.phase == GoalPhase.ACTIVE && goal.reviewCandidate.isEmpty())
         val disk = requireNotNull(history)
         check(disk.sessionId == session && session !in activeRuns && !mutable.value.pending && !mutable.value.compacting)
-        check(!disk.hasPendingIntent() && mutable.value.recovery == null)
+        check(!disk.hasPendingIntent() && !mutable.value.goalNeedsRecovery())
+        if (runAfterSave) check(chatBlockReason(disk, requireNotNull(tools), allowInterrupted = true) == null)
+        check(disk.goalCheckpoint() == null) { "Resolve the interrupted goal before editing" }
         disk.replaceChatGoal(expected, goal)
         mutable.update { it.copy(chatGoal = goal, interruptedGoal = null, goalCanResume = false) }
+        // Keep replacement and execution under the same session gate. A failed admission
+        // leaves the saved goal available for an explicit retry, without replaying anything.
+        if (runAfterSave) check(startGoalRound(disk, GoalContinuation(requireNotNull(goal)))) { "Goal run unavailable" }
+    }
+
+    /** Pause only the displayed goal. Do not stop a successor, a regular chat, or a watcher. */
+    fun pauseGoalRun(execution: String) = launchOperation {
+        val disk = history ?: return@launchOperation
+        val run = activeRuns[disk.sessionId]?.takeIf { it.executionId == execution } ?: return@launchOperation
+        val goal = run.goalLoop?.goal ?: return@launchOperation
+        if (run.history !== disk || disk.goalCheckpoint()?.runId != run.runId ||
+            run.job?.isActive != true || goal != disk.chatGoal()) return@launchOperation
+        val paused = goal.copy(phase = GoalPhase.PAUSED)
+        disk.replaceChatGoal(goal, paused)
+        mutable.update { it.copy(chatGoal = paused, goalRound = null, interruptedGoal = null, goalCanResume = false) }
+        run.stoppedByUser = true
+        controls.userStopped(run.sessionId)
+        run.job?.cancel()
     }
 
     fun runGoal(session: String, expected: ChatGoal) = launchOperation {
@@ -300,9 +321,10 @@ internal class ChatSessionOwner(
         val state = mutable.value
         val host = tools ?: return false
         if (history !== disk || state.sessionId != sid || sid in activeRuns || state.compacting || state.loading ||
-            state.pending || state.queued != null || state.followUps.isNotEmpty() || state.recovery != null ||
+            state.pending || state.queued != null || state.followUps.isNotEmpty() || state.goalNeedsRecovery() ||
             state.toolInputs.isNotEmpty() || state.character != null || state.archivedTask != null ||
-            sessionWakeups?.hasPendingWakeupsNow(sid) == true || chatBlockReason(disk, host) != null ||
+            sessionWakeups?.hasPendingWakeupsNow(sid) == true ||
+            chatBlockReason(disk, host, allowInterrupted = previous == null && restored == null) != null ||
             host.sessionStore?.sessionMetadata?.isVisibleChat(sid) != true || disk.chatGoal() != loop.goal) return false
         val snapshot = resolveConfiguration(sid, null)
         val project = projectForSession(sid).guidance()

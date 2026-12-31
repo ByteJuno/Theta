@@ -1,0 +1,20 @@
+<resources>
+    <string name="command_compact_hint">Summarize earlier messages for future requests? This may use a paid model. Your original messages will remain in this chat.</string>
+    <string name="command_goal">Set or review a goal</string>
+    <string name="command_goal_seed">/goal followed by your objective</string>
+    <string name="command_goal_replace">Replace the current goal?</string>
+    <string name="command_goal_warning">Current goal: %1$s. Saving the new goal will replace its checklist, progress and evidence.</string>
+    <string name="command_goal_replace_edit">Review new goal</string>
+    <string name="command_goal_start">Save and run…</string>
+    <string name="command_goal_limit">Shorten the goal to 1,024 characters or fewer.</string>
+    <string name="command_unavailable">Unavailable in this chat right now</string>
+    <string name="command_skill">Use skill %1$s for the following task:</string>
+    <string name="command_skills">Enabled skills</string>
+    <string name="command_plugins">Plugin commands</string>
+    <string name="command_goal_save_paused">Save and keep paused</string>
+    <string name="goal_card_delete">Delete goal</string>
+    <string name="goal_card_continue">Resume goal</string>
+    <string name="goal_card_edit">Edit goal</string>
+    <string name="goal_card_progress">%1$d of %2$d</string>
+    <string name="command_no_match">No matching commands</string>
+</resources>

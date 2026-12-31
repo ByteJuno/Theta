@@ -166,8 +166,12 @@ class ChatDualShellTest {
         rule.runOnIdle { assertEquals(1, sent); current = current.copy(chat = current.chat.copy(active = true)) }
         rule.onNodeWithContentDescription(activity.getString(R.string.chat_stop)).performClick()
         rule.runOnIdle { assertEquals(1, stopped); current = current.copy(chat = current.chat.copy(active = false)) }
-        // Slash command shortcut stays hidden when no plugin registers slash commands.
-        rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_commands)).assertDoesNotExist()
+        // Built-ins work without a plugin and opening the menu preserves existing drafts.
+        val shortcut = rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_commands))
+        shortcut.assertIsDisplayed().performClick()
+        rule.onNodeWithText("/goal").assertIsDisplayed()
+        rule.runOnIdle { assertEquals("Send this", current.draft.text) }
+        shortcut.performClick()
         val sampleCmd = object : SlashCommand {
             override val id = "ping"
             override val name = "ping"
@@ -176,7 +180,7 @@ class ChatDualShellTest {
         }
         rule.runOnIdle { current = current.copy(slashCommands = listOf(sampleCmd)) }
         rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_commands)).performClick()
-        rule.runOnIdle { assertEquals("/Send this", current.draft.text); current = current.copy(draft = current.draft.copy(text = "")) }
+        rule.runOnIdle { assertEquals("Send this", current.draft.text); current = current.copy(draft = current.draft.copy(text = "")) }
         rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_commands)).performClick()
         rule.runOnIdle { assertEquals("/", current.draft.text) }
         rule.onNodeWithContentDescription(activity.getString(R.string.chat_add_attachment)).performClick()

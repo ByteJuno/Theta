@@ -169,6 +169,64 @@ class ChatSessionOwnerTest {
         } finally { reopened.close(); root.deleteRecursively() }
     }
 
+    @Test fun explicitPauseOnlyCancelsThisGoalAndReopenKeepsItsChecklist() = runBlocking<Unit> {
+        val root = Files.createTempDirectory("paused-goal").toFile()
+        val calls = AtomicInteger()
+        val provider = object : ModelProvider {
+            override fun executionMode(request: ChatRequest) = ModelExecutionMode.GENERATION_ONLY
+            override fun chat(request: ChatRequest, auth: Credentials): Flow<ModelEvent> = flow {
+                val n = calls.incrementAndGet()
+                emit(Events.started("pause-$n", request.model))
+                if (n == 1) awaitCancellation()
+                emit(Events.text(0, "Review requested"))
+                emit(Events.end(0)); emit(Events.finished(FinishReason.STOP))
+            }
+        }
+        val goal = ChatGoal("Build", "CI passes", plan = listOf(GoalItem("Compile", done = true), GoalItem("Test")))
+        val f = fixture(root, AtomicInteger(), provider)
+        val execution: String
+        try {
+            val owner = f.owner
+            owner.open().join()
+            val id = requireNotNull(owner.state.value.sessionId)
+            owner.saveGoal(id, null, goal, runAfterSave = true).join()
+            await { calls.get() == 1 && owner.state.value.goalRound == 1 }
+            execution = requireNotNull(owner.state.value.executionId)
+            owner.pauseGoalRun("old").join()
+            assertTrue(owner.state.value.active)
+            owner.pauseGoalRun(execution).join()
+            await { !owner.state.value.active }
+            assertEquals(goal.copy(phase = GoalPhase.PAUSED), owner.state.value.chatGoal)
+            assertNull(owner.state.value.interruptedGoal)
+            assertEquals(1, calls.get())
+        } finally { f.close() }
+        val cold = fixture(root, AtomicInteger(), provider)
+        try {
+            val owner = cold.owner
+            owner.open().join()
+            val paused = goal.copy(phase = GoalPhase.PAUSED)
+            assertEquals(paused, owner.state.value.chatGoal)
+            assertFalse(owner.state.value.active)
+            assertNull(owner.state.value.interruptedGoal)
+            assertEquals(1, calls.get())
+            val before = owner.state.value
+            assertFalse(before.goalNeedsRecovery())
+            val token = requireNotNull(before.recovery)
+            assertTrue(before.copy(recovery = token.copy(identity = token.identity.copy(unattended = true))).goalNeedsRecovery())
+            assertTrue(before.copy(result = requireNotNull(before.result).copy(serverExecutionUnknown = true)).goalNeedsRecovery())
+            assertTrue(before.copy(result = requireNotNull(before.result).copy(reason = "unknown")).goalNeedsRecovery())
+            assertTrue(before.copy(sessionId = "another").goalNeedsRecovery())
+            assertTrue(before.copy(result = requireNotNull(before.result).copy(state = RunState.FAILED)).goalNeedsRecovery())
+            owner.saveGoal(requireNotNull(owner.state.value.sessionId), paused, goal, runAfterSave = true).join()
+            owner.pauseGoalRun(execution).join()
+            val resumed = owner.state.value
+            assertNull("resume error=" + resumed.error + " result=" + resumed.result + " recovery=" + resumed.recovery, resumed.error)
+            await("explicit resume after pause") { !owner.state.value.active && calls.get() == 2 }
+            assertEquals(goal, owner.state.value.chatGoal)
+            assertEquals(2, calls.get())
+        } finally { cold.close(); root.deleteRecursively() }
+    }
+
     @Test fun goalSignalsRejectBlankRepeatedAndEmbeddedMarkers() {
         val loop = GoalContinuation(ChatGoal("Build", "CI passes"))
         val next = (loop.decide("GOAL_NEXT: check") as GoalDecision.Advance).next
