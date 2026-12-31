@@ -12,7 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.unit.Density
 import io.github.bytejuno.thetacore.ui.theme.*
 import kotlinx.coroutines.runBlocking
@@ -29,6 +29,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(application = Application::class, sdk = [33], qualifiers = "zh-w360dp-h760dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ReferenceSuggestionsTest {
+    // Queue reference IO completions on the test UI dispatcher before querying the dialog.
     @get:Rule val rule = createEmptyComposeRule()
 
     private fun screen(style: UiStyle = UiStyle.HYPER, scale: Float = 1f, content: @Composable () -> Unit, test: () -> Unit) {

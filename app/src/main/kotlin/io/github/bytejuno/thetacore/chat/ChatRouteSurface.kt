@@ -26,6 +26,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
     onOpenExternalSession: (io.github.bytejuno.thetacore.sdk.ExternalSessionGroup, String) -> Unit = { _, _ -> },
     wakeupRequest: io.github.bytejuno.thetacore.entry.WakeupRequest? = null,
     onWakeupConsumed: () -> Unit = {},
+    wakeupResumed: Boolean = true,
     onPluginsData: (() -> Unit)? = null,
     onDiscoverMagpie: (() -> Unit)? = null,
     onOpenPluginPage: ((io.github.bytejuno.thetacore.sdk.SettingsPage) -> Unit)? = null,
@@ -464,7 +465,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
     var drawerDismissToken by rememberSaveable { mutableIntStateOf(0) }
     val latestOnWakeupConsumed by rememberUpdatedState(onWakeupConsumed)
     val wakeupSession = remember(wakeupRequest?.id) { mutableStateOf<String?>(null) }
-    val waitingForDraft = wakeupRequest != null && (state.loading || operating || composer.importing ||
+    val waitingForDraft = wakeupRequest != null && (!wakeupResumed || state.loading || operating || composer.importing ||
         state.queued != null || (state.pending && !state.active) || modelState.saving || persona.state.busy ||
         (wakeupRequest.autoSend && modelState.loading))
     LaunchedEffect(wakeupRequest?.id, state.sessionId, waitingForDraft) {

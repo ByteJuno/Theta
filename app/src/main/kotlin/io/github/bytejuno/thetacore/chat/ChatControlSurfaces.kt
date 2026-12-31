@@ -533,23 +533,30 @@ internal fun ChatResendEditor(message: Message, snapshot: ChatUiSnapshot, action
     val haptic = LocalHapticFeedback.current
     val point = chatForkPoint(snapshot.chat, message)
     val enabled = snapshot.canFork(point)
-    var edited by remember(message) { mutableStateOf(messageCopyText(message)) }
+    var edited by remember(snapshot.chat.sessionId, point?.index, message) { mutableStateOf(messageCopyText(message)) }
+    // Keep a rejected paste editable rather than leaving the previous prompt ready to send.
+    fun tooLong() = edited.length > 32_000
+    fun canResend() = enabled && !tooLong() && (edited.isNotBlank() || message.parts.any {
+        it is ContentPart.Media || it is ContentPart.Text && documentMessageBlobIds(it.text).isNotEmpty()
+    })
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(strings.get(R.string.chat_controls_fork_hint), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         ThetaTextField(
             edited,
-            { if (it.length <= 32_000) edited = it },
+            { edited = it },
             Modifier.fillMaxWidth(),
             shape = thetaShape(Corner.TILE),
             label = { Text(strings.get(R.string.chat_message)) },
+            isError = tooLong(),
             maxLines = 8,
         )
+        if (tooLong()) Text(strings.get(R.string.queue_long), style = MaterialTheme.typography.bodySmall, color = colors.error)
         ThetaActionGroup {
             ThetaTonalButton(
-                enabled = enabled && (edited.isNotBlank() || message.parts.any { it is ContentPart.Media } ||
-                    message.parts.filterIsInstance<ContentPart.Text>().any { documentMessageBlobIds(it.text).isNotEmpty() }),
+                enabled = canResend(),
                 cornerRadius = thetaCorner(Corner.CONTROL),
                 onClick = {
+                    if (!canResend()) return@ThetaTonalButton
                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                     focus.clearFocus()
                     close()

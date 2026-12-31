@@ -2,4 +2,5 @@
     <string name="reply_share_text">分享回覆文字</string>
     <string name="reply_share_failed">無法開啟分享面板，請嘗試複製回覆。</string>
     <string name="reply_branch">從這裡分岔</string>
+    <string name="reply_project_changed">對話所屬專案或專案設定已變更，未建立新對話。請確認專案後再試。</string>
 </resources>
