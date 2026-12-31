@@ -1,0 +1,4 @@
+<resources>
+    <string name="child_note_unsent">Task status changed. This draft was not sent. Copy it before leaving.</string>
+    <string name="child_note_dismiss">Discard unsent draft</string>
+</resources>
