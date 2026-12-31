@@ -149,11 +149,14 @@ private fun ReferencePreview(choice: ReferenceChoice, dismiss: () -> Unit, confi
                 if (info.earlier) Text(strings.get(R.string.ref_earlier), style = MaterialTheme.typography.bodySmall)
                 if (info.clipped || info.uncheckedTail) Text(strings.get(if (info.clipped) R.string.ref_clipped
                     else R.string.ref_limit_reached), style = MaterialTheme.typography.bodySmall)
-                ThetaTextField(value = info.text, onValueChange = { if (it.length <= 64_000) preview = info.copy(text = it) },
+                val overLimit = info.text.length > REFERENCE_TEXT_LIMIT
+                if (overLimit) Text(strings.get(R.string.ref_too_long, REFERENCE_TEXT_LIMIT),
+                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                ThetaTextField(value = info.text, onValueChange = { preview = info.copy(text = it) }, isError = overLimit,
                     modifier = Modifier.fillMaxWidth().weight(1f, fill = false), minLines = 3, maxLines = 10)
             }
-            ThetaPrimaryButton(enabled = !info?.text.isNullOrBlank(), modifier = Modifier.fillMaxWidth(),
-                onClick = { confirm(preview?.text.orEmpty()) }) {
+            ThetaPrimaryButton(enabled = info != null && canAttachReference(info.text), modifier = Modifier.fillMaxWidth(),
+                onClick = { preview?.text?.takeIf(::canAttachReference)?.let(confirm) }) {
                 ThetaActionLabel(strings.get(R.string.ref_attach), R.drawable.ic_chat_attach)
             }
         }

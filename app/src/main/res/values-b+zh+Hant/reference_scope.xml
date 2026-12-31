@@ -2,4 +2,5 @@
     <string name="ref_earlier">本次摘錄未包含更早的會話記錄。</string>
     <string name="ref_clipped">本次摘錄中有長訊息被截短。</string>
     <string name="ref_limit_reached">有訊息達到摘錄上限，未讀取後續文字段落。</string>
+    <string name="ref_too_long">摘錄過長，請縮短至 %1$d 個字元以內再引用。</string>
 </resources>
