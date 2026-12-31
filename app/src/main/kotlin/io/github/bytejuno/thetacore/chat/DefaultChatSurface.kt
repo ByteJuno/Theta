@@ -77,9 +77,10 @@ internal fun ChatNavigationHost(
     val board = rememberTaskBoard(state, actions)
     val goal = rememberGoalSheet(state, actions)
     val trail = rememberChatTrail(state.sessionId)
-    val canInspect = state.sessionId != null && !state.loading
+    val canInspect = snapshot.remote != null || (state.sessionId != null && !state.loading)
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
-    val navEnabled = !state.loading && !snapshot.models.saving && !snapshot.persona.busy
+    val drawerChat = snapshot.remote?.drawer?.chat ?: state
+    val navEnabled = !drawerChat.loading && !snapshot.models.saving && !snapshot.persona.busy
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val isDocked = useDockedChatSidebar(maxWidth.value)
         // Dispose any in-flight gesture and settle animation with the previous conversation.
@@ -128,9 +129,11 @@ internal fun ChatNavigationHost(
                 drawer.openSessions()
             }
         }
+        val openModel: () -> Unit = if (snapshot.remote == null) ({ modelSheet = true })
+            else snapshot.remote.configure ?: openInspector ?: {}
         val sessions: @Composable () -> Unit = {
             ChatDrawerSheet(docked = isDocked) {
-                ChatSessionDrawer(snapshot, actions, if (isDocked) showLeft else drawer.sessionsVisible,
+                ChatSessionDrawer(snapshot.remote?.drawer ?: snapshot, snapshot.remote?.navigation ?: actions, if (isDocked) showLeft else drawer.sessionsVisible,
                     ::closeDrawer, delete = { deleting = it }, navigateFromDrawer = ::navigateFromDrawer)
             }
         }
@@ -157,7 +160,7 @@ internal fun ChatNavigationHost(
                 }
                 Box(Modifier.weight(1f).fillMaxHeight().dockedInspectorSwipe(openInspector.takeUnless { dockedDetails })) {
                     CompositionLocalProvider(LocalOpenInspector provides openInspector) {
-                        content(toggleDrawer, showLeft, { modelSheet = true }, trail)
+                        content(toggleDrawer, showLeft, openModel, trail)
                     }
                 }
                 if (animatedDetailsWidth > .5.dp && canInspect) {
@@ -172,15 +175,15 @@ internal fun ChatNavigationHost(
         } else {
             ChatSlidingDrawers(drawer, modalChatSidebarWidthDp(maxWidth.value).dp, dim, canInspect, sessions, inspector) {
                 CompositionLocalProvider(LocalOpenInspector provides openInspector) {
-                    content(toggleDrawer, false, { modelSheet = true }, trail)
+                    content(toggleDrawer, false, openModel, trail)
                 }
             }
         }
         BackHandler((dockedDetails || drawer.visible) && LocalThetaPageActive.current, closeInspector)
     }
-    if (modelSheet) ChatModelSheet(snapshot, actions) { modelSheet = false }
+    if (modelSheet && snapshot.remote == null) ChatModelSheet(snapshot, actions) { modelSheet = false }
     deleting?.let { id ->
-        val deleteEnabled = navEnabled && id !in state.activeSessionIds && !(id == state.sessionId && (state.active || state.pending))
+        val deleteEnabled = navEnabled && id !in drawerChat.activeSessionIds && !(id == drawerChat.sessionId && (drawerChat.active || drawerChat.pending))
         ThetaConfirmDialog(
             title = strings.get(R.string.chat_delete_session),
             message = strings.get(R.string.chat_delete_session_confirm),
@@ -188,7 +191,7 @@ internal fun ChatNavigationHost(
             dismissLabel = strings.get(R.string.chat_close),
             confirmEnabled = deleteEnabled,
             destructive = true,
-            onConfirm = { deleting = null; actions.deleteSession(id) },
+            onConfirm = { deleting = null; (snapshot.remote?.navigation ?: actions).deleteSession(id) },
             onDismiss = { deleting = null },
         )
     }

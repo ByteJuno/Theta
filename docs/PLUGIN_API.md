@@ -342,6 +342,24 @@ override fun Content() {
 }
 ```
 
+#### 8. 远程会话（可选 `RemoteSessionProvider`）
+
+已有 `ExternalSessionGroup` 的二进制接口保持不变。宿主按注册实例判断能力，旧插件仍进入 `SessionDetail`。新插件实现其子接口 `RemoteSessionProvider`，保留旧详情页的实现。插件在通过宿主页归属检查后才会收到 `Present(sessionId, host)`。与其他可执行插件相同，SDK 的 UI 限制无法隔离同进程内的恶意代码。
+
+- 在 `Present` 里用 `host.Conversation(state, actions)` 渲染。当前组实例和不透明会话 ID 共同标识页面，`state.sessionId` 必须与传入值一致。恢复或新建后使用 `host.select(newId)`，切换时旧页面会离开组合。列表或配置等专用页面可直接渲染，返回用 `host.close()`。
+- 插件负责连接、订阅、重连、历史分页、草稿和协议状态。按连接、账号、引擎及远程 ID 隔开状态，页面离开时取消订阅，丢弃过期请求。远程事件不写入宿主本地历史、记忆或工具账本。请勿将密钥放进 ID 或展示字段。
+- `RemoteChatItem` 使用稳定事件 ID。用户消息、助手 Markdown、思考、工具和通知分别映射。工具可提供 `inspect` 打开原始 Diff 等详情。右侧栏快捷项可指定 `RemoteActionIcon`，默认按写操作处理，纯浏览项才传 `writes = false`。队列和远程命令补全可放入输入框上方的 `accessories`。
+- 发送、停止、配置等可选操作没有实现时传 `null`。发送走远程原文，宿主不会执行本地斜杠命令。发送失败时抛出异常并保留该会话草稿。长连接协议应区分消息入队和回合完成，保留异步失败时恢复草稿的路径。
+- 宿主在加载、忙碌和只读时禁用写操作。需要手动接管或恢复时传入 `requestControl`，宿主只允许这一个写入入口。服务端只读优先，连接管入口也会禁用。协议端在每次写入前还要检查归属、会话代次和写锁。审批保留原始请求实例、决定 ID 和问题 ID，回传值为 `Map<String, List<String>>`。插件自绘区域、配置页和异步任务也需要自行复核权限。
+
+构建时先从含有本接口的 Theta 版本运行 `./gradlew :sdk:publishToMavenLocal`，再构建插件。宿主和插件使用同一份 SDK。验证插件包时还需运行签名检查及 `:plugin-scanner:run`。
+
+#### 9. 扫码与粘贴配对（可选 `LocalThetaPairing`）
+
+在设置页读取 `LocalThetaPairing.current`，有值时调用 `Actions(enabled, preview, onConfirm)`，缺少此能力时保留手动配置。宿主提供扫码相机、权限申请、密码遮盖的输入框和目标确认。仅点击扫码时请求相机权限，无权限时可粘贴。宿主不主动读取剪贴板，不将相机帧交给插件。
+
+插件的 `preview` 会接收原始配对内容。必须在本地校验格式、协议、目标和版本，返回不含凭据的地址及必要的指纹，无效时返回 `null`。不得在该步骤联网、持久化或记录原文。用户核对并确认后才会触发 `onConfirm`，此时再次校验并按各协议连接，令牌存入 `PluginSecrets`。只应在可信插件内扫描相应服务的配对码。
+
 ## 5. Hook 插件
 
 Hook 插件采用全开放目标策略：宿主与静态扫描器不设硬编码包名黑名单，也不拒绝 `FLAG_SYSTEM` 应用，只校验目标名语法与长度（最多 200 字符、不含路径穿越）。具体生效目标完全由用户在 LSPosed Manager 中明确勾选的作用域决定；系统框架目标 `system`、`system_server`、`android` 统一规范化到 `system`。

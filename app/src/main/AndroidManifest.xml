@@ -7,6 +7,9 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <uses-permission android:name="android.permission.DISCOVER_APP_FUNCTIONS" />
     <uses-permission android:name="android.permission.EXECUTE_APP_FUNCTIONS" />
     <uses-permission android:name="android.permission.READ_CALENDAR" />
@@ -89,6 +92,7 @@
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/screen_accessibility" />
         </service>
         <service android:name=".chat.DocumentParserService" android:exported="false" android:process=":document_parser" />
+        <activity android:name="com.journeyapps.barcodescanner.CaptureActivity" tools:node="remove" />
         <activity android:name=".personal.HealthNoticeActivity" android:exported="false" />
         <activity-alias android:name=".personal.HealthPermissionUsage"
             android:targetActivity=".personal.HealthNoticeActivity"

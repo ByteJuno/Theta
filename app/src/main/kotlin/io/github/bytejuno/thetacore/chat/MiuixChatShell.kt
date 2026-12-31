@@ -69,14 +69,14 @@ internal fun MiuixChatShell(
                         ) {
                             Column(Modifier.fillMaxWidth().background(tokens.canvas.copy(alpha = 0.96f)).chatHeaderInsets()) {
                                 MiuixChatTopBar(snapshot, actions, openDrawer, openModel, backdrop = stageBackdrop, sidebarDockedOpen = sidebarDockedOpen)
-                                LocalMemoryNoticeContent.current()
+                                if (snapshot.remote == null) LocalMemoryNoticeContent.current()
                             }
                         }
                         Column(
                             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                                 .onSizeChanged { bottomHeight = it.height },
                         ) {
-                            io.github.bytejuno.thetacore.browser.BrowserChatStage(
+                            if (snapshot.remote == null) io.github.bytejuno.thetacore.browser.BrowserChatStage(
                                 currentSessionId = snapshot.chat.sessionId,
                                 isTurnActive = snapshot.chat.active,
                                 isAssistantStreamingText = snapshot.chat.draft.isNotEmpty(),
@@ -90,7 +90,8 @@ internal fun MiuixChatShell(
                                 // The glass layer extends above its measured top edge. Draw the goal
                                 // and the composer together so it cannot cover the bottom of the goal.
                                 Column(Modifier.fillMaxWidth()) {
-                                    ChatGoalStrip(snapshot.chat, actions)
+                                    if (snapshot.remote == null) ChatGoalStrip(snapshot.chat, actions)
+                                    else snapshot.remote.accessories()
                                     Box(
                                         Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = ReadingColumnWidth)
                                             .navigationBarsPadding().padding(horizontal = ChatComposerInset, vertical = ChatChromeGap)

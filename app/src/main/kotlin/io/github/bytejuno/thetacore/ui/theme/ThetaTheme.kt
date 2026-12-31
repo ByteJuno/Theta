@@ -162,6 +162,7 @@ internal fun ThetaTheme(systemDark: Boolean = isSystemInDarkTheme(), manager: io
                     androidx.compose.foundation.LocalIndication provides ThetaPress(ink = true),
                     io.github.bytejuno.thetacore.sdk.ui.LocalThetaUiTokens provides sdkTokens,
                     io.github.bytejuno.thetacore.sdk.ui.LocalThetaUiKit provides HostThetaUiKit,
+                    io.github.bytejuno.thetacore.sdk.ui.LocalThetaPairing provides HostPairing,
                     content = content,
                 )
             }

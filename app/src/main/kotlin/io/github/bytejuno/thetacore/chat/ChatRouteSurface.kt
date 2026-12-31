@@ -30,6 +30,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
     onPluginsData: (() -> Unit)? = null,
     onDiscoverMagpie: (() -> Unit)? = null,
     onOpenPluginPage: ((io.github.bytejuno.thetacore.sdk.SettingsPage) -> Unit)? = null,
+    remote: RemoteRoute? = null,
     gallery: () -> Unit, camera: () -> Unit, files: () -> Unit) {
     val owner = host.chat
     val requestNotifications = rememberChatNotificationRequest()
@@ -468,8 +469,9 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
     val waitingForDraft = wakeupRequest != null && (!wakeupResumed || state.loading || operating || composer.importing ||
         state.queued != null || (state.pending && !state.active) || modelState.saving || persona.state.busy ||
         (wakeupRequest.autoSend && modelState.loading))
-    LaunchedEffect(wakeupRequest?.id, state.sessionId, waitingForDraft) {
+    LaunchedEffect(wakeupRequest?.id, state.sessionId, waitingForDraft, remote == null) {
         val request = wakeupRequest ?: return@LaunchedEffect
+        if (remote != null) { remote.close(); return@LaunchedEffect }
         val session = state.sessionId ?: return@LaunchedEffect
         if (wakeupSession.value == null) wakeupSession.value = session
         if (session != wakeupSession.value) {
@@ -489,7 +491,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         latestOnWakeupConsumed()
     }
     val destination = settings.navigation.current
-    val chatVisible = destination == null && io.github.bytejuno.thetacore.ui.theme.LocalThetaPageActive.current
+    val chatVisible = remote == null && destination == null && io.github.bytejuno.thetacore.ui.theme.LocalThetaPageActive.current
     ChatSessionNavigation(owner, state.sessionId, chatVisible)
     CompositionLocalProvider(LocalToolInputDrafts provides toolInputDrafts,
         LocalUsagePricing provides host.usagePricing,
@@ -497,9 +499,14 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
             io.github.bytejuno.thetacore.memory.MemoryNoticePill(host, state.sessionId) { settings.open(SettingsDestination.MEMORY) }
         }) {
         io.github.bytejuno.thetacore.voice.ChatVoicePlayback(state, chatVisible,
-            allowAutomatic = quick == null && activeCustomSurface == null) {
+            allowAutomatic = remote == null && quick == null && activeCustomSurface == null) {
             SettingsRouteMotion(settings.navigation) { page ->
                 if (page == null && quick != null) io.github.bytejuno.thetacore.entry.QuickEntrySurface(snapshot, actions, quick, autoStartVoiceToken)
+                else if (page == null && remote != null) {
+                    if (!inRecoveryMode && io.github.bytejuno.thetacore.ui.theme.LocalThetaPageActive.current) {
+                        RemoteSessionPage(remote, snapshot, actions)
+                    } else if (inRecoveryMode) LaunchedEffect(Unit) { remote.close() }
+                }
                 else if (page == null && activeCustomSurface != null) CustomChatSurfaceHost(
                     ownerPluginId = activeCustomSurface.first,
                     surface = activeCustomSurface.second,

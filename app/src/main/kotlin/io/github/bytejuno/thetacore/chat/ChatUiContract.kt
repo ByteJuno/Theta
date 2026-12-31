@@ -36,6 +36,7 @@ internal data class ChatUiSnapshot(
     val quickChoice: io.github.bytejuno.thetacore.provider.QuickModelChoice? = null,
     val tailAnchorToken: Long = 0L,
     val screenTask: ComposerScreenTask? = null,
+    val remote: RemotePresentation? = null,
 )
 internal data class ChatDraftSnapshot(val text: String, val images: List<PendingUserImage>, val error: Int?,
     val documents: List<ComposerDocument> = emptyList(), val importing: Boolean = false)

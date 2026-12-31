@@ -83,6 +83,10 @@ internal fun ColumnScope.ChatReadingFlow(snapshot: ChatUiSnapshot, actions: Chat
     entryFeedback: (@Composable () -> Unit)? = null,
     listModifier: Modifier = Modifier, chromePadding: PaddingValues = PaddingValues(),
     compact: Boolean = false, assistant: Boolean = false, trail: ChatTrailState = rememberChatTrail(snapshot.chat.sessionId)) {
+    if (snapshot.remote != null) {
+        RemoteReadingFlow(snapshot, actions, snapshot.remote, listModifier, chromePadding)
+        return
+    }
     val identity = readingMotionIdentity(snapshot)
     val style = LocalThetaThemeTokens.current.uiStyle
     val body = if (assistant) Modifier.fillMaxWidth() else Modifier.fillMaxSize()

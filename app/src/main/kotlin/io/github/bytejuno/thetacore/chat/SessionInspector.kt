@@ -83,7 +83,7 @@ internal fun SessionInspector(
     val state = snapshot.chat
     val strings = uiStrings()
     val style = LocalThetaThemeTokens.current.uiStyle
-    val title = state.sessions.firstOrNull { it.sessionId == state.sessionId }?.title?.takeIf { it.isNotBlank() }
+    val title = snapshot.remote?.state?.title ?: state.sessions.firstOrNull { it.sessionId == state.sessionId }?.title?.takeIf { it.isNotBlank() }
     val panelTitle = strings.get(R.string.inspector_title)
     var tab by rememberSaveable(state.sessionId) { mutableStateOf(InspectorTab.Trail) }
     var context by remember(state.sessionId) { mutableStateOf(false) }
@@ -121,6 +121,10 @@ internal fun SessionInspector(
                     modifier = Modifier.size(48.dp).semantics { contentDescription = strings.get(R.string.chat_close) }) {
                     Icon(thetaIconPainter(R.drawable.ic_floating_close), null, Modifier.size(18.dp))
                 }
+            }
+            if (snapshot.remote != null) {
+                RemoteInspector(snapshot.remote, close)
+                return@Column
             }
             InspectorTabs(tab) { tab = it }
             val scroll = InspectorTab.entries.map { key(it) { rememberScrollState() } }

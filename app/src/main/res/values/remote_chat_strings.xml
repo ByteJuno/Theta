@@ -1,0 +1,8 @@
+<resources>
+    <string name="remote_read_only">Read only</string>
+    <string name="remote_answer">Submit answer</string>
+    <string name="remote_failure">Remote operation failed. Check the session before retrying.</string>
+    <string name="remote_outline">Conversation</string>
+    <string name="remote_separator">" · "</string>
+    <string name="remote_settings">Settings</string>
+</resources>
