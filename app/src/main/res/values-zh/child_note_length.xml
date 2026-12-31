@@ -1,0 +1,3 @@
+<resources>
+    <string name="child_note_too_long">补充内容过长，请缩短后再发送（%1$d / %2$d）。部分符号占两位。</string>
+</resources>
