@@ -29,6 +29,23 @@ class MemoryExtractorTest {
         }
     }
 
+    @Test fun emptyLearnedProfileDoesNotEraseTheUsersHistoryOrOverwriteANewerEdit() = runBlocking {
+        database().use { db ->
+            val store = MemoryStore(db)
+            val key = "user_profile"
+            val first = store.saveBlock(key, "最初的画像")
+            val second = store.saveBlock(key, "新的画像")
+            assertNull(store.applyLearnedBlock(key, first, "", "session"))
+            assertEquals(second, store.getBlock(key))
+            val extractor = MemoryExtractor(store, complete = {
+                """{"actions":[{"action":"UPSERT_BLOCK","block_key":"user_profile","content":""}]}"""
+            })
+            assertEquals(1, extractor.afterAssistantTurn("session", conversation()).changed)
+            assertEquals("", store.getBlock(key)?.content)
+            assertEquals(listOf(second.content, first.content), store.blockHistory(key).map { it.content })
+        }
+    }
+
     @Test fun mockLlmUpdatesDeletesAndUpsertsBlocks() = runBlocking {
         database().use { db ->
             val store = MemoryStore(db); val first = store.save("偏好咖啡", "preferences")

@@ -27,6 +27,7 @@ data class MemoryForgetPlan internal constructor(
     val includePreferences: Boolean,
     val entries: List<MemoryEntry>,
     val blocks: List<MemoryBlockRemoval>,
+    val history: List<MemoryBlockHistory> = emptyList(),
 )
 
 data class MemoryBlockRemoval internal constructor(val original: MemoryBlock, val lines: List<String>) {

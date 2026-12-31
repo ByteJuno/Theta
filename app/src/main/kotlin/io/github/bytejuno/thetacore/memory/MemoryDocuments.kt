@@ -10,6 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.agent.memory.MemoryBlock
+import io.github.bytejuno.thetacore.agent.memory.MemoryBlockHistory
 import io.github.bytejuno.thetacore.agent.memory.MemoryStore
 import io.github.bytejuno.thetacore.chat.ChatChoiceDirectory
 import io.github.bytejuno.thetacore.chat.ChatChoiceRow
@@ -23,8 +25,9 @@ internal class StaleBlockEdit : IllegalStateException()
 private enum class DiscardTarget { EXIT, RELOAD }
 
 @Composable
-internal fun MemoryBlockEditor(title: String, text: String, original: String?, latest: String?, busy: Boolean,
+internal fun MemoryBlockEditor(title: String, text: String, original: String?, latest: String?, history: List<MemoryBlockHistory>, busy: Boolean,
     loaded: Boolean, error: Int?, change: (String) -> Unit, useLatest: () -> Unit, back: () -> Unit,
+    openHistory: () -> Unit,
     save: (String?, String) -> Unit) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
@@ -63,6 +66,14 @@ internal fun MemoryBlockEditor(title: String, text: String, original: String?, l
                 }
             }
         }
+        if (history.isNotEmpty()) SettingsCard {
+            SettingsLink(
+                strings.get(R.string.memory_history),
+                strings.get(R.string.memory_history_count, history.size),
+                enabled = !busy,
+                onClick = openHistory,
+            )
+        }
         ThetaActionGroup {
             ThetaPrimaryButton({ save(if (conflict) latest else original, text) },
                 enabled = !busy && loaded && dirty && !overLimit) {
@@ -79,6 +90,74 @@ internal fun MemoryBlockEditor(title: String, text: String, original: String?, l
                 discard = null
                 if (target == DiscardTarget.EXIT) back() else if (loaded) useLatest()
             }, onDismiss = { discard = null })
+    }
+}
+
+private data class RestoreSelection(val snapshot: MemoryBlockHistory, val currentRevision: Long)
+
+@Composable
+internal fun MemoryHistory(title: String, current: MemoryBlock?, history: List<MemoryBlockHistory>,
+    dirty: Boolean, busy: Boolean, error: Int?, back: () -> Unit, restore: (MemoryBlockHistory, Long) -> Unit) {
+    val strings = uiStrings()
+    val colors = MaterialTheme.colorScheme
+    var selected by remember { mutableStateOf<RestoreSelection?>(null) }
+    SettingsPage(strings.get(R.string.memory_history), back, canGoBack = !busy) {
+        Text(title, style = MaterialTheme.typography.titleMedium, color = colors.onSurface,
+            modifier = Modifier.padding(horizontal = 16.dp))
+        error?.let { Text(strings.get(it), Modifier.padding(horizontal = 16.dp), color = colors.error) }
+        if (dirty) SettingsHintText(strings.get(R.string.memory_history_draft))
+        current?.let {
+            SettingsCard {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(strings.get(R.string.memory_history_current), style = MaterialTheme.typography.labelLarge,
+                        color = colors.primary)
+                    Text(strings.get(R.string.memory_history_revision, it.revision, it.content.length),
+                        style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                    SelectionContainer { Text(it.content.ifBlank { strings.get(R.string.memory_doc_empty) }) }
+                }
+            }
+        }
+        if (history.isEmpty()) {
+            SettingsEmptyStateCard(
+                icon = R.drawable.ic_settings_memory,
+                title = strings.get(R.string.memory_history_empty),
+                message = strings.get(R.string.memory_history_empty_hint),
+            )
+        } else history.forEach { snapshot ->
+            key(snapshot.snapshotId) {
+                SettingsCard {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(strings.get(R.string.memory_history_revision, snapshot.revision, snapshot.content.length),
+                            style = MaterialTheme.typography.labelLarge)
+                        Text(stamp(snapshot.createdAt), style = MaterialTheme.typography.labelMedium,
+                            color = colors.onSurfaceVariant)
+                        SelectionContainer {
+                            Text(snapshot.content.ifBlank { strings.get(R.string.memory_doc_empty) },
+                                style = MaterialTheme.typography.bodyMedium)
+                        }
+                        ThetaSecondaryButton({
+                            if (current != null) selected = RestoreSelection(snapshot, current.revision)
+                        }, enabled = !busy && !dirty && current != null) {
+                            Text(strings.get(R.string.memory_history_restore))
+                        }
+                    }
+                }
+            }
+        }
+    }
+    selected?.let { choice ->
+        val changed = choice.currentRevision != current?.revision || choice.snapshot !in history
+        ThetaConfirmDialog(
+            title = strings.get(R.string.memory_history_restore),
+            message = if (changed) strings.get(R.string.memory_history_changed)
+                else strings.get(R.string.memory_history_restore_confirm,
+                    choice.snapshot.content.ifBlank { strings.get(R.string.memory_doc_empty) }),
+            confirmLabel = strings.get(R.string.memory_history_restore),
+            dismissLabel = strings.get(R.string.memory_cancel),
+            confirmEnabled = !busy && !dirty && !changed,
+            onConfirm = { selected = null; restore(choice.snapshot, choice.currentRevision) },
+            onDismiss = { selected = null },
+        )
     }
 }
 

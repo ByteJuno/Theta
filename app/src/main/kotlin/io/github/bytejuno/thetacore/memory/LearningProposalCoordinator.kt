@@ -124,14 +124,9 @@ internal class LearningProposalCoordinator(
             LearningProposalKind.MEMORY_BLOCK -> {
                 val key = requireNotNull(proposal.blockKey)
                 val old = memories.getBlock(key)
-                if (proposal.content.isBlank()) {
-                    memories.clearBlock(key, requireEnabled = true)
-                } else {
-                    memories.writeExtracted(proposal.content) {
-                        memories.saveBlock(key, proposal.content, sourceSessionId = proposal.sourceSessionId, requireEnabled = true)
-                    } ?: error("This content was recently forgotten")
-                }
-                proposal.sourceSessionId?.let { notices?.block(it, key, old, memories.getBlock(key)) }
+                val updated = memories.applyLearnedBlock(key, old, proposal.content, proposal.sourceSessionId)
+                    ?: error("The profile changed, is already empty or was recently forgotten")
+                proposal.sourceSessionId?.let { notices?.block(it, key, old, updated) }
                 key
             }
             LearningProposalKind.SKILL_CREATE -> {

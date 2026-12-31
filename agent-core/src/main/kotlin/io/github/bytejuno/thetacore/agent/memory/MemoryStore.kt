@@ -21,8 +21,30 @@ internal fun createMemorySchema(db: SQLiteConnection) {
     upgradeMemorySchemaToV15(db)
 }
 
+internal fun createMemoryBlockHistorySchema(db: SQLiteConnection) {
+    db.execute("""CREATE TABLE IF NOT EXISTS memory_block_history (
+        snapshot_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        block_key TEXT NOT NULL REFERENCES memory_blocks(block_key) ON DELETE CASCADE,
+        title TEXT NOT NULL, content TEXT NOT NULL CHECK(length(content)<=1200), updated_at INTEGER NOT NULL,
+        source_session_id TEXT, revision INTEGER NOT NULL, byte_size INTEGER NOT NULL,
+        created_at INTEGER NOT NULL, reason TEXT NOT NULL)""")
+    db.execute("CREATE INDEX IF NOT EXISTS memory_block_history_order ON memory_block_history(block_key,revision DESC,snapshot_id DESC)")
+}
+
+internal fun upgradeMemorySchemaToV29(db: SQLiteConnection) {
+    val columns = db.prepare("PRAGMA table_info(memory_blocks)").use { rows ->
+        buildSet { while (rows.step()) add(rows.getText(1)) }
+    }
+    if ("revision" !in columns) db.execute("ALTER TABLE memory_blocks ADD COLUMN revision INTEGER NOT NULL DEFAULT 1")
+    createMemoryBlockHistorySchema(db)
+}
+
 val CORE_BLOCK_KEYS = listOf("user_profile", "preferences", "active_context")
-data class MemoryBlock(val key: String, val title: String, val content: String, val updatedAt: Long, val sourceSessionId: String? = null)
+data class MemoryBlock(val key: String, val title: String, val content: String, val updatedAt: Long,
+    val sourceSessionId: String? = null, val revision: Long = 0)
+data class MemoryBlockHistory(val snapshotId: Long, val key: String, val title: String, val content: String,
+    val updatedAt: Long, val sourceSessionId: String?, val revision: Long, val byteSize: Long,
+    val createdAt: Long, val reason: String)
 
 /** Idempotent because upgrades from pre-memory schemas create the latest schema first. */
 internal fun upgradeMemorySchemaToV15(db: SQLiteConnection) {
@@ -40,7 +62,8 @@ internal fun upgradeMemorySchemaToV15(db: SQLiteConnection) {
         "last_extracted_at" to "INTEGER NOT NULL DEFAULT 0"))
     db.execute("""CREATE TABLE IF NOT EXISTS memory_blocks (
         block_key TEXT PRIMARY KEY NOT NULL CHECK(block_key IN ('user_profile','preferences','active_context')),
-        title TEXT NOT NULL, content TEXT NOT NULL CHECK(length(content)<=1200), updated_at INTEGER NOT NULL, source_session_id TEXT)""")
+        title TEXT NOT NULL, content TEXT NOT NULL CHECK(length(content)<=1200), updated_at INTEGER NOT NULL,
+        source_session_id TEXT, revision INTEGER NOT NULL DEFAULT 1)""")
     db.execute("""CREATE TABLE IF NOT EXISTS memory_extraction_cursors (session_id TEXT PRIMARY KEY NOT NULL,
         last_extracted_message_count INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL)""")
 }
@@ -146,7 +169,7 @@ class MemoryStore(private val database: AgentDatabase, private val clock: () -> 
         changed(); true
     }
     fun clear() = database.access { database.transaction {
-        db.execute("DELETE FROM memories"); db.execute("DELETE FROM memory_blocks")
+        db.execute("DELETE FROM memories"); db.execute("DELETE FROM memory_blocks"); db.execute("DELETE FROM memory_block_history")
     }; changed() }
 
     fun previewForget(query: String, includePreferences: Boolean): MemoryForgetPlan = database.access {
@@ -167,7 +190,10 @@ class MemoryStore(private val database: AgentDatabase, private val clock: () -> 
             val lines = block.content.lines().filter { it.contains(keyword, true) }
             lines.takeIf { it.isNotEmpty() }?.let { MemoryBlockRemoval(block, it) }
         }
-        MemoryForgetPlan(keyword, includePreferences, entries, blocks)
+        val history = CORE_BLOCK_KEYS.filter { includePreferences || it != "preferences" }
+            .flatMap { blockHistory(it) }
+            .filter { it.content.contains(keyword, true) }
+        MemoryForgetPlan(keyword, includePreferences, entries, blocks, history)
     }
 
     fun forget(plan: MemoryForgetPlan, briefTexts: Collection<String> = emptyList(),
@@ -175,7 +201,10 @@ class MemoryStore(private val database: AgentDatabase, private val clock: () -> 
         if (requireEnabled && !enabled()) return@access false
         if (previewForget(plan.query, plan.includePreferences) != plan) return@access false
         val texts = sequenceOf(plan.query) + plan.entries.asSequence().map { it.content } +
-            plan.blocks.asSequence().flatMap { it.lines.asSequence() } + briefTexts.asSequence()
+            plan.blocks.asSequence().flatMap { it.lines.asSequence() } +
+            plan.history.asSequence().flatMap { snapshot ->
+                sequenceOf(snapshot.content) + snapshot.content.lineSequence().filter { it.contains(plan.query, true) }
+            } + briefTexts.asSequence()
         val fingerprints = texts.mapNotNull(::memoryFingerprint).toSet()
         val now = clock()
         database.transaction {
@@ -187,10 +216,17 @@ class MemoryStore(private val database: AgentDatabase, private val clock: () -> 
                 }
             }
             plan.entries.forEach { removeEntry(it.id) }
+            plan.history.forEach { snapshot ->
+                db.prepare("DELETE FROM memory_block_history WHERE snapshot_id=?").use {
+                    it.bindLong(1, snapshot.snapshotId); it.step()
+                }
+            }
             plan.blocks.forEach { removal ->
                 val content = removal.contentAfterRemoval
-                if (content.isBlank()) removeBlock(removal.original.key)
-                else writeBlock(removal.original.copy(content = content, updatedAt = maxOf(now, removal.original.updatedAt)))
+                // Keep the parent row while unrelated versions exist. Cascading them would exceed the preview.
+                if (content.isBlank() && blockHistory(removal.original.key, 1).isEmpty()) removeBlock(removal.original.key)
+                else writeBlock(removal.original.copy(content = content.ifBlank { "" }, updatedAt = maxOf(now, removal.original.updatedAt),
+                    revision = nextBlockRevision(removal.original)))
             }
         }
         changed()
@@ -317,25 +353,63 @@ class MemoryStore(private val database: AgentDatabase, private val clock: () -> 
         require(key in CORE_BLOCK_KEYS)
         db.prepare("SELECT * FROM memory_blocks WHERE block_key=?").use {
             it.bindText(1, key)
-            if (!it.step()) null else MemoryBlock(it.getText(0), it.getText(1), it.getText(2), it.getLong(3), if (it.isNull(4)) null else it.getText(4))
+            if (!it.step()) null else MemoryBlock(it.getText(0), it.getText(1), it.getText(2), it.getLong(3),
+                if (it.isNull(4)) null else it.getText(4), it.getLong(5))
+        }
+    }
+    fun blockHistory(key: String, limit: Int = MAX_BLOCK_HISTORY_VERSIONS): List<MemoryBlockHistory> = database.access {
+        require(key in CORE_BLOCK_KEYS); require(limit in 1..MAX_BLOCK_HISTORY_VERSIONS)
+        db.prepare("""SELECT snapshot_id,block_key,title,content,updated_at,source_session_id,revision,byte_size,created_at,reason
+            FROM memory_block_history WHERE block_key=? ORDER BY revision DESC,snapshot_id DESC LIMIT ?""").use { rows ->
+            rows.bindText(1, key); rows.bindLong(2, limit.toLong())
+            buildList { while (rows.step()) add(rows.history()) }
         }
     }
     fun saveBlock(key: String, content: String, title: String? = null, sourceSessionId: String? = null,
-        requireEnabled: Boolean = false): MemoryBlock = database.access {
+        requireEnabled: Boolean = false, reason: String = "update"): MemoryBlock = database.access {
         require(key in CORE_BLOCK_KEYS); if (requireEnabled) checkEnabled()
         val text = normalize(content)
         require(text.length <= MAX_BLOCK_CHARS && HistoryCodec.isUtf8(text) && '\u0000' !in text)
         validateSource(sourceSessionId)
         val old = getBlock(key); val label = title?.let(::normalize) ?: old?.title ?: key
         require(label.isNotBlank() && label.length <= 120 && HistoryCodec.isUtf8(label) && label.none(Char::isISOControl))
-        val block = MemoryBlock(key, label, text, maxOf(0, clock(), old?.updatedAt ?: 0), sourceSessionId ?: old?.sourceSessionId)
-        database.transaction { writeBlock(block) }; changed(); block
+        val source = sourceSessionId ?: old?.sourceSessionId
+        if (old != null && old.title == label && old.content == text && old.sourceSessionId == source) return@access old
+        val block = MemoryBlock(key, label, text, maxOf(0, clock(), old?.updatedAt ?: 0), source,
+            old?.let(::nextBlockRevision) ?: 1L)
+        database.transaction {
+            if (old != null) recordBlockHistory(old, reason)
+            writeBlock(block)
+        }
+        changed(); block
     }
+    /** Learned edits, including a suggested empty value, can be undone from local history.
+     * Only an explicit clear operation may purge the history of a section. */
+    fun applyLearnedBlock(key: String, expected: MemoryBlock?, content: String, session: String?): MemoryBlock? =
+        database.access {
+            if (getBlock(key) != expected || suppresses(content)) return@access null
+            if (content.isBlank() && expected?.content.isNullOrBlank()) return@access null
+            saveBlock(key, content, sourceSessionId = session, requireEnabled = true, reason = "learned")
+        }
+
     /** Compare and save under the same database lock, even when extraction updates the open editor. */
     fun editBlock(key: String, original: String?, draft: String): Boolean = database.access {
         if (getBlock(key)?.content != original) return@access false
-        if (draft.isBlank()) clearBlock(key) else saveBlock(key, draft)
+        if (draft.isBlank()) clearBlock(key) else saveBlock(key, draft, reason = "manual_edit")
         true
+    }
+    /** Restores a selected local snapshot only if the editor still sees the expected revision. */
+    fun rollbackBlock(key: String, snapshotId: Long, expectedCurrentRevision: Long): Boolean = database.access {
+        require(key in CORE_BLOCK_KEYS)
+        val current = getBlock(key) ?: return@access false
+        if (current.revision != expectedCurrentRevision) return@access false
+        val target = blockHistory(key, MAX_BLOCK_HISTORY_VERSIONS).firstOrNull { it.snapshotId == snapshotId }
+            ?: return@access false
+        val restored = current.copy(title = target.title, content = target.content,
+            updatedAt = maxOf(clock(), current.updatedAt), sourceSessionId = target.sourceSessionId,
+            revision = nextBlockRevision(current))
+        database.transaction { recordBlockHistory(current, "rollback"); writeBlock(restored) }
+        changed(); true
     }
     fun clearBlock(key: String, requireEnabled: Boolean = false) = database.access {
         require(key in CORE_BLOCK_KEYS); if (requireEnabled) checkEnabled()
@@ -366,8 +440,18 @@ class MemoryStore(private val database: AgentDatabase, private val clock: () -> 
         database.transaction { if (previous == null) removeEntry(id) else writeEntry(previous) }; changed(); true
     }
     fun restoreBlock(key: String, expected: MemoryBlock?, previous: MemoryBlock?): Boolean = database.access {
-        if (getBlock(key) != expected || previous?.let { suppresses(it.content) } == true) return@access false
-        database.transaction { if (previous == null) removeBlock(key) else writeBlock(previous) }; changed(); true
+        val current = getBlock(key)
+        if (current != expected || previous != null && (previous.key != key || suppresses(previous.content))) return@access false
+        database.transaction {
+            if (previous == null) removeBlock(key)
+            else {
+                if (current != null) recordBlockHistory(current, "undo")
+                writeBlock(previous.copy(
+                    updatedAt = maxOf(clock(), current?.updatedAt ?: 0, previous.updatedAt),
+                    revision = nextBlockRevision(current ?: previous)))
+            }
+        }
+        changed(); true
     }
     private fun validateSource(value: String?) { value?.let {
         require(it.isNotBlank() && it.length <= 256 && HistoryCodec.isUtf8(it) && '\u0000' !in it)
@@ -399,26 +483,52 @@ class MemoryStore(private val database: AgentDatabase, private val clock: () -> 
         }
     }
     private fun writeBlock(block: MemoryBlock) {
-        db.prepare("""INSERT INTO memory_blocks VALUES(?,?,?,?,?) ON CONFLICT(block_key) DO UPDATE SET
-            title=excluded.title,content=excluded.content,updated_at=excluded.updated_at,source_session_id=excluded.source_session_id""").use {
+        db.prepare("""INSERT INTO memory_blocks(block_key,title,content,updated_at,source_session_id,revision) VALUES(?,?,?,?,?,?) ON CONFLICT(block_key) DO UPDATE SET
+            title=excluded.title,content=excluded.content,updated_at=excluded.updated_at,source_session_id=excluded.source_session_id,
+            revision=excluded.revision""").use {
             it.bindText(1, block.key); it.bindText(2, block.title); it.bindText(3, block.content); it.bindLong(4, block.updatedAt)
-            it.nullableText(5, block.sourceSessionId); it.step()
+            it.nullableText(5, block.sourceSessionId); it.bindLong(6, block.revision); it.step()
         }
     }
     private fun removeEntry(id: String) { db.prepare("DELETE FROM memories WHERE id=?").use { it.bindText(1, id); it.step() } }
-    private fun removeBlock(key: String) { db.prepare("DELETE FROM memory_blocks WHERE block_key=?").use { it.bindText(1, key); it.step() } }
+    private fun removeBlock(key: String) {
+        removeBlockHistory(key)
+        db.prepare("DELETE FROM memory_blocks WHERE block_key=?").use { it.bindText(1, key); it.step() }
+    }
+    private fun removeBlockHistory(key: String) {
+        db.prepare("DELETE FROM memory_block_history WHERE block_key=?").use { it.bindText(1, key); it.step() }
+    }
+    private fun recordBlockHistory(block: MemoryBlock, reason: String) {
+        val safeReason = reason.trim().take(64).ifBlank { "manual_edit" }
+        db.prepare("""INSERT INTO memory_block_history(block_key,title,content,updated_at,source_session_id,revision,byte_size,created_at,reason)
+            VALUES(?,?,?,?,?,?,?,?,?)""").use {
+            it.bindText(1, block.key); it.bindText(2, block.title); it.bindText(3, block.content); it.bindLong(4, block.updatedAt)
+            it.nullableText(5, block.sourceSessionId); it.bindLong(6, block.revision)
+            it.bindLong(7, block.content.toByteArray(Charsets.UTF_8).size.toLong())
+            it.bindLong(8, maxOf(0, clock(), block.updatedAt)); it.bindText(9, safeReason); it.step()
+        }
+        db.prepare("""DELETE FROM memory_block_history WHERE block_key=? AND snapshot_id NOT IN
+            (SELECT snapshot_id FROM memory_block_history WHERE block_key=? ORDER BY revision DESC,snapshot_id DESC LIMIT ?)""").use {
+            it.bindText(1, block.key); it.bindText(2, block.key); it.bindLong(3, MAX_BLOCK_HISTORY_VERSIONS.toLong()); it.step()
+        }
+    }
+    private fun nextBlockRevision(block: MemoryBlock): Long =
+        Math.incrementExact(block.revision)
     private fun SQLiteStatement.nullableText(index: Int, value: String?) { if (value == null) bindNull(index) else bindText(index, value) }
     private fun checkEnabled() { if (!enabled()) throw MemoryDisabledException() }
     private fun changed() { revision.value += 1 }
     private fun SQLiteStatement.entry() = MemoryEntry(getText(0), getText(1), getText(2), getLong(3) == 1L,
         getLong(4), getLong(5), if (isNull(6)) null else getText(6), getLong(7).toInt(), getLong(8), getLong(9),
         if (isNull(10)) null else getLong(10), getLong(11) == 1L)
+    private fun SQLiteStatement.history() = MemoryBlockHistory(getLong(0), getText(1), getText(2), getText(3), getLong(4),
+        if (isNull(5)) null else getText(5), getLong(6), getLong(7), getLong(8), getText(9))
     private fun MemoryEntry.bytes(): Long = listOf(category, content, sourceSessionId.orEmpty()).sumOf { it.toByteArray(Charsets.UTF_8).size.toLong() }
     companion object {
         private const val ACTIVE_ROWS = "archived=0 AND (expires_at IS NULL OR expires_at>?)"
         const val MAX_CONTENT_CHARS = 2000
         const val MAX_QUERY_CHARS = 200
         const val MAX_BLOCK_CHARS = 1200
+        const val MAX_BLOCK_HISTORY_VERSIONS = 10
         const val MAX_ENTRIES = 1000
         const val MAX_TOTAL_BYTES = 1024 * 1024L
         val CORE_BLOCK_KEYS = io.github.bytejuno.thetacore.agent.memory.CORE_BLOCK_KEYS
