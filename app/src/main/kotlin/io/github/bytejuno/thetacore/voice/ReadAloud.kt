@@ -78,13 +78,13 @@ internal fun ReadAloudAction(message: Message) {
     val isDark = colors.surface.luminance() < 0.5f
     val active = playback.reader.current === message
     val desc = strings.get(if (active) R.string.voice_stop_read else R.string.voice_read)
-    val tint = if (active) colors.primary else colors.onSurface.copy(alpha = if (isDark) 0.48f else 0.44f)
+    val tint = if (active) colors.primary else colors.onSurfaceVariant.copy(alpha = if (isDark) 0.86f else 0.80f)
     ThetaIconButton(onClick = {
         val spoken = if (active) strings.get(R.string.voice_empty_value) else spokenReply(message, strings.get(R.string.voice_code))
         playback.reader.toggle(message, spoken, playback.rate)
-    }, modifier = androidx.compose.ui.Modifier.size(width = 32.dp, height = 40.dp)) {
+    }, modifier = androidx.compose.ui.Modifier.size(40.dp)) {
         Icon(
-            thetaIconPainter(if (active) R.drawable.ic_chat_stop else R.drawable.ic_chat_speaker),
+            thetaIconPainter(if (active) R.drawable.ic_chat_stop else R.drawable.ic_chat_read_aloud),
             desc,
             modifier = androidx.compose.ui.Modifier.size(18.dp),
             tint = tint,

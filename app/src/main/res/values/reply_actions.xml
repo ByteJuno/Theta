@@ -1,0 +1,5 @@
+<resources>
+    <string name="reply_share_text">Share reply text</string>
+    <string name="reply_share_failed">Could not open the share sheet. Try copying the reply instead.</string>
+    <string name="reply_branch">Start a new chat from here</string>
+</resources>
