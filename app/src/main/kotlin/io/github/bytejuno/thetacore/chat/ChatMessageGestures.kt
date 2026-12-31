@@ -61,7 +61,7 @@ internal fun MessageGestureTarget(
     val showTime = timeSelection.value == index
     Box {
         // Observe the press without consuming it. Links, image previews and scrolling still win.
-        body(Modifier.hyperPressScale(true, source).pointerInput(index) {
+        body(Modifier.thetaPress(true, source).pointerInput(index) {
             awaitEachGesture { anchor = awaitFirstDown(requireUnconsumed = false).position.round() }
         }.combinedClickable(
             interactionSource = source, indication = if (hyper) null else ripple(),
@@ -206,7 +206,7 @@ internal fun MessageMenuAction(
     Column(
         Modifier
             .clip(thetaShape(Corner.CONTROL))
-            .hyperPressScale(enabled, source)
+            .thetaPress(enabled, source)
             .clickable(
                 enabled = enabled,
                 role = Role.Button,

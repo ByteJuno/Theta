@@ -2943,10 +2943,90 @@ class ChatSessionOwnerTest {
             val state = f.owner.state.value
             val ids = f.store.sessionIds()
             f.owner.controls.fork(chatForkPoint(state, state.messages.last())!!).join()
+            f.owner.controls.branchReply(chatForkPoint(state, state.messages.last())!!).join()
             assertEquals(ids, f.store.sessionIds())
             f.owner.controls.enqueue(state.sessionId!!, "blocked", emptyList(), emptyList(), null, false).join()
             assertTrue(f.owner.state.value.queued!!.held)
             assertEquals(1L, f.owner.state.value.acceptedMessages)
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
+    @Test fun branchIncludesSelectedReplyWithoutNewRunAndNextSendIsIndependent() = runBlocking {
+        val root = Files.createTempDirectory("chat-branch-reply").toFile()
+        val count = AtomicInteger()
+        val model = provider()
+        var configured = true
+        val f = fixture(root, count, model, snapshot = {
+            check(configured) { "Branching must not require a model" }
+            OpenAiRunSnapshot(OpenAiProviderSettings("test", "https://example.invalid/v1", "model"), ApiKeyCredentials("key"))
+        })
+        try {
+            f.owner.open().join(); f.owner.send("first").join()
+            await { f.owner.state.value.records.values.any { it.pending != null } }
+            val pending = f.owner.state.value.records.values.single()
+            f.owner.decide(pending.callId, pending.pending!!.id, Decision.ALLOW_ONCE).join()
+            await { !f.owner.state.value.active }
+            val first = f.owner.state.value
+            f.owner.send("later").join(); await { !f.owner.state.value.active }
+            val old = f.owner.state.value
+            val ids = f.store.sessionIds()
+            val records = f.store.records()
+            val requests = model.requests
+            configured = false
+            f.owner.controls.branchReply(chatForkPoint(first, first.messages.last())!!).join()
+            assertEquals(ids, f.store.sessionIds()) // stale revision
+            val point = chatForkPoint(old, old.messages[first.messages.lastIndex])!!
+            f.owner.controls.branchReply(point).join()
+            val branch = f.owner.state.value
+            assertNotEquals(old.sessionId, branch.sessionId)
+            assertEquals(first.messages, branch.messages)
+            assertEquals(first.messageTimes, branch.messageTimes)
+            assertEquals(first.replyModels, branch.replyModels)
+            assertFalse(branch.active || branch.pending || branch.forkBlocked)
+            assertNull(branch.recovery); assertNull(branch.queued); assertNull(branch.result)
+            assertEquals(records, f.store.records()); assertEquals(1, count.get())
+            assertEquals(requests, model.requests)
+            f.owner.controls.branchReply(point).join() // stale session
+            assertEquals(ids.size + 1, f.store.sessionIds().size)
+            f.owner.select(old.sessionId!!).join()
+            assertEquals(old.messages, f.owner.state.value.messages)
+            f.store.openHistory(branch.sessionId!!).use { disk ->
+                assertNull(disk.chatRecoveryIdentity()); assertNull(disk.chatContext())
+                assertNull(disk.chatResult()); assertFalse(disk.hasPendingIntent())
+                assertEquals(first.messages, disk.snapshot().messages)
+            }
+            configured = true
+            f.owner.select(branch.sessionId).join()
+            f.owner.send("new direction").join(); await { !f.owner.state.value.active }
+            assertEquals(requests + 1, model.requests)
+            assertEquals(listOf("first", "new direction"), f.owner.state.value.messages
+                .filter { it.role == Role.USER }.map(::messageCopyText))
+            assertEquals(records, f.store.records()); assertEquals(1, count.get())
+            f.store.openHistory(old.sessionId).use { assertEquals(old.messages, it.snapshot().messages) }
+            assertTrue(f.failures.toString(), f.failures.isEmpty())
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
+    @Test fun branchRejectsToolCallOrUserInsteadOfPublishingPartialHistory() = runBlocking {
+        val root = Files.createTempDirectory("chat-branch-invalid").toFile()
+        val f = fixture(root, AtomicInteger(), provider())
+        try {
+            f.owner.open().join(); f.owner.send("first").join()
+            await { f.owner.state.value.records.values.any { it.pending != null } }
+            val pending = f.owner.state.value.records.values.single()
+            val ids = f.store.sessionIds()
+            val active = f.owner.state.value
+            f.owner.controls.branchReply(chatForkPoint(active, active.messages.last())!!).join()
+            assertEquals(ids, f.store.sessionIds())
+            f.owner.decide(pending.callId, pending.pending!!.id, Decision.ALLOW_ONCE).join()
+            await { !f.owner.state.value.active }
+            val old = f.owner.state.value
+            val call = old.messages.first { msg -> msg.parts.any { it is ContentPart.ToolCall } }
+            for (message in listOf(old.messages.first(), call)) {
+                f.owner.controls.branchReply(chatForkPoint(old, message)!!).join()
+                assertEquals(ids, f.store.sessionIds())
+                assertEquals(old.sessionId, f.owner.state.value.sessionId)
+            }
         } finally { f.close(); root.deleteRecursively() }
     }
 

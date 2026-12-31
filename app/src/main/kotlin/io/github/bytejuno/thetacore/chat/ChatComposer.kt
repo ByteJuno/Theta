@@ -47,7 +47,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.provider.ChatModelAccess
 import io.github.bytejuno.thetacore.provider.quickRoute
@@ -142,7 +141,7 @@ internal fun ChatComposerContent(
         Box {
             if (!tokens.hyper) {
                 ThetaAccessoryButton(onClick = { attachments = true }, enabled = attach, modifier = Modifier.size(composerButtonSize)) {
-                    Icon(painterResource(R.drawable.ic_chat_attach), strings.get(R.string.chat_add_attachment), Modifier.size(20.dp))
+                    Icon(thetaIconPainter(R.drawable.ic_chat_attach), strings.get(R.string.chat_add_attachment), Modifier.size(20.dp))
                 }
                 ThetaAbovePopupMenu(
                     expanded = attachments && attach,
@@ -151,32 +150,32 @@ internal fun ChatComposerContent(
                 ) {
                     ThetaMenuItem(
                         text = { Text(strings.get(R.string.chat_image_add_photo)) },
-                        leadingIcon = { Icon(painterResource(R.drawable.ic_chat_gallery), null, Modifier.size(20.dp)) },
+                        leadingIcon = { Icon(thetaIconPainter(R.drawable.ic_chat_gallery), null, Modifier.size(20.dp)) },
                         enabled = draft.images.size < MAX_USER_IMAGES_PER_MESSAGE,
                         onClick = { attachments = false; actions.gallery() },
                     )
                     actions.generatedGallery?.let { open ->
                         ThetaMenuItem(
                             text = { Text(strings.get(R.string.gallery_title)) },
-                            leadingIcon = { Icon(painterResource(R.drawable.ic_chat_gallery), null, Modifier.size(20.dp)) },
+                            leadingIcon = { Icon(thetaIconPainter(R.drawable.ic_chat_gallery), null, Modifier.size(20.dp)) },
                             onClick = { attachments = false; open() },
                         )
                     }
                     ThetaMenuItem(
                         text = { Text(strings.get(R.string.chat_image_take_photo)) },
-                        leadingIcon = { Icon(painterResource(R.drawable.ic_chat_camera), null, Modifier.size(20.dp)) },
+                        leadingIcon = { Icon(thetaIconPainter(R.drawable.ic_chat_camera), null, Modifier.size(20.dp)) },
                         enabled = draft.images.size < MAX_USER_IMAGES_PER_MESSAGE,
                         onClick = { attachments = false; actions.camera() },
                     )
                     ThetaMenuItem(
                         text = { Text(strings.get(R.string.file_voice_choose)) },
-                        leadingIcon = { Icon(painterResource(R.drawable.ic_voice_mic), null, Modifier.size(20.dp)) },
+                        leadingIcon = { Icon(thetaIconPainter(R.drawable.ic_voice_mic), null, Modifier.size(20.dp)) },
                         enabled = speech.enabled,
                         onClick = { attachments = false; speech.pick() },
                     )
                     ThetaMenuItem(
                         text = { Text(strings.get(R.string.document_choose)) },
-                        leadingIcon = { Icon(painterResource(R.drawable.ic_chat_file), null, Modifier.size(20.dp)) },
+                        leadingIcon = { Icon(thetaIconPainter(R.drawable.ic_chat_file), null, Modifier.size(20.dp)) },
                         enabled = draft.documents.size < io.github.bytejuno.thetacore.agent.ledger.DocumentLimits.PER_MESSAGE,
                         onClick = { attachments = false; actions.files() },
                     )
@@ -281,7 +280,7 @@ internal fun ChatComposerContent(
                     val stopLabel = strings.get(R.string.chat_stop)
                     Box(
                         modifier = Modifier.size(48.dp)
-                            .hyperPressScale(stop, stopSource)
+                            .thetaPress(stop, stopSource)
                             .clip(CircleShape)
                             .clickable(
                                 enabled = stop,
@@ -320,7 +319,7 @@ internal fun ChatComposerContent(
                     val sendLabel = strings.get(R.string.chat_send)
                     Box(
                         modifier = Modifier.size(48.dp)
-                            .hyperPressScale(send, sendSource)
+                            .thetaPress(send, sendSource)
                             .clip(CircleShape)
                             .clickable(
                                 enabled = send,
@@ -339,7 +338,7 @@ internal fun ChatComposerContent(
                             modifier = Modifier.size(32.dp).background(sendBg, CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(painterResource(R.drawable.ic_composer_up), null, Modifier.size(19.dp), tint = sendTint)
+                            Icon(thetaIconPainter(R.drawable.ic_composer_up), null, Modifier.size(19.dp), tint = sendTint)
                         }
                     }
                 }
@@ -751,7 +750,7 @@ private fun ComposerBannerPillButton(
             Box(
                 modifier = Modifier
                     .heightIn(min = 34.dp)
-                    .hyperPressScale(true, source)
+                    .thetaPress(true, source)
                     .squircleSurface(color = bg, cornerRadius = corner)
                     .squircleBorder(0.5.dp, rim, cornerRadius = corner)
                     .clickable(

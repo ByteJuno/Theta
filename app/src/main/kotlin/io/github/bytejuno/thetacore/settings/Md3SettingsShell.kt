@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.settings
 
+import io.github.bytejuno.thetacore.ui.theme.ThetaAccessoryButton
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -83,7 +84,7 @@ internal fun Md3SettingsShell(
                             }
                         },
                         navigationIcon = {
-                            FilledTonalIconButton(onClick = onBack, enabled = canGoBack) {
+                            ThetaAccessoryButton(onClick = onBack, enabled = canGoBack) {
                                 Icon(
                                     painterResource(R.drawable.ic_settings_back),
                                     backDescription,

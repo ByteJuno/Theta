@@ -1,5 +1,8 @@
 package io.github.bytejuno.thetacore.chat
 
+import io.github.bytejuno.thetacore.agent.protocol.message
+import io.github.bytejuno.thetacore.agent.protocol.Role
+import io.github.bytejuno.thetacore.agent.protocol.textPart
 import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
@@ -141,7 +144,14 @@ class TabletSidebarTest {
         assertEquals("Right pane header", toolbar, center(activity.getString(R.string.chat_close)), 1f)
         rule.onNode(isDialog()).assertDoesNotExist()
         rule.onNodeWithContentDescription(if (both) collapse else menu).assertIsDisplayed()
+        rule.onAllNodes(hasSetTextAction()).assertCountEquals(1)
+        rule.onNodeWithText(activity.getString(R.string.chat_nav_empty_trail)).assertIsDisplayed()
+        rule.runOnIdle {
+            val question = message(Role.USER, textPart("First question"))
+            current = current.copy(chat = current.chat.copy(messages = listOf(question), historyRevision = 1))
+        }
         rule.onAllNodes(hasSetTextAction()).assertCountEquals(2)
+        rule.onNodeWithText(activity.getString(R.string.chat_nav_search_hint), useUnmergedTree = true).assertIsDisplayed()
         rule.onNodeWithText(activity.getString(R.string.chat_nav_outline)).assertIsDisplayed()
         rule.onNodeWithContentDescription(activity.getString(R.string.chat_close)).performClick()
         rule.onNodeWithText(details).assertDoesNotExist()

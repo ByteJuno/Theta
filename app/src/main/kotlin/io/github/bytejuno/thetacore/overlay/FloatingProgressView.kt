@@ -170,6 +170,7 @@ internal class FloatingProgressView(
                 tooltipText = contentDescription
                 setImageResource(icon)
                 scaleType = ImageView.ScaleType.FIT_CENTER
+                bindThetaPress(compact = true)
                 setOnClickListener { onClick() }
             }
             controlsRow.addView(button, LayoutParams(context.dp(48), context.dp(48)))
@@ -230,7 +231,7 @@ internal class FloatingProgressView(
                 minWidth = context.dp(56)
                 minimumWidth = context.dp(56)
                 maxWidth = context.dp(106)
-                stateListAnimator = null
+                bindThetaPress()
                 setPadding(context.dp(10), 0, context.dp(10), 0)
             }
             actions.addView(button, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {

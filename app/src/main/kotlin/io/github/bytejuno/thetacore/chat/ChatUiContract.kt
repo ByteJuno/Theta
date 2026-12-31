@@ -146,4 +146,5 @@ internal data class ChatUiActions(
     val screenAction: (ComposerScreenTask, ScreenTaskAction) -> Unit = { _, _ -> },
     val openTerminal: (() -> Unit)? = null,
     val saveLesson: SaveLesson? = null,
+    val branchReply: ((ChatForkPoint) -> Unit)? = null,
 )

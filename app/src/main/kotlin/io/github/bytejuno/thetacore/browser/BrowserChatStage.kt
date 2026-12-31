@@ -69,6 +69,7 @@ import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import io.github.bytejuno.thetacore.ui.theme.thetaGlassPanel
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import io.github.bytejuno.thetacore.ui.theme.ThetaTabContent
+import io.github.bytejuno.thetacore.ui.theme.thetaIconPainter
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -192,7 +193,7 @@ internal fun BrowserStageCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Icon(
-                            painterResource(R.drawable.ic_settings_web),
+                            thetaIconPainter(R.drawable.ic_settings_web),
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                             tint = colors.primary,
@@ -243,7 +244,7 @@ internal fun BrowserStageCard(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Icon(
-                                painterResource(R.drawable.ic_settings_web),
+                                thetaIconPainter(R.drawable.ic_settings_web),
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                                 tint = colors.primary,
@@ -294,7 +295,7 @@ internal fun BrowserStageCard(
                                     )
                                 } else {
                                     Icon(
-                                        painterResource(if (expanded) R.drawable.ic_chat_chevron_down else R.drawable.ic_quick_expand),
+                                        thetaIconPainter(if (expanded) R.drawable.ic_chat_chevron_down else R.drawable.ic_quick_expand),
                                         contentDescription = strings.get(
                                             if (expanded) R.string.browser_stage_collapse else R.string.browser_stage_expand,
                                         ),

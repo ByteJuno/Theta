@@ -1,6 +1,6 @@
 package io.github.bytejuno.thetacore.memory
 
-import androidx.compose.foundation.LocalIndication
+import io.github.bytejuno.thetacore.settings.SettingsTabBody
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.ThetaRowArrow
@@ -36,7 +36,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.thetaPress
 import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.*
@@ -285,183 +285,185 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
             if (loading) ThetaLinearProgress(Modifier.fillMaxWidth())
-            when (tab) {
-                MemoryTab.PROFILE -> {
-                    SettingsCard {
-                        CORE_BLOCK_KEYS.forEachIndexed { index, key ->
-                            if (index > 0) SettingsCardDivider()
-                            val block = page?.blocks?.firstOrNull { it.key == key }
-                            val blockSource = remember { MutableInteractionSource() }
-                            Row(Modifier.fillMaxWidth()
-                                .hyperPressScale(!busy && page != null, blockSource)
-                                .clickable(interactionSource = blockSource, indication = if (tokens.hyper) null else LocalIndication.current, enabled = !busy && page != null) {
-                                original = block?.content; blockText = original.orEmpty(); error = null; blockKey = key
-                            }.heightIn(min = 48.dp).padding(tokens.pageInset).testTag(MemoryUiKeys.BLOCK_PREFIX + key),
-                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(blockTitle(key), style = MaterialTheme.typography.bodyLarge)
-                                    Text(block?.content?.takeIf { it.isNotBlank() } ?: strings.get(R.string.memory_block_empty),
-                                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2,
-                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                                }
-                                ThetaRowArrow()
-                            }
-                        }
-                    }
-                }
-                MemoryTab.MANAGE -> {
-                    SettingsCard {
-                        SettingsSwitchRow(strings.get(R.string.memory_auto_extract), memoryEnabled && page?.autoExtract == true,
-                            { value -> mutate { store.setAutoExtractEnabled(value) } }, enabled = memoryEnabled && !busy && !loading,
-                            subtitle = if (page?.enabled == false) strings.get(R.string.memory_extraction_paused) else null,
-                            switchModifier = Modifier.testTag(MemoryUiKeys.AUTO_EXTRACT))
-                        if (proposals != null && proposalBook != null) {
-                            SettingsCardDivider()
-                            SettingsSwitchRow(
-                                strings.get(R.string.learning_approval_mode_title),
-                                proposalBook.requireApprovalForAutoExtract,
-                                { value ->
-                                    scope.launch {
-                                        runCatching { withContext(Dispatchers.IO) { proposals.store.setRequireApprovalForAutoExtract(value) } }
-                                    }
-                                },
-                                enabled = memoryEnabled && page?.autoExtract == true && !busy && !loading,
-                                subtitle = strings.get(R.string.learning_approval_mode_hint),
-                                switchModifier = Modifier.testTag(MemoryUiKeys.APPROVAL_SWITCH),
-                            )
-                            SettingsCardDivider()
-                            val pendingCount = proposalBook.pendingCount
-                            Box(Modifier.testTag(MemoryUiKeys.PROPOSALS_LINK)) {
-                                SettingsLink(
-                                    strings.get(R.string.learning_proposals_title),
-                                    if (pendingCount > 0) strings.get(R.string.learning_proposals_pending_count, pendingCount)
-                                    else strings.get(R.string.learning_proposals_none_pending),
-                                    enabled = !busy,
-                                ) { showProposals = true }
-                            }
-                        }
-                        SettingsCardDivider()
-                        Text(
-                            strings.get(R.string.memory_description),
-                            Modifier.fillMaxWidth().padding(tokens.pageInset),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant,
-                        )
-                    }
-                    SettingsCard {
-                        Column(Modifier.padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                ThetaSecondaryButton(onClick = { maintain { extractRecent?.invoke() ?: MemoryMaintenanceResult(unavailable = true) } }, enabled = !busy && memoryEnabled) {
-                                    Text(strings.get(R.string.memory_extract_recent))
-                                }
-                                if (reflectToProposals != null) {
-                                    ThetaSecondaryButton(onClick = { maintain { reflectToProposals.invoke() } }, enabled = !busy && memoryEnabled) {
-                                        Text(strings.get(R.string.learning_reflect_button))
-                                    }
-                                }
-                                ThetaSecondaryButton(onClick = { maintain { consolidate?.invoke() ?: MemoryExtractor(store).consolidateMemories() } }, enabled = !busy && page != null) {
-                                    Text(strings.get(R.string.memory_consolidate))
-                                }
-                            }
-                            if (busy) ThetaLinearProgress(Modifier.fillMaxWidth())
-                            maintenance?.let { result ->
-                                Text(when {
-                                    result.failed -> strings.get(R.string.memory_maintenance_failed)
-                                    result.unavailable -> strings.get(R.string.memory_maintenance_unavailable)
-                                    result.proposed > 0 && result.changed == 0 -> strings.get(R.string.learning_maintenance_proposed, result.proposed)
-                                    else -> strings.get(R.string.memory_maintenance_done, result.changed + result.proposed)
-                                }, Modifier.testTag(MemoryUiKeys.MAINTENANCE_FEEDBACK), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
-                MemoryTab.RECORDS -> {
-                    if (!loading && !hasAnyMemories && query.isBlank() && category.isBlank() && page != null) {
-                        SettingsEmptyStateCard(
-                            icon = R.drawable.ic_settings_memory,
-                            title = strings.get(R.string.settings_memory_empty_title),
-                            message = strings.get(R.string.settings_memory_empty_hint),
-                            actionLabel = strings.get(R.string.memory_add),
-                            actionEnabled = !busy,
-                            onAction = ::startAdd,
-                        )
-                    }
-                    if (hasAnyMemories || query.isNotBlank() || category.isNotBlank()) {
-                        ThetaSearchField(
-                            query,
-                            { if (it.length <= MemoryStore.MAX_QUERY_CHARS) { query = it; offset = 0 } },
-                            strings.get(R.string.memory_search),
-                            Modifier.testTag(MemoryUiKeys.SEARCH),
-                        )
-                    }
-                    page?.categories?.takeIf { it.isNotEmpty() }?.let { categories ->
-                        MemoryCategories(categories, category, ::displayCategory) { category = it; offset = 0 }
-                    }
-                    if (!loading && page?.items?.isEmpty() == true && (hasAnyMemories || query.isNotBlank() || category.isNotBlank())) {
-                        SettingsEmptyStateCard(
-                            icon = R.drawable.ic_settings_memory,
-                            title = strings.get(when {
-                                query.isNotBlank() -> R.string.settings_memory_no_matches
-                                category.isNotBlank() -> R.string.settings_memory_empty_category
-                                else -> R.string.settings_memory_empty_title
-                            }),
-                            message = strings.get(if (query.isNotBlank() || category.isNotBlank()) R.string.settings_memory_filter_hint
-                                else R.string.settings_memory_empty_hint),
-                            actionLabel = if (query.isBlank() && category.isBlank()) strings.get(R.string.memory_add) else null,
-                            actionEnabled = page != null && !busy,
-                            onAction = ::startAdd,
-                        )
-                    }
-                    if (!loading && page?.items?.isNotEmpty() == true) {
+            SettingsTabBody(tab) {
+                when (tab) {
+                    MemoryTab.PROFILE -> {
                         SettingsCard {
-                            page?.items?.forEachIndexed { index, item ->
-                                key(item.id) {
-                                    if (index > 0) SettingsCardDivider()
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(start = tokens.pageInset, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        val entrySource = remember { MutableInteractionSource() }
-                                        Column(Modifier.weight(1f).testTag(MemoryUiKeys.ENTRY)
-                                            .hyperPressScale(!busy, entrySource)
-                                            .clickable(interactionSource = entrySource, indication = if (tokens.hyper) null else LocalIndication.current, enabled = !busy, onClickLabel = strings.get(R.string.memory_edit)) {
-                                            editingId = item.id; content = item.content; editCategory = displayCategory(item.category)
-                                            pinned = item.pinned; error = null; editing = true
-                                        }.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                SettingsStatusBadge(displayCategory(item.category), positive = false)
-                                                if (item.pinned) SettingsStatusBadge(strings.get(R.string.memory_pinned_badge), positive = true)
-                                            }
-                                            Text(item.content, style = MaterialTheme.typography.bodyLarge)
-                                            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                Text(strings.get(R.string.memory_source, page?.sessionTitles?.get(item.sourceSessionId) ?: strings.get(R.string.memory_manual)),
-                                                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                                                Text(strings.get(R.string.batch_d_metadata_separator), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                                                Text(strings.get(R.string.memory_importance, item.importance), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                                                item.expiresAt?.let { expires ->
-                                                    Text(strings.get(R.string.batch_d_metadata_separator), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                                                    Text(strings.get(R.string.memory_expires_days, ((expires - System.currentTimeMillis()).coerceAtLeast(0) + 86_399_999) / 86_400_000),
-                                                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                                                }
-                                            }
+                            CORE_BLOCK_KEYS.forEachIndexed { index, key ->
+                                if (index > 0) SettingsCardDivider()
+                                val block = page?.blocks?.firstOrNull { it.key == key }
+                                val blockSource = remember { MutableInteractionSource() }
+                                Row(Modifier.fillMaxWidth()
+                                    .thetaPress(!busy && page != null, blockSource)
+                                    .clickable(interactionSource = blockSource, indication = if (tokens.hyper) null else androidx.compose.material3.ripple(), enabled = !busy && page != null) {
+                                    original = block?.content; blockText = original.orEmpty(); error = null; blockKey = key
+                                }.heightIn(min = 48.dp).padding(tokens.pageInset).testTag(MemoryUiKeys.BLOCK_PREFIX + key),
+                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(blockTitle(key), style = MaterialTheme.typography.bodyLarge)
+                                        Text(block?.content?.takeIf { it.isNotBlank() } ?: strings.get(R.string.memory_block_empty),
+                                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    }
+                                    ThetaRowArrow()
+                                }
+                            }
+                        }
+                    }
+                    MemoryTab.MANAGE -> {
+                        SettingsCard {
+                            SettingsSwitchRow(strings.get(R.string.memory_auto_extract), memoryEnabled && page?.autoExtract == true,
+                                { value -> mutate { store.setAutoExtractEnabled(value) } }, enabled = memoryEnabled && !busy && !loading,
+                                subtitle = if (page?.enabled == false) strings.get(R.string.memory_extraction_paused) else null,
+                                switchModifier = Modifier.testTag(MemoryUiKeys.AUTO_EXTRACT))
+                            if (proposals != null && proposalBook != null) {
+                                SettingsCardDivider()
+                                SettingsSwitchRow(
+                                    strings.get(R.string.learning_approval_mode_title),
+                                    proposalBook.requireApprovalForAutoExtract,
+                                    { value ->
+                                        scope.launch {
+                                            runCatching { withContext(Dispatchers.IO) { proposals.store.setRequireApprovalForAutoExtract(value) } }
                                         }
-                                        ItemMenu(strings.get(R.string.item_actions, displayCategory(item.category)), listOf(
-                                            ItemAction(if (item.pinned) R.string.memory_unpin else R.string.memory_pin, !busy) { mutate { store.pin(item.id, !item.pinned) } },
-                                            ItemAction(R.string.memory_edit, !busy) {
+                                    },
+                                    enabled = memoryEnabled && page?.autoExtract == true && !busy && !loading,
+                                    subtitle = strings.get(R.string.learning_approval_mode_hint),
+                                    switchModifier = Modifier.testTag(MemoryUiKeys.APPROVAL_SWITCH),
+                                )
+                                SettingsCardDivider()
+                                val pendingCount = proposalBook.pendingCount
+                                Box(Modifier.testTag(MemoryUiKeys.PROPOSALS_LINK)) {
+                                    SettingsLink(
+                                        strings.get(R.string.learning_proposals_title),
+                                        if (pendingCount > 0) strings.get(R.string.learning_proposals_pending_count, pendingCount)
+                                        else strings.get(R.string.learning_proposals_none_pending),
+                                        enabled = !busy,
+                                    ) { showProposals = true }
+                                }
+                            }
+                            SettingsCardDivider()
+                            Text(
+                                strings.get(R.string.memory_description),
+                                Modifier.fillMaxWidth().padding(tokens.pageInset),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                            )
+                        }
+                        SettingsCard {
+                            Column(Modifier.padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    ThetaSecondaryButton(onClick = { maintain { extractRecent?.invoke() ?: MemoryMaintenanceResult(unavailable = true) } }, enabled = !busy && memoryEnabled) {
+                                        Text(strings.get(R.string.memory_extract_recent))
+                                    }
+                                    if (reflectToProposals != null) {
+                                        ThetaSecondaryButton(onClick = { maintain { reflectToProposals.invoke() } }, enabled = !busy && memoryEnabled) {
+                                            Text(strings.get(R.string.learning_reflect_button))
+                                        }
+                                    }
+                                    ThetaSecondaryButton(onClick = { maintain { consolidate?.invoke() ?: MemoryExtractor(store).consolidateMemories() } }, enabled = !busy && page != null) {
+                                        Text(strings.get(R.string.memory_consolidate))
+                                    }
+                                }
+                                if (busy) ThetaLinearProgress(Modifier.fillMaxWidth())
+                                maintenance?.let { result ->
+                                    Text(when {
+                                        result.failed -> strings.get(R.string.memory_maintenance_failed)
+                                        result.unavailable -> strings.get(R.string.memory_maintenance_unavailable)
+                                        result.proposed > 0 && result.changed == 0 -> strings.get(R.string.learning_maintenance_proposed, result.proposed)
+                                        else -> strings.get(R.string.memory_maintenance_done, result.changed + result.proposed)
+                                    }, Modifier.testTag(MemoryUiKeys.MAINTENANCE_FEEDBACK), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                    MemoryTab.RECORDS -> {
+                        if (!loading && !hasAnyMemories && query.isBlank() && category.isBlank() && page != null) {
+                            SettingsEmptyStateCard(
+                                icon = R.drawable.ic_settings_memory,
+                                title = strings.get(R.string.settings_memory_empty_title),
+                                message = strings.get(R.string.settings_memory_empty_hint),
+                                actionLabel = strings.get(R.string.memory_add),
+                                actionEnabled = !busy,
+                                onAction = ::startAdd,
+                            )
+                        }
+                        if (hasAnyMemories || query.isNotBlank() || category.isNotBlank()) {
+                            ThetaSearchField(
+                                query,
+                                { if (it.length <= MemoryStore.MAX_QUERY_CHARS) { query = it; offset = 0 } },
+                                strings.get(R.string.memory_search),
+                                Modifier.testTag(MemoryUiKeys.SEARCH),
+                            )
+                        }
+                        page?.categories?.takeIf { it.isNotEmpty() }?.let { categories ->
+                            MemoryCategories(categories, category, ::displayCategory) { category = it; offset = 0 }
+                        }
+                        if (!loading && page?.items?.isEmpty() == true && (hasAnyMemories || query.isNotBlank() || category.isNotBlank())) {
+                            SettingsEmptyStateCard(
+                                icon = R.drawable.ic_settings_memory,
+                                title = strings.get(when {
+                                    query.isNotBlank() -> R.string.settings_memory_no_matches
+                                    category.isNotBlank() -> R.string.settings_memory_empty_category
+                                    else -> R.string.settings_memory_empty_title
+                                }),
+                                message = strings.get(if (query.isNotBlank() || category.isNotBlank()) R.string.settings_memory_filter_hint
+                                    else R.string.settings_memory_empty_hint),
+                                actionLabel = if (query.isBlank() && category.isBlank()) strings.get(R.string.memory_add) else null,
+                                actionEnabled = page != null && !busy,
+                                onAction = ::startAdd,
+                            )
+                        }
+                        if (!loading && page?.items?.isNotEmpty() == true) {
+                            SettingsCard {
+                                page?.items?.forEachIndexed { index, item ->
+                                    key(item.id) {
+                                        if (index > 0) SettingsCardDivider()
+                                        Row(
+                                            Modifier.fillMaxWidth().padding(start = tokens.pageInset, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            val entrySource = remember { MutableInteractionSource() }
+                                            Column(Modifier.weight(1f).testTag(MemoryUiKeys.ENTRY)
+                                                .thetaPress(!busy, entrySource)
+                                                .clickable(interactionSource = entrySource, indication = if (tokens.hyper) null else androidx.compose.material3.ripple(), enabled = !busy, onClickLabel = strings.get(R.string.memory_edit)) {
                                                 editingId = item.id; content = item.content; editCategory = displayCategory(item.category)
                                                 pinned = item.pinned; error = null; editing = true
-                                            },
-                                            ItemAction(R.string.memory_delete, !busy) { deleteId = item.id },
-                                        ))
+                                            }.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                    SettingsStatusBadge(displayCategory(item.category), positive = false)
+                                                    if (item.pinned) SettingsStatusBadge(strings.get(R.string.memory_pinned_badge), positive = true)
+                                                }
+                                                Text(item.content, style = MaterialTheme.typography.bodyLarge)
+                                                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text(strings.get(R.string.memory_source, page?.sessionTitles?.get(item.sourceSessionId) ?: strings.get(R.string.memory_manual)),
+                                                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                                    Text(strings.get(R.string.batch_d_metadata_separator), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                                    Text(strings.get(R.string.memory_importance, item.importance), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                                    item.expiresAt?.let { expires ->
+                                                        Text(strings.get(R.string.batch_d_metadata_separator), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                                        Text(strings.get(R.string.memory_expires_days, ((expires - System.currentTimeMillis()).coerceAtLeast(0) + 86_399_999) / 86_400_000),
+                                                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                                    }
+                                                }
+                                            }
+                                            ItemMenu(strings.get(R.string.item_actions, displayCategory(item.category)), listOf(
+                                                ItemAction(if (item.pinned) R.string.memory_unpin else R.string.memory_pin, !busy) { mutate { store.pin(item.id, !item.pinned) } },
+                                                ItemAction(R.string.memory_edit, !busy) {
+                                                    editingId = item.id; content = item.content; editCategory = displayCategory(item.category)
+                                                    pinned = item.pinned; error = null; editing = true
+                                                },
+                                                ItemAction(R.string.memory_delete, !busy) { deleteId = item.id },
+                                            ))
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
-                    if (offset > 0 || page?.more == true) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            if (offset > 0) ThetaSecondaryButton(onClick = { offset -= 20 }, enabled = !loading && !busy) { Text(strings.get(R.string.memory_previous)) }
-                            if (page?.more == true) ThetaSecondaryButton(onClick = { offset += 20 }, enabled = !loading && !busy) { Text(strings.get(R.string.memory_next)) }
+                        if (offset > 0 || page?.more == true) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                if (offset > 0) ThetaSecondaryButton(onClick = { offset -= 20 }, enabled = !loading && !busy) { Text(strings.get(R.string.memory_previous)) }
+                                if (page?.more == true) ThetaSecondaryButton(onClick = { offset += 20 }, enabled = !loading && !busy) { Text(strings.get(R.string.memory_next)) }
+                            }
                         }
                     }
                 }

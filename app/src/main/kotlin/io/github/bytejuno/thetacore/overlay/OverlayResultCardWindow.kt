@@ -23,7 +23,6 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.widget.Button
-import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -384,7 +383,7 @@ internal class OverlayResultCardView(
             ellipsize = TextUtils.TruncateAt.END
             includeFontPadding = false
             gravity = Gravity.CENTER
-            stateListAnimator = null
+            bindThetaPress()
             elevation = 0f
             minHeight = context.dp(48); minimumHeight = context.dp(48)
             setPadding(context.dp(14), 0, context.dp(14), 0)

@@ -419,6 +419,11 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
             }
         },
         fork = { point, edited -> if (!locked()) launchTask { owner.controls.fork(point, edited) } },
+        branchReply = { point ->
+            if (!locked() && point.sessionId == liveState().sessionId) {
+                navOperation { owner.controls.branchReply(point).join() }
+            }
+        },
         files = { if (!draftLocked() && liveComposer()) files() }, removeDocument = { id ->
             if (!draftLocked() && liveComposer()) composer.removeDocument(id)
         },

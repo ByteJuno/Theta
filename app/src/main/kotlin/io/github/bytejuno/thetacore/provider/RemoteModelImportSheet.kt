@@ -1,7 +1,6 @@
 package io.github.bytejuno.thetacore.provider
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -109,8 +108,8 @@ internal fun RemoteModelImportSheet(
                     val canToggle = enabled && id !in added && (checked || remaining > 0)
                     val hyper = LocalThetaThemeTokens.current.hyper
                     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                        .hyperPressScale(canToggle, source)
-                        .toggleable(checked, interactionSource = source, indication = if (hyper) null else LocalIndication.current,
+                        .thetaPress(canToggle, source)
+                        .toggleable(checked, interactionSource = source, indication = if (hyper) null else androidx.compose.material3.ripple(),
                             enabled = canToggle, role = Role.Checkbox, onValueChange = { select(if (it) selected + id else selected - id) })
                         .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {

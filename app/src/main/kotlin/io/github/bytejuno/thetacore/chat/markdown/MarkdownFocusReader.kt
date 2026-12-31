@@ -38,7 +38,7 @@ internal fun MarkdownFocusReader(title: String, copyLabel: String, copyText: () 
                     ThetaIconButton(onClick = {
                         if (!copyMarkdownText(context, copyLabel, copyText())) Toast.makeText(context, failure, Toast.LENGTH_SHORT).show()
                         else Toast.makeText(context, strings.get(R.string.markdown_copied), Toast.LENGTH_SHORT).show()
-                    }) { Icon(painterResource(R.drawable.ic_chat_copy), copyLabel) }
+                    }) { Icon(thetaIconPainter(R.drawable.ic_chat_copy), copyLabel) }
                 }
                 ThetaDivider()
                 Box(Modifier.weight(1f).fillMaxWidth()) { SelectionContainer { content() } }

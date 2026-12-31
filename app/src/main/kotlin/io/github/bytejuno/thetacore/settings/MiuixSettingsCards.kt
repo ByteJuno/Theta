@@ -1,44 +1,38 @@
 package io.github.bytejuno.thetacore.settings
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.unit.Dp
-import io.github.bytejuno.thetacore.ui.theme.Corner
-import io.github.bytejuno.thetacore.ui.theme.ThetaRowArrow
-import io.github.bytejuno.thetacore.ui.theme.thetaCorner
-import top.yukonga.miuix.kmp.squircle.squircleBorder
-import top.yukonga.miuix.kmp.squircle.squircleSurface
-import top.yukonga.miuix.kmp.basic.HorizontalDivider as MiuixHorizontalDivider
-import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaInGlassOverlay
-import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaChoiceIndicator
+import io.github.bytejuno.thetacore.ui.theme.ThetaLeadingIcon
+import io.github.bytejuno.thetacore.ui.theme.ThetaRowArrow
+import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.disabledContentColor
+import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import io.github.bytejuno.thetacore.ui.theme.thetaStatusPositiveColors
 import io.github.bytejuno.thetacore.ui.theme.withToggleFeedback
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentColors
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.HorizontalDivider as MiuixHorizontalDivider
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 @Composable
 internal fun MiuixSettingsCard(
@@ -102,14 +96,11 @@ internal fun MiuixLink(
             onClick = onClick,
             role = Role.Button,
             startAction = if (leadingContent != null) {
-                { Box(Modifier.padding(end = 8.dp).then(if (enabled) Modifier else Modifier.alpha(0.45f))) { leadingContent() } }
+                { Box(Modifier.padding(end = 12.dp).then(if (enabled) Modifier else Modifier.alpha(0.45f))) { leadingContent() } }
             } else icon?.let { resource ->
                 {
-                    val accent = iconTint ?: colors.onSurfaceVariant
-                    Icon(
-                        painterResource(resource), null, Modifier.padding(end = 8.dp).size(24.dp),
-                        tint = if (enabled) accent else colors.disabledContentColor,
-                    )
+                    ThetaLeadingIcon(resource, Modifier.padding(end = 12.dp),
+                        tint = iconTint ?: colors.onSurfaceVariant, enabled = enabled)
                 }
             },
             endActions = {
@@ -186,58 +177,9 @@ internal fun MiuixRadioRow(
 }
 
 @Composable
-internal fun MiuixEmptyStateCard(
-    icon: Int,
-    title: String,
-    message: String?,
-    actionLabel: String? = null,
-    actionEnabled: Boolean = true,
-    onAction: (() -> Unit)? = null,
-) {
-    val colors = MaterialTheme.colorScheme
-    Column(
-        Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = 440.dp).padding(horizontal = 24.dp, vertical = 40.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        WithSafeSquircle {
-            Box(
-                Modifier.size(48.dp).squircleSurface(color = colors.surfaceContainerHigh, cornerRadius = thetaCorner(Corner.TILE)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(painterResource(icon), null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            title,
-            style = if (message == null) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,
-            fontWeight = if (message == null) FontWeight.Normal else FontWeight.Medium,
-            color = if (message == null) colors.onSurfaceVariant else colors.onSurface,
-            textAlign = TextAlign.Center,
-        )
-        if (message != null) Text(
-            message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        if (actionLabel != null && onAction != null) {
-            Spacer(Modifier.height(10.dp))
-            ThetaTonalButton(
-                onClick = onAction,
-                enabled = actionEnabled,
-            ) {
-                Text(actionLabel)
-            }
-        }
-    }
-}
-
-@Composable
 internal fun MiuixSectionTitle(text: String) {
-    Text(text, Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 2.dp),
-        style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(text, Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 2.dp),
+        style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
 }
 
 @Composable

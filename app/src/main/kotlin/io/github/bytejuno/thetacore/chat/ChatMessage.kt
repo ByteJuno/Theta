@@ -14,7 +14,6 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role as SemanticsRole
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -295,7 +294,7 @@ internal fun ChatWelcome(access: ChatModelAccess, actions: ChatUiActions, compac
                         pair.forEach { (icon, titleRes, promptRes) ->
                             val prompt = strings.get(promptRes)
                             val source = remember { MutableInteractionSource() }
-                            val modifier = Modifier.weight(1f).fillMaxHeight().hyperPressScale(true, source)
+                            val modifier = Modifier.weight(1f).fillMaxHeight().thetaPress(true, source)
                             val panel = if (hyper) modifier.squircleSurface(color = if (dark) colors.surfaceContainerLow else colors.surfaceContainerLowest, cornerRadius = thetaCorner(Corner.TILE))
                                 else modifier.clip(thetaShape(Corner.TILE)).background(colors.surfaceContainerLow)
                             Row(panel.clickable(role = SemanticsRole.Button, interactionSource = source,
@@ -306,7 +305,7 @@ internal fun ChatWelcome(access: ChatModelAccess, actions: ChatUiActions, compac
                             }
                                 .heightIn(min = 60.dp).padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Icon(painterResource(icon), null, Modifier.size(18.dp), tint = colors.primary)
+                                Icon(thetaIconPainter(icon), null, Modifier.size(18.dp), tint = colors.primary)
                                 Text(strings.get(titleRes), style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Medium, color = colors.onSurface)
                             }

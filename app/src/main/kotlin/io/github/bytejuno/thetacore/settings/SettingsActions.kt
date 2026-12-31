@@ -2,10 +2,7 @@ package io.github.bytejuno.thetacore.settings
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,7 +35,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaSearchField
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.disabledContentColor
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.thetaPress
 import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import io.github.bytejuno.thetacore.ui.theme.thetaGlassPanel
 import io.github.bytejuno.thetacore.uiStrings
@@ -88,7 +85,8 @@ internal fun SettingsHeaderTextAction(
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     if (!tokens.hyper) {
-        ThetaTextButton(onClick = onClick, enabled = enabled) {
+        ThetaTextButton(onClick = onClick, enabled = enabled,
+            contentColor = if (emphasized) colors.primary else colors.onSurface) {
             Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         return
@@ -111,7 +109,7 @@ internal fun SettingsHeaderTextAction(
         Box(
             modifier = Modifier
                 .heightIn(min = 40.dp)
-                .hyperPressScale(enabled, source)
+                .thetaPress(enabled, source)
                 .thetaGlassPanel(
                     backdrop = LocalGlassPageBackdrop.current,
                     shape = shape,

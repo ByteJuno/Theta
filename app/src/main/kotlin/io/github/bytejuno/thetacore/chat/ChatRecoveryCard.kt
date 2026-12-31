@@ -24,7 +24,6 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role as SemanticsRole
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,9 +38,10 @@ import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.thetaPress
 import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
+import io.github.bytejuno.thetacore.ui.theme.thetaIconPainter
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -141,7 +141,7 @@ private fun RecoveryCompactButton(
         ) {
             if (leadingIcon != null) {
                 Icon(
-                    painter = painterResource(leadingIcon),
+                    painter = thetaIconPainter(leadingIcon),
                     contentDescription = null,
                     modifier = Modifier.size(14.dp),
                     tint = contentColor,
@@ -164,7 +164,7 @@ private fun RecoveryCompactButton(
         val source = remember { MutableInteractionSource() }
         WithSafeSquircle {
             val surfaceMod = Modifier
-                .hyperPressScale(enabled, source)
+                .thetaPress(enabled, source)
                 .squircleSurface(
                     color = containerColor.copy(alpha = if (enabled) containerColor.alpha else containerColor.alpha * 0.6f),
                     cornerRadius = cornerRadius,
@@ -218,7 +218,7 @@ private fun RecoveryFooterLink(
     ) {
         if (leadingIcon != null) {
             Icon(
-                painter = painterResource(leadingIcon),
+                painter = thetaIconPainter(leadingIcon),
                 contentDescription = null,
                 modifier = Modifier.size(13.dp),
                 tint = tint,

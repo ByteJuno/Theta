@@ -13,7 +13,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 internal val SettingsGroupSpacing = 12.dp
-internal val SettingsEdgeInset = 12.dp
+internal val SettingsEdgeInset = 16.dp
 
 /** Include the centering gutter once, even inside split panes. */
 @Composable

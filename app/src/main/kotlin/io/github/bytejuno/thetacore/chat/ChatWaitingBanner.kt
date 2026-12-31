@@ -1,15 +1,13 @@
 package io.github.bytejuno.thetacore.chat
 
+import io.github.bytejuno.thetacore.ui.theme.thetaExpandEnter
+import io.github.bytejuno.thetacore.ui.theme.thetaExpandExit
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,7 +29,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -66,6 +63,7 @@ import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.tabularNums
 import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
+import io.github.bytejuno.thetacore.ui.theme.thetaIconPainter
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.squircle.squircleSurface
@@ -89,8 +87,8 @@ internal fun ChatWaitingBanner(
     val visible = wakeups.isNotEmpty() || limitReached
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(180)) + expandVertically(tween(200)),
-        exit = fadeOut(tween(150)) + shrinkVertically(tween(180)),
+        enter = thetaExpandEnter(LocalThetaThemeTokens.current.uiStyle),
+        exit = thetaExpandExit(LocalThetaThemeTokens.current.uiStyle),
     ) {
         if (!visible) return@AnimatedVisibility
         val strings = uiStrings()
@@ -231,7 +229,7 @@ internal fun ChatWaitingBanner(
                             style = MaterialTheme.typography.labelMedium.tabularNums(), color = colors.onSurfaceVariant)
                     }
                     if (primary != null) {
-                        Icon(painterResource(R.drawable.ic_chat_chevron_down), strings.get(R.string.chat_background_tasks),
+                        Icon(thetaIconPainter(R.drawable.ic_chat_chevron_down), strings.get(R.string.chat_background_tasks),
                             Modifier.size(14.dp), tint = colors.onSurfaceVariant)
                     }
                 }

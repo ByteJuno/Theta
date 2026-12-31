@@ -1,8 +1,10 @@
 package io.github.bytejuno.thetacore.chat
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import io.github.bytejuno.thetacore.ui.theme.thetaStateColor
+import io.github.bytejuno.thetacore.ui.theme.thetaPanelColor
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -12,7 +14,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role as SemanticsRole
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -27,14 +28,10 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaCircularProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
 import io.github.bytejuno.thetacore.ui.theme.ThetaSearchField
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
-import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
-import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
-import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 
 /** Shared by the reader and its inspector. Only the display preference survives recreation. */
@@ -114,6 +111,13 @@ internal fun ChatTrailPanel(current: ChatState, actions: ChatUiActions, trail: C
             openError = R.string.chat_nav_match_error
             openingTurn = null
         }
+    }
+
+    // A paged conversation may have searchable history even when this window has no turns.
+    if (state.messages.isEmpty() && turns.isEmpty() && state.messageOffset == 0L && state.older == null &&
+        !state.loading && !state.showingOlder && query.isEmpty() && !trail.qaOnly.value) {
+        InspectorEmpty(R.drawable.ic_chat_inspector, R.string.chat_nav_empty_trail)
+        return
     }
 
     Column(Modifier.fillMaxSize().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -204,13 +208,8 @@ internal fun ChatTrailPanel(current: ChatState, actions: ChatUiActions, trail: C
         }
 
         if (filtered.isEmpty()) {
-            Box(Modifier.fillMaxWidth().padding(vertical = 28.dp), contentAlignment = Alignment.Center) {
-                Text(
-                    strings.get(if (needle.isEmpty()) R.string.chat_nav_empty_trail else R.string.chat_nav_no_matches),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
-                )
-            }
+            InspectorEmpty(if (needle.isEmpty()) R.drawable.ic_chat_inspector else R.drawable.ic_chat_search,
+                if (needle.isEmpty()) R.string.chat_nav_empty_trail else R.string.chat_nav_no_matches)
         } else {
             LazyColumn(
                 state = listState,
@@ -254,13 +253,11 @@ private fun OutlineTurnRow(
 ) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
-    val isDark = colors.surface.luminance() < 0.5f
-    val tokens = LocalThetaThemeTokens.current
-    val badgeBg = if (isCurrent) colors.primary else colors.primary.copy(alpha = 0.12f)
-    val badgeFg = if (isCurrent) colors.onPrimary else colors.primary
+    val badgeBg = thetaStateColor(if (isCurrent) colors.primary else colors.onSurface.copy(alpha = .06f))
+    val badgeFg = thetaStateColor(if (isCurrent) colors.onPrimary else colors.onSurfaceVariant)
     val content: @Composable () -> Unit = {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -283,48 +280,15 @@ private fun OutlineTurnRow(
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1,
-                softWrap = false,
+                maxLines = 2,
+                softWrap = true,
                 overflow = TextOverflow.Ellipsis,
             )
         }
     }
-    if (tokens.hyper) {
-        val source = remember { MutableInteractionSource() }
-        val cardColor = if (isCurrent) {
-            colors.primaryContainer.copy(alpha = if (isDark) 0.42f else 0.55f)
-        } else {
-            tokens.composerContainer
-        }
-        WithSafeSquircle {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .hyperPressScale(enabled, source)
-                    .squircleSurface(color = cardColor, cornerRadius = thetaCorner(Corner.TILE))
-                    .clickable(enabled = enabled, role = SemanticsRole.Button, interactionSource = source, indication = null, onClick = onClick),
-            ) { content() }
-        }
-    } else {
-        val cardColor = if (isCurrent) {
-            colors.primaryContainer.copy(alpha = if (isDark) 0.36f else 0.45f)
-        } else if (isDark) {
-            colors.surfaceContainer
-        } else {
-            colors.surfaceContainerLowest
-        }
-        val borderColor = if (isCurrent) {
-            colors.primary.copy(alpha = 0.55f)
-        } else {
-            colors.outlineVariant.copy(alpha = if (isDark) 0.38f else 0.5f)
-        }
-        Surface(
-            enabled = enabled,
-            onClick = onClick,
-            shape = thetaShape(Corner.TILE),
-            color = cardColor,
-            border = BorderStroke(if (isCurrent) 1.dp else 0.7.dp, borderColor),
-            modifier = Modifier.fillMaxWidth(),
-        ) { content() }
+    val background = thetaStateColor(if (isCurrent) colors.primary.copy(alpha = .105f) else thetaPanelColor())
+    Box(Modifier.fillMaxWidth().clip(thetaShape(Corner.TILE)).background(background)
+        .clickable(enabled = enabled, role = SemanticsRole.Button, onClick = onClick)) {
+        content()
     }
 }

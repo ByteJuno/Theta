@@ -49,7 +49,7 @@ internal fun ReplySources(session: String?, documents: Map<Int, MarkdownDocument
     if (sources.isEmpty()) return
     var open by rememberSaveable { mutableStateOf(false) }
     ThetaFilterChip(false, { open = true }, uiStrings().get(R.string.sources_count, sources.size),
-        leadingIcon = { Icon(painterResource(R.drawable.ic_settings_web), null, Modifier.size(16.dp)) })
+        leadingIcon = { Icon(thetaIconPainter(R.drawable.ic_settings_web), null, Modifier.size(16.dp)) })
     if (open) {
         val context = LocalContext.current
         if (LocalActivity.current is MainActivity) {
@@ -154,10 +154,10 @@ internal fun ReplySourcesSheet(sources: List<ReplySource>, read: ((String) -> Un
                                     Text(strings.get(if (expanded) R.string.sources_collapse else R.string.sources_address))
                                 }
                                 if (read != null) ThetaIconButton({ read(item.url) }) {
-                                    Icon(painterResource(R.drawable.ic_settings_web), strings.get(R.string.browser_read_source), Modifier.size(20.dp))
+                                    Icon(thetaIconPainter(R.drawable.ic_settings_web), strings.get(R.string.browser_read_source), Modifier.size(20.dp))
                                 }
                                 ThetaIconButton({ copy(item.url) }) {
-                                    Icon(painterResource(if (copied == item.url) R.drawable.ic_chat_copied else R.drawable.ic_chat_copy),
+                                    Icon(thetaIconPainter(if (copied == item.url) R.drawable.ic_chat_copied else R.drawable.ic_chat_copy),
                                         strings.get(R.string.sources_copy), Modifier.size(19.dp))
                                 }
                                 ThetaIconButton({

@@ -159,6 +159,7 @@ internal fun ThetaTheme(systemDark: Boolean = isSystemInDarkTheme(), manager: io
         ) {
             val providedContent: @Composable () -> Unit = {
                 CompositionLocalProvider(
+                    androidx.compose.foundation.LocalIndication provides ThetaPress(ink = true),
                     io.github.bytejuno.thetacore.sdk.ui.LocalThetaUiTokens provides sdkTokens,
                     io.github.bytejuno.thetacore.sdk.ui.LocalThetaUiKit provides HostThetaUiKit,
                     content = content,

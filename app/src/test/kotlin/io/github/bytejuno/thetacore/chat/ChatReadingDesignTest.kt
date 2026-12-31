@@ -2,34 +2,35 @@ package io.github.bytejuno.thetacore.chat
 
 import android.app.Application
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
-import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.text.TextLayoutResult
-import io.github.bytejuno.thetacore.chat.markdown.MarkdownText
-import androidx.compose.runtime.*
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.agent.protocol.*
+import io.github.bytejuno.thetacore.chat.markdown.MarkdownText
 import io.github.bytejuno.thetacore.plugin.DataPersona
 import io.github.bytejuno.thetacore.provider.*
 import io.github.bytejuno.thetacore.sdk.ExternalSessionGroup
 import io.github.bytejuno.thetacore.sdk.ExternalSessionItem
 import io.github.bytejuno.thetacore.ui.theme.*
+import java.io.File
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -38,7 +39,6 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [33], qualifiers = "en-w360dp-h760dp-mdpi")
@@ -213,6 +213,72 @@ class ChatReadingDesignTest {
     }
 
     @Test fun englishLightReadingFlow() = exercise(false, false, 1f)
+    @Test
+    @Config(qualifiers = "zh-rCN-w360dp-h760dp-mdpi")
+    fun inspectorSummarizesUnresolvedFailuresAndOpensHistoryOnlyOnDemand() =
+        verifyInspectorTaskNavigation(UiStyle.HYPER, dark = false)
+
+    @Test
+    @Config(qualifiers = "zh-rCN-w360dp-h760dp-mdpi")
+    fun materialInspectorKeepsTaskNavigationInDarkMode() =
+        verifyInspectorTaskNavigation(UiStyle.MATERIAL3, dark = true)
+
+    private fun verifyInspectorTaskNavigation(style: UiStyle, dark: Boolean) {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            kotlinx.coroutines.runBlocking { themePreferenceStore(activity).setUiStyle(style) }
+            val now = System.currentTimeMillis()
+            val waiting = TaskCheckpoint("s", "check", "build", "检查构建结果", WakeupTaskPhase.WAITING, now - 120000)
+            val failed = waiting.copy(phase = WakeupTaskPhase.FAILED, time = now - 60000)
+            val done = failed.copy(phase = WakeupTaskPhase.FINISHED, time = now)
+            assertEquals(failed, latestTaskIssue(listOf(failed, done.copy(group = "other"))))
+            assertNull(latestTaskIssue(listOf(failed, done)))
+            val state = mutableStateOf(ChatState(loading = false, sessionId = "s"))
+            val callbacks = actions().copy(openTerminal = {})
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                val snapshot = ChatUiSnapshot(state.value, ModelSelectionState(), ChatApprovalSettings(), ChatPersonaState(),
+                    "", ChatDraftSnapshot("", emptyList(), null), 0)
+                ThetaTheme(systemDark = dark) {
+                    SessionInspector(snapshot, callbacks, goal = {}, board = {}, trail = rememberChatTrail("s"), docked = false) {}
+                }
+            } })
+            fun label(id: Int) = rule.onNodeWithText(activity.getString(id))
+            fun capture(name: String, dialog: Boolean = false) {
+                rule.mainClock.advanceTimeBy(800)
+                rule.waitForIdle()
+                System.getenv("THETA_UI_EVIDENCE")?.let { dir ->
+                    File(dir, "inspector-$name-${style.name.lowercase()}.png").outputStream().use {
+                        val node = if (dialog) rule.onNode(isDialog()) else rule.onRoot()
+                        check(node.captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                    }
+                }
+            }
+            capture("trail")
+            label(R.string.inspector_overview).performClick()
+            capture("overview")
+            label(R.string.inspector_tasks).performClick()
+            capture("idle")
+            label(R.string.task_center_history).assertDoesNotExist()
+            label(R.string.inspector_no_tasks).assertDoesNotExist()
+            label(R.string.subagents_board).assertIsDisplayed()
+            rule.runOnIdle { state.value = state.value.copy(taskTrail = listOf(waiting, failed)) }
+            capture("failed")
+            label(R.string.task_waiting).assertDoesNotExist()
+            label(R.string.task_history_title).assertDoesNotExist()
+            label(R.string.task_failed).assertIsDisplayed().performClick()
+            capture("history", dialog = true)
+            label(R.string.task_waiting).assertIsDisplayed()
+            rule.onNode(hasContentDescription(activity.getString(R.string.close)) and hasAnyAncestor(isDialog())).performClick()
+            rule.mainClock.advanceTimeBy(800)
+            rule.runOnIdle { state.value = state.value.copy(taskTrail = listOf(waiting, failed, done)) }
+            label(R.string.task_failed).assertDoesNotExist()
+            label(R.string.task_center_history).assertIsDisplayed().performClick()
+            rule.mainClock.advanceTimeBy(800)
+            label(R.string.task_finished).assertIsDisplayed()
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun inspectorSwipeTabsAndTerminalAction() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {
@@ -239,6 +305,8 @@ class ChatReadingDesignTest {
             val overview = rule.onNodeWithText("Overview").assertIsDisplayed()
             assertTrue(trail.left < overview.fetchSemanticsNode().boundsInRoot.left)
             rule.onNodeWithText(activity.getString(R.string.chat_nav_empty_trail)).assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.chat_nav_search_hint)).assertDoesNotExist()
+            rule.onNodeWithText(activity.getString(R.string.chat_nav_qa_only)).assertDoesNotExist()
             overview.performClick()
             rule.onNodeWithText("No usage reported yet").assertExists()
             rule.onNodeWithText("Tasks").performClick()

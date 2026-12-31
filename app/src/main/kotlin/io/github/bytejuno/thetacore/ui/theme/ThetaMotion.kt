@@ -18,8 +18,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -30,9 +30,9 @@ import top.yukonga.miuix.kmp.anim.folmeSpring
 
 /** All durations are unscaled milliseconds. Compose applies platform MotionDurationScale. */
 internal object ThetaMotion {
+    const val PRESS = 80
     const val PAGE = 260
     const val PAGE_EXIT = 180
-    const val HYPER_PAGE = 280
     const val EXPAND = 200
     const val COLLAPSE = 160
     const val HYPER_EXPAND = 220
@@ -63,29 +63,15 @@ internal object ThetaMotion {
 }
 
 internal fun thetaPageTransition(forward: Boolean, uiStyle: UiStyle): ContentTransform {
-    if (uiStyle == UiStyle.HYPER) {
-        // HyperOS / Miuix navigation: opaque full-width push/pop over a subtle parallax parent.
-        val spec = tween<androidx.compose.ui.unit.IntOffset>(ThetaMotion.HYPER_PAGE, easing = ThetaMotion.hyperEasing)
-        val alphaSpec = tween<Float>(ThetaMotion.HYPER_PAGE, easing = ThetaMotion.hyperEasing)
-        val enter = if (forward) {
-            slideInHorizontally(spec) { it }
-        } else {
-            slideInHorizontally(spec) { -(it * 0.24f).toInt() } + fadeIn(alphaSpec, initialAlpha = 0.84f)
-        }
-        val exit = if (forward) {
-            slideOutHorizontally(spec) { -(it * 0.24f).toInt() } + fadeOut(alphaSpec, targetAlpha = 0.84f)
-        } else {
-            slideOutHorizontally(spec) { it }
-        }
-        return ContentTransform(enter, exit, targetContentZIndex = if (forward) 1f else -1f, sizeTransform = null)
-    }
-    // Material 3 Shared Axis X: short horizontal glide + crossfade with MD3 emphasized curves.
-    val enter = slideInHorizontally(tween(ThetaMotion.PAGE, easing = ThetaMotion.md3EmphasizedDecelerate)) {
-        (it * if (forward) .18f else -.06f).toInt()
-    } + fadeIn(tween(ThetaMotion.PAGE_EXIT, easing = ThetaMotion.md3EmphasizedDecelerate))
-    val exit = slideOutHorizontally(tween(if (forward) ThetaMotion.PAGE_EXIT else ThetaMotion.PAGE, easing = ThetaMotion.md3EmphasizedAccelerate)) {
-        (it * if (forward) -.06f else .18f).toInt()
-    } + fadeOut(tween(if (forward) ThetaMotion.PAGE_EXIT else ThetaMotion.PAGE, easing = ThetaMotion.md3EmphasizedAccelerate))
+    // Pages share one restrained push/pop, including settings, nested tools and plugin hosts.
+    val easing = ThetaMotion.easing(uiStyle)
+    // Stagger the fades so the two headings never sit on top of one another at full contrast.
+    val enter = slideInHorizontally(tween(ThetaMotion.PAGE, easing = easing)) {
+        (it * if (forward) .12f else -.045f).toInt()
+    } + fadeIn(tween(ThetaMotion.PAGE_EXIT, delayMillis = 45, easing = easing))
+    val exit = slideOutHorizontally(tween(ThetaMotion.PAGE_EXIT, easing = easing)) {
+        (it * if (forward) -.045f else .12f).toInt()
+    } + fadeOut(tween(90, easing = LinearEasing))
     return ContentTransform(enter, exit, targetContentZIndex = if (forward) 1f else -1f, sizeTransform = null)
 }
 
@@ -113,22 +99,15 @@ internal fun thetaContentSizeSpec(uiStyle: UiStyle = UiStyle.MATERIAL3): FiniteA
     if (uiStyle == UiStyle.HYPER) tween(ThetaMotion.HYPER_EXPAND, easing = ThetaMotion.hyperEasing)
     else tween(ThetaMotion.EXPAND, easing = ThetaMotion.md3Emphasized)
 
-internal fun thetaSessionCrossfade(uiStyle: UiStyle = UiStyle.MATERIAL3): ContentTransform =
-    if (uiStyle == UiStyle.HYPER) {
-        ContentTransform(
-            slideInHorizontally(tween(ThetaMotion.SESSION, easing = ThetaMotion.hyperEasing)) { (it * 0.06f).toInt() } +
-                fadeIn(tween(ThetaMotion.SESSION, easing = ThetaMotion.hyperDecelerate)),
-            fadeOut(tween(ThetaMotion.SESSION_EXIT, easing = ThetaMotion.hyperDecelerate)),
-            sizeTransform = null,
-        )
-    } else {
-        ContentTransform(
-            fadeIn(tween(ThetaMotion.SESSION, easing = ThetaMotion.md3EmphasizedDecelerate)) +
-                scaleIn(tween(ThetaMotion.SESSION, easing = ThetaMotion.md3EmphasizedDecelerate), initialScale = 0.97f),
-            fadeOut(tween(ThetaMotion.SESSION_EXIT, easing = ThetaMotion.md3EmphasizedAccelerate)),
-            sizeTransform = null,
-        )
-    }
+internal fun thetaSessionCrossfade(uiStyle: UiStyle = UiStyle.MATERIAL3): ContentTransform {
+    val easing = ThetaMotion.easing(uiStyle)
+    return ContentTransform(
+        fadeIn(tween(ThetaMotion.SESSION, easing = easing)) +
+            slideInVertically(tween(ThetaMotion.SESSION, easing = easing)) { (it / 42).coerceAtMost(24) },
+        fadeOut(tween(ThetaMotion.SESSION_EXIT, easing = easing)),
+        sizeTransform = null,
+    )
+}
 
 internal fun thetaControlMorph(uiStyle: UiStyle = UiStyle.MATERIAL3): ContentTransform =
     if (uiStyle == UiStyle.HYPER) {
@@ -293,30 +272,28 @@ internal fun ThetaExpandChevron(expanded: Boolean, modifier: Modifier = Modifier
 /** Replace tab/filter content immediately: one scroll owner and no retained plugin actions. */
 @Composable
 internal fun ThetaSelectionFade(selection: Any, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Box(modifier.thetaSelectionMotion(selection)) { content() }
+}
+
+@Composable
+internal fun Modifier.thetaSelectionMotion(selection: Any): Modifier {
     val style = LocalThetaThemeTokens.current.uiStyle
     val progress = remember { Animatable(1f) }
     var previous by remember { mutableStateOf(selection) }
-    LaunchedEffect(selection, style) {
+    LaunchedEffect(selection) {
         if (previous != selection) {
             previous = selection
             progress.snapTo(0f)
-            val spec = if (style == UiStyle.HYPER) {
-                tween<Float>(ThetaMotion.HYPER_CONTROL, easing = ThetaMotion.hyperEasing)
-            } else {
-                tween<Float>(ThetaMotion.CONTROL, easing = ThetaMotion.md3EmphasizedDecelerate)
-            }
+            val spec = tween<Float>(ThetaMotion.CONTROL, easing = ThetaMotion.easing(style))
             progress.animateTo(1f, spec)
         }
     }
     val shiftPx = with(LocalDensity.current) { 6.dp.toPx() }
-    Box(modifier.graphicsLayer {
+    return graphicsLayer {
         val p = progress.value
-        if (style == UiStyle.HYPER) {
-            alpha = 0.65f + 0.35f * p
-            translationY = shiftPx * (1f - p)
-        } else {
-            alpha = 0.55f + 0.45f * p
-            translationY = 0f
-        }
-    }) { content() }
+        // Long settings forms can exceed the maximum size of an offscreen buffer.
+        compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+        alpha = 0.65f + 0.35f * p
+        translationY = shiftPx * (1f - p)
+    }
 }

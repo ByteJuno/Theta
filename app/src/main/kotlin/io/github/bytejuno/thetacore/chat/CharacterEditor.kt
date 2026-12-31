@@ -187,7 +187,7 @@ internal fun CharacterEditor(draft: CharacterEdit, actions: CharacterLibraryActi
                             if (LocalThetaThemeTokens.current.hyper) {
                                 Icon(rememberSymbolPainter(MiuixIcons.Symbol.Close1), strings.get(R.string.character_remove), Modifier.size(18.dp))
                             } else {
-                                Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.character_remove))
+                                Icon(thetaIconPainter(R.drawable.ic_chat_remove_image), strings.get(R.string.character_remove))
                             }
                         }
                     }

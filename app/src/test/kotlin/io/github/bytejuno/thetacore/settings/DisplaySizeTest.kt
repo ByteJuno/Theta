@@ -194,6 +194,8 @@ class DisplaySizeTest {
             assertEquals(gestures, runBlocking { store.current() }.gestures)
         }
         expect(BackGestures())
+        text("右滑返回").assertDoesNotExist()
+        open("返回手势")
         open("右滑返回")
         expect(BackGestures(false, true))
         open("预测性返回动画")

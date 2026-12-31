@@ -1,7 +1,6 @@
 package io.github.bytejuno.thetacore.provider
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -123,11 +122,11 @@ private fun ConfiguredModelRow(model: EnabledModel, catalog: ProviderCatalog, pr
     val hyper = LocalThetaThemeTokens.current.hyper
     val ref = providerId?.let { ModelRef(it, model.modelId) }
     val source = remember(model.modelId) { MutableInteractionSource() }
-    SettingsCard(modifier = Modifier.hyperPressScale(enabled, source)) {
+    SettingsCard(modifier = Modifier.thetaPress(enabled, source)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
             .then(if (batch) Modifier.semantics { this.selected = model.modelId in selected } else Modifier)
             .clickable(enabled = enabled, role = if (batch) Role.Checkbox else Role.Button,
-                interactionSource = source, indication = if (hyper) null else LocalIndication.current) {
+                interactionSource = source, indication = if (hyper) null else androidx.compose.material3.ripple()) {
             click()
         }.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (batch) ThetaCheckbox(model.modelId in selected, null, enabled = enabled)
