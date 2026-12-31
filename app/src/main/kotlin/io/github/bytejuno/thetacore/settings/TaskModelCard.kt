@@ -6,6 +6,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
@@ -97,7 +98,9 @@ internal fun <T> SettingsOptions(title: String, choices: List<T>, selected: T, e
     if (choices.isEmpty()) return
     val index = choices.indexOf(selected).coerceAtLeast(0)
     val labels = choices.map { label(it) }
-    if (LocalThetaThemeTokens.current.hyper) {
+    // At large text sizes the two-column picker can split words in both columns.
+    // Reuse the stacked title and summary row with the same selectable menu.
+    if (LocalThetaThemeTokens.current.hyper && LocalDensity.current.fontScale < 1.3f) {
         val colors = MaterialTheme.colorScheme
         val isDark = colors.surface.luminance() < 0.5f
         val popupColors = thetaPopupSurfaceColors(colors, isDark)
