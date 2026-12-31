@@ -169,6 +169,55 @@ class ModelDirectoryTest {
         }
     }
 
+    private fun mixedCatalog() = communityProviders("""{"hub":{"name":"Hub","npm":"@ai-sdk/openai-compatible",
+        "api":"https://hub.example/v1","models":{"base-a":{},"native-a":{"provider":{"npm":"@ai-sdk/openai"}},
+        "native-b":{"provider":{"shape":"responses"}},"base-plus":{}}}}""").single()
+
+    @Test fun protocolCountsFollowSearchAndReviewKeepsSelectionsAcrossProtocols() {
+        val provider = mixedCatalog()
+        var imported = emptyList<String>()
+        screen(content = {
+            RemoteModelImportSheet(ids = provider.models.keys.toList(), added = emptySet(), protocol = provider.protocol,
+                providerName = provider.name, endpoint = provider.endpoint, enabled = true, close = {},
+                discovered = provider.models, community = provider, add = { imported = it })
+        }) {
+            text("全部协议（4）").performScrollTo().assertIsDisplayed()
+            text("OpenAI Responses · 2").performScrollTo().performClick()
+            text("全选").performScrollTo().performClick()
+            input("base-plus")
+            text("OpenAI Responses · 0").performScrollTo().assertIsDisplayed()
+            text("全选").performScrollTo().assertIsNotEnabled()
+            text("OpenAI Chat Completions · 1").performScrollTo().performClick()
+            text("全选").performScrollTo().performClick()
+            input("")
+            text("已选 3").performScrollTo().assertIsDisplayed()
+            capture("community-protocols.png")
+            text("已选 3").performClick()
+            text("全部协议（4）").assertDoesNotExist()
+            val list = rule.onNode(hasScrollToIndexAction() and hasAnyAncestor(isDialog()))
+            for (id in listOf("native-a", "native-b", "base-plus")) {
+                list.performScrollToNode(hasText(id))
+                rule.onNode(isToggleable() and hasText(id)).assertIsOn()
+            }
+            text("添加 3 个模型").performClick()
+            assertEquals(listOf("native-a", "native-b", "base-plus"), imported)
+        }
+    }
+
+    @Test fun existingConnectionDoesNotOfferInapplicableCatalogProtocols() {
+        val provider = mixedCatalog()
+        screen(content = {
+            RemoteModelImportSheet(ids = provider.models.keys.toList(), added = emptySet(), protocol = "gemini",
+                providerName = provider.name, endpoint = provider.endpoint, enabled = true, close = {},
+                discovered = provider.models, community = provider, appending = true, add = {})
+        }) {
+            text("全部协议（4）").assertDoesNotExist()
+            text("OpenAI Responses · 2").assertDoesNotExist()
+            text("全选").performScrollTo().performClick()
+            text("添加 4 个模型").assertIsEnabled()
+        }
+    }
+
     @Test fun modelSpecificAddressRemainsVisibleWhenReviewingTheBatch() {
         val provider = communityProviders("""{"hub":{"name":"Hub","npm":"@ai-sdk/openai-compatible",
             "api":"https://hub.example/v1","models":{"review":{"provider":{"npm":"@ai-sdk/openai",
