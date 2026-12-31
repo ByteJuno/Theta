@@ -65,10 +65,11 @@ internal fun rememberComposerCommands(
                 val goal = choice == ComposerCommand.GOAL
                 val seed = if (goal) query.args else ""
                 val available = choice.available(snapshot, actions, openModel != null) &&
-                    (query.args.isEmpty() || goal && seed.length <= 1024 && !state.active &&
+                    (query.args.isEmpty() || goal && ChatGoal.isValidField(seed) && !state.active &&
                         !state.pending && !state.compacting && state.interruptedGoal == null && !state.goalNeedsRecovery())
                 val description = when {
-                    seed.length > 1024 -> strings.get(R.string.command_goal_limit)
+                    seed.length > ChatGoal.MAX_FIELD_LENGTH -> strings.get(R.string.command_goal_limit)
+                    !ChatGoal.isValidField(seed) -> strings.get(R.string.goal_field_invalid)
                     !available -> strings.get(R.string.command_unavailable)
                     goal && seed.isNotEmpty() -> seed
                     goal && query.name == choice && state.chatGoal == null -> strings.get(R.string.command_goal_seed)
@@ -187,7 +188,7 @@ internal fun rememberComposerCommands(
         submit = { picked?.let(::choose) },
         onKey = { event ->
             if (!show || event.type != KeyEventType.KeyDown || event.isShiftPressed) false else when (event.key) {
-                Key.Escape -> { manual = false; hidden = true; true }
+                Key.Escape -> { manual = false; hidden = input != null; true }
                 Key.DirectionDown, Key.DirectionUp -> {
                     if (rows.isNotEmpty()) selected = (selected + if (event.key == Key.DirectionDown) 1 else rows.size - 1) % rows.size
                     true

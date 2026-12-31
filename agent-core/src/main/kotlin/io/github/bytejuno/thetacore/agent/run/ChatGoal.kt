@@ -16,11 +16,16 @@ data class ChatGoal(
     val reviewCandidate: String = "",
     val plan: List<GoalItem> = emptyList(),
 ) {
+    companion object {
+        const val MAX_FIELD_LENGTH = 1024
+        fun isValidField(value: String) = value.length <= MAX_FIELD_LENGTH && HistoryCodec.isUtf8(value)
+    }
+
     init {
         require(objective.isNotBlank() && acceptance.isNotBlank())
-        require(listOf(objective, acceptance, progress, evidence).all { it.length <= 1024 && HistoryCodec.isUtf8(it) })
+        require(listOf(objective, acceptance, progress, evidence).all { isValidField(it) })
         require(phase != GoalPhase.COMPLETED || evidence.isNotBlank())
-        require(reviewCandidate.length <= 1024 && HistoryCodec.isUtf8(reviewCandidate))
+        require(isValidField(reviewCandidate))
         require(reviewCandidate.isEmpty() || phase == GoalPhase.PAUSED)
         require(plan.size <= GoalPlan.MAX_ITEMS && plan.firstOrNull()?.child != true)
         require(plan.isEmpty() || GoalPlan.parse(GoalPlan.render(plan)) == plan)

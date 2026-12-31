@@ -65,7 +65,8 @@ internal fun GoalSheet(state: ChatState, save: (ChatGoal?) -> Unit, runGoal: ((C
     val interrupted = state.interruptedGoal
     val editable = !state.active && !state.pending && !state.compacting && !state.goalNeedsRecovery() && !state.loading
     val keepPaused = goal?.phase == GoalPhase.PAUSED && importedPlan == null
-    val valid = editable && title.isNotBlank() && criteria.isNotBlank() && plan != null
+    val valid = editable && title.isNotBlank() && criteria.isNotBlank() && plan != null &&
+        listOf(title, criteria, progress, evidence).all { ChatGoal.isValidField(it) }
     val verified = valid && evidence.isNotBlank() && plan.all { it.done }
     fun editedGoal(phase: GoalPhase) = ChatGoal(title.trim(), criteria.trim(), progress.trim(),
         evidence.trim(), phase,
@@ -74,6 +75,7 @@ internal fun GoalSheet(state: ChatState, save: (ChatGoal?) -> Unit, runGoal: ((C
     val canRun = state.pendingWakeups.isEmpty() && state.queued == null && state.followUps.isEmpty() &&
         state.character == null && state.archivedTask == null && state.toolInputs.isEmpty() && runGoal != null
     fun commit(phase: GoalPhase) {
+        if (!valid || (phase == GoalPhase.COMPLETED && !verified)) return
         save(editedGoal(phase))
         close()
     }
@@ -145,9 +147,15 @@ internal fun GoalSheet(state: ChatState, save: (ChatGoal?) -> Unit, runGoal: ((C
                 GoalField(R.string.goal_objective, title, editable) { title = it }
                 GoalField(R.string.goal_criteria, criteria, editable) { criteria = it }
                 Text(strings.get(R.string.goal_plan_title), style = MaterialTheme.typography.labelLarge)
-                ThetaTextField(outline, { if (it.length <= 3400) outline = it }, Modifier.fillMaxWidth(),
+                ThetaTextField(outline, { outline = it }, Modifier.fillMaxWidth(),
                     enabled = editable, minLines = 2, maxLines = 6, isError = plan == null,
-                    supportingText = { Text(strings.get(if (plan == null) R.string.goal_plan_invalid else R.string.goal_plan_hint)) })
+                    supportingText = {
+                        Text(when {
+                            outline.length > GoalPlan.MAX_TEXT_LENGTH -> strings.get(R.string.goal_field_limit, outline.length, GoalPlan.MAX_TEXT_LENGTH)
+                            plan == null -> strings.get(R.string.goal_plan_invalid)
+                            else -> strings.get(R.string.goal_plan_hint)
+                        })
+                    })
                 if (plan != null && plan.isNotEmpty()) GoalTree(plan, editable && interrupted == null) { index ->
                     outline = GoalPlan.render(GoalPlan.toggle(plan, index))
                 }
@@ -177,7 +185,7 @@ internal fun GoalSheet(state: ChatState, save: (ChatGoal?) -> Unit, runGoal: ((C
                         onClick = { commit(GoalPhase.COMPLETED) }, enabled = verified) {
                         Text(strings.get(R.string.goal_finish))
                     }
-                    if (review && !editing) ThetaTextButton(onClick = { commit(GoalPhase.ACTIVE) }) { Text(strings.get(R.string.goal_resume)) }
+                    if (review && !editing) ThetaTextButton(onClick = { commit(GoalPhase.ACTIVE) }, enabled = valid) { Text(strings.get(R.string.goal_resume)) }
                 }
             }
             if (state.taskTrail.isNotEmpty()) {
@@ -221,6 +229,15 @@ internal fun GoalSheet(state: ChatState, save: (ChatGoal?) -> Unit, runGoal: ((C
 @Composable
 private fun GoalField(label: Int, value: String, editable: Boolean, update: (String) -> Unit) {
     Text(uiStrings().get(label), style = MaterialTheme.typography.labelLarge)
-    if (editable) ThetaTextField(value, { if (it.length <= 1024) update(it) }, Modifier.fillMaxWidth(), maxLines = 4)
-    else Text(value, style = MaterialTheme.typography.bodyMedium)
+    if (!editable) {
+        Text(value, style = MaterialTheme.typography.bodyMedium)
+        return
+    }
+    val error = when {
+        value.length > ChatGoal.MAX_FIELD_LENGTH -> uiStrings().get(R.string.goal_field_limit, value.length, ChatGoal.MAX_FIELD_LENGTH)
+        !ChatGoal.isValidField(value) -> uiStrings().get(R.string.goal_field_invalid)
+        else -> null
+    }
+    ThetaTextField(value, update, Modifier.fillMaxWidth(), maxLines = 4, isError = error != null,
+        supportingText = if (error == null) null else { { Text(error) } })
 }

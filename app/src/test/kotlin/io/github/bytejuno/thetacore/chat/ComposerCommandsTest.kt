@@ -138,6 +138,22 @@ class ComposerCommandsTest {
         rule.runOnIdle { assertEquals("/goal", draft); assertNull(chat.chatGoal) }
     }
 
+    @Test fun escapeAllowsReopeningMenuForUnchangedDraft() = ui { activity ->
+        val editor = rule.onNode(hasSetTextAction())
+        editor.performTextInput("会议材料")
+        editor.performTextInputSelection(androidx.compose.ui.text.TextRange(2))
+        val menu = rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_commands))
+        menu.performClick()
+        rule.onNodeWithText("/goal").assertIsDisplayed()
+        editor.performKeyInput { pressKey(androidx.compose.ui.input.key.Key.Escape) }
+        rule.onNodeWithText("/goal").assertDoesNotExist()
+        menu.performClick()
+        rule.onNodeWithText("/goal").assertIsDisplayed()
+        menu.performClick()
+        editor.performTextInput("补充")
+        rule.runOnIdle { assertEquals("会议补充材料", draft) }
+    }
+
     @Test fun manualMenuKeepsChineseDraftAndItsMidSentenceSelection() = ui { activity ->
         val editor = rule.onNode(hasSetTextAction())
         editor.performTextInput("会议材料")
@@ -158,6 +174,57 @@ class ComposerCommandsTest {
             assertEquals("会议补充材料", draft)
             assertEquals("整理材料", chat.chatGoal?.objective)
             assertEquals(0, launches)
+        }
+    }
+
+    @Test fun oversizedGoalEditsStayVisibleAndBlockSavingOrStartingStaleValues() {
+        draft = "/goal 原标题"
+        ui { activity ->
+            rule.onNodeWithContentDescription(activity.getString(R.string.chat_send)).performClick()
+            val fields = rule.onAllNodes(hasSetTextAction() and hasAnyAncestor(isDialog()))
+            val save = rule.onNodeWithText(activity.getString(R.string.goal_save))
+            val start = rule.onNodeWithText(activity.getString(R.string.command_goal_start))
+            fields[1].performScrollTo().performTextInput("验收")
+            val corrected = listOf("新标题", "新验收", "[x] 新清单", "已核对", "验收结果")
+            for ((index, replacement) in corrected.withIndex()) {
+                val oversized = "字".repeat(if (index == 2) 3401 else 1025)
+                fields[index].performScrollTo().performTextReplacement(oversized)
+                save.assertIsNotEnabled()
+                start.assertIsNotEnabled()
+                fields[index].assertTextContains(oversized)
+                fields[index].performTextReplacement(replacement)
+                save.assertIsEnabled()
+                start.assertIsEnabled()
+            }
+            rule.runOnIdle { assertNull(chat.chatGoal); assertEquals(0, launches) }
+            save.performClick()
+            rule.runOnIdle {
+                assertEquals(ChatGoal("新标题", "新验收", "已核对", "验收结果",
+                    plan = listOf(GoalItem("新清单", done = true))), chat.chatGoal)
+                assertEquals(0, launches)
+            }
+        }
+    }
+
+    @Test fun oversizedReviewEvidenceCannotCompleteOrResumeWithOldEvidence() {
+        val pending = goal.copy(phase = GoalPhase.PAUSED, reviewCandidate = "待核验",
+            evidence = "旧记录", plan = emptyList())
+        chat = chat.copy(chatGoal = pending)
+        ui(UiStyle.HYPER) { activity ->
+            rule.onNodeWithText(pending.objective).performClick()
+            val field = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+            field.performScrollTo().performTextReplacement("字".repeat(1025))
+            val finish = rule.onNodeWithText(activity.getString(R.string.goal_finish))
+            val resume = rule.onNodeWithText(activity.getString(R.string.goal_resume))
+            finish.assertIsNotEnabled()
+            resume.assertIsNotEnabled()
+            rule.runOnIdle { assertEquals(pending, chat.chatGoal) }
+            field.performTextReplacement("新记录")
+            resume.assertIsEnabled()
+            finish.performScrollTo().performClick()
+            rule.runOnIdle {
+                assertEquals(pending.copy(phase = GoalPhase.COMPLETED, reviewCandidate = "", evidence = "新记录"), chat.chatGoal)
+            }
         }
     }
 
