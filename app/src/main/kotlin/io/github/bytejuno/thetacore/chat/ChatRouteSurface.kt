@@ -293,16 +293,16 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
             if (liveComposer()) owner.pauseGoalRun(execution)
             Unit
         } },
-        saveCommandGoal = state.sessionId?.takeIf { quick == null }?.let { id -> { goal, run ->
+        saveCommandGoal = state.sessionId?.takeIf { quick == null }?.let { id -> { goal, run, consumedDraft ->
             if (liveComposer() && !locked() && liveState().chatGoal == state.chatGoal &&
                 liveState().interruptedGoal == null && composer.input == projectedDraft.text) {
                 val version = composer.textVersion
                 fun persist() {
                     val job = owner.saveGoal(id, state.chatGoal, goal, runAfterSave = run)
-                    scope.launch {
+                    if (consumedDraft != null) scope.launch {
                         job.join()
                         if (liveComposer() && version == composer.textVersion && liveState().chatGoal == goal &&
-                            parseComposerCommand(composer.input) != null) composer.edit("")
+                            composer.input == consumedDraft) composer.edit("")
                     }
                 }
                 if (run) { tailAnchorToken++; launchTask { persist() }; requestNotifications() } else persist()
