@@ -28,7 +28,6 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,6 +65,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Camera1
 import top.yukonga.miuix.kmp.icon.symbol.File
+import top.yukonga.miuix.kmp.icon.symbol.Menu
 import top.yukonga.miuix.kmp.icon.symbol.Microphone
 import top.yukonga.miuix.kmp.icon.symbol.Photos
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -113,7 +113,6 @@ internal fun ChatComposerContent(
     if (editing != field) SideEffect { editing = field }
     val available = chatComposerAvailability(state, snapshot.models.saving || snapshot.persona.busy, draft)
     val edit = available.edit
-    val attach = available.attach
     val screenTask = snapshot.screenTask
     val inputFocus = remember { FocusRequester() }
     val commands = rememberComposerCommands(snapshot, actions, openModel, quickFocus == null, edit, compact)
@@ -130,8 +129,18 @@ internal fun ChatComposerContent(
     val followUp = !commands.intercept && (state.active || state.queued != null) && !state.queueLocksDraft() &&
         (draft.text.isNotBlank() || draft.images.isNotEmpty() || draft.documents.isNotEmpty())
     val send = if (commands.intercept) commands.canSubmit else available.send && !snapshot.models.loading
-    var attachments by remember { mutableStateOf(false) }
-    LaunchedEffect(attach) { if (!attach) attachments = false }
+    val commandEntry = layered && quickFocus == null && state.sessionId != null && state.archivedTask == null
+    // The command picker is still useful when both attachment quotas are full.
+    val canOpenTools = available.attach || (commandEntry && edit)
+    var attachments by remember(state.sessionId) { mutableStateOf(false) }
+    LaunchedEffect(canOpenTools) { if (!canOpenTools) attachments = false }
+    val openCommands = {
+        attachments = false
+        if (commandEntry && edit) {
+            inputFocus.requestFocus()
+            commands.trigger()
+        }
+    }
     val composerTopInWindowPx = remember { mutableIntStateOf(0) }
     var manageQueue by androidx.compose.runtime.saveable.rememberSaveable(state.sessionId) { mutableStateOf(false) }
     if (manageQueue) {
@@ -149,16 +158,15 @@ internal fun ChatComposerContent(
     }
     val attachmentControl: @Composable () -> Unit = {
         val attachAnchor = rememberGlassPopupAnchor()
-        LaunchedEffect(attach) {
-            if (!attach) attachments = false
-        }
+        val toolSize = if (quickFocus != null) composerButtonSize else 48.dp
         Box {
             if (!tokens.hyper) {
-                ThetaAccessoryButton(onClick = { attachments = true }, enabled = attach, modifier = Modifier.size(composerButtonSize)) {
-                    Icon(thetaIconPainter(R.drawable.ic_chat_attach), strings.get(R.string.chat_add_attachment), Modifier.size(20.dp))
+                ThetaIconButton(onClick = { attachments = true }, enabled = canOpenTools,
+                    contentColor = colors.onSurface, modifier = Modifier.size(toolSize)) {
+                    Icon(thetaIconPainter(R.drawable.ic_chat_attach), strings.get(R.string.chat_add_attachment), Modifier.size(24.dp))
                 }
                 ThetaAbovePopupMenu(
-                    expanded = attachments && attach,
+                    expanded = attachments && canOpenTools,
                     onDismissRequest = { attachments = false },
                     boundaryTopWindowPx = composerTopInWindowPx.intValue,
                 ) {
@@ -172,6 +180,7 @@ internal fun ChatComposerContent(
                         ThetaMenuItem(
                             text = { Text(strings.get(R.string.gallery_title)) },
                             leadingIcon = { Icon(thetaIconPainter(R.drawable.ic_chat_gallery), null, Modifier.size(20.dp)) },
+                            enabled = available.attach,
                             onClick = { attachments = false; open() },
                         )
                     }
@@ -184,7 +193,7 @@ internal fun ChatComposerContent(
                     ThetaMenuItem(
                         text = { Text(strings.get(R.string.file_voice_choose)) },
                         leadingIcon = { Icon(thetaIconPainter(R.drawable.ic_voice_mic), null, Modifier.size(20.dp)) },
-                        enabled = speech.enabled,
+                        enabled = available.attach && speech.enabled,
                         onClick = { attachments = false; speech.pick() },
                     )
                     ThetaMenuItem(
@@ -193,14 +202,19 @@ internal fun ChatComposerContent(
                         enabled = draft.documents.size < io.github.bytejuno.thetacore.agent.ledger.DocumentLimits.PER_MESSAGE,
                         onClick = { attachments = false; actions.files() },
                     )
+                    if (commandEntry) ThetaMenuItem(
+                        text = { Text(strings.get(R.string.chat_shell_commands)) },
+                        leadingIcon = { Icon(thetaIconPainter(R.drawable.ic_step_keyboard), null, Modifier.size(20.dp)) },
+                        onClick = openCommands,
+                    )
                 }
             } else {
                 ThetaIconButton(
                     onClick = { attachments = true },
-                    enabled = attach,
+                    enabled = canOpenTools,
                     contentColor = colors.onSurfaceVariant,
-                    modifier = Modifier.size(composerButtonSize)
-                        .glassPopupAnchor(attachAnchor, cornerRadius = composerButtonSize / 2),
+                    modifier = Modifier.size(toolSize)
+                        .glassPopupAnchor(attachAnchor, cornerRadius = toolSize / 2),
                 ) {
                     Icon(
                         painter = rememberSymbolPainter(MiuixIcons.Symbol.Add),
@@ -213,11 +227,12 @@ internal fun ChatComposerContent(
                 val cameraVec = rememberThetaSymbolVector(MiuixIcons.Symbol.Camera1)
                 val audioVec = rememberThetaSymbolVector(MiuixIcons.Symbol.Microphone)
                 val fileVec = rememberThetaSymbolVector(MiuixIcons.Symbol.File)
+                val commandsVec = rememberThetaSymbolVector(MiuixIcons.Symbol.Menu)
                 val popupVisuals = thetaOpaquePopupVisuals(colors, colors.surface.luminance() < 0.5f)
                 val aboveSizing = remember { GlassPopupSizing(safeMargin = 8.dp) }
                 ThetaOverlayLayerAbove(composerTopInWindowPx.intValue) {
                     GlassTransformPopup(
-                        show = attachments && attach,
+                        show = attachments && canOpenTools,
                         onDismissRequest = { attachments = false },
                         anchor = attachAnchor,
                         backdrop = null,
@@ -244,6 +259,7 @@ internal fun ChatComposerContent(
                             GlassPopupItem(
                                 text = strings.get(R.string.gallery_title),
                                 icon = photoVec,
+                                enabled = available.attach,
                                 onClick = { attachments = false; open() },
                             )
                         }
@@ -256,7 +272,7 @@ internal fun ChatComposerContent(
                         GlassPopupItem(
                             text = strings.get(R.string.file_voice_choose),
                             icon = audioVec,
-                            enabled = speech.enabled,
+                            enabled = available.attach && speech.enabled,
                             onClick = { attachments = false; speech.pick() },
                         )
                         GlassPopupItem(
@@ -264,6 +280,11 @@ internal fun ChatComposerContent(
                             icon = fileVec,
                             enabled = draft.documents.size < io.github.bytejuno.thetacore.agent.ledger.DocumentLimits.PER_MESSAGE,
                             onClick = { attachments = false; actions.files() },
+                        )
+                        if (commandEntry) GlassPopupItem(
+                            text = strings.get(R.string.chat_shell_commands),
+                            icon = commandsVec,
+                            onClick = openCommands,
                         )
                     }
                 }
@@ -368,7 +389,8 @@ internal fun ChatComposerContent(
     Column(
         Modifier
             .onGloballyPositioned { composerTopInWindowPx.intValue = it.positionInWindow().y.roundToInt() }
-            .padding(horizontal = if (quickFocus != null) 5.dp else 10.dp, vertical = if (compact) 4.dp else 8.dp),
+            .padding(horizontal = if (quickFocus != null) 5.dp else 8.dp)
+            .padding(top = if (compact) 4.dp else 8.dp, bottom = 4.dp),
     ) {
             screenTask?.let { ComposerScreenProgress(it, actions, composerTopInWindowPx.intValue) }
             io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayChatStatus(state.executionId, compact = compact)
@@ -543,12 +565,12 @@ internal fun ChatComposerContent(
                             minLines = 1,
                             maxLines = if (quickFocus != null) 4 else if (compact) 2 else 6,
                             decorationBox = { innerTextField ->
-                                Box(Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
+                                Box(Modifier.padding(horizontal = if (quickFocus == null) 10.dp else 6.dp, vertical = 5.dp),
                                     contentAlignment = if (quickFocus == null) Alignment.TopStart else Alignment.CenterStart) {
                                     if (draft.text.isEmpty()) Text(
                                         if (state.active && edit) strings.get(R.string.chat_running_hint)
-                                        else quickHint ?: strings.get(if (tokens.hyper) R.string.reading_input_hint else R.string.chat_message),
-                                        style = inputStyle, color = colors.onSurfaceVariant,
+                                        else quickHint ?: strings.get(R.string.reading_input_hint),
+                                        style = inputStyle, color = colors.onSurfaceVariant.copy(alpha = 0.82f),
                                         maxLines = if (quickFocus == null) 2 else 1, overflow = TextOverflow.Ellipsis)
                                     innerTextField()
                                 }
@@ -574,25 +596,12 @@ internal fun ChatComposerContent(
                 }
                 editor(Modifier.fillMaxWidth())
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 4.dp, vertical = 2.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    // Reserve the trailing targets first. Only the accessory strip may scroll
-                    // on split screens so Send/Stop always stay in reach.
-                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    // Only the label flexes. Attach, voice and send/stop never scroll out of reach.
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                         attachmentControl()
-                        if (layered) {
-                            ThetaAccessoryButton(
-                                onClick = { inputFocus.requestFocus(); commands.trigger() },
-                                enabled = edit,
-                                modifier = Modifier.size(composerButtonSize),
-                            ) {
-                                Icon(painterResource(R.drawable.ic_chat_slash), strings.get(R.string.chat_shell_commands), Modifier.size(20.dp))
-                            }
-                        }
                         if (openModel != null) {
                             ComposerModelButton(snapshot, enabled = !available.stop && edit && !snapshot.models.loading,
                                 onClick = openModel)

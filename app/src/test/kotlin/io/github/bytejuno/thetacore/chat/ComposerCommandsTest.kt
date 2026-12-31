@@ -109,10 +109,21 @@ class ComposerCommandsTest {
         assertNull(parseComposerCommand("/goals")?.name)
     }
 
+    private fun openCommands(activity: ComponentActivity) {
+        rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_commands)).assertDoesNotExist()
+        rule.onNodeWithContentDescription(activity.getString(R.string.chat_add_attachment)).performClick()
+        rule.onNodeWithText(activity.getString(R.string.chat_shell_commands)).performScrollTo().performClick()
+    }
+
+    private fun hideCommands(activity: ComponentActivity) {
+        rule.onNodeWithContentDescription(activity.getString(R.string.composer_hide_commands)).performClick()
+        rule.onNodeWithText("/goal").assertDoesNotExist()
+    }
+
     @Test fun slashGoalPrefillsAndStartsOnlyAfterExplicitConfirmation() = ui { activity ->
         fun button(id: Int) = rule.onNodeWithContentDescription(activity.getString(id))
         fun label(id: Int) = rule.onNodeWithText(activity.getString(id))
-        button(R.string.chat_shell_commands).assertIsDisplayed().performClick()
+        rule.onNode(hasSetTextAction()).performTextInput("/")
         rule.onNodeWithText("/goal").assertIsDisplayed()
         capture("commands")
         rule.onNode(hasSetTextAction()).performTextReplacement("／goal 核对交付")
@@ -133,10 +144,13 @@ class ComposerCommandsTest {
         }
     }
 
-    @Test fun shortcutPlacesCursorAfterSlashAndKeyboardCanPickOrDismiss() = ui { activity ->
+    @Test fun openingCommandsDoesNotInsertASlashAndKeyboardCanPickOrDismiss() = ui { activity ->
         val editor = rule.onNode(hasSetTextAction())
-        rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_commands)).performClick()
-        editor.performTextInput("go")
+        openCommands(activity)
+        rule.onNodeWithText("/goal").assertIsDisplayed()
+        rule.runOnIdle { assertEquals("", draft) }
+        hideCommands(activity)
+        editor.performTextInput("/go")
         rule.runOnIdle { assertEquals("/go", draft) }
         rule.onNodeWithText("/goal").assertIsDisplayed()
         editor.performKeyInput { pressKey(androidx.compose.ui.input.key.Key.Escape) }
@@ -152,14 +166,13 @@ class ComposerCommandsTest {
         val editor = rule.onNode(hasSetTextAction())
         editor.performTextInput("会议材料")
         editor.performTextInputSelection(androidx.compose.ui.text.TextRange(2))
-        val menu = rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_commands))
-        menu.performClick()
+        openCommands(activity)
         rule.onNodeWithText("/goal").assertIsDisplayed()
         editor.performKeyInput { pressKey(androidx.compose.ui.input.key.Key.Escape) }
         rule.onNodeWithText("/goal").assertDoesNotExist()
-        menu.performClick()
+        openCommands(activity)
         rule.onNodeWithText("/goal").assertIsDisplayed()
-        menu.performClick()
+        hideCommands(activity)
         editor.performTextInput("补充")
         rule.runOnIdle { assertEquals("会议补充材料", draft) }
     }
@@ -187,11 +200,10 @@ class ComposerCommandsTest {
             rule.onNodeWithText("计划.md").assertDoesNotExist()
             caret(6)
             waitFor("报告.md")
-            val menu = rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_commands))
-            menu.performClick()
+            openCommands(activity)
             rule.onNodeWithText("/goal").assertIsDisplayed()
             rule.onNodeWithText("报告.md").assertDoesNotExist()
-            menu.performClick()
+            hideCommands(activity)
             waitFor("报告.md")
             capture("reference-cursor")
             rule.onNodeWithText("报告.md").performClick()
@@ -210,13 +222,12 @@ class ComposerCommandsTest {
         val editor = rule.onNode(hasSetTextAction())
         editor.performTextInput("会议材料")
         editor.performTextInputSelection(androidx.compose.ui.text.TextRange(2))
-        val menu = rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_commands))
-        menu.performClick()
+        openCommands(activity)
         rule.onNodeWithText("/goal").assertIsDisplayed()
-        menu.performClick()
+        hideCommands(activity)
         editor.performTextInput("补充")
         rule.runOnIdle { assertEquals("会议补充材料", draft) }
-        menu.performClick()
+        openCommands(activity)
         rule.onNodeWithText("/goal").performClick()
         val fields = rule.onAllNodes(hasSetTextAction() and hasAnyAncestor(isDialog()))
         fields[0].performScrollTo().performTextInput("整理材料")
@@ -285,7 +296,7 @@ class ComposerCommandsTest {
             message(Role.USER, textPart("Question")), message(Role.ASSISTANT, textPart("Answer"))))
         draft = "keep this"
         ui { activity ->
-            rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_commands)).performClick()
+            openCommands(activity)
             rule.onNodeWithText("/status").performClick()
             rule.onNodeWithText(activity.getString(R.string.chat_context_usage_title)).assertIsDisplayed()
             rule.onNode(hasContentDescription(activity.getString(R.string.close)) and hasAnyAncestor(isDialog())).performClick()

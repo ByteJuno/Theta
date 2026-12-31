@@ -96,6 +96,24 @@ class ChatDualShellTest {
     @Test fun materialIslandEditsSendsStopsAndAttachments() = exerciseShell(UiStyle.MATERIAL3)
     @Test fun miuixSoftwareGlassEditsSendsStopsAndAttachments() = exerciseShell(UiStyle.HYPER)
 
+    @Test @Config(qualifiers = "zh-w320dp-h700dp-mdpi")
+    fun narrowComposerKeepsLongModelAndActionsOnOneRow() = withActivity(UiStyle.HYPER) { activity, view ->
+        val name = "Theta-Long-Model-Name-For-Split-Screen"
+        val models = ProviderCatalog(listOf(ConfiguredProvider(ProviderConnection("local", "Local", "https://example.invalid"),
+            listOf(EnabledModel(name, reasoningLevels = listOf("low", "high"))))), ModelBindings(ModelRef("local", name)))
+        val page = snapshot().copy(models = ModelSelectionState(models))
+        view.setContent { ThetaTheme { DefaultChatSurface(page, actions()) } }
+        fun bounds(label: String) = rule.onNodeWithContentDescription(label).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val add = bounds(activity.getString(R.string.chat_add_attachment))
+        val model = bounds(activity.getString(R.string.chat_composer_model, name))
+        val send = bounds(activity.getString(R.string.chat_send))
+        assertTrue(add.right <= model.left && model.right <= send.left)
+        assertTrue(model.width >= 48f && send.width >= 48f && send.right <= 320f)
+        assertEquals(model.center.y, send.center.y, 1f)
+        rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_commands)).assertDoesNotExist()
+        rule.onNodeWithText(activity.getString(R.string.reading_input_hint)).assertIsDisplayed()
+    }
+
     @Test fun miuixLightMultiTurnRestStateKeepsNoticeAndReplyClear() =
         assertMiuixRestStateClearance(dark = false)
 
@@ -153,6 +171,19 @@ class ChatDualShellTest {
             rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_glass_top)).assertIsDisplayed()
             rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_glass_bottom)).assertIsDisplayed()
         } else rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_island)).assertIsDisplayed()
+        val tools = rule.onNodeWithContentDescription(activity.getString(R.string.chat_add_attachment))
+        val commands = activity.getString(R.string.chat_shell_commands)
+        rule.onNodeWithContentDescription(commands).assertDoesNotExist()
+        rule.onNodeWithText(commands).assertDoesNotExist()
+        val inputBounds = rule.onNode(hasSetTextAction()).fetchSemanticsNode().boundsInRoot
+        val addBounds = tools.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val modelBounds = rule.onNodeWithContentDescription(activity.getString(R.string.chat_composer_model, "Alpha"))
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val sendBounds = rule.onNodeWithContentDescription(activity.getString(R.string.chat_send))
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(inputBounds.bottom <= addBounds.top && inputBounds.bottom <= modelBounds.top)
+        assertTrue(addBounds.right <= modelBounds.left && modelBounds.right <= sendBounds.left)
+        assertEquals(addBounds.center.y, sendBounds.center.y, 1f)
         rule.onNodeWithContentDescription(activity.getString(R.string.chat_new)).performClick()
         rule.runOnIdle { assertEquals(1, created) }
         rule.onNodeWithContentDescription(activity.getString(R.string.chat_composer_model, "Alpha"))
@@ -166,24 +197,28 @@ class ChatDualShellTest {
         rule.runOnIdle { assertEquals(1, sent); current = current.copy(chat = current.chat.copy(active = true)) }
         rule.onNodeWithContentDescription(activity.getString(R.string.chat_stop)).performClick()
         rule.runOnIdle { assertEquals(1, stopped); current = current.copy(chat = current.chat.copy(active = false)) }
-        // Built-ins work without a plugin and opening the menu preserves existing drafts.
-        val shortcut = rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_commands))
-        shortcut.assertIsDisplayed().performClick()
+        // Commands live inside the tools menu and never replace an ordinary draft.
+        tools.performClick()
+        rule.onNodeWithText(commands).assertIsDisplayed().performClick()
         rule.onNodeWithText("/goal").assertIsDisplayed()
         rule.runOnIdle { assertEquals("Send this", current.draft.text) }
-        shortcut.performClick()
+        rule.onNodeWithContentDescription(activity.getString(R.string.composer_hide_commands)).performClick()
+        rule.onNodeWithText("/goal").assertDoesNotExist()
         val sampleCmd = object : SlashCommand {
             override val id = "ping"
             override val name = "ping"
             override val description = "Ping"
             override suspend fun execute(args: String, ctx: SlashCommandContext) = SlashCommandResult.Handled
         }
-        rule.runOnIdle { current = current.copy(slashCommands = listOf(sampleCmd)) }
-        rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_commands)).performClick()
-        rule.runOnIdle { assertEquals("Send this", current.draft.text); current = current.copy(draft = current.draft.copy(text = "")) }
-        rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_commands)).performClick()
-        rule.runOnIdle { assertEquals("/", current.draft.text) }
-        rule.onNodeWithContentDescription(activity.getString(R.string.chat_add_attachment)).performClick()
+        rule.runOnIdle {
+            assertEquals("Send this", current.draft.text)
+            current = current.copy(slashCommands = listOf(sampleCmd), draft = current.draft.copy(text = ""))
+        }
+        rule.onNode(hasSetTextAction()).performTextInput("/pi")
+        rule.onNodeWithText("/ping").assertIsDisplayed()
+        rule.onNodeWithContentDescription(activity.getString(R.string.composer_hide_commands)).performClick()
+        rule.runOnIdle { assertEquals("/pi", current.draft.text); assertEquals(1, sent) }
+        tools.performClick()
         rule.onNodeWithText(activity.getString(R.string.chat_image_add_photo)).assertIsDisplayed()
     }
 
