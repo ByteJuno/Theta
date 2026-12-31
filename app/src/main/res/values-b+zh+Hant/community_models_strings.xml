@@ -3,6 +3,8 @@
     <string name="community_hint">選擇服務商並核對模型。請先確認服務地址，再填寫金鑰並儲存。</string>
     <string name="community_append">僅追加所選模型，保留當前連線和憑據。</string>
     <string name="community_filter">服務商、位址、模型名稱或 ID</string>
+    <string name="community_all_protocols">全部通訊協定（%1$d）</string>
+    <string name="community_protocol_count">%1$s · %2$d</string>
     <string name="community_count">%1$d 個服務商</string>
     <string name="community_refresh">聯網更新</string>
     <string name="community_failure">載入失敗，已保留可用的離線目錄。</string>

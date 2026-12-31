@@ -805,6 +805,30 @@ class ChatDualShellTest {
         assertSame(done, done.observe(listOf(complete), 800))
     }
 
+    @Test fun liveRegroupingKeepsTheInspectedCallUntilItsTitleIsTappedAgain() = withActivity { activity, view ->
+        val bindings = (0..6).map { callBinding("p", "request$it", "response$it", 0, "wire$it") }
+        val calls = bindings.mapIndexed { i, binding -> toolCallPart(binding, if (i < 3) "Read" else "Step$i", "{\"page\":$i}") }
+        val state = ChatState(loading = false, sessionId = "s", active = true,
+            records = bindings.associate { it.callId to record(it) })
+        var count by mutableIntStateOf(2)
+        view.setContent { ThetaTheme { ChatStepTimeline(calls.take(count), snapshot(state), actions(), live = true) } }
+        rule.onAllNodesWithText("Read")[1].performClick()
+        val detail = rule.onNodeWithText(calls[1].argsJson)
+        detail.assertIsDisplayed()
+        rule.runOnIdle { count = 3 }
+        detail.assertIsDisplayed()
+        rule.runOnIdle { count = 7 }
+        detail.assertIsDisplayed()
+        rule.onNodeWithText(calls[0].argsJson).assertDoesNotExist()
+        rule.onAllNodesWithText("Read")[1].performClick()
+        detail.assertDoesNotExist()
+        rule.onNodeWithText(activity.getString(R.string.timeline_earlier, 4)).performClick()
+        val repeated = rule.onNodeWithText(activity.getString(R.string.timeline_repeats, "Read", 3))
+        repeated.assertIsDisplayed().performClick()
+        rule.onNodeWithText(activity.getString(R.string.timeline_call_number, "Read", 2)).performClick()
+        detail.assertIsDisplayed()
+    }
+
     @Test fun repeatedCallsHaveOneDisclosureAndIndependentDetails() = withActivity(UiStyle.HYPER) { activity, view ->
         val bindings = (1..3).map { callBinding("p", "request$it", "response$it", 0, "wire$it") }
         val calls = bindings.mapIndexed { i, binding -> toolCallPart(binding, "Read", "{\"page\":$i}") }
