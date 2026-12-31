@@ -341,7 +341,10 @@ class ChatDualShellTest {
         rule.onNodeWithText("Tool output").assertDoesNotExist()
     }
 
-    @Test fun observationToolsUseOneCompactTimelineRowUntilExpanded() = withActivity { activity, view ->
+    @Test fun observationToolsUseOneCompactTimelineRowUntilExpanded() = checkObservationRows(UiStyle.MATERIAL3)
+    @Test fun hyperObservationRowsKeepTheirHeaderWhileExpanded() = checkObservationRows(UiStyle.HYPER)
+
+    private fun checkObservationRows(style: UiStyle) = withActivity(style) { activity, view ->
         val tools = listOf("screen_observe" to R.string.chat_builtin_screen_observe,
             "device_status" to R.string.chat_builtin_device_status)
         val observations = tools.map { (key, _) ->
@@ -354,7 +357,9 @@ class ChatDualShellTest {
             toolCallPart(binding, key, "{}") to completed
         }
         view.setContent { ThetaTheme { Column {
-            observations.forEach { (call, completed) -> ToolCard(call, completed, null, null, null, false, actions()) }
+            observations.forEach { (call, completed) ->
+                ToolCard(call, completed, null, null, null, false, actions(), durationMillis = 1200L)
+            }
         } } }
         tools.forEach { (_, label) ->
             val title = activity.getString(label)
@@ -362,9 +367,13 @@ class ChatDualShellTest {
             val bounds = row.getUnclippedBoundsInRoot()
             assertTrue(bounds.bottom - bounds.top < 48.dp)
             rule.onNodeWithText(activity.getString(R.string.chat_tool_details)).assertDoesNotExist()
-            rule.onNodeWithText(title).performClick()
-            rule.onNodeWithText(activity.getString(R.string.chat_arguments)).assertIsDisplayed()
-            rule.onNodeWithText(title).performClick()
+            row.performClick()
+            assertEquals(bounds, row.getUnclippedBoundsInRoot())
+            val arguments = rule.onNodeWithText(activity.getString(R.string.chat_arguments)).assertIsDisplayed()
+            assertTrue(arguments.getUnclippedBoundsInRoot().top >= bounds.bottom)
+            rule.onNodeWithText("Tool output").assertIsDisplayed()
+            row.performClick()
+            assertEquals(bounds, row.getUnclippedBoundsInRoot())
             rule.onNodeWithText(activity.getString(R.string.chat_arguments)).assertDoesNotExist()
         }
     }
@@ -509,7 +518,10 @@ class ChatDualShellTest {
         val raw = (1..200).joinToString("\n") { "result line $it" }
         val completed = record(binding).let { it.copy(result = it.result!!.copy(text = raw)) }
         view.setContent { ThetaTheme { ToolCard(call, completed, null, null, null, false, actions(), inTimeline = true) } }
-        rule.onNodeWithText("Read").performClick()
+        val header = rule.onNodeWithText("Read")
+        val initial = header.getUnclippedBoundsInRoot()
+        header.performClick()
+        assertEquals(initial, header.getUnclippedBoundsInRoot())
         val axis = SemanticsProperties.VerticalScrollAxisRange
         val panels = rule.onAllNodes(SemanticsMatcher.keyIsDefined(axis))
         panels.assertCountEquals(2)
@@ -522,6 +534,7 @@ class ChatDualShellTest {
         panels[1].performTouchInput { swipeUp() }
         rule.waitForIdle()
         assertTrue(panels[1].fetchSemanticsNode().config[axis].value() > 0f)
+        assertEquals(initial, header.getUnclippedBoundsInRoot())
         assertEquals(arguments.boundsInRoot.top, panels[0].fetchSemanticsNode().boundsInRoot.top, 0.1f)
         rule.onNodeWithText(raw).assertExists()
         rule.onNodeWithText("Read").performClick()
