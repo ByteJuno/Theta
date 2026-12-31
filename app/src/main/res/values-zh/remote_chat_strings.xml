@@ -1,0 +1,8 @@
+<resources>
+    <string name="remote_read_only">只读</string>
+    <string name="remote_answer">提交回答</string>
+    <string name="remote_failure">远程操作失败，请核对会话状态后再重试。</string>
+    <string name="remote_outline">会话大纲</string>
+    <string name="remote_separator">" · "</string>
+    <string name="remote_settings">会话设置</string>
+</resources>

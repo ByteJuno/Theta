@@ -111,25 +111,29 @@ internal fun ChatComposerContent(
     val field = if (editing.text == draft.text) editing
         else TextFieldValue(draft.text, TextRange(draft.text.length))
     if (editing != field) SideEffect { editing = field }
-    val available = chatComposerAvailability(state, snapshot.models.saving || snapshot.persona.busy, draft)
+    val remote = snapshot.remote
+    val available = remote?.availability ?: chatComposerAvailability(state, snapshot.models.saving || snapshot.persona.busy, draft)
     val edit = available.edit
     val attach = available.attach
     val screenTask = snapshot.screenTask
     val inputFocus = remember { FocusRequester() }
-    val commands = rememberComposerCommands(snapshot, actions, openModel, quickFocus == null, edit, compact)
+    val commands = if (remote != null) ComposerCommands(
+        visible = false, intercept = false, canSubmit = false,
+        trigger = {}, submit = {}, onKey = { false }, panel = {},
+    ) else rememberComposerCommands(snapshot, actions, openModel, quickFocus == null, edit, compact)
     val mention = remember(field.text, field.selection) {
         referenceToken(field.text, field.selection.start, field.selection.end)
     }
     var dismissed by remember(state.sessionId, actions.referenceSource, mention) { mutableStateOf(false) }
-    val showReferences = edit && actions.referenceSource != null && actions.addReference != null &&
+    val showReferences = remote == null && edit && actions.referenceSource != null && actions.addReference != null &&
         mention != null && !dismissed && !commands.visible && !commands.intercept
     val goalPause = quickFocus == null && state.active && state.goalRound != null &&
         state.chatGoal?.phase == io.github.bytejuno.thetacore.agent.run.GoalPhase.ACTIVE &&
         actions.pauseGoalRun != null && actions.saveGoal != null
     val stop = available.stop && screenTask == null && !goalPause && !commands.intercept
-    val followUp = !commands.intercept && (state.active || state.queued != null) && !state.queueLocksDraft() &&
+    val followUp = remote == null && !commands.intercept && (state.active || state.queued != null) && !state.queueLocksDraft() &&
         (draft.text.isNotBlank() || draft.images.isNotEmpty() || draft.documents.isNotEmpty())
-    val send = if (commands.intercept) commands.canSubmit else available.send && !snapshot.models.loading
+    val send = if (commands.intercept) commands.canSubmit else available.send && (remote != null || !snapshot.models.loading)
     var attachments by remember { mutableStateOf(false) }
     LaunchedEffect(attach) { if (!attach) attachments = false }
     val composerTopInWindowPx = remember { mutableIntStateOf(0) }
@@ -277,7 +281,7 @@ internal fun ChatComposerContent(
             parseSlashInvocation(draft.text, snapshot.slashCommands) != null
         when {
             commands.intercept -> commands.submit()
-            openModel == null || localCommand || modelAccess == ChatModelAccess.READY -> {
+            remote != null || openModel == null || localCommand || modelAccess == ChatModelAccess.READY -> {
                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                 focus.clearFocus()
                 actions.send()
@@ -371,7 +375,7 @@ internal fun ChatComposerContent(
             .padding(horizontal = if (quickFocus != null) 5.dp else 10.dp, vertical = if (compact) 4.dp else 8.dp),
     ) {
             screenTask?.let { ComposerScreenProgress(it, actions, composerTopInWindowPx.intValue) }
-            io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayChatStatus(state.executionId, compact = compact)
+            if (remote == null) io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayChatStatus(state.executionId, compact = compact)
             ThetaExpandable(state.queued != null, Modifier.weight(1f, fill = false)) {
                 Column(Modifier.heightIn(max = if (compact) 120.dp else 240.dp)
                     .verticalScroll(rememberScrollState())) { ChatQueueStatus(snapshot, actions) { manageQueue = true } }
@@ -546,7 +550,9 @@ internal fun ChatComposerContent(
                                 Box(Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
                                     contentAlignment = if (quickFocus == null) Alignment.TopStart else Alignment.CenterStart) {
                                     if (draft.text.isEmpty()) Text(
-                                        if (state.active && edit) strings.get(R.string.chat_running_hint)
+                                        if (remote?.state?.readOnly == true) strings.get(R.string.remote_read_only)
+                                        else if (remote != null) strings.get(R.string.chat_message)
+                                        else if (state.active && edit) strings.get(R.string.chat_running_hint)
                                         else quickHint ?: strings.get(if (tokens.hyper) R.string.reading_input_hint else R.string.chat_message),
                                         style = inputStyle, color = colors.onSurfaceVariant,
                                         maxLines = if (quickFocus == null) 2 else 1, overflow = TextOverflow.Ellipsis)
@@ -583,8 +589,9 @@ internal fun ChatComposerContent(
                     Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        attachmentControl()
-                        if (layered) {
+                        if (remote == null) attachmentControl()
+                        else RemoteShortcuts(remote)
+                        if (layered && remote == null) {
                             ThetaAccessoryButton(
                                 onClick = { inputFocus.requestFocus(); commands.trigger() },
                                 enabled = edit,
@@ -593,8 +600,8 @@ internal fun ChatComposerContent(
                                 Icon(painterResource(R.drawable.ic_chat_slash), strings.get(R.string.chat_shell_commands), Modifier.size(20.dp))
                             }
                         }
-                        if (openModel != null) {
-                            ComposerModelButton(snapshot, enabled = !available.stop && edit && !snapshot.models.loading,
+                        if (openModel != null && (remote == null || remote.configure != null)) {
+                            ComposerModelButton(snapshot, enabled = edit && (remote != null || (!available.stop && !snapshot.models.loading)),
                                 onClick = openModel)
                         }
                     }

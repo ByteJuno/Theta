@@ -18,11 +18,12 @@ internal fun ChatScreen(
     onPluginsData: (() -> Unit)? = null,
     onDiscoverMagpie: (() -> Unit)? = null,
     onOpenPluginPage: ((io.github.bytejuno.thetacore.sdk.SettingsPage) -> Unit)? = null,
+    remote: RemoteRoute? = null,
 ) = ChatRoute(
     host,
     drafts,
     resumed,
-    onOpenExternalSession = onOpenExternalSession,
+    onOpenExternalSession = onOpenExternalSession, remote = remote,
     wakeupRequest = wakeupRequest,
     onWakeupConsumed = onWakeupConsumed,
     onPlugins = onPlugins,

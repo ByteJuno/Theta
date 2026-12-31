@@ -1,0 +1,12 @@
+<resources>
+    <string name="pair_scan">Scan QR code</string>
+    <string name="pair_paste">Paste code</string>
+    <string name="pair_title">Pair device</string>
+    <string name="pair_hint">Scan the QR code on your computer</string>
+    <string name="pair_camera_unavailable">Camera unavailable. Check camera permission.</string>
+    <string name="pair_invalid">Invalid or unsupported pairing code.</string>
+    <string name="pair_trust">Only connect to a server you trust. Confirm the address before continuing.</string>
+    <string name="pair_connect">Connect</string>
+    <string name="pair_input">Pairing link or code</string>
+    <string name="pair_review">Review</string>
+</resources>

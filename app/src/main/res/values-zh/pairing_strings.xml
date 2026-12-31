@@ -1,0 +1,12 @@
+<resources>
+    <string name="pair_scan">扫码连接</string>
+    <string name="pair_paste">粘贴配对码</string>
+    <string name="pair_title">确认配对</string>
+    <string name="pair_hint">对准电脑上显示的二维码</string>
+    <string name="pair_camera_unavailable">相机不可用，请检查相机权限。</string>
+    <string name="pair_invalid">无法识别配对码，请检查是否选对了插件。</string>
+    <string name="pair_trust">仅连接你信任的设备。请核对地址后再继续。</string>
+    <string name="pair_connect">确认连接</string>
+    <string name="pair_input">配对链接或配对码</string>
+    <string name="pair_review">核对地址</string>
+</resources>

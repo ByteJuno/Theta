@@ -43,16 +43,17 @@ internal fun Md3ChatShell(
                         Md3ChatTopBar(snapshot, actions, openDrawer, openModel, sidebarDockedOpen = sidebarDockedOpen)
                     }
                 }
-                LocalMemoryNoticeContent.current()
+                if (snapshot.remote == null) LocalMemoryNoticeContent.current()
                 Column(Modifier.weight(1f).fillMaxWidth()) {
                     ChatReadingFlow(snapshot, actions, trail = trail, chromePadding = PaddingValues(horizontal = ChatReadingInset), compact = compact)
-                    io.github.bytejuno.thetacore.browser.BrowserChatStage(
+                    if (snapshot.remote == null) io.github.bytejuno.thetacore.browser.BrowserChatStage(
                         currentSessionId = snapshot.chat.sessionId,
                         isTurnActive = snapshot.chat.active,
                         isAssistantStreamingText = snapshot.chat.draft.isNotEmpty(),
                         modifier = Modifier.padding(horizontal = ChatComposerInset, vertical = ChatChromeGap),
                     )
-                    ChatGoalStrip(snapshot.chat, actions)
+                    if (snapshot.remote == null) ChatGoalStrip(snapshot.chat, actions)
+                    else snapshot.remote.accessories()
                     Md3ComposerIsland(compact, snapshot, actions, autoStartVoiceToken, openModel,
                         Modifier.navigationBarsPadding().padding(horizontal = ChatComposerInset, vertical = ChatChromeGap))
                 }
@@ -74,8 +75,8 @@ private fun Md3ChatTopBar(
     val colors = MaterialTheme.colorScheme
     val activeRef = snapshot.models.catalog.bindings.activeChatModelRef
     val model = snapshot.models.catalog.availableChatModel()
-    val modelLabel = model?.label ?: strings.get(if (snapshot.models.loading) R.string.chat_models_loading else R.string.chat_profile_unconfigured)
-    val roleTitle = chatTopBarRoleTitle(snapshot, strings.get(R.string.app_name))
+    val modelLabel = snapshot.remote?.label ?: model?.label ?: strings.get(if (snapshot.models.loading) R.string.chat_models_loading else R.string.chat_profile_unconfigured)
+    val roleTitle = snapshot.remote?.state?.title?.takeIf { it.isNotBlank() } ?: chatTopBarRoleTitle(snapshot, strings.get(R.string.app_name))
     Row(Modifier.chatHeaderRow().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Box {
             ThetaAccessoryButton(onClick = openDrawer) {
@@ -85,9 +86,9 @@ private fun Md3ChatTopBar(
                     Modifier.size(20.dp),
                 )
             }
-            if (!sidebarDockedOpen) BackgroundChatBadge(snapshot.chat)
+            if (!sidebarDockedOpen && snapshot.remote == null) BackgroundChatBadge(snapshot.chat)
         }
-        val modelEnabled = !snapshot.models.loading && !snapshot.models.saving && !snapshot.persona.busy
+        val modelEnabled = snapshot.remote != null || (!snapshot.models.loading && !snapshot.models.saving && !snapshot.persona.busy)
         val source = remember { MutableInteractionSource() }
         Surface(onClick = openModel, enabled = modelEnabled, interactionSource = source,
             color = colors.surfaceContainerHigh, shape = CircleShape,
@@ -102,7 +103,7 @@ private fun Md3ChatTopBar(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (model != null) LlmBrandBadge(resolveModelBrand(snapshot.models.catalog, activeRef), size = 12.dp, framed = false)
+                        if (snapshot.remote == null && model != null) LlmBrandBadge(resolveModelBrand(snapshot.models.catalog, activeRef), size = 12.dp, framed = false)
                         Text(
                             text = modelLabel,
                             modifier = Modifier.weight(1f, fill = false),

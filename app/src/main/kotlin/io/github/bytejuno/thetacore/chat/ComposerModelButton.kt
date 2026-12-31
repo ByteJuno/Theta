@@ -40,8 +40,9 @@ internal fun ComposerModelButton(
     val colors = MaterialTheme.colorScheme
     val catalog = snapshot.models.catalog
     val model = catalog.availableChatModel()
-    val name = model?.label ?: strings.get(R.string.quick_model_choose)
-    val adjustable = remember(catalog) { catalog.reasoningOptions().isNotEmpty() }
+    val name = snapshot.remote?.state?.model?.ifBlank { strings.get(R.string.remote_settings) }
+        ?: model?.label ?: strings.get(R.string.quick_model_choose)
+    val adjustable = snapshot.remote == null && remember(catalog) { catalog.reasoningOptions().isNotEmpty() }
     val effort = if (adjustable) effortLabel(strings, model?.parameters?.reasoningLevel) else null
     val title = if (quick) strings.get(R.string.quick_model_title) else strings.get(R.string.chat_composer_model, name)
     val description = effort?.let { strings.get(R.string.chat_reasoning_chip_cd, it) }

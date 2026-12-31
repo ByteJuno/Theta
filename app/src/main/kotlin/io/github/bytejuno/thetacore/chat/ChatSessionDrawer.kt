@@ -142,8 +142,9 @@ internal fun ColumnScope.ChatSessionDrawer(
     var collapsedGroups by remember(drawerPrefs, open) {
         mutableStateOf(drawerPrefs.collapsed())
     }
-    var expandedExternalGroups by remember(drawerPrefs, open) {
-        mutableStateOf(drawerPrefs.expandedExternalGroups())
+    val selectedGroup = LocalRemoteRoute.current?.provider
+    var expandedExternalGroups by remember(drawerPrefs, open, selectedGroup) {
+        mutableStateOf(drawerPrefs.expandedExternalGroups() + listOfNotNull(selectedGroup?.id))
     }
     var enabledShortcuts by remember(drawerPrefs, open) {
         mutableStateOf(drawerPrefs.enabledShortcuts())
@@ -521,7 +522,7 @@ internal fun ColumnScope.ChatSessionDrawer(
             }
             items(sessions, key = { it.sessionId }) { entry ->
                 val resolvedTitle = entry.title ?: strings.get(R.string.chat_session_number, state.sessions.indexOf(entry) + 1)
-                val isSelected = entry.sessionId == state.sessionId
+                val isSelected = LocalRemoteRoute.current == null && entry.sessionId == state.sessionId
                 val rowRunning = entry.sessionId in runningIds
                 val rowNeedsInput = isSelected && (state.toolInputs.isNotEmpty() || state.recoveries.isNotEmpty() ||
                     state.records.values.any { it.pending != null })
@@ -649,6 +650,7 @@ internal fun ColumnScope.ChatSessionDrawer(
                 }
             } else {
                 items(visibleItems, key = { externalItemKey(groupKey, it.id) }) { entry ->
+                    val selectedRemote = LocalRemoteRoute.current?.let { it.provider === group && it.id == entry.id } == true
                     val badgeBg = when {
                         entry.attention -> colors.errorContainer
                         entry.active -> colors.primaryContainer
@@ -667,7 +669,7 @@ internal fun ColumnScope.ChatSessionDrawer(
                                     .fillMaxWidth()
                                     .thetaPress(true, source)
                                     .squircleSurface(
-                                        color = Color.Transparent,
+                                        color = if (selectedRemote) colors.secondaryContainer else Color.Transparent,
                                         cornerRadius = thetaCorner(Corner.TILE),
                                     )
                                     .clickable(
@@ -717,7 +719,7 @@ internal fun ColumnScope.ChatSessionDrawer(
                         NavigationDrawerItem(
                             interactionSource = source,
                             modifier = Modifier.thetaPress(true, source),
-                            selected = false,
+                            selected = selectedRemote,
                             onClick = { closeDrawer { actions.openExternalSession(group, entry.id) } },
                             shape = thetaShape(Corner.TILE),
                             colors = NavigationDrawerItemDefaults.colors(

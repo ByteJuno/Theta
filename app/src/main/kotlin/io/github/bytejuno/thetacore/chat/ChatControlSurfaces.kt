@@ -276,7 +276,7 @@ internal fun ChatMessageActions(
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val text = remember(message) { messageCopyText(message) }
-    val point = chatForkPoint(snapshot.chat, message)
+    val point = if (snapshot.remote == null) chatForkPoint(snapshot.chat, message) else null
     val enabled = snapshot.canFork(point)
     var copied by remember(message) { mutableStateOf(false) }
     var menu by remember(snapshot.chat.sessionId, message) { mutableStateOf<MessageMenuAnchor?>(null) }
@@ -358,7 +358,7 @@ internal fun ChatMessageActions(
                 if (hyper) rememberSymbolPainter(MiuixIcons.Symbol.NewMessage)
                 else painterResource(R.drawable.ic_chat_edit)
             }
-            MessageMenuAction(
+            if (snapshot.remote == null) MessageMenuAction(
                 label = strings.get(if (isAssistant) R.string.chat_controls_regenerate else R.string.chat_controls_edit_resend),
                 icon = forkIcon,
                 enabled = enabled,
@@ -379,7 +379,7 @@ internal fun ChatMessageActions(
                 ) { menu = null; addingNote = true }
             }
         }
-        if (!enabled && (snapshot.chat.active || snapshot.chat.forkBlocked || snapshot.chat.pending)) {
+        if (snapshot.remote == null && !enabled && (snapshot.chat.active || snapshot.chat.forkBlocked || snapshot.chat.pending)) {
             io.github.bytejuno.thetacore.ui.theme.ThetaDivider(
                 Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                 thickness = 0.5.dp,
@@ -531,7 +531,7 @@ internal fun ChatResendEditor(message: Message, snapshot: ChatUiSnapshot, action
     val colors = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current
     val haptic = LocalHapticFeedback.current
-    val point = chatForkPoint(snapshot.chat, message)
+    val point = if (snapshot.remote == null) chatForkPoint(snapshot.chat, message) else null
     val enabled = snapshot.canFork(point)
     var edited by remember(message) { mutableStateOf(messageCopyText(message)) }
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

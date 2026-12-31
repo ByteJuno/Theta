@@ -1,0 +1,12 @@
+<resources>
+    <string name="pair_scan">掃碼連線</string>
+    <string name="pair_paste">貼上配對碼</string>
+    <string name="pair_title">確認配對</string>
+    <string name="pair_hint">對準電腦上顯示的 QR 碼</string>
+    <string name="pair_camera_unavailable">相機無法使用，請檢查相機權限。</string>
+    <string name="pair_invalid">無法辨識配對碼，請檢查是否選對了外掛程式。</string>
+    <string name="pair_trust">僅連線到你信任的裝置。請核對位址後再繼續。</string>
+    <string name="pair_connect">確認連線</string>
+    <string name="pair_input">配對連結或配對碼</string>
+    <string name="pair_review">核對位址</string>
+</resources>
