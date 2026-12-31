@@ -56,6 +56,14 @@ internal data class QuickEntryControls(
     val assistantId: String? = null,
 )
 
+// A restored share can already have a committed turn even if the in-process counter was reset.
+internal fun QuickEntryControls.feedbackFor(chat: ChatState, initialCount: Long): QuickEntryControls? {
+    val submitted = message == R.string.quick_share_ready && (chat.acceptedMessages > initialCount ||
+        chat.messages.any { it.role == MessageRole.USER && it.taskEventId == null })
+    if (submitted) return if (retry == null) null else copy(message = null)
+    return takeIf { message != null || retry != null }
+}
+
 internal fun ChatState.hasAssistantWork() = active || pending || recovery != null || error != null ||
     records.values.any { it.pending != null } || toolInputs.isNotEmpty() || recoveries.isNotEmpty() ||
     scheduledRecoveries.isNotEmpty() || checkpoint != null || reconciliation != null
@@ -92,7 +100,7 @@ internal fun QuickEntrySurface(
         !listening && draft.images.size < MAX_USER_IMAGES_PER_MESSAGE
     val attached = draft.images.isNotEmpty() || draft.documents.isNotEmpty()
     val working = state.hasAssistantWork() || snapshot.stream.isNotEmpty() || snapshot.liveReasoning.isNotEmpty()
-    // A share can target a long-running chat. The assistant owns its entire conversation.
+    // A new request has a dedicated chat. Recreation can rejoin a running turn.
     val initialCount = rememberSaveable(state.sessionId) { state.acceptedMessages }
     var joinedExistingTurn by rememberSaveable(state.sessionId) { mutableStateOf(false) }
     LaunchedEffect(state.active, state.pending, state.acceptedMessages) {
@@ -101,8 +109,9 @@ internal fun QuickEntrySurface(
     val turns = state.acceptedMessages - initialCount + if (joinedExistingTurn) 1L else 0L
     val showTurn = working || turns > 0 || (controls.assistantId != null && state.messages.isNotEmpty())
     val reply = showTurn || draft.error != null
-    val suggest = !reply && !listening && draft.text.isEmpty() && !attached && controls.message == null &&
-        controls.retry == null && !controls.receiving && !controls.capturing
+    val feedback = controls.feedbackFor(state, initialCount)
+    val suggest = !reply && !listening && draft.text.isEmpty() && !attached && feedback == null &&
+        !controls.receiving && !controls.capturing
     val hint = strings.get(when {
         listening -> R.string.voice_listening
         attached -> R.string.quick_dock_attached
@@ -174,16 +183,16 @@ internal fun QuickEntrySurface(
                             }
                             ChatReadingFlow(snapshot.copy(chat = page), actions, compact = true, assistant = true,
                                 chromePadding = PaddingValues(horizontal = 14.dp),
-                                entryFeedback = if (controls.message != null || controls.retry != null) {
-                                    { AssistantFeedback(controls) }
+                                entryFeedback = if (feedback != null) {
+                                    { AssistantFeedback(feedback) }
                                 } else null)
                         }
                     }
                 } else {
-                    if (controls.message != null || controls.retry != null) {
+                    if (feedback != null) {
                         Surface(modifier = Modifier.weight(1f, fill = false).fillMaxWidth(),
                             shape = thetaShape(Corner.TILE), color = paper) {
-                            Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp)) { AssistantFeedback(controls) }
+                            Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp)) { AssistantFeedback(feedback) }
                         }
                     }
                     if (suggest) {
