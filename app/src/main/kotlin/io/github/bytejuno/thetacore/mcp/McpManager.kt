@@ -15,6 +15,16 @@ internal data class McpConnectionView(val id: String, val name: String, val url:
     val ready: Boolean get() = state == "ready"
 }
 
+private val hintSpaces = Regex("\\s+")
+
+internal fun mcpReferenceHint(description: String) = description.take(160)
+    .trimEnd { it.isHighSurrogate() }.replace(hintSpaces, " ").trim()
+
+// Metadata for the local picker only. Never pass a connection, endpoint or credentials to chat.
+internal data class McpReferenceServer(val id: String, val name: String, val revision: String,
+    val tools: List<McpReferenceTool>)
+internal data class McpReferenceTool(val name: String, val generation: Long, val hint: String)
+
 /** One process owner. IO never holds DefinitionGate; epochs prevent stale refresh publication. */
 internal class McpManager(private val store: McpConnectionStore, private val scope: CoroutineScope,
     private val oauth: McpOAuthProtocol = McpOAuth(),
@@ -50,6 +60,21 @@ internal class McpManager(private val store: McpConnectionStore, private val sco
         var listener: Job? = null
         var timer: Job? = null
         val invalidations = AtomicLong()
+    }
+
+    /** Read only the already published directory. No discovery, calls, grants or run registration. */
+    suspend fun referenceServers(): List<McpReferenceServer> = mutex.withLock {
+        val target = catalog ?: return@withLock emptyList()
+        if (!dataAdmissionAllowed() || errors.value || blocked.value) return@withLock emptyList()
+        states.value.mapNotNull { view ->
+            if (!view.enabled || !view.ready) return@mapNotNull null
+            val binding = bindings[view.id] ?: return@mapNotNull null
+            val entries = target.gate.freshDefinitions("mcp/${view.id}") ?: return@mapNotNull null
+            McpReferenceServer(view.id, view.name, binding.version, entries.map { tool ->
+                McpReferenceTool(tool.toolKey.substringAfterLast('/'), tool.generation,
+                    mcpReferenceHint(tool.description))
+            })
+        }
     }
 
     suspend fun attach(target: FrozenToolCatalog) {

@@ -99,8 +99,14 @@ internal data class ReferenceExcerpt(val text: String, val earlier: Boolean = fa
 
 internal class ReferenceChoice(val label: String, val folder: String? = null,
     private val transcript: (suspend () -> ReferenceExcerpt)? = null,
+    val tools: List<ReferenceChoice> = emptyList(),
+    val hint: String? = null,
+    val available: (suspend () -> Boolean)? = null,
     private val loadText: suspend () -> String = { "" }) {
-    suspend fun preview() = transcript?.invoke() ?: ReferenceExcerpt(loadText())
+    suspend fun preview(): ReferenceExcerpt {
+        check(available?.invoke() != false)
+        return transcript?.invoke() ?: ReferenceExcerpt(loadText())
+    }
     suspend fun load() = preview().text
 }
 
@@ -250,11 +256,7 @@ internal class ReferenceSource(private val host: ThetaApplication, private val c
                 }
             }
             ReferenceKind.BRIEF -> host.briefings.references(query)
-            ReferenceKind.MCP -> host.mcp.connections.value
-                .filter { it.enabled && it.name.contains(query, true) }.map { server ->
-                    // No endpoints, headers, tokens, or implicit tool invocation.
-                    ReferenceChoice(server.name) { "MCP server: " + server.name + "\nID: " + server.id }
-                }
+            ReferenceKind.MCP -> mcpReferences(query, host.mcp::referenceServers)
         }
     }
 }
