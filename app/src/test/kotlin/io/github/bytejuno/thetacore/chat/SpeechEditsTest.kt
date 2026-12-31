@@ -88,6 +88,16 @@ class SpeechEditsTest {
         rule.runOnIdle { assertNull(actions.restore) }
     }
 
+    @Test fun sameLengthPrefixEditInvalidatesOldAction() = withDraft {
+        val stale = requireNotNull(actions.restore)
+        rule.runOnIdle {
+            draft.edit("提醒我" + Char(10) + "明天去商场。")
+            stale()
+            assertEquals("提醒我" + Char(10) + "明天去商场。", draft.input)
+        }
+        rule.runOnIdle { assertNull(actions.restore) }
+    }
+
     @Test fun unchangedOrManuallyReviewedTextDoesNotOfferRestore() = withDraft {
         rule.runOnIdle { actions.append(DictatedText("  备注 ", "备注")) }
         rule.runOnIdle {
