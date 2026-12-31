@@ -63,7 +63,7 @@ internal fun rememberDocumentPicker(drafts: ChatComposerDrafts, session: String?
         documentImportUpdates.collect { update -> update?.let { drafts.refreshDocuments(it.first) } }
     }
     var pickerSession by rememberSaveable { mutableStateOf<String?>(null) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument().composerPicker()) { uri ->
         if (uri != null) scope.launch {
             val id = pickerSession
             val target = drafts.pickerTarget(id) { owner.open().join() } ?: return@launch

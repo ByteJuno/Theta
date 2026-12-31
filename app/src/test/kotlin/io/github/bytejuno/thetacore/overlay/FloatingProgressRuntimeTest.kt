@@ -75,6 +75,13 @@ class FloatingProgressRuntimeTest {
             f.owner.decide(record.callId, record.pending!!.id, Decision.ALLOW_ONCE).join()
             val runId = withTimeout(10_000) { entered.await() }
             withContext(Dispatchers.Main) {
+                val second = Robolectric.buildActivity(Activity::class.java).setup().visible()
+                f.runtime.onUserLeavingForeground(second.get())
+                assertEquals(listOf(true), foreground)
+                second.pause().stop().destroy()
+                f.runtime.onUserLeavingForeground(second.get())
+                assertEquals(listOf(true), foreground)
+                f.runtime.onUserLeavingForeground(activity.get())
                 f.runtime.onUserLeavingForeground(activity.get())
                 assertEquals(listOf(true, false), foreground)
                 activity.pause().resume()

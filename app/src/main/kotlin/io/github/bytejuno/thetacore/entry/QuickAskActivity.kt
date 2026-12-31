@@ -182,6 +182,13 @@ class QuickAskActivity : ComponentActivity() {
         }
     }
 
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (resumed && !isFinishing && !capturing && !receiving) {
+            host.floatingProgress.onUserLeavingForeground(this)
+        }
+    }
+
     override fun onResume() { super.onResume(); resumed = true }
     override fun onPause() { resumed = false; super.onPause() }
     override fun onStop() { captureJob?.cancel(); super.onStop() }
