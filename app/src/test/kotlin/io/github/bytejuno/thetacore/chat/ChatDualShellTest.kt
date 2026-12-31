@@ -332,23 +332,30 @@ class ChatDualShellTest {
     }
 
     @Test fun observationToolsUseOneCompactTimelineRowUntilExpanded() = withActivity { activity, view ->
-        val bindings = listOf("screen_observe" to R.string.chat_builtin_screen_observe,
+        val tools = listOf("screen_observe" to R.string.chat_builtin_screen_observe,
             "device_status" to R.string.chat_builtin_device_status)
-        bindings.forEach { (key, label) ->
-            val title = activity.getString(label)
+        val observations = tools.map { (key, _) ->
             val binding = callBinding(key, "request-$key", "response-$key", 0, "wire-$key")
             val definition = FrozenDefinition("host/$key", key, key, "Read-only observation", "{}",
                 Risk.READ, Source.FIRST_PARTY, "host", "1", 1, true, null, true, null)
             val base = record(binding)
             val completed = base.copy(input = base.input.copy(definition = definition, modelName = key),
                 definitionDigest = definition.digest)
-            val call = toolCallPart(binding, key, "{}")
-            view.setContent { ThetaTheme { ToolCard(call, completed, null, null, null, false, actions()) } }
+            toolCallPart(binding, key, "{}") to completed
+        }
+        view.setContent { ThetaTheme { Column {
+            observations.forEach { (call, completed) -> ToolCard(call, completed, null, null, null, false, actions()) }
+        } } }
+        tools.forEach { (_, label) ->
+            val title = activity.getString(label)
             val row = rule.onNodeWithText(title).assertIsDisplayed().assertHasClickAction()
-            assertTrue(row.getUnclippedBoundsInRoot().height < 48.dp)
+            val bounds = row.getUnclippedBoundsInRoot()
+            assertTrue(bounds.bottom - bounds.top < 48.dp)
             rule.onNodeWithText(activity.getString(R.string.chat_tool_details)).assertDoesNotExist()
             rule.onNodeWithText(title).performClick()
             rule.onNodeWithText(activity.getString(R.string.chat_arguments)).assertIsDisplayed()
+            rule.onNodeWithText(title).performClick()
+            rule.onNodeWithText(activity.getString(R.string.chat_arguments)).assertDoesNotExist()
         }
     }
 
