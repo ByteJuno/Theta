@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -26,6 +27,34 @@ class ChildNoteLengthTest {
 
     @Test fun overlongPasteCannotSendPreviousQueuedDraft() = checkPaste(false)
     @Test fun overlongPasteCannotSendPreviousLiveDraft() = checkPaste(true)
+
+    @Test fun changingStageNeverSendsOrRetargetsTheQueuedDraft() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val sent = mutableListOf<String>()
+            val row = mutableStateOf(Subtask("检查", supplement = SupplementState.AVAILABLE))
+            controller.get().setContent { ThetaTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    SubagentTaskRow(1, row.value, null, sendNote = { sent.add(it) })
+                }
+            } }
+            rule.onNodeWithText("补充任务要求").performClick()
+            rule.onNode(hasSetTextAction()).performTextReplacement("未发送的说明")
+            rule.runOnIdle { row.value = Subtask("检查", stage = TaskStage.RUNNING, liveNote = LiveNoteState.AVAILABLE) }
+            rule.onNodeWithText("未发送的说明").assertExists()
+            rule.onNodeWithText("发送给此任务").assertDoesNotExist()
+            rule.onNodeWithText("丢弃未发送的草稿").performClick()
+            rule.onNodeWithText("补充给下一步").performClick()
+            rule.onNodeWithText("未发送的说明").assertDoesNotExist()
+            assertTrue(sent.isEmpty())
+            rule.onNode(hasSetTextAction()).performTextReplacement("新的实时说明")
+            rule.onNodeWithText("发送给此任务").performClick()
+            rule.runOnIdle { row.value = row.value.copy(liveNote = LiveNoteState.WAITING) }
+            rule.onNodeWithText("丢弃未发送的草稿").assertDoesNotExist()
+            rule.onNodeWithText("新的实时说明").assertDoesNotExist()
+            assertEquals(listOf("新的实时说明"), sent)
+        } finally { controller.pause().stop().destroy() }
+    }
 
     private fun checkPaste(live: Boolean) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()

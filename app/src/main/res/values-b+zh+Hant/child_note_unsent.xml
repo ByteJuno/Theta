@@ -1,0 +1,4 @@
+<resources>
+    <string name="child_note_unsent">任務狀態已變更，以下草稿未傳送。請在離開前複製需要的內容。</string>
+    <string name="child_note_dismiss">捨棄未傳送的草稿</string>
+</resources>

@@ -269,7 +269,7 @@ internal fun SubagentTaskRow(number: Int, row: Subtask, stop: (() -> Unit)?,
                         style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                 }
             }
-            key(row.stage) { TaskControls(row, sendNote, stop?.takeIf { row.active }) }
+            key(number, row.prompt) { TaskControls(row, sendNote, stop?.takeIf { row.active }) }
             if (appendDraft != null && row.canDraftContinuation()) {
                 var failed by remember(row.childId) { mutableStateOf(false) }
                 var followUp by rememberSaveable(row.childId, inspect == null) { mutableStateOf("") }
@@ -311,10 +311,32 @@ private fun TaskControls(row: Subtask, send: ((String) -> Boolean)?, stop: (() -
     }
     val live = row.stage == TaskStage.RUNNING && row.liveNote == LiveNoteState.AVAILABLE
     val canSend = send != null && (live || row.stage == TaskStage.QUEUED && row.supplement == SupplementState.AVAILABLE)
-    var editing by remember(canSend) { mutableStateOf(false) }
-    if (canSend && editing) {
-        var note by remember { mutableStateOf("") }
-        var attempted by remember { mutableStateOf<Boolean?>(null) }
+    // The board keys rows by batch and task index. Never carry an unsent queue note into
+    // a live model request: preserve it locally for copying until the user dismisses it.
+    var editingStage by remember { mutableStateOf<TaskStage?>(null) }
+    var note by remember { mutableStateOf("") }
+    var attempted by remember { mutableStateOf<Boolean?>(null) }
+    var retiredDraft by remember { mutableStateOf(false) }
+    fun clearEditor() {
+        editingStage = null
+        note = ""
+        attempted = null
+        retiredDraft = false
+    }
+    val retired = editingStage != null && (retiredDraft || editingStage != row.stage || !canSend || attempted == false)
+    if (retired && (attempted == true || note.isBlank())) {
+        SideEffect { clearEditor() }
+    } else if (retired) {
+        SideEffect { retiredDraft = true }
+        Text(strings.get(when {
+            attempted != false -> R.string.child_note_unsent
+            editingStage == TaskStage.RUNNING -> R.string.live_note_rejected
+            else -> R.string.child_note_rejected
+        }), style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant)
+        ThetaTextField(note, {}, Modifier.fillMaxWidth(), readOnly = true, maxLines = 4)
+        ThetaTextButton(onClick = ::clearEditor) { Text(strings.get(R.string.child_note_dismiss)) }
+    } else if (editingStage != null && send != null) {
         val tooLong = note.length > SUBAGENT_NOTE_LIMIT
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(strings.get(if (live) R.string.live_note_hint else R.string.child_note_hint, SUBAGENT_NOTE_LIMIT),
@@ -325,27 +347,29 @@ private fun TaskControls(row: Subtask, send: ((String) -> Boolean)?, stop: (() -
             if (tooLong) Text(strings.get(R.string.child_note_too_long, note.length, SUBAGENT_NOTE_LIMIT),
                 style = MaterialTheme.typography.bodySmall, color = colors.error)
             if (attempted == null) ThetaPairedActions(listOf(strings.get(R.string.cancel), strings.get(R.string.child_note_send))) { button ->
-                ThetaTonalButton({ editing = false }, button) { Text(strings.get(R.string.cancel)) }
+                ThetaTonalButton({ clearEditor() }, button) { Text(strings.get(R.string.cancel)) }
                 ThetaPrimaryButton(onClick = {
-                    if (attempted == null && note.length <= SUBAGENT_NOTE_LIMIT && note.isNotBlank()) attempted = send(note.trim())
+                    if (!retiredDraft && editingStage == row.stage && attempted == null && note.length <= SUBAGENT_NOTE_LIMIT && note.isNotBlank()) {
+                        attempted = send(note.trim())
+                        if (attempted == true) note = ""
+                    }
                 }, modifier = button, enabled = !tooLong && note.isNotBlank()) {
                     Text(strings.get(R.string.child_note_send))
                 }
             } else Text(strings.get(when {
-                attempted != true -> if (live) R.string.live_note_rejected else R.string.child_note_rejected
                 live -> R.string.live_note_waiting
                 else -> R.string.child_note_pending
             }),
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
     }
-    val add = strings.get(if (live) R.string.live_note_open else R.string.child_note_open).takeIf { canSend && !editing }
+    val add = strings.get(if (live) R.string.live_note_open else R.string.child_note_open).takeIf { canSend && editingStage == null }
     val halt = strings.get(R.string.subagents_stop_one).takeIf { stop != null }
     if (add == null && halt == null) return
     val inset = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
     ThetaPairedActions(listOfNotNull(add, halt), horizontalPadding = 19.dp,
         labelStyle = MaterialTheme.typography.titleSmall) { button ->
-        if (add != null) ThetaTextButton({ editing = true }, button, contentColor = colors.primary, contentPadding = inset) {
+        if (add != null) ThetaTextButton({ editingStage = row.stage }, button, contentColor = colors.primary, contentPadding = inset) {
             ThetaActionLabel(add, R.drawable.ic_chat_edit)
         }
         if (stop != null) ThetaTextButton(stop, button, contentColor = colors.error, contentPadding = inset) {
