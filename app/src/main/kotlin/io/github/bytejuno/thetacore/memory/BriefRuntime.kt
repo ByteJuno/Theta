@@ -71,9 +71,9 @@ internal suspend fun ThetaApplication.checkBriefings(manual: Boolean = false): B
                             signals.add(BriefSignal(source, it.updatedAt, it.content))
                         }
                     }
-                    BriefSource.NOTIFICATION -> NotificationRuntime.history(this@checkBriefings).recent(40)?.forEach {
-                        signals.add(policy.notificationSignal(it, zone))
-                    }
+                    BriefSource.NOTIFICATION -> signals.addAll(policy.notificationSignals(
+                        NotificationRuntime.history(this@checkBriefings), packageName, now, zone,
+                    ))
                     BriefSource.CALENDAR -> {
                         val agenda = AndroidAgendaStore(this@checkBriefings)
                         if (agenda.permitted(false)) agenda.instances(now, now + 86_400_000L, 50, "").forEach {

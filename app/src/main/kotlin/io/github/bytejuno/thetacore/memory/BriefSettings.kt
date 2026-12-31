@@ -167,6 +167,31 @@ internal data class MemoryForgetPreview(val memory: MemoryForgetPlan, val briefs
 }
 
 @Composable
+internal fun BriefExclusionsEditor(
+    draft: BriefExclusionsDraft, enabled: Boolean, change: (BriefExclusionsDraft) -> Unit,
+) {
+    val strings = uiStrings()
+    val packages = draft.packages
+    SettingsDisclosure(
+        strings.get(R.string.focus_exclusions),
+        packages?.let { strings.get(R.string.focus_exclusions_count, it.size) }
+            ?: strings.get(if (draft.tooLong) R.string.focus_exclusions_too_long else R.string.focus_exclusions_invalid),
+        enabled = enabled,
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ThetaTextField(draft.text, { change(draft.edit(it)) }, Modifier.fillMaxWidth(),
+                enabled = enabled, minLines = 3, maxLines = 7, isError = packages == null,
+                label = { Text(strings.get(R.string.focus_exclusions_label)) },
+                supportingText = { Text(strings.get(R.string.focus_exclusions_hint)) })
+            ThetaTextButton(onClick = { change(BriefExclusionsDraft(DEFAULT_BRIEF_EXCLUSIONS.sorted().joinToString(BRIEF_LINE))) },
+                enabled = enabled && packages != DEFAULT_BRIEF_EXCLUSIONS) {
+                Text(strings.get(R.string.focus_exclusions_reset))
+            }
+        }
+    }
+}
+
+@Composable
 internal fun BriefSettings(host: ThetaApplication, back: () -> Unit) {
     val store = host.briefings
     val state by store.state.collectAsState()
@@ -212,6 +237,11 @@ internal fun BriefSettings(host: ThetaApplication, back: () -> Unit) {
         var compareTimes by remember(policy) { mutableStateOf(policy.compareTimes) }
         var showOnHome by remember(policy) { mutableStateOf(policy.showOnHome) }
         var sources by remember(policy) { mutableStateOf(policy.sources) }
+        var exclusions by remember(policy) {
+            mutableStateOf(BriefExclusionsDraft(policy.excludedNotificationPackages.sorted().joinToString(BRIEF_LINE)))
+        }
+        val excludedPackages = exclusions.packages
+        val invalidExclusions = BriefSource.NOTIFICATION in sources && excludedPackages == null
         var topics by remember(policy) { mutableStateOf(policy.topics.joinToString(BRIEF_LINE)) }
         var preference by remember(policy) { mutableStateOf(policy.preference) }
         var start by remember(policy) { mutableStateOf(policy.start.toString()) }
@@ -220,7 +250,9 @@ internal fun BriefSettings(host: ThetaApplication, back: () -> Unit) {
         val candidate = runCatching {
             BriefPolicy(enabled, sources, topics.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
                 preference, model, budget.toInt(), start.toInt(), stop.toInt(), showOnHome = showOnHome,
-                compareTimes = compareTimes && sources.canCompareTimes())
+                compareTimes = compareTimes && sources.canCompareTimes(),
+                excludedNotificationPackages = if (BriefSource.NOTIFICATION in sources) requireNotNull(excludedPackages)
+                    else policy.excludedNotificationPackages)
         }.getOrNull()
         SettingsCard {
             SettingsSwitchRow(strings.get(R.string.focus_enabled), enabled, { enabled = it }, strings.get(R.string.focus_help), !busy)
@@ -241,6 +273,9 @@ internal fun BriefSettings(host: ThetaApplication, back: () -> Unit) {
                         sources = if (on) sources + source else sources - source
                         if (!sources.canCompareTimes()) compareTimes = false
                     }, strings.get(source.hint), !busy)
+                if (source == BriefSource.NOTIFICATION && source in sources) {
+                    BriefExclusionsEditor(exclusions, !busy) { exclusions = it }
+                }
             }
             SettingsCardDivider()
             SettingsSwitchRow(strings.get(R.string.focus_compare_times), compareTimes, { compareTimes = it },
@@ -264,6 +299,8 @@ internal fun BriefSettings(host: ThetaApplication, back: () -> Unit) {
                 Text(strings.get(R.string.focus_time_help), style = MaterialTheme.typography.bodySmall)
                 Text(strings.get(R.string.focus_today, if (LocalDate.now().toString() == book.day) book.used else 0, policy.budget))
                 val error = when {
+                    invalidExclusions && exclusions.tooLong -> R.string.focus_exclusions_too_long
+                    invalidExclusions -> R.string.focus_exclusions_invalid
                     candidate == null -> R.string.focus_invalid
                     enabled && BriefSource.WEB in sources && candidate.topics.isEmpty() -> R.string.focus_public_required
                     enabled && sources.isEmpty() -> R.string.focus_sources_required

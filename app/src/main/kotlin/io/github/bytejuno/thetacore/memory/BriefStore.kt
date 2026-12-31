@@ -44,17 +44,23 @@ internal data class BriefPolicy(
     val stop: Int = 21,
     val showOnHome: Boolean = true,
     val compareTimes: Boolean = false,
+    val excludedNotificationPackages: Set<String> = DEFAULT_BRIEF_EXCLUSIONS,
 ) {
     init {
         require(budget in 1..4 && start in 0..23 && stop in 0..23 && start != stop)
         require(topics.size <= 12 && topics.distinct().size == topics.size && topics.all { it.isNotBlank() && it.length <= 60 })
         require(preference.length <= 300)
+        require(validBriefExclusions(excludedNotificationPackages))
         require((topics + preference).none { MemoryExtractor.containsSecret(it) })
     }
     fun active(hour: Int) = enabled && sources.isNotEmpty() &&
         (if (start < stop) hour in start until stop else hour >= start || hour < stop)
-    fun json() = buildJsonObject {
+    fun json(export: Boolean = false) = buildJsonObject {
         put("enabled", enabled)
+        // Local app choices are not evidence and need not travel with an exported briefing.
+        if (!export) putJsonArray("excludedNotificationPackages") {
+            excludedNotificationPackages.sorted().forEach { add(it) }
+        }
         putJsonArray("sources") { sources.forEach { add(it.name) } }
         putJsonArray("topics") { topics.forEach { add(it) } }
         put("preference", preference)
@@ -101,7 +107,7 @@ internal data class BriefBook(
     }
 
     fun encode(export: Boolean = false) = buildJsonObject {
-        put("policy", policy.json())
+        put("policy", policy.json(export))
         put("research", JsonArray(research.map { it.json() }))
         put("briefings", JsonArray(notes.map { note ->
             if (export) note.json() else JsonObject(note.json() + ("digest" to JsonPrimitive(note.digest)))
@@ -122,7 +128,9 @@ internal data class BriefBook(
                     list("topics"), str("preference"), str("model").toBooleanStrict(),
                     str("budget").toInt(), str("start").toInt(), str("stop").toInt(),
                     get("showOnHome")?.jsonPrimitive?.boolean ?: true,
-                    compareTimes = get("compareTimes")?.jsonPrimitive?.boolean ?: false)
+                    compareTimes = get("compareTimes")?.jsonPrimitive?.boolean ?: false,
+                    excludedNotificationPackages = if ("excludedNotificationPackages" in this)
+                        list("excludedNotificationPackages").toSet() else DEFAULT_BRIEF_EXCLUSIONS)
             }
             val notes = root.getValue("briefings").jsonArray.map { entry ->
                 with(entry.jsonObject) {

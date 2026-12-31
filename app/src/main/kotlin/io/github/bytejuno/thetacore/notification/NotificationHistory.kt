@@ -112,6 +112,23 @@ internal class NotificationHistory(
         return sanitized
     }
 
+    /** Active title-only view. Excluded apps and repeated updates must not consume the limit. */
+    @Synchronized fun recentTitles(
+        limit: Int, excludedPackages: Set<String>, fromMs: Long, throughMs: Long,
+    ): List<RecentNotification> {
+        require(limit in 1..50)
+        if (!refresh().readable) return emptyList()
+        return entries.toList().asReversed().asSequence()
+            .filter { (key, item) -> key !in dismissed && item.postedAtEpochMs in fromMs..throughMs &&
+                item.packageName.isNotBlank() && item.packageName !in excludedPackages && item.title.isNotBlank() }
+            .map { it.second }
+            .sortedByDescending { it.postedAtEpochMs }
+            .distinctBy { it.packageName to it.title }
+            .take(limit)
+            .map { it.copy(text = "") }
+            .toList()
+    }
+
     @Synchronized fun recent(
         limit: Int = 20, packageName: String? = null, query: String? = null,
         includeDismissed: Boolean = false, now: Long = System.currentTimeMillis(),
