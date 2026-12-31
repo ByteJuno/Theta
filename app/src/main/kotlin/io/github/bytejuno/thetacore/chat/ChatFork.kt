@@ -31,26 +31,46 @@ internal fun createChatFork(source: SqliteRunHistory, host: HostToolExecutionSer
         if (part is ContentPart.Text) textPart(replaceDocumentMessageText(part.text, edited)) else part
     }.let { parts -> if (parts.none { it is ContentPart.Text }) listOf(textPart(edited)) + parts else parts }.toTypedArray())
     require(input.parts.any { it !is ContentPart.Text || it.text.isNotBlank() })
+    val retained = object : AbstractList<Message>() {
+        override val size = if (point.role == Role.ASSISTANT) selected else user + 1
+        override fun get(index: Int): Message {
+            if (index !in indices) throw IndexOutOfBoundsException(index.toString())
+            return if (index == user && point.role == Role.USER) input else messages[index]
+        }
+    }
+    return importChatPrefix(source, host, retained) { target ->
+        val chain = target.chatTaskChainId()
+        val context = ChatTaskContext(chain, input.parts.filterIsInstance<ContentPart.Text>()
+            .joinToString("\n") { it.text }.trim().ifEmpty { IMAGE_ONLY_GOAL_FALLBACK }, user,
+            source.chatSummaryWindow(), source.chatContextWindow())
+        val identity = RunIdentity(chain, target.sessionId, UUID.randomUUID().toString())
+        target.appendChatFork(retained, identity, context, source, editedInput = edited != null)
+        identity
+    }
+}
+
+/** Include the selected answer, with no task admission or replay of its preceding tools. */
+internal fun createReplyBranch(source: SqliteRunHistory, host: HostToolExecutionService, point: ChatForkPoint): String {
+    check(source.sessionId == point.sessionId && source.revision() == point.revision)
+    val messages = source.runSnapshot().messages
+    require(point.role == Role.ASSISTANT && point.index in 0 until messages.size.toLong())
+    val retained = messages.subList(0, point.index.toInt() + 1)
+    require(retained.last().hasAnswerBody() && retained.any { it.role == Role.USER })
+    return importChatPrefix(source, host, retained) { target ->
+        target.appendReplyBranch(retained, source)
+        target.sessionId
+    }
+}
+
+private fun <T> importChatPrefix(source: SqliteRunHistory, host: HostToolExecutionService,
+    retained: List<Message>, commit: (SqliteRunHistory) -> T): T {
     val store = requireNotNull(host.sessionStore)
     val id = "${System.currentTimeMillis()}-${UUID.randomUUID()}"
     try {
         store.createHistory(id).use { target ->
             store.sessionMetadata.characters.inherit(source.sessionId, id)
-            val retained = object : AbstractList<Message>() {
-                override val size = if (point.role == Role.ASSISTANT) selected else user + 1
-                override fun get(index: Int): Message {
-                    if (index !in indices) throw IndexOutOfBoundsException(index.toString())
-                    return if (index == user && point.role == Role.USER) input else messages[index]
-                }
-            }
             for (batch in chatForkBatches(retained)) store.copyChatForkContent(source.sessionId, id, batch, host.ledger::get)
-            val chain = target.chatTaskChainId()
-            val context = ChatTaskContext(chain, input.parts.filterIsInstance<ContentPart.Text>()
-                .joinToString("\n") { it.text }.trim().ifEmpty { IMAGE_ONLY_GOAL_FALLBACK }, user,
-                source.chatSummaryWindow(), source.chatContextWindow())
-            val identity = RunIdentity(chain, id, UUID.randomUUID().toString())
-            target.appendChatFork(retained, identity, context, source, editedInput = edited != null)
-            return identity
+            return commit(target)
         }
     } catch (error: Exception) {
         // A rejected content import must not leave a visible empty chat or attachment roots.
@@ -65,4 +85,3 @@ internal fun createChatFork(source: SqliteRunHistory, host: HostToolExecutionSer
 
 internal fun messageCopyText(message: Message): String = message.parts.filterIsInstance<ContentPart.Text>()
     .joinToString("\n") { if (message.role == Role.USER) documentMessagePresentation(it.text).text else it.text }
-
