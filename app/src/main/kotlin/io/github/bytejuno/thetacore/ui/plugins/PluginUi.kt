@@ -52,7 +52,7 @@ private fun PluginActionRow(
     ) {
         ThetaLeadingIcon(icon, tint = colors.primary)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            Text(title, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface, fontWeight = FontWeight.SemiBold)
             if (!summary.isNullOrBlank()) {
                 Text(summary, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
@@ -77,7 +77,7 @@ internal fun PluginEmptyState(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         ThetaLeadingIcon(icon, tint = colors.primary)
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        Text(title, style = MaterialTheme.typography.titleMedium, color = colors.onSurface, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         if (!message.isNullOrBlank()) {
             Text(message, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
         }

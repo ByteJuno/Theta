@@ -277,7 +277,7 @@ internal object HostThetaUiKit : ThetaUiKit {
                     CompositionLocalProvider(LocalContentColor provides colors.primary) { icon() }
                 }
             }
-            MaterialText(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            MaterialText(title, style = MaterialTheme.typography.titleMedium, color = colors.onSurface, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
             MaterialText(message, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
             if (actionLabel != null && onAction != null) {
                 ThetaTonalButton(onClick = onAction, enabled = actionEnabled) {
