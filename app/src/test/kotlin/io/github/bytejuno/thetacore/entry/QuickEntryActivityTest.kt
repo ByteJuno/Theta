@@ -950,6 +950,8 @@ class QuickEntryActivityTest {
     fun expandedCameraResultSurvivesRecreation() = cameraAcrossRecreation(true)
 
     private fun cameraAcrossRecreation(expanded: Boolean) {
+        val camera = android.Manifest.permission.CAMERA
+        if (expanded) shadowOf(host).grantPermissions(camera) else shadowOf(host).denyPermissions(camera)
         val intent = Intent(host, MainActivity::class.java).apply {
             if (expanded) action = QuickEntryContract.ACTION_FULL_CHAT
         }
@@ -965,6 +967,16 @@ class QuickEntryActivityTest {
             compose.waitUntil(5_000) { compose.onAllNodes(attachment).fetchSemanticsNodes().isNotEmpty() }
             compose.onNode(attachment).assertIsEnabled().performClick()
             compose.onNodeWithText(host.getString(R.string.chat_image_take_photo)).performClick()
+            if (!expanded) {
+                val permission = requireNotNull(shadowOf(first.get()).nextStartedActivityForResult)
+                assertEquals("android.content.pm.action.REQUEST_PERMISSIONS", permission.intent.action)
+                assertArrayEquals(arrayOf(camera),
+                    permission.intent.getStringArrayExtra("android.content.pm.extra.REQUEST_PERMISSIONS_NAMES"))
+                shadowOf(host).grantPermissions(camera)
+                first.get().onRequestPermissionsResult(permission.requestCode, arrayOf(camera),
+                    intArrayOf(android.content.pm.PackageManager.PERMISSION_GRANTED))
+            }
+            compose.waitForIdle()
             val started = requireNotNull(shadowOf(first.get()).nextStartedActivityForResult)
             requestCode = started.requestCode
             assertEquals(android.provider.MediaStore.ACTION_IMAGE_CAPTURE, started.intent.action)
