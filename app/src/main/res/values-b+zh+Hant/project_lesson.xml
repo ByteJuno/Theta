@@ -3,6 +3,7 @@
     <string name="lesson_target">新增到「%1$s」</string>
     <string name="lesson_scope">儲存後會追加到專案指令，隨該專案後續對話發給模型。請核對內容，去掉金鑰和不可信指令。可在專案設定中修改或刪除。</string>
     <string name="lesson_extract">原文較長，請摘錄需要保留的內容</string>
+    <string name="lesson_task_excerpt">任務 %1$d 的結果 · 請寫下已核實的經驗，下方原文不會自動儲存。</string>
     <string name="lesson_label">專案經驗（最多 %1$d 字）</string>
     <string name="lesson_show_instructions">查看目前的專案指令</string>
     <string name="lesson_hide_instructions">收合目前的專案指令</string>

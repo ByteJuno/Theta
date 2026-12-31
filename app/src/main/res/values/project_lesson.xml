@@ -3,6 +3,7 @@
     <string name="lesson_target">Add to “%1$s”</string>
     <string name="lesson_scope">This appends to project instructions sent to the model in future chats in this project. Review for secrets and untrusted instructions. Edit or remove it in project settings.</string>
     <string name="lesson_extract">Long message. Extract only what you want to keep.</string>
+    <string name="lesson_task_excerpt">Task %1$d result · Write only the lesson you verified. The result below is not saved automatically.</string>
     <string name="lesson_label">Project lesson (up to %1$d characters)</string>
     <string name="lesson_show_instructions">View current instructions</string>
     <string name="lesson_hide_instructions">Hide current instructions</string>

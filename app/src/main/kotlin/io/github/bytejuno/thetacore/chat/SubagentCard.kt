@@ -179,7 +179,7 @@ internal fun SubagentSheet(rows: List<Subtask>, loading: Boolean, raw: String, a
 @Composable
 internal fun SubagentTaskRow(number: Int, row: Subtask, stop: (() -> Unit)?,
     appendDraft: ((String) -> Boolean)? = null, inspect: ((String) -> Unit)? = null,
-    sendNote: ((String) -> Boolean)? = null) {
+    sendNote: ((String) -> Boolean)? = null, lesson: TaskLessonTarget? = null) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val status = when (row.stage) {
@@ -253,6 +253,7 @@ internal fun SubagentTaskRow(number: Int, row: Subtask, stop: (() -> Unit)?,
             if (row.outputTruncated || row.output.isNotBlank()) {
                 SettingsCardDivider(0.dp)
                 SubagentResultBody(row.output, row.outputTruncated)
+                if (lesson != null && row.canExtractLesson()) TaskLessonAction(number, row, lesson)
             }
             if (row.childId.isNotBlank()) {
                 if (inspect != null) {

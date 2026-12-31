@@ -16,6 +16,9 @@ private val childIdPattern = Regex("[A-Za-z0-9._-]{1,96}")
 internal fun Subtask.canDraftContinuation() =
     (stage == TaskStage.COMPLETED || stage == TaskStage.PAUSED) && childId.matches(childIdPattern)
 
+internal fun Subtask.canExtractLesson() = stage == TaskStage.COMPLETED && !outputTruncated &&
+    blockedBy == null && childId.matches(childIdPattern) && output.isNotBlank()
+
 internal val Subtask.hasResultPreview get() = !active && (outputTruncated || (problem && reasonTruncated))
 
 private fun String.matchesPreview(preview: String, truncated: Boolean) =
@@ -108,7 +111,8 @@ internal suspend fun subagentHistory(session: String, record: InvocationRecord,
             elapsedMs = (metrics?.get("elapsedMs") as? JsonPrimitive)?.longOrNull ?: 0,
             tools = metrics?.count("toolCalls") ?: 0,
             tokens = (metrics?.get("tokens") as? JsonPrimitive)?.longOrNull?.takeIf { it >= 0 },
-            output = result.text("output"), reason = reasonPreview, reasonTruncated = reasonPreview.length < reason.length)
+            output = result.text("output"), outputTruncated = result["outputTruncated"]?.let { it != JsonPrimitive(false) } == true,
+            reason = reasonPreview, reasonTruncated = reasonPreview.length < reason.length)
     }
 }
 
