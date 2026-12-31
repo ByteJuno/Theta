@@ -316,7 +316,7 @@ internal fun ChatMessageActions(
     val branch = actions.branchReply?.takeIf { isAssistant && message.hasAnswerBody() && enabled }
     fun shareText() {
         menu = null
-        val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        val intent = Intent(Intent.ACTION_SEND).setType(android.content.ClipDescription.MIMETYPE_TEXT_PLAIN).putExtra(Intent.EXTRA_TEXT, text)
         try {
             context.startActivity(Intent.createChooser(intent, strings.get(R.string.reply_share_text)))
         } catch (_: RuntimeException) {
