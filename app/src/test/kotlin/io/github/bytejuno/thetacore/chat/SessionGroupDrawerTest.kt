@@ -13,6 +13,8 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.agent.run.SessionPreview
 import io.github.bytejuno.thetacore.provider.ModelSelectionState
+import io.github.bytejuno.thetacore.sdk.ExternalSessionGroup
+import io.github.bytejuno.thetacore.sdk.ExternalSessionItem
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -379,6 +381,74 @@ class SessionGroupDrawerTest {
             rule.onNodeWithText("每日巡检").assertDoesNotExist()
             rule.onNodeWithText(activity.getString(R.string.task_timeline_section_count, 1)).performClick()
             rule.onNodeWithText("每日巡检").assertIsDisplayed()
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test @Config(qualifiers = "zh-w360dp-h760dp-mdpi")
+    fun externalSessionGroupsDefaultCollapsedPersistExpandAndRevealOnSearch() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val group = object : ExternalSessionGroup {
+                override val id = "hapi_sessions"
+                override val groupTitle = "HAPI"
+                override suspend fun loadSessions(): List<ExternalSessionItem> = listOf(
+                    ExternalSessionItem("s-1", "osaka-lab", "claude · ai-work", badge = "Running", active = true),
+                )
+                @Composable override fun SessionDetail(sessionId: String, onBack: () -> Unit) = Unit
+            }
+            var generation by mutableIntStateOf(0)
+            activity.setContentView(ComposeView(activity).apply {
+                setContent {
+                    key(generation) {
+                        ChatDrawerTestTheme {
+                            DefaultChatSurface(
+                                ChatUiSnapshot(
+                                    ChatState(loading = false, sessionId = "s", historyRevision = 1),
+                                    ModelSelectionState(),
+                                    ChatApprovalSettings(),
+                                    ChatPersonaState(busy = false),
+                                    "",
+                                    ChatDraftSnapshot("", emptyList(), null),
+                                    enabledPlugins = 1,
+                                    externalSessionGroups = listOf(group),
+                                ),
+                                actions(),
+                            )
+                        }
+                    }
+                }
+            })
+            fun openDrawer() {
+                rule.onNodeWithContentDescription(activity.getString(R.string.chat_open_drawer)).performClick()
+            }
+            openDrawer()
+            rule.onNodeWithText("HAPI").assertIsDisplayed()
+            rule.waitUntil(5000) {
+                rule.onAllNodesWithText("1").fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.onNodeWithText("osaka-lab").assertDoesNotExist()
+            rule.onNodeWithText(activity.getString(R.string.chat_search_sessions)).performClick()
+            rule.onNode(hasSetTextAction() and isFocused()).performTextReplacement("osaka")
+            rule.onNodeWithText("osaka-lab").assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.cancel)).performClick()
+            rule.onNodeWithText("osaka-lab").assertDoesNotExist()
+            rule.onNodeWithText("HAPI").performClick()
+            rule.onNodeWithText("osaka-lab").assertIsDisplayed()
+            rule.runOnIdle { generation++ }
+            openDrawer()
+            rule.waitUntil(5000) {
+                rule.onAllNodesWithText("osaka-lab").fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.onNodeWithText("osaka-lab").assertIsDisplayed()
+            rule.onNodeWithText("HAPI").performClick()
+            rule.onNodeWithText("osaka-lab").assertDoesNotExist()
+            rule.runOnIdle { generation++ }
+            openDrawer()
+            rule.waitUntil(5000) {
+                rule.onAllNodesWithText("1").fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.onNodeWithText("osaka-lab").assertDoesNotExist()
         } finally { controller.pause().stop().destroy() }
     }
 }

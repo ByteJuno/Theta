@@ -30,6 +30,15 @@ internal class DrawerGroupPreferences(context: Context) {
         return updated
     }
 
+    fun expandedExternalGroups(): Set<String> = prefs.getStringSet(EXPANDED_EXTERNAL, null).orEmpty().toSet()
+
+    fun toggleExternalGroup(id: String): Set<String> {
+        val current = expandedExternalGroups()
+        val updated = if (id in current) current - id else current + id
+        prefs.edit().putStringSet(EXPANDED_EXTERNAL, updated).apply()
+        return updated
+    }
+
     fun enabledShortcuts(): Set<String> =
         if (!prefs.contains(ENABLED_SHORTCUTS)) DEFAULT_SHORTCUT_IDS
         else prefs.getStringSet(ENABLED_SHORTCUTS, emptySet()).orEmpty().toSet()
@@ -48,6 +57,7 @@ internal class DrawerGroupPreferences(context: Context) {
 
     companion object {
         private const val COLLAPSED = "collapsed_groups"
+        private const val EXPANDED_EXTERNAL = "expanded_external_groups"
         private const val ENABLED_SHORTCUTS = "enabled_shortcuts"
         val DEFAULT_SHORTCUT_IDS: Set<String> = setOf(DrawerShortcutItem.TASKS.id, DrawerShortcutItem.PLUGINS.id)
     }
