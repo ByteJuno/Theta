@@ -92,5 +92,5 @@ internal fun ComposerScreenProgress(task: ComposerScreenTask, actions: ChatUiAct
                 null, Modifier.size(21.dp))
         }
     }
-    HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.55f))
+    ThetaDivider(color = colors.outlineVariant.copy(alpha = 0.55f), thickness = 1.dp)
 }
