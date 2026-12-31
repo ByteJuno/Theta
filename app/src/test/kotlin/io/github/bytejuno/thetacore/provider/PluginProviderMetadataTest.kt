@@ -167,6 +167,14 @@ class PluginProviderMetadataTest {
         val snapshot = requireNotNull(registry.snapshotForModel(ref))
         assertEquals(1234, snapshot.settings.parameters.maxOutputTokens)
         assertEquals("low", snapshot.settings.parameters.reasoningLevel)
+        val route = requireNotNull(QuickModelChoice(effort = "high").catalog(catalog).quickRoute())
+        assertEquals("high", route.reasoning)
+        val quick = requireNotNull(registry.snapshotForQuickRun(route))
+        assertEquals("high", quick.settings.parameters.reasoningLevel)
+        assertEquals(1234, quick.settings.parameters.maxOutputTokens)
+        val protocolDefault = requireNotNull(QuickModelChoice(effort = null).catalog(catalog).quickRoute())
+        assertNull(requireNotNull(registry.snapshotForQuickRun(protocolDefault)).settings.parameters.reasoningLevel)
+        assertEquals("low", requireNotNull(registry.snapshotForModel(ref)).settings.parameters.reasoningLevel)
         val bridge = snapshot.target().provider
         assertTrue(bridge.contextConfigurationKey().contains("provider"))
         assertTrue(bridge.supportsMediaInput(io.github.bytejuno.thetacore.agent.protocol.MediaKind.IMAGE, "model"))
@@ -174,6 +182,7 @@ class PluginProviderMetadataTest {
         active.set(emptyList())
         registry.refresh()
         assertFalse(registry.isPluginProvider(bound.providerId))
+        assertNull(registry.snapshotForQuickRun(route))
         assertNull(registry.snapshotForModel(ref))
     }
 

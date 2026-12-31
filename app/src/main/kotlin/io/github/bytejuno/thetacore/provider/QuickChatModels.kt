@@ -22,7 +22,7 @@ internal data class QuickModelChoice(val model: ModelRef? = null, val effort: St
         if (effort == CONFIGURED || bound.availableChatModel() == null ||
             (effort != null && effort !in bound.reasoningChoices(ref))) return bound
         return bound.copy(providers = bound.providers.map { provider ->
-            if (provider.connection.providerId != ref.providerId || provider.connection.protocol == "plugin") provider
+            if (provider.connection.providerId != ref.providerId) provider
             else provider.copy(models = provider.models.map { item ->
                 if (item.modelId != ref.modelId) item else item.withSelectedReasoningLevel(effort)
             })

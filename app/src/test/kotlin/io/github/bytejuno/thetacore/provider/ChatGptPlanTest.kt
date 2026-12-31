@@ -24,6 +24,25 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35])
 class ChatGptPlanTest {
+    @Test fun selectedEffortSurvivesPlanRefreshAndQuickRoutesNeverChangeIt() {
+        val plan = PlanProvider("test-registration", "Test",
+            listOf(EnabledModel("o3-mini", reasoningLevels = listOf("low", "high")))) { error("no network") }
+        val registry = PluginModelProviderRegistry({ emptyList() })
+        registry.setPlans(listOf(plan))
+        val ref = ModelRef(plan.id, "o3-mini")
+        registry.updateReasoningLevel(ref, "high")
+        registry.setPlans(listOf(plan))
+        val base = registry.mergeCatalog(ProviderCatalog(bindings = ModelBindings(ref)))
+        assertEquals("high", base.availableChatModel()?.parameters?.reasoningLevel)
+        val route = requireNotNull(QuickModelChoice(effort = "low").catalog(base).quickRoute())
+        assertEquals("low", requireNotNull(registry.snapshotForQuickRun(route)).settings.parameters.reasoningLevel)
+        val default = requireNotNull(QuickModelChoice(effort = null).catalog(base).quickRoute())
+        assertNull(requireNotNull(registry.snapshotForQuickRun(default)).settings.parameters.reasoningLevel)
+        assertEquals("high", requireNotNull(registry.snapshotForModel(ref)).settings.parameters.reasoningLevel)
+        registry.setPlans(emptyList())
+        assertNull(registry.snapshotForQuickRun(route))
+    }
+
     @get:Rule val folder = TemporaryFolder()
     private val redirect = "http://127.0.0.1:1455/auth/callback"
     private val start = PlanAttempt(redirect, null)

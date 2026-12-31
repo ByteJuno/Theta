@@ -52,11 +52,10 @@
     <string name="chat_context_token_unit">%1$s tok</string>
     <string name="chat_context_percent_value">%1$d%%</string>
 
-    <!-- Quick reasoning effort chip -->
-    <string name="chat_reasoning_chip_off">關閉思考</string>
-    <string name="chat_reasoning_chip_level">思考 · %1$s</string>
+    <!-- Composer model and reasoning effort -->
+    <string name="chat_model_effort_suffix">· %1$s</string>
+    <string name="chat_model_effort">思考強度</string>
     <string name="chat_reasoning_chip_cd">思考強度：%1$s</string>
-    <string name="chat_reasoning_option_off">關閉 / 跟隨模型預設</string>
 
     <!-- Welcome quick-start suggestions -->
     <string name="chat_welcome_card_1_title">拆解複雜任務</string>

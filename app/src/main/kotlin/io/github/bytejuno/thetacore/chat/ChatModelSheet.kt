@@ -1,6 +1,8 @@
 package io.github.bytejuno.thetacore.chat
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -27,19 +29,32 @@ internal fun ChatModelSheet(snapshot: ChatUiSnapshot, actions: ChatUiActions, cl
     val strings = uiStrings()
     val busy = state.loading || state.saving || persona.busy
     val enabled = !busy && !snapshot.chat.active && !snapshot.chat.pending && !snapshot.chat.loading
-    var requested by remember(snapshot.chat.sessionId) { mutableStateOf<ModelRef?>(null) }
+    val listState = rememberLazyListState()
     var choosingPersona by rememberSaveable(snapshot.chat.sessionId) { mutableStateOf(false) }
-    var following by remember(snapshot.chat.sessionId) { mutableStateOf(false) }
+    // The follow row clears the radio selection, but effort always belongs to the effective model.
+    val options = remember(state.catalog) { state.catalog.reasoningOptions() }
+    val model = state.catalog.availableChatModel()
     val catalog = snapshot.quickChoice?.let { choice ->
         state.catalog.copy(bindings = state.catalog.bindings.copy(activeChatModelRef = choice.model))
     } ?: state.catalog
-    LaunchedEffect(requested, following, state, snapshot.quickChoice) {
-        if (!state.saving && state.error == null && (requested != null || following) &&
-            requested == catalog.bindings.activeChatModelRef) close()
-    }
     if (story && character != null && actions.saveStory != null && snapshot.chat.sessionId != null) {
         CharacterStoryEditor(snapshot.chat.sessionId, character, actions.saveStory) { story = false }
         return
+    }
+    // Bring effort controls back into view even when the model was picked far down a filtered list.
+    var requested by remember(snapshot.chat.sessionId) { mutableStateOf<ModelRef?>(null) }
+    var following by remember(snapshot.chat.sessionId) { mutableStateOf(false) }
+    LaunchedEffect(requested, following, state, snapshot.quickChoice) {
+        if (state.saving || (requested == null && !following)) return@LaunchedEffect
+        if (state.error != null) {
+            requested = null
+            following = false
+            listState.scrollToItem(0)
+        } else if (requested == catalog.bindings.activeChatModelRef) {
+            requested = null
+            following = false
+            if (options.isEmpty()) close() else listState.scrollToItem(0)
+        }
     }
     ProviderModelSheet(catalog, ModelPurpose.CHAT, enabled, busy, state.error, close,
         select = { ref ->
@@ -48,6 +63,7 @@ internal fun ChatModelSheet(snapshot: ChatUiSnapshot, actions: ChatUiActions, cl
             actions.selectModel(requireNotNull(ref))
         }, manage = { close(); actions.providers() }, sessionWindow = snapshot.chat.contextWindowTokens,
         header = {
+            val focus = LocalFocusManager.current
             Column {
                 ThetaSheetHeader(strings.get(if (snapshot.quickChoice == null) R.string.chat_session_model_title
                     else R.string.quick_model_title), close) {
@@ -60,6 +76,12 @@ internal fun ChatModelSheet(snapshot: ChatUiSnapshot, actions: ChatUiActions, cl
                     ThetaSheetAction(strings.get(R.string.identity_personas), R.drawable.ic_settings_persona, !busy) {
                         close()
                         actions.personas()
+                    }
+                }
+                if (model != null && options.isNotEmpty()) {
+                    ModelEffortOptions(model.label, model.parameters.reasoningLevel, options, enabled) {
+                        focus.clearFocus()
+                        actions.selectReasoningLevel(it)
                     }
                 }
                 actions.followChatModel?.let { follow ->
@@ -80,7 +102,7 @@ internal fun ChatModelSheet(snapshot: ChatUiSnapshot, actions: ChatUiActions, cl
                 }
             }
         },
-        groupByProvider = true)
+        groupByProvider = true, listState = listState)
     if (choosingPersona && character == null) {
         fun choose(id: String?) {
             choosingPersona = false

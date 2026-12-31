@@ -9,6 +9,8 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsLink
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.*
@@ -16,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -44,6 +47,7 @@ internal fun ProviderModelSheet(
     close: () -> Unit, select: (ModelRef?) -> Unit, manage: (() -> Unit)? = null, sessionWindow: Long? = null,
     header: (@Composable () -> Unit)? = null,
     groupByProvider: Boolean = false,
+    listState: LazyListState = rememberLazyListState(),
 ) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
@@ -64,12 +68,14 @@ internal fun ProviderModelSheet(
         onDismissRequest = close,
         skipPartiallyExpanded = true,
     ) {
+        val focus = LocalFocusManager.current
         Column(
             Modifier.fillMaxWidth().navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             LazyColumn(
                 Modifier.weight(1f, fill = false).then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier),
+                state = listState,
                 verticalArrangement = Arrangement.spacedBy(if (tokens.hyper) 12.dp else 8.dp),
                 contentPadding = PaddingValues(vertical = 2.dp),
             ) {
@@ -113,6 +119,7 @@ internal fun ProviderModelSheet(
                         }
                         ModelChoiceRow(model.label, metadata, selected, enabled,
                             brand = resolveModelBrand(model.ref.modelId, model.label, model.provider, model.baseUrl, model.protocol, model.noAuth)) {
+                            focus.clearFocus()
                             select(model.ref)
                         }
                     }

@@ -23,26 +23,21 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.protocol.Role as MessageRole
 import io.github.bytejuno.thetacore.chat.*
-import io.github.bytejuno.thetacore.provider.availableChatModel
 import io.github.bytejuno.thetacore.ui.theme.*
 import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.voice.Dictation
 import io.github.bytejuno.thetacore.voice.LocalAssistantDictation
 import io.github.bytejuno.thetacore.voice.geminiAccentBrush
-import kotlin.math.roundToInt
 
 internal data class QuickEntryControls(
     val expand: () -> Unit,
@@ -170,7 +165,7 @@ internal fun QuickEntrySurface(
                                 }) { _, dy -> drag = (drag + dy).coerceAtLeast(0f) }
                             }.padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Spacer(Modifier.padding(top = 7.dp).size(32.dp, 4.dp).background(colors.outlineVariant, CircleShape))
-                                AssistantOptions(snapshot, actions, controls, { choosing = true })
+                                AssistantOptions(snapshot, controls, { choosing = true })
                             }
                             ChatReadingFlow(snapshot.copy(chat = page), actions, compact = true, assistant = true,
                                 chromePadding = PaddingValues(horizontal = 14.dp),
@@ -188,14 +183,14 @@ internal fun QuickEntrySurface(
                     }
                     if (suggest) {
                         var more by remember { mutableStateOf(false) }
-                        if (more) AssistantOptions(snapshot, actions, controls, { choosing = true })
+                        if (more) AssistantOptions(snapshot, controls, { choosing = true })
                         AssistantSuggestions(canCapture, { more = !more }) { prompt ->
                             if (canCapture && draft.text.isEmpty() && !attached) {
                                 actions.edit(prompt)
                                 capture()
                             }
                         }
-                    } else if (!listening) AssistantOptions(snapshot, actions, controls, { choosing = true })
+                    } else if (!listening) AssistantOptions(snapshot, controls, { choosing = true })
                 }
                 // One mounted editor keeps focus, selection and dictation across reply transitions.
                 Surface(modifier = Modifier.fillMaxWidth(), shape = thetaShape(Corner.DOCK),
@@ -248,30 +243,16 @@ private fun AssistantSuggestions(enabled: Boolean, more: () -> Unit, onSuggest: 
 
 @Composable
 private fun AssistantOptions(
-    snapshot: ChatUiSnapshot, actions: ChatUiActions, controls: QuickEntryControls, choose: () -> Unit,
+    snapshot: ChatUiSnapshot, controls: QuickEntryControls, choose: () -> Unit,
 ) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val paper = if (colors.surface.luminance() < 0.5f) colors.surfaceContainerHigh else colors.surfaceContainerLowest
-    val modelTitle = strings.get(R.string.quick_model_title)
     val modelEnabled = !snapshot.models.saving && !snapshot.models.loading && !snapshot.persona.busy
-    var top by remember { mutableIntStateOf(0) }
-    Row(Modifier.fillMaxWidth().onGloballyPositioned { top = it.positionInWindow().y.roundToInt() },
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.clip(CircleShape).clickable(enabled = modelEnabled, role = Role.Button, onClick = choose)
-                .semantics { contentDescription = modelTitle }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.background(paper, CircleShape).padding(horizontal = 10.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ThetaMascot(Modifier.size(22.dp), active = snapshot.chat.active)
-                    Text(snapshot.models.catalog.availableChatModel()?.label ?: strings.get(R.string.quick_model_choose),
-                        Modifier.widthIn(max = 160.dp), style = MaterialTheme.typography.labelLarge, color = colors.onSurface,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Icon(thetaIconPainter(R.drawable.ic_chat_chevron_down), null, Modifier.size(14.dp), tint = colors.onSurfaceVariant)
-                }
-            }
-            ComposerReasoningControl(snapshot, actions, top)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.weight(1f)) {
+            ComposerModelButton(snapshot, enabled = modelEnabled, quick = true, onClick = choose)
         }
         Row(Modifier.background(paper, CircleShape)) {
             ThetaIconButton(onClick = controls.expand, modifier = Modifier.size(48.dp), contentColor = colors.onSurfaceVariant,

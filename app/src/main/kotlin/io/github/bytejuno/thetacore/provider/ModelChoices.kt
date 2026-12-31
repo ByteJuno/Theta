@@ -3,12 +3,16 @@ package io.github.bytejuno.thetacore.provider
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.chat.availableReasoningChoices
 
-internal fun ProviderCatalog.reasoningChoices(model: ModelRef?): List<String> {
+internal fun ProviderCatalog.reasoningChoices(model: ModelRef?): List<String> =
+    reasoningOptions(model).filterNotNull()
+
+/** Keep the protocol default (null) distinct from an explicit off level. */
+internal fun ProviderCatalog.reasoningOptions(model: ModelRef? = null): List<String?> {
     val ref = model ?: bindings.activeChatModelRef ?: return emptyList()
     val target = availableChatModel(ref) ?: return emptyList()
     val connection = providers.first { it.connection.providerId == ref.providerId }.connection
     return availableReasoningChoices(target.protocolFor(connection), ref.modelId, target.reasoningLevels,
-        target.parameters.reasoningLevel).filterNotNull()
+        target.parameters.reasoningLevel)
 }
 
 internal enum class ModelPurpose(val title: Int) {

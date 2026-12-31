@@ -139,8 +139,7 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
                 io.github.bytejuno.thetacore.plugin.resolveModelSnapshot(ref?.providerId, ref?.modelId, plugins.modelProviders, providerSettings)
             },
             routedConfiguration = { route ->
-                val ref = io.github.bytejuno.thetacore.provider.ModelRef(route.providerId, route.modelId)
-                plugins.modelProviders.snapshotForModel(ref)?.withImageSnapshot(providerSettings.optionalImageSnapshot())
+                plugins.modelProviders.snapshotForQuickRun(route)?.withImageSnapshot(providerSettings.optionalImageSnapshot())
                     ?: providerSettings.snapshotForQuickRun(route)
             },
             onSessionDeleted = { builtinSubagents.forget(it); sessionChatModels.set(it, null) },

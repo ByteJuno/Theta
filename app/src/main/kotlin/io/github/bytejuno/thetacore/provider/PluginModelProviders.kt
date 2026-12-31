@@ -81,14 +81,17 @@ internal data class ResolvedPluginProvider(
     fun snapshot(modelId: String): OpenAiRunSnapshot = snapshots[modelId]
         ?: throw ProviderSettingsException(ProviderSettingsException.Failure.NOT_CONFIGURED)
 
-    private fun buildSnapshot(info: ModelInfo): OpenAiRunSnapshot {
+    fun routedSnapshot(modelId: String, effort: String?): OpenAiRunSnapshot? =
+        modelsById[modelId]?.let { buildSnapshot(it, effort) }
+
+    private fun buildSnapshot(info: ModelInfo, effort: String? = effectiveReasoning(info)): OpenAiRunSnapshot {
         val settings = OpenAiProviderSettings(
             providerId = bound.providerId,
             baseUrl = "https://plugin.local",
             model = info.id,
             parameters = OpenAiParameters(
                 maxOutputTokens = info.maxOutputTokens,
-                reasoningLevel = effectiveReasoning(info),
+                reasoningLevel = effort,
             ),
             compat = OpenAiChatConfig.Compat(
                 supportsImageInput = info.inputKinds == null || SdkMediaKind.IMAGE in info.inputKinds!!,
@@ -203,7 +206,9 @@ internal class PluginModelProviderRegistry(
 
     // Account-backed models use the existing read-only picker and never enter SDK registration.
     fun setPlans(next: List<PlanProvider>) = synchronized(lock) {
-        plans = next.associateBy { it.id }
+        plans = next.associate { plan ->
+            plan.id to plan.withEfforts(selectionStore.readReasoningOverrides(plan.id))
+        }
         publishLocked()
     }
 
@@ -299,6 +304,15 @@ internal class PluginModelProviderRegistry(
         val normalized = level?.takeIf { it.isNotBlank() }
         synchronized(lock) {
             pruneLocked()
+            val plan = plans[ref.providerId]
+            if (plan != null) {
+                require(plan.configured.models.any { it.modelId == ref.modelId })
+                val updated = plan.withEfforts(mapOf(ref.modelId to normalized))
+                selectionStore.writeReasoningOverride(ref, normalized)
+                plans = plans + (ref.providerId to updated)
+                publishLocked()
+                return
+            }
             val current = resolved[ref.providerId] ?: return
             if (current.models.none { it.id == ref.modelId }) return
             selectionStore.writeReasoningOverride(ref, normalized)
@@ -331,6 +345,13 @@ internal class PluginModelProviderRegistry(
             providers = mergedProviders,
             bindings = base.bindings.copy(activeChatModelRef = activeChat),
         )
+    }
+
+    /** A queued quick request carries its own effort, including an explicit protocol default. */
+    fun snapshotForQuickRun(route: io.github.bytejuno.thetacore.agent.run.ChatModelRoute): OpenAiRunSnapshot? = synchronized(lock) {
+        pruneLocked()
+        plans[route.providerId]?.snapshot(route.modelId, route.reasoning)
+            ?: resolved[route.providerId]?.routedSnapshot(route.modelId, route.reasoning)
     }
 
     fun snapshotForModel(ref: ModelRef): OpenAiRunSnapshot? = synchronized(lock) {
