@@ -331,6 +331,24 @@ class ChatDualShellTest {
         rule.onNodeWithText("Tool output").assertDoesNotExist()
     }
 
+    @Test fun observationToolsUseOneCompactTimelineRowUntilExpanded() = withActivity { activity, view ->
+        val bindings = listOf("screen_observe" to "观察屏幕", "device_status" to "查看设备状态")
+        bindings.forEach { (key, title) ->
+            val binding = callBinding(key, "request-$key", "response-$key", 0, "wire-$key")
+            val definition = FrozenDefinition("host/$key", key, key, "Read-only observation", "{}",
+                Risk.READ, Source.FIRST_PARTY, "host", "1", 1, true, null, true, null)
+            val base = record(binding)
+            val completed = base.copy(input = base.input.copy(definition = definition, modelName = key),
+                definitionDigest = definition.digest)
+            val call = toolCallPart(binding, key, "{}")
+            view.setContent { ThetaTheme { ToolCard(call, completed, null, null, null, false, actions()) } }
+            rule.onNodeWithText(title).assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.chat_tool_details)).assertDoesNotExist()
+            rule.onNodeWithText(title).performClick()
+            rule.onNodeWithText(activity.getString(R.string.chat_arguments)).assertIsDisplayed()
+        }
+    }
+
     @Test fun runningGroupStartsOpenThenCollapsesOnCompletion() = withActivity { activity, view ->
         val binding = callBinding("one", "request", "response", 0, "wire")
         var current by mutableStateOf(snapshot(ChatState(loading = false, active = true, sessionId = "s", messages = listOf(
