@@ -16,6 +16,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.InvocationRecord
+import io.github.bytejuno.thetacore.agent.ledger.SessionGroup
 import io.github.bytejuno.thetacore.subagent.*
 import io.github.bytejuno.thetacore.ui.theme.*
 import io.github.bytejuno.thetacore.uiStrings
@@ -29,14 +30,15 @@ internal fun rememberTaskBoard(chat: ChatState, actions: ChatUiActions): (() -> 
     if (reports.board == null) return null
     var open by remember(session) { mutableStateOf(false) }
     if (open) key(session) {
-        SubagentBoard(session, chat.records, reports, actions.appendQueueEdit) { open = false }
+        SubagentBoard(session, chat.records, reports, actions.appendQueueEdit,
+            project = chat.lessonTarget(), saveLesson = actions.saveLesson) { open = false }
     }
     return { open = true }
 }
 
 @Composable
 internal fun SubagentBoard(session: String, records: Map<String, InvocationRecord>, reports: SubagentReports,
-    appendDraft: ((String) -> Boolean)?, close: () -> Unit) {
+    appendDraft: ((String) -> Boolean)?, project: SessionGroup? = null, saveLesson: SaveLesson? = null, close: () -> Unit) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val current by remember(session, reports) { requireNotNull(reports.board)(session) }.collectAsState(emptyMap())
@@ -76,6 +78,10 @@ internal fun SubagentBoard(session: String, records: Map<String, InvocationRecor
         if (composing) composing = false else if (child != null) child = null else close()
     }
     val inspect: ((String) -> Unit)? = if (child == null) ({ id -> child = id }) else null
+    // Keep the list compact. Only the inspected child's own, fully visible result can be a source.
+    val lesson = if (child != null && project != null && saveLesson != null && busy.none { it.childId == child }) {
+        TaskLessonTarget(session, project, saveLesson)
+    } else null
     LaunchedEffect(enabled) { if (!enabled) composing = false }
     ThetaBottomSheet(::back, skipPartiallyExpanded = true) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding(),
@@ -156,7 +162,7 @@ internal fun SubagentBoard(session: String, records: Map<String, InvocationRecor
                                 sendNote = (if (row.stage == TaskStage.RUNNING) reports.sendLiveNote else reports.sendNote)
                                     ?.takeIf { enabled }?.let { send ->
                                     { note -> send(session, call, index + 1, note) }
-                                })
+                                }, lesson = lesson)
                             if (row.active && stopFailed) Text(strings.get(R.string.subagents_stop_failed),
                                 style = MaterialTheme.typography.bodySmall, color = colors.error)
                             if (loaded && row === preview) Text(strings.get(R.string.subagent_saved_unavailable),
@@ -184,7 +190,8 @@ internal fun SubagentBoard(session: String, records: Map<String, InvocationRecor
                         } else items(history.indices.filter { child == null || history[it].childId == child },
                             key = { Triple(BoardItemKey.SAVED, call, it) }) { index ->
                             val row = history[index]
-                            SubagentTaskRow(index + 1, row, null, resume?.takeUnless { busy.any { it.childId == row.childId } }, inspect)
+                            SubagentTaskRow(index + 1, row, null, resume?.takeUnless { busy.any { it.childId == row.childId } }, inspect,
+                                lesson = lesson)
                         }
                     }
                 }

@@ -11,13 +11,32 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.SessionGroup
+import io.github.bytejuno.thetacore.subagent.Subtask
 import io.github.bytejuno.thetacore.ui.theme.*
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+internal class TaskLessonTarget(val session: String, val group: SessionGroup, val save: SaveLesson)
+
 @Composable
-internal fun ProjectLessonSheet(session: String, group: SessionGroup, source: String, save: SaveLesson, close: () -> Unit) {
+internal fun TaskLessonAction(number: Int, row: Subtask, target: TaskLessonTarget) {
+    val group = target.group
+    // The enclosing row is keyed by batch and task. Never reuse the editor across sources or projects.
+    key(target.session, group.id, group.createdAt, number, row.childId, row.output) {
+        var reviewing by remember { mutableStateOf(false) }
+        ThetaTextButton(onClick = { reviewing = true }, modifier = Modifier.fillMaxWidth()) {
+            ThetaActionLabel(uiStrings().get(R.string.lesson_add), R.drawable.ic_project_closed)
+        }
+        if (reviewing) ProjectLessonSheet(target.session, group, row.output, target.save, taskNumber = number) {
+            reviewing = false
+        }
+    }
+}
+
+@Composable
+internal fun ProjectLessonSheet(session: String, group: SessionGroup, source: String, save: SaveLesson,
+    taskNumber: Int? = null, close: () -> Unit) {
     val strings = uiStrings()
     val scope = rememberCoroutineScope()
     val openedSession = remember { session }
@@ -27,8 +46,9 @@ internal fun ProjectLessonSheet(session: String, group: SessionGroup, source: St
     // Never silently truncate long replies or persist unreviewed text in saved instance state.
     val capacity = remember(target) { target.lessonCapacity() }
     // Excerpt mode is an opening decision: more space must not repopulate an edited draft.
-    val long = remember(source) { source.length > LESSON_LIMIT * 2 || lessonLength(source) > capacity }
-    var note by remember(source) { mutableStateOf(if (long) String() else source) }
+    // A tool result is reference material, never a pre-approved future instruction, even if short.
+    val excerpt = remember(source, taskNumber) { taskNumber != null || source.length > LESSON_LIMIT * 2 || lessonLength(source) > capacity }
+    var note by remember(source, taskNumber) { mutableStateOf(if (excerpt) String() else source) }
     var saving by remember { mutableStateOf(false) }
     var conflict by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
@@ -56,8 +76,9 @@ internal fun ProjectLessonSheet(session: String, group: SessionGroup, source: St
                 }
                 if (capacity == 0) {
                     Text(strings.get(R.string.lesson_full), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } else if (long) {
-                    Text(strings.get(R.string.lesson_extract), style = MaterialTheme.typography.labelLarge)
+                } else if (excerpt) {
+                    Text(if (taskNumber == null) strings.get(R.string.lesson_extract) else strings.get(R.string.lesson_task_excerpt, taskNumber),
+                        style = MaterialTheme.typography.labelLarge)
                     SelectionContainer {
                         Text(source, Modifier.fillMaxWidth().heightIn(max = 140.dp).verticalScroll(rememberScrollState()),
                             style = MaterialTheme.typography.bodySmall)
