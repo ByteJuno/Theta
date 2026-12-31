@@ -55,6 +55,10 @@ class ComposerCommandsTest {
         override val description = "should never be called"
         override suspend fun execute(args: String, ctx: SlashCommandContext) = SlashCommandResult.Handled
     }
+    private var commands = listOf<SlashCommand>(shadow)
+    private val aliasShadow = object : SlashCommand by shadow {
+        override val name = "目標"
+    }
     private fun ui(style: UiStyle = UiStyle.MATERIAL3, scale: Float = 1f, body: (ComponentActivity) -> Unit) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {
@@ -84,7 +88,7 @@ class ComposerCommandsTest {
                     ThetaTheme(systemDark = style == UiStyle.HYPER) {
                         val snapshot = ChatUiSnapshot(chat, ModelSelectionState(catalog), ChatApprovalSettings(),
                             ChatPersonaState(busy = false, skills = listOf(skill)), "", ChatDraftSnapshot(draft, emptyList(), null),
-                            1, slashCommands = listOf(shadow))
+                            1, slashCommands = commands)
                         DefaultChatSurface(snapshot, actions)
                     }
                 }
@@ -107,6 +111,71 @@ class ComposerCommandsTest {
         assertEquals(CommandInput("GOAL", "第一行\n第二行", true), parseComposerCommand("  ／GOAL  第一行\n第二行"))
         assertEquals(ComposerCommand.GOAL, parseComposerCommand("/GoAl")?.name)
         assertNull(parseComposerCommand("/goals")?.name)
+    }
+
+    @Test fun chineseAliasesAcceptBothSlashesWithoutClaimingPathsOrProse() {
+        val aliases = mapOf(
+            ComposerCommand.GOAL to listOf("目标", "目標"), ComposerCommand.NEW to listOf("新建", "新对话", "新對話"),
+            ComposerCommand.MODEL to listOf("模型"), ComposerCommand.STATUS to listOf("状态", "狀態"),
+            ComposerCommand.COMPACT to listOf("压缩", "壓縮"), ComposerCommand.STOP to listOf("停止"),
+            ComposerCommand.SKILLS to listOf("技能"), ComposerCommand.TERMINAL to listOf("终端", "終端"),
+            ComposerCommand.BROWSER to listOf("浏览器", "瀏覽器"), ComposerCommand.MEMORY to listOf("记忆", "記憶"),
+            ComposerCommand.EXPORT to listOf("导出", "匯出", "導出"), ComposerCommand.SETTINGS to listOf("设置", "設定", "設置"),
+        )
+        aliases.forEach { (name, forms) ->
+            for (alias in forms) for (slash in "/／") {
+                assertEquals(alias, name, parseComposerCommand("  $slash$alias  ")?.name)
+                assertNull(parseComposerCommand("$slash$alias/项目"))
+                assertNull(parseComposerCommand("$slash$alias" + "示例")?.name)
+            }
+        }
+        assertNull(parseComposerCommand("请看 /终端"))
+        assertNull(parseComposerCommand("https://example.test/停止"))
+        assertNull(parseComposerCommand("／瀏覽")?.name)
+    }
+
+    @Test fun chineseLocalCommandsUseExistingActionsAndKeepTheConfirmationStep() {
+        chat = chat.copy(messages = listOf(
+            message(Role.USER, textPart("Q")), message(Role.ASSISTANT, textPart("A"))))
+        draft = "／瀏覽"
+        ui { activity ->
+            val send = rule.onNodeWithContentDescription(activity.getString(R.string.chat_send))
+            rule.onNodeWithText("/browser").assertIsDisplayed()
+            send.assertIsNotEnabled()
+            rule.runOnIdle { draft = "／瀏覽器" }
+            send.assertIsEnabled().performClick()
+            rule.runOnIdle { assertEquals(1, browser); assertEquals("", draft); draft = "/压缩" }
+            send.performClick()
+            rule.onNodeWithText(activity.getString(R.string.cancel)).performClick()
+            rule.runOnIdle { assertEquals(0, compactions); assertEquals("/压缩", draft); draft = "/停止" }
+            send.assertIsNotEnabled()
+            rule.runOnIdle { assertEquals(0, stops); draft = "/浏览器 不应发送" }
+            send.assertIsNotEnabled()
+            rule.runOnIdle {
+                assertEquals(1, browser)
+                chat = chat.copy(active = true, executionId = "ongoing")
+                draft = "／停止"
+            }
+            send.assertIsEnabled().performClick()
+            rule.runOnIdle { assertEquals(1, stops); assertEquals("", draft) }
+        }
+    }
+
+    @Test fun chineseGoalOpensTheEditorWithoutDispatchingAnOverlappingPluginOrSkill() {
+        commands = listOf(shadow, aliasShadow)
+        skill = DataSkill("local/alias", "目標", "Must not shadow a built-in")
+        draft = "／目標"
+        ui { activity ->
+            rule.onNodeWithText("/goal").assertIsDisplayed()
+            rule.onNodeWithText("local/alias").assertDoesNotExist()
+            rule.onNodeWithText(aliasShadow.description).assertDoesNotExist()
+            rule.runOnIdle { draft = "／目標 复核交付" }
+            rule.onNodeWithText("/goal").assertIsDisplayed()
+            capture("zh-alias")
+            rule.onNodeWithContentDescription(activity.getString(R.string.chat_send)).performClick()
+            rule.onNode(hasText("复核交付") and hasSetTextAction()).assertExists()
+            rule.runOnIdle { assertEquals(0, launches); assertNull(chat.chatGoal); assertEquals("／目標 复核交付", draft) }
+        }
     }
 
     private fun openCommands(activity: ComponentActivity) {
