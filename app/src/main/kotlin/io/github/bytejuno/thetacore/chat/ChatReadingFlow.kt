@@ -118,7 +118,8 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
     var qaOnly by trail.qaOnly
     val snapshot = window?.let { page ->
         live.copy(chat = page.copy(forkBlocked = current.forkBlocked || current.active || current.pending ||
-            current.historyRevision != page.historyRevision, character = current.character),
+            current.historyRevision != page.historyRevision || current.sessionId != page.sessionId,
+            character = current.character, currentGroup = current.currentGroup),
             stream = String(), liveReasoning = String())
     } ?: live
     val state = snapshot.chat

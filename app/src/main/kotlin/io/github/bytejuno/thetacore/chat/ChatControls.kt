@@ -276,6 +276,13 @@ internal class ChatControls(
             state.update { it.copy(error = R.string.chat_controls_recovery_required) }
             return null
         }
+        // Project changes run under this same gate but do not advance the history revision.
+        // A delayed action must not create a chat or start a model in a different workspace.
+        if (current.currentGroup != point.project ||
+            requireNotNull(host().sessionStore).sessionMetadata.groupForSession(point.sessionId) != point.project) {
+            state.update { it.copy(error = R.string.reply_project_changed) }
+            return null
+        }
         return disk
     }
 

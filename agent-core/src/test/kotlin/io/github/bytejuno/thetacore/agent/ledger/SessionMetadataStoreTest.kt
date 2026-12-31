@@ -338,6 +338,49 @@ class SessionMetadataStoreTest {
         }
     }
 
+    @Test fun chatForksKeepOnlyTheSourceMembershipAcrossReopenAndLaterMoves() {
+        val path = file()
+        val messages = listOf(message(Role.USER, textPart("Question")), message(Role.ASSISTANT, textPart("Answer")))
+        val directory = path.resolveSibling("workspace").toAbsolutePath().toString()
+        val branches = listOf("reply", "edit", "regen")
+        val project = AgentDatabase.open(path, BundledSQLiteDriver()).use { db ->
+            val metadata = SessionMetadataStore(db)
+            SqliteRunHistory.create(db, "source").use { source ->
+                source.append(0, messages)
+                val group = metadata.createGroup("Research", source.sessionId)
+                assertTrue(metadata.updateProject(group, "Use SI units", directory))
+                metadata.rememberRunDirectory(source.sessionId, "old-run", directory)
+                metadata.rename(source.sessionId, "Original")
+                metadata.pin(source.sessionId, true)
+                for (id in branches) SqliteRunHistory.create(db, id).use { target ->
+                    if (id == "reply") target.appendReplyBranch(messages, source)
+                    else target.appendChatFork(messages.take(1), RunIdentity(id, id, "new-run"),
+                        ChatTaskContext(id, "Question", 0), source, editedInput = id == "edit")
+                }
+                metadata.assignGroup(source.sessionId, null)
+                SqliteRunHistory.create(db, "loose").use { it.appendReplyBranch(messages, source) }
+                group.copy(instructions = "Use SI units", workingDirectory = directory)
+            }
+        }
+        AgentDatabase.open(path, BundledSQLiteDriver()).use { db ->
+            val metadata = SessionMetadataStore(db)
+            assertNull(metadata.groupForSession("loose"))
+            assertNull(metadata.groupForSession("source"))
+            assertEquals(branches.toSet(), metadata.page(groupFilter = SessionGroupFilter.Group(project.id))
+                .sessions.map { it.sessionId }.toSet())
+            for (id in branches) {
+                assertEquals(project, metadata.groupForSession(id))
+                assertEquals("", metadata.runDirectory(id, "old-run"))
+                assertFalse(db.sessionPreview(id).pinned)
+                assertNull(db.sessionPreview(id).customTitle)
+            }
+            assertTrue(metadata.updateProject(project, "Use the new style", ""))
+            assertEquals("Use the new style", metadata.groupForSession("reply")?.instructions)
+            metadata.deleteGroup(project.id)
+            branches.forEach { assertNull(metadata.groupForSession(it)) }
+        }
+    }
+
     @Test fun version17WorkspaceAndPendingDirectorySurviveMovesAndReopen() {
         val file = file()
         val directory = file.resolveSibling("original").toAbsolutePath().toString()
