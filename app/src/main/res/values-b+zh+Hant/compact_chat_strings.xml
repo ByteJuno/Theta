@@ -1,3 +1,4 @@
 <resources>
-    <string name="chat_add_attachment">新增圖片附件</string>
+    <string name="chat_add_attachment">附件與工具</string>
+    <string name="composer_hide_commands">收合命令</string>
 </resources>

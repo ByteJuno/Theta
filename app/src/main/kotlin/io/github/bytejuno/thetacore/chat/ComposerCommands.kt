@@ -77,7 +77,7 @@ internal fun rememberComposerCommands(
                 }
                 add(CommandRow(prefix + choice.id, description, available, builtin = choice))
             }
-            if (!manual && !snapshot.recoveryMode) {
+            if ((!manual || text.isEmpty()) && !snapshot.recoveryMode) {
                 val slash = prefix + text.trimStart().drop(1)
                 matchSlashSuggestions(slash, snapshot.slashCommands).forEach { command ->
                     if (builtin && ComposerCommand.entries.any { it.id.equals(command.name, true) }) return@forEach
@@ -104,6 +104,10 @@ internal fun rememberComposerCommands(
     val intercept = exact != null || (builtin && input != null && !manual && !hidden &&
         (input.query.isEmpty() || (rows.any { it.plugin == null } && rows.none { it.plugin != null })))
     val show = !hidden && query != null && edit && dialog == null && (rows.isNotEmpty() || intercept)
+    fun dismissPanel() {
+        manual = false
+        hidden = input != null
+    }
     fun choose(row: CommandRow) {
         if (!row.enabled || !actions.commandCurrent(text)) return
         val command = row.builtin
@@ -180,15 +184,12 @@ internal fun rememberComposerCommands(
     }
     return ComposerCommands(
         visible = show, intercept = intercept, canSubmit = picked?.enabled == true,
-        trigger = {
-            if (text.isEmpty()) actions.edit(prefix)
-            else if (input != null) hidden = !hidden
-            else manual = !manual
-        },
+        // Opening the picker is navigation, not an edit. Even an empty draft stays untouched.
+        trigger = { hidden = false; manual = input == null },
         submit = { picked?.let(::choose) },
         onKey = { event ->
             if (!show || event.type != KeyEventType.KeyDown || event.isShiftPressed) false else when (event.key) {
-                Key.Escape -> { manual = false; hidden = input != null; true }
+                Key.Escape -> { dismissPanel(); true }
                 Key.DirectionDown, Key.DirectionUp -> {
                     if (rows.isNotEmpty()) selected = (selected + if (event.key == Key.DirectionDown) 1 else rows.size - 1) % rows.size
                     true
@@ -199,33 +200,41 @@ internal fun rememberComposerCommands(
         },
         panel = { modifier ->
             if (show) ComposerPanel(MaterialTheme.colorScheme.surfaceContainerHigh, 16.dp, modifier) {
-                val title = strings.get(R.string.sdk_v2_slash_suggestions_title)
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = if (compact) 136.dp else 228.dp)
-                    .semantics { paneTitle = title }, state = list,
-                    contentPadding = PaddingValues(vertical = 4.dp)) {
-                    if (rows.isEmpty()) item {
-                        Text(strings.get(R.string.command_no_match), Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
-                    }
-                    items(rows.size) { i ->
-                        val row = rows[i]
-                        val colors = MaterialTheme.colorScheme
-                        val group = when {
-                            row.plugin != null && rows.getOrNull(i - 1)?.plugin == null -> R.string.command_plugins
-                            row.skill != null && rows.getOrNull(i - 1)?.skill == null -> R.string.command_skills
-                            else -> null
+                val title = strings.get(R.string.chat_shell_commands)
+                val colors = MaterialTheme.colorScheme
+                Column(Modifier.fillMaxWidth().heightIn(max = if (compact) 136.dp else 228.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                        ThetaIconButton(onClick = ::dismissPanel, modifier = Modifier.size(40.dp)) {
+                            Icon(thetaIconPainter(R.drawable.ic_floating_close), strings.get(R.string.composer_hide_commands),
+                                Modifier.size(16.dp), tint = colors.onSurfaceVariant)
                         }
-                        if (group != null) Text(strings.get(group), Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                            style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).clip(thetaShape(Corner.TILE))
-                            .background(if (i == selected) colors.primary.copy(alpha = 0.09f) else androidx.compose.ui.graphics.Color.Transparent)
-                            .clickable(enabled = row.enabled, role = Role.Button) { choose(row) }
-                            .heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(row.title, Modifier.weight(0.42f), style = MaterialTheme.typography.labelLarge,
-                                color = if (row.enabled) colors.primary else colors.onSurfaceVariant,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(row.description, Modifier.weight(0.58f), style = MaterialTheme.typography.bodySmall,
-                                color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    LazyColumn(Modifier.fillMaxWidth().semantics { paneTitle = title }, state = list,
+                        contentPadding = PaddingValues(vertical = 4.dp)) {
+                        if (rows.isEmpty()) item {
+                            Text(strings.get(R.string.command_no_match), Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+                        }
+                        items(rows.size) { i ->
+                            val row = rows[i]
+                            val group = when {
+                                row.plugin != null && rows.getOrNull(i - 1)?.plugin == null -> R.string.command_plugins
+                                row.skill != null && rows.getOrNull(i - 1)?.skill == null -> R.string.command_skills
+                                else -> null
+                            }
+                            if (group != null) Text(strings.get(group), Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                                style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).clip(thetaShape(Corner.TILE))
+                                .background(if (i == selected) colors.primary.copy(alpha = 0.09f) else androidx.compose.ui.graphics.Color.Transparent)
+                                .clickable(enabled = row.enabled, role = Role.Button) { choose(row) }
+                                .heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(row.title, Modifier.weight(0.42f), style = MaterialTheme.typography.labelLarge,
+                                    color = if (row.enabled) colors.primary else colors.onSurfaceVariant,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(row.description, Modifier.weight(0.58f), style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
                         }
                     }
                 }

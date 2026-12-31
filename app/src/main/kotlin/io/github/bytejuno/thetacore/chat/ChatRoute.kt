@@ -33,12 +33,17 @@ internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resum
     // A new full-screen wakeup or script prompt gets a clean composer before text, voice,
     // or automatic submission can run. Expansions and task notifications have no request.
     val freshRequest = wakeupRequest?.takeIf { quick == null }
-    var target by remember(freshRequest) { mutableStateOf<String?>(null) }
+    // Selection can finish on IO before this composition can save the result. Save the
+    // request identity before launching IO, including for two identical prompts.
+    val delivery = freshRequest?.let { request ->
+        key(request.id) { rememberSaveable { java.util.UUID.randomUUID().toString() } }
+    }
+    var target by remember(delivery) { mutableStateOf<String?>(null) }
     val consumeRequest by rememberUpdatedState(onWakeupConsumed)
-    LaunchedEffect(freshRequest) {
-        if (freshRequest == null) return@LaunchedEffect
+    LaunchedEffect(delivery, resumed) {
+        if (!resumed || delivery == null || target != null) return@LaunchedEffect
         try {
-            target = owner.shortcutSession()
+            target = owner.wakeupSession(delivery)
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
         catch (_: Exception) {
             android.widget.Toast.makeText(context, R.string.chat_operation_failed, android.widget.Toast.LENGTH_SHORT).show()
@@ -156,7 +161,7 @@ internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resum
     val files = rememberDocumentPicker(drafts, state.sessionId, owner)
     ChatRouteSurface(host, drafts, state, composer, frame?.text.orEmpty(), frame?.reasoning.orEmpty(), modelSelection, modelState, approvalSettings,
         launchTask, onPlugins, quick, onOpenExternalSession = onOpenExternalSession,
-        wakeupRequest = wakeupRequest, onWakeupConsumed = onWakeupConsumed,
+        wakeupRequest = wakeupRequest, wakeupResumed = resumed, onWakeupConsumed = onWakeupConsumed,
         onPluginsData = onPluginsData,
         onDiscoverMagpie = onDiscoverMagpie,
         onOpenPluginPage = onOpenPluginPage,

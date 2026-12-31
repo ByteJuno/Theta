@@ -9,6 +9,74 @@ import java.nio.file.Files
 import kotlin.test.*
 
 class SessionMetadataStoreTest {
+    @Test fun failedOpeningRevokesOnlyTheUnpublishedComposerEvenWithAnotherChatRunning() = kotlinx.coroutines.runBlocking {
+        AgentDatabase.open(file(), BundledSQLiteDriver()).use { db ->
+            val metadata = SessionMetadataStore(db)
+            val drafts = SessionComposerStore(db)
+            SqliteRunHistory.create(db, "existing").use { existing ->
+                metadata.selectChat(existing.sessionId)
+                existing.beginRun()
+                try {
+                    for (quick in listOf(false, true)) {
+                        lateinit var allocated: String
+                        val failure = kotlinx.coroutines.CancellationException("cancel opening")
+                        assertSame(failure, assertFailsWith<kotlinx.coroutines.CancellationException> {
+                            metadata.openNewComposer(quick) { id ->
+                                allocated = id
+                                SqliteRunHistory.open(db, id).use {
+                                    assertTrue(metadata.isDraft(id))
+                                    assertEquals(quick, metadata.isQuickDraft(id))
+                                    throw failure
+                                }
+                            }
+                        })
+                        assertFalse(metadata.isDraft(allocated))
+                        assertFalse(db.isSessionDeleted(allocated))
+                        drafts.save(allocated, ComposerSnapshot("late", "late picker", emptyList()), emptyList())
+                        assertFalse(metadata.hasSession(allocated))
+                        assertEquals(existing.sessionId, metadata.selectedChat())
+                        assertEquals(listOf(existing.sessionId), db.sessionIds())
+                    }
+                } finally { existing.endRun() }
+            }
+        }
+    }
+
+    @Test fun failedOpeningPreservesMaterializedAttachmentsSelectionsAndOutstandingOwners() = kotlinx.coroutines.runBlocking {
+        AgentDatabase.open(file(), BundledSQLiteDriver()).use { db ->
+            val metadata = SessionMetadataStore(db)
+            val drafts = SessionComposerStore(db)
+            suspend fun retained(action: (String) -> Unit): String {
+                lateinit var allocated: String
+                assertFailsWith<IllegalStateException> {
+                    metadata.openNewComposer(quick = false) { id ->
+                        allocated = id
+                        action(id)
+                        error("failed after handoff")
+                    }
+                }
+                assertTrue(metadata.isDraft(allocated))
+                return allocated
+            }
+            val image = ComposerImage("photo", "image/png", byteArrayOf(1, 2, 3))
+            val saved = retained { drafts.save(it, ComposerSnapshot("v", "", listOf(image)), emptyList()) }
+            assertContentEquals(image.bytes, drafts.read(saved).images.single().bytes)
+            assertTrue(metadata.hasSession(saved))
+            assertFalse(metadata.isVisibleChat(saved))
+            val selected = retained(metadata::selectChat)
+            assertFalse(metadata.hasSession(selected))
+            lateinit var handle: SqliteRunHistory
+            retained { handle = SqliteRunHistory.open(db, it) }
+            handle.close()
+            lateinit var pending: java.io.Closeable
+            retained { pending = drafts.reserveSubmission(it, ComposerConsumption(setOf("pending"), emptySet())) }
+            pending.close()
+            val opened = metadata.openNewComposer(quick = true) {}
+            assertTrue(metadata.isQuickDraft(opened))
+            assertTrue(db.sessionIds().isEmpty())
+        }
+    }
+
     @Test fun taskArchiveMigratesLegacyChatsPaginatesAndOnlyPromotesAnExplicitSelection() {
         val path = file()
         val id = java.util.UUID.randomUUID().toString()
@@ -335,6 +403,49 @@ class SessionMetadataStoreTest {
             store.deleteGroup(group.id)
             assertNull(store.groupForSession("b"))
             assertFalse(store.updateProject(group, "stale", ""))
+        }
+    }
+
+    @Test fun chatForksKeepOnlyTheSourceMembershipAcrossReopenAndLaterMoves() {
+        val path = file()
+        val messages = listOf(message(Role.USER, textPart("Question")), message(Role.ASSISTANT, textPart("Answer")))
+        val directory = path.resolveSibling("workspace").toAbsolutePath().toString()
+        val branches = listOf("reply", "edit", "regen")
+        val project = AgentDatabase.open(path, BundledSQLiteDriver()).use { db ->
+            val metadata = SessionMetadataStore(db)
+            SqliteRunHistory.create(db, "source").use { source ->
+                source.append(0, messages)
+                val group = metadata.createGroup("Research", source.sessionId)
+                assertTrue(metadata.updateProject(group, "Use SI units", directory))
+                metadata.rememberRunDirectory(source.sessionId, "old-run", directory)
+                metadata.rename(source.sessionId, "Original")
+                metadata.pin(source.sessionId, true)
+                for (id in branches) SqliteRunHistory.create(db, id).use { target ->
+                    if (id == "reply") target.appendReplyBranch(messages, source)
+                    else target.appendChatFork(messages.take(1), RunIdentity(id, id, "new-run"),
+                        ChatTaskContext(id, "Question", 0), source, editedInput = id == "edit")
+                }
+                metadata.assignGroup(source.sessionId, null)
+                SqliteRunHistory.create(db, "loose").use { it.appendReplyBranch(messages, source) }
+                group.copy(instructions = "Use SI units", workingDirectory = directory)
+            }
+        }
+        AgentDatabase.open(path, BundledSQLiteDriver()).use { db ->
+            val metadata = SessionMetadataStore(db)
+            assertNull(metadata.groupForSession("loose"))
+            assertNull(metadata.groupForSession("source"))
+            assertEquals(branches.toSet(), metadata.page(groupFilter = SessionGroupFilter.Group(project.id))
+                .sessions.map { it.sessionId }.toSet())
+            for (id in branches) {
+                assertEquals(project, metadata.groupForSession(id))
+                assertEquals("", metadata.runDirectory(id, "old-run"))
+                assertFalse(db.sessionPreview(id).pinned)
+                assertNull(db.sessionPreview(id).customTitle)
+            }
+            assertTrue(metadata.updateProject(project, "Use the new style", ""))
+            assertEquals("Use the new style", metadata.groupForSession("reply")?.instructions)
+            metadata.deleteGroup(project.id)
+            branches.forEach { assertNull(metadata.groupForSession(it)) }
         }
     }
 

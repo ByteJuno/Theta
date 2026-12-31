@@ -1,16 +1,18 @@
 package io.github.bytejuno.thetacore.chat
 
+import io.github.bytejuno.thetacore.agent.ledger.SessionGroup
 import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.agent.run.*
 import io.github.bytejuno.thetacore.plugin.HostToolExecutionService
 import java.util.UUID
 
-internal data class ChatForkPoint(val sessionId: String, val revision: Long, val index: Long, val role: Role)
+internal data class ChatForkPoint(val sessionId: String, val revision: Long, val index: Long, val role: Role,
+    val project: SessionGroup? = null)
 
 internal fun chatForkPoint(state: ChatState, message: Message): ChatForkPoint? {
     val index = state.messages.indexOfFirst { it === message }
     if (index < 0 || message.role !in setOf(Role.USER, Role.ASSISTANT)) return null
-    return state.sessionId?.let { ChatForkPoint(it, state.historyRevision, state.messageOffset + index, message.role) }
+    return state.sessionId?.let { ChatForkPoint(it, state.historyRevision, state.messageOffset + index, message.role, state.currentGroup) }
 }
 
 /** Copy the replayable prefix before the selected message, never a partial tool transaction.

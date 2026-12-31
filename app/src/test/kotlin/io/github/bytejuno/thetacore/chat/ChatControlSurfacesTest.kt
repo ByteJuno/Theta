@@ -189,6 +189,43 @@ class ChatControlSurfacesTest {
     @Test @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
     fun chineseSmallScreenLargeTextControlsRemainReachable() = exercise(2f, true)
 
+    @Test fun resendKeepsOversizedPasteButOnlySubmitsTheCorrectedPrompt() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val prompt = message(Role.USER, textPart("Original"), mediaPart(MediaKind.IMAGE, blobRef("img", "image/png", 5)))
+            val chat = ChatState(loading = false, sessionId = "s", messages = listOf(prompt), historyRevision = 3)
+            val snapshot = ChatUiSnapshot(chat, ModelSelectionState(), ChatApprovalSettings(), ChatPersonaState(busy = false),
+                "", ChatDraftSnapshot("", emptyList(), null), 0)
+            val sent = mutableListOf<String?>()
+            var closed = 0
+            val callbacks = actions().copy(fork = { _, text -> sent.add(text) })
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                MaterialTheme { Column(Modifier.verticalScroll(rememberScrollState())) {
+                    ChatResendEditor(prompt, snapshot, callbacks) { closed++ }
+                } }
+            } })
+            val editor = rule.onNode(hasSetTextAction())
+            val send = rule.onNodeWithText(activity.getString(R.string.chat_controls_fork_send))
+            val error = rule.onNodeWithText(activity.getString(R.string.queue_long))
+            val corrected = "word ".repeat(6399) + "end😀"
+            assertEquals(32_000, corrected.length)
+            editor.assertTextContains("Original")
+            send.assertIsEnabled()
+            editor.performTextReplacement(corrected + " ")
+            editor.assertTextContains(corrected + " ")
+            error.assertExists()
+            send.assertIsNotEnabled()
+            assertTrue(sent.isEmpty()); assertEquals(0, closed)
+            editor.performTextClearance()
+            send.assertIsEnabled() // An existing attachment alone is valid, but cannot bypass the length limit.
+            editor.performTextReplacement(corrected)
+            error.assertDoesNotExist()
+            send.performScrollTo().assertIsEnabled().performClick()
+            rule.runOnIdle { assertEquals(listOf(corrected), sent); assertEquals(1, closed) }
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun captureStoryNotePreviewsTheMergedTextAndNeverChangesAnOrdinaryChat() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {

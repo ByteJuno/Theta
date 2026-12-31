@@ -22,8 +22,9 @@ internal fun Md3ComposerIsland(compact: Boolean, snapshot: ChatUiSnapshot, actio
     autoStartVoiceToken: Int = 0, openModel: (() -> Unit)? = null, modifier: Modifier = Modifier,
     layered: Boolean = true) {
     val strings = uiStrings()
-    val colors = MaterialTheme.colorScheme
-    Surface(color = colors.surfaceContainerHigh, shape = thetaShape(Corner.DOCK),
+    val tokens = LocalThetaThemeTokens.current
+    Surface(color = tokens.composerContainer, shape = thetaShape(Corner.DOCK),
+        border = tokens.cardBorder(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.62f)),
         modifier = modifier.fillMaxWidth().semantics { contentDescription = strings.get(R.string.chat_shell_island) }) {
         ChatComposerContent(compact, snapshot, actions, autoStartVoiceToken, layered, openModel)
     }

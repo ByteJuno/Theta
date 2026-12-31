@@ -23,6 +23,48 @@ import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
 
 class ChatSessionOwnerTest {
+    @Test fun failedNewChatAndRevokedShortcutLeaveTheSelectedDraftAndPreviousChatAlone() = runBlocking {
+        val folder = Files.createTempDirectory("chat-rejected-selection").toFile()
+        val f = fixture(folder, AtomicInteger(), provider(false))
+        try {
+            val owner = f.owner
+            owner.open().join()
+            owner.send("original").join()
+            await { !owner.state.value.active }
+            val original = requireNotNull(owner.state.value.sessionId)
+            owner.sessions.createGroup("removed while opening").join()
+            val group = owner.state.value.groups.single().id
+            owner.sessions.selectGroup(SessionGroupFilter.Group(group)).join()
+            owner.newSession().join()
+            val current = requireNotNull(owner.state.value.sessionId)
+            assertNotEquals(original, current)
+            owner.composerDrafts[current].edit("unsent")
+            f.store.sessionMetadata.deleteGroup(group)
+            owner.newSession().join()
+            assertTrue(f.failures.single() is IllegalArgumentException)
+            assertEquals(current, owner.state.value.sessionId)
+            val restored = owner.assistantSession(fresh = true)
+            for (target in listOf(null, original, restored)) {
+                var checks = 0
+                try {
+                    owner.entrySessions.open(EntryRequest("", target)) { ++checks == 1 }
+                    fail("second admission must reject the entry")
+                } catch (_: EntryUnavailableException) { assertEquals(2, checks) }
+                assertEquals(0, owner.entrySessions.handleCount)
+                assertEquals(current, owner.state.value.sessionId)
+                assertEquals("unsent", owner.composerDrafts[current].input)
+                assertTrue(f.store.sessionMetadata.isQuickDraft(restored))
+                assertEquals(listOf(original), f.store.sessionIds())
+            }
+            val next = owner.wakeupSession("after-failure")
+            assertNotEquals(current, next)
+            assertNull(f.store.sessionPreview(next).groupId)
+            assertFalse(f.store.sessionMetadata.hasSession(next))
+            assertTrue(owner.state.value.messages.isEmpty())
+            assertEquals("unsent", owner.composerDrafts[current].input)
+        } finally { f.close(); folder.deleteRecursively() }
+    }
+
     @Test fun blankSessionsStayTransientUntilFirstAcceptedTurnAndShortcutsStaySeparate() = runBlocking {
         val root = Files.createTempDirectory("new-chat").toFile()
         val f = fixture(root, AtomicInteger(), provider(false))
@@ -63,6 +105,26 @@ class ChatSessionOwnerTest {
             assertEquals(shortcut, f.store.initialChatId())
             assertEquals(2, owner.state.value.sessions.size)
             assertTrue(f.failures.toString(), f.failures.isEmpty())
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
+    @Test fun redeliveryUsesOnePrivateTargetAndNeverReselectsItAfterNavigation() = runBlocking {
+        val root = Files.createTempDirectory("wakeup-receipt").toFile()
+        val f = fixture(root, AtomicInteger(), provider(false))
+        try {
+            val owner = f.owner
+            owner.open().join()
+            val ids = List(4) { async { owner.wakeupSession("one") } }.awaitAll()
+            val first = ids.distinct().single()
+            assertEquals(first, owner.state.value.sessionId)
+            owner.composerDrafts[first].edit("only here")
+            val other = owner.wakeupSession("two")
+            assertNotEquals(first, other)
+            assertEquals(first, owner.wakeupSession("one"))
+            assertEquals(other, owner.state.value.sessionId)
+            assertEquals("", owner.composerDrafts[other].input)
+            assertEquals("only here", owner.composerDrafts[first].input)
+            assertTrue(f.store.sessionIds().isEmpty())
         } finally { f.close(); root.deleteRecursively() }
     }
 
@@ -3024,6 +3086,80 @@ class ChatSessionOwnerTest {
             f.owner.controls.enqueue(state.sessionId!!, "blocked", emptyList(), emptyList(), null, false).join()
             assertTrue(f.owner.state.value.queued!!.held)
             assertEquals(1L, f.owner.state.value.acceptedMessages)
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
+    @Test fun branchEditAndRegenerationUseSourceProjectNotTheActiveDrawerFilter() = runBlocking<Unit> {
+        val root = Files.createTempDirectory("fork-project").toFile()
+        val prompts = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val model = object : ModelProvider {
+            override fun executionMode(request: ChatRequest) = ModelExecutionMode.GENERATION_ONLY
+            override fun chat(request: ChatRequest, auth: Credentials): Flow<ModelEvent> = flow {
+                prompts.add(request.system.orEmpty())
+                emit(Events.started("answer-${prompts.size}", request.model))
+                emit(Events.text(0, "Ready")); emit(Events.end(0)); emit(Events.finished(FinishReason.STOP))
+            }
+        }
+        val f = fixture(root, AtomicInteger(), model)
+        try {
+            with(f.owner) {
+                open().join()
+                val original = requireNotNull(state.value.sessionId)
+                sessions.createGroup("A", setOf(original)).join()
+                assertTrue(saveProject(requireNotNull(state.value.currentGroup), "source-only-guidance", ""))
+                val source = requireNotNull(state.value.currentGroup)
+                sessions.createGroup("B").join()
+                val other = state.value.groups.single { it.id != source.id }
+                assertTrue(saveProject(other, "wrong-project-guidance", ""))
+                send("Question").join(); await { !state.value.active }
+                val answer = requireNotNull(chatForkPoint(state.value, state.value.messages.last()))
+                sessions.selectGroup(SessionGroupFilter.Group(other.id)).join()
+                controls.branchReply(answer).join()
+                assertNotEquals(original, state.value.sessionId)
+                assertEquals(source, state.value.currentGroup)
+                assertEquals(1, prompts.size) // History-only branch does not start a request.
+                send("Follow up").join(); await { !state.value.active }
+                select(original).join()
+                controls.fork(answer).join(); await { !state.value.active }
+                assertEquals(source, state.value.currentGroup)
+                select(original).join()
+                controls.fork(requireNotNull(chatForkPoint(state.value, state.value.messages.first())), "Edited").join()
+                await { !state.value.active }
+                assertEquals(source, state.value.currentGroup)
+                assertEquals(4, prompts.size)
+                assertTrue(prompts.all { "source-only-guidance" in it && "wrong-project-guidance" !in it })
+                assertEquals(source, f.store.sessionMetadata.groupForSession(original))
+                assertTrue(f.failures.toString(), f.failures.isEmpty())
+            }
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
+    @Test fun staleProjectCannotRetargetAForkEvenWhenHistoryRevisionIsUnchanged() = runBlocking<Unit> {
+        val root = Files.createTempDirectory("fork-stale-project").toFile()
+        val model = provider(false)
+        val f = fixture(root, AtomicInteger(), model)
+        try {
+            with(f.owner) {
+                open().join(); send("Question").join(); await { !state.value.active }
+                val id = requireNotNull(state.value.sessionId)
+                val ids = f.store.sessionIds()
+                val loose = requireNotNull(chatForkPoint(state.value, state.value.messages.last()))
+                sessions.createGroup("Moved", setOf(id)).join()
+                controls.branchReply(loose).join()
+                assertEquals(R.string.reply_project_changed, state.value.error)
+                val grouped = requireNotNull(chatForkPoint(state.value, state.value.messages.last()))
+                assertTrue(saveProject(requireNotNull(state.value.currentGroup), "New settings", ""))
+                controls.fork(grouped).join()
+                assertEquals(R.string.reply_project_changed, state.value.error)
+                val latest = requireNotNull(chatForkPoint(state.value, state.value.messages.last()))
+                sessions.deleteGroup(requireNotNull(state.value.currentGroup).id).join()
+                controls.branchReply(latest).join()
+                assertEquals(loose.revision, state.value.historyRevision)
+                assertEquals(id, state.value.sessionId)
+                assertEquals(ids, f.store.sessionIds())
+                assertEquals(1, model.requests)
+                assertTrue(f.failures.toString(), f.failures.isEmpty())
+            }
         } finally { f.close(); root.deleteRecursively() }
     }
 
