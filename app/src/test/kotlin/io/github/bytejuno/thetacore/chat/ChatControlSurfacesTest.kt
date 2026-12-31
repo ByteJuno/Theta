@@ -233,6 +233,55 @@ class ChatControlSurfacesTest {
         } finally { controller.pause().stop().destroy() }
     }
 
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun replyFooterWrapsStatsWithoutCoveringShareBranchOrRegenerate() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val reply = message(Role.ASSISTANT, textPart("Answer"))
+            val stats = ChatUsageStats(lastTurnTtftMs = 1200, lastTurnDecodeMs = 1000, lastTurnOutputTokens = 138)
+            val state = ChatState(loading = false, sessionId = "s", historyRevision = 2, usageStats = stats,
+                messages = listOf(message(Role.USER, textPart("Question")), reply))
+            val snapshot = ChatUiSnapshot(state, ModelSelectionState(), ChatApprovalSettings(), ChatPersonaState(busy = false),
+                "", ChatDraftSnapshot("", emptyList(), null), 0)
+            val callbacks = actions().copy(branchReply = {})
+            var width by mutableStateOf(196.dp)
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                MaterialTheme {
+                    Box(Modifier.fillMaxSize()) {
+                        Column(Modifier.width(width)) {
+                            ChatMessage(reply, snapshot, callbacks, isLatestAssistant = true, messageIndex = 1)
+                        }
+                    }
+                }
+            } })
+            val timing = rule.onNodeWithContentDescription(activity.getString(R.string.chat_turn_stats_cd,
+                requireNotNull(formatTurnStatsPill(stats))))
+            val buttons = listOf(R.string.chat_controls_copy, R.string.reply_share_text, R.string.reply_branch,
+                R.string.chat_controls_regenerate).map { rule.onNodeWithContentDescription(activity.getString(it)) }
+            val narrow = timing.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            fun captureFooter(name: String) {
+                val dir = System.getenv("THETA_UI_EVIDENCE") ?: return
+                java.io.File(dir).mkdirs()
+                java.io.File(dir, "reply-$name.png").outputStream().use {
+                    check(rule.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                }
+            }
+            captureFooter("narrow")
+            for (button in buttons) {
+                val bounds = button.assertIsDisplayed().assertHasClickAction().fetchSemanticsNode().boundsInRoot
+                assertTrue("button=$bounds timing=$narrow", bounds.bottom <= narrow.top)
+            }
+            rule.runOnIdle { width = 360.dp }
+            val wide = timing.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val last = buttons.last().assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            captureFooter("wide")
+            assertTrue("last=$last timing=$wide", wide.left >= last.right && wide.top < last.bottom)
+            timing.performClick()
+            rule.onNodeWithText(activity.getString(R.string.chat_context_perf_title)).assertIsDisplayed()
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun replyButtonsShareOnlyAnswerTextAndCanBranchWithoutRegenerating() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {

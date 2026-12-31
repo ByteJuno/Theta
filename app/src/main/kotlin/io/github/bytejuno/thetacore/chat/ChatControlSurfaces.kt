@@ -514,7 +514,10 @@ internal fun ChatMessageActions(
             MessageActionPopup(expanded = menu == MessageMenuAnchor.BUTTON, onDismissRequest = { menu = null }, content = menuContent)
         }
         if (message.role == Role.ASSISTANT && showTurnStats && !snapshot.chat.active && snapshot.chat.usageStats.hasPerformanceStats) {
-            Box(Modifier.weight(1f).widthIn(min = 96.dp), contentAlignment = Alignment.CenterEnd) {
+            // FlowRow probes weighted items before breaking lines. Give it a footprint
+            // without querying the pill's BoxWithConstraints for intrinsic measurements.
+            // The final weighted width still expands to the rest of the line.
+            Box(Modifier.weight(1f).size(width = 96.dp, height = 40.dp), contentAlignment = Alignment.CenterEnd) {
                 ChatTurnStatsPill(stats = snapshot.chat.usageStats)
             }
         }
