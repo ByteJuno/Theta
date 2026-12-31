@@ -21,7 +21,8 @@ current app. The voice settings control automatic dictation.
 New chat, wakeups, preset workflows, screenshots, shares, selected text and the
 plugin script helper start with separate drafts. An untouched composer has an
 in-memory ID for asynchronous callbacks. Saving text, attachments or a goal can
-create private draft storage. Only the first committed message publishes the chat
+create private draft storage. A new character story also keeps its card and greeting
+in a private draft. Only the first committed message publishes the chat
 to history, search and recent conversations. Older saved chats are unchanged.
 
 Expanding an assistant keeps its draft and attachments. Follow-ups stay in the

@@ -694,10 +694,10 @@ internal class ChatSessionOwner(
             if (rememberSelection) store.sessionMetadata.selectChat(id)
             return
         }
-        val key = id ?: "${System.currentTimeMillis()}-${UUID.randomUUID()}"
+        val key = id ?: store.sessionMetadata.newComposer(quick = false)
         require(id == null || !store.sessionMetadata.isDelegated(id)) { "Open delegated work in its parent chat" }
         val running = if (id != null) activeRuns[id] else null
-        val disk = running?.history ?: if (id == null) store.createHistory(key) else store.openHistory(key)
+        val disk = running?.history ?: store.openHistory(key)
         val ownsNewHandle = running == null
         loadedPageLimit = DEFAULT_HISTORY_PAGE_SIZE
         cachedPage = null
@@ -729,7 +729,7 @@ internal class ChatSessionOwner(
             nextPage.copy(character = story, characterPortrait = story?.let { store.sessionMetadata.characters.portrait(it.characterId) })
         } catch (error: Throwable) {
             if (ownsNewHandle) disk.close()
-            if (id == null) host.ledger.deleteSession(key)
+            if (id == null && store.sessionMetadata.hasSession(key)) host.ledger.deleteSession(key)
             throw error
         }
         if (previous != null && previous.sessionId !in activeRuns) previous.close()
