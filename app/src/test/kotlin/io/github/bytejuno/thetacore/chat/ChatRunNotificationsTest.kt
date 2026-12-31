@@ -5,6 +5,7 @@ import android.app.Application
 import android.app.KeyguardManager
 import android.app.Notification
 import io.github.bytejuno.thetacore.overlay.ControlNotice
+import io.github.bytejuno.thetacore.screen.virtualdisplay.ScreenPause
 import io.github.bytejuno.thetacore.overlay.ControlTarget
 import android.app.NotificationManager
 import android.content.ComponentName
@@ -141,6 +142,19 @@ class ChatRunNotificationsTest {
         assertNotNull(presence.notification("exec", ChatTaskProgress.Model, true).shortCriticalText)
     }
 
+    @Test @Config(sdk = [36]) fun pausedStatusIsScopedToOwnerAndClearsOnResume() {
+        val presence = AndroidChatTaskPresence(app) {}
+        val current = ControlNotice("exec", ControlTarget.MAIN, false, ScreenPause.PAUSED)
+        presence.setScreenControl(current)
+        val notification = presence.notification("exec", ChatTaskProgress.Model, true)
+        assertEquals(app.getString(R.string.main_screen_paused), notification.extras.getString(Notification.EXTRA_TITLE))
+        assertEquals(app.getString(R.string.main_screen_paused_short), notification.shortCriticalText)
+        assertEquals(app.getString(R.string.main_screen_pause_notice), notification.extras.getString(Notification.EXTRA_TEXT))
+        assertNotEquals(notification.shortCriticalText, presence.notification("other", ChatTaskProgress.Model, true).shortCriticalText)
+        presence.setScreenControl(current.copy(pause = null))
+        assertEquals(app.getString(R.string.control_main_short), presence.notification("exec", ChatTaskProgress.Model, true).shortCriticalText)
+    }
+
     @Test @Config(sdk = [36]) fun monitorCanPromotePrivatelyAndOpensOnlyItsOwningSession() {
         val presence = AndroidChatTaskPresence(app) {}
         val wait = ChatTaskProgress.BackgroundWait("private watch label")
@@ -206,6 +220,32 @@ class ChatRunNotificationsTest {
         assertEquals("Aa", owner())
         presence.finish("one", null)
         assertTrue(manager.activeNotifications.isEmpty())
+    }
+
+    @Test fun onlyFullyPausedWorkReleasesItsWakeLockAndOtherRunsStayActive() = runBlocking {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val service = Robolectric.buildService(ChatTaskService::class.java).create().get()
+        lateinit var presence: AndroidChatTaskPresence
+        val host = object : ContextWrapper(app) {
+            override fun startForegroundService(intent: Intent): ComponentName {
+                check(presence.attach(service, intent.getStringExtra(EXECUTION_ID)))
+                return checkNotNull(intent.component)
+            }
+        }
+        presence = AndroidChatTaskPresence(host) {}
+        val paused = ControlNotice("owner", ControlTarget.MAIN, true, ScreenPause.PAUSED)
+        presence.update("owner", ChatTaskProgress.Model)
+        presence.setScreenControl(paused.copy(pause = ScreenPause.PAUSING))
+        assertTrue(service.keepAwake)
+        presence.setScreenControl(paused)
+        assertFalse(service.keepAwake)
+        presence.update("other", ChatTaskProgress.Model)
+        assertTrue(service.keepAwake)
+        presence.finish("other", null)
+        assertFalse(service.keepAwake)
+        presence.setScreenControl(paused.copy(pause = null))
+        assertTrue(service.keepAwake)
+        presence.finish("owner", null)
     }
 
     @Test fun failedSwitchRestoresExistingMonitorWithoutAnotherServiceStart() = runBlocking {

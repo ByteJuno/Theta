@@ -299,6 +299,21 @@ class VirtualDisplayHandoffAndTouchTest {
         assertTrue(marked.isEmpty())
     }
 
+    @Test fun presentCannotMoveAnAppOntoTheScreenDuringUserControl() = runTest {
+        val routes = ScreenControlRoutes()
+        routes.bind("physical", "owner")
+        routes.routed("physical", RequestedDisplay.MAIN)
+        val session = VirtualDisplaySession(RecordingTransport(moveOk = true, moveTaskId = 42), scope = backgroundScope)
+        session.use("background") { session.launched("com.example.shop") }
+        val tool = PresentToUserTool(session, { error("unexpected handoff") }, { error("unexpected launch") }, routes)
+        assertTrue(routes.pause("owner"))
+        val result = tool.call(buildJsonObject {}, env("background"))
+        assertTrue(result.isError)
+        assertEquals(ToolEffect.NONE, result.effect)
+        assertNotNull(session.state.value.displayId)
+        assertTrue(routes.resume("owner"))
+    }
+
     @Test
     fun presentToUserToolHandlesLosslessMoveFallbackAlreadyOnMainAndUnattended() = runTest {
         val marked = mutableListOf<String>()

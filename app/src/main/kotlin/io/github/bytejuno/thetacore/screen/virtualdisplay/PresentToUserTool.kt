@@ -14,6 +14,7 @@ internal class PresentToUserTool(
     private val session: VirtualDisplaySession,
     private val markRunOnMain: (String) -> Unit,
     private val launchOnMain: (String) -> Boolean,
+    private val routes: ScreenControlRoutes = VirtualDisplayRuntime.controlRoutes,
 ) : Tool {
     override val id = "present_to_user"
     override val spec = ToolSpec(
@@ -74,6 +75,15 @@ internal class PresentToUserTool(
             )
         }
 
+        val admission = routes.beginAction(env.runId, writes = true) ?: return screenHandoffResult()
+        return try {
+            present(env, reason, admission)
+        } finally {
+            routes.endAction(admission)
+        }
+    }
+
+    private suspend fun present(env: ToolEnv, reason: String, admission: ScreenControlRoutes.Action): ToolResult {
         val outcome = session.presentToMain(env.runId)
         if (outcome.unknown) return ToolResult(
             text = "Move outcome unknown. Do not retry or relaunch; ask the user to verify the main screen.",
@@ -99,6 +109,7 @@ internal class PresentToUserTool(
             )
         }
 
+        if (!routes.canDispatch(env.runId, true, admission)) return screenHandoffResult()
         if (!outcome.packageName.isNullOrBlank() && launchOnMain(outcome.packageName)) {
             markRunOnMain(env.runId)
             return ToolResult(

@@ -148,7 +148,8 @@ replay clears all saved flows. Tool calls and results remain in chat history.
   overlays during automated input and capture, then restores the same task's controls.
 - Tap the capsule to reveal actions. The pencil adds an instruction to the current chat,
   the diagonal arrow opens the controlling chat, the inward arrows dock the capsule,
-  and the red × stops the task. Tap a docked capsule and use the up arrow to return it
+  and the main-screen action switches between pause and resume. Other tasks have
+  a red × to stop. Tap a docked capsule and use the up arrow to return it
   to the top. Approval and recovery titles open the relevant chat directly.
 - If the capsule is disabled or unavailable, Theta shows a hint in the foreground.
   In the background it requests a system Live Update and falls back to a standard
@@ -172,10 +173,16 @@ replay clears all saved flows. Tool calls and results remain in chat history.
   launch fallback, and switches the run's active canvas to `main`. Use it for checkout,
   QR codes, login, OTP/CAPTCHA, `FLAG_SECURE` screens, or pages requiring direct user
   viewing/takeover. Unavailable during unattended scheduled runs (`UNATTENDED_FORBIDDEN`).
-- **Instant main-screen touch takeover**: During Display-0 automation, human touch outside
-  Theta's overlay (`ACTION_OUTSIDE`) or an Accessibility mid-stroke gesture cancellation
-  immediately triggers takeover so the user regains control without fighting the agent.
-  Self-injected gestures are filtered via depth tracking plus a 150 ms grace window, and
-  takeover never fires while Theta is in the foreground or while execution is isolated on
-  the virtual display. Floating progress and Live Update notifications display compact,
-  clean run status cards.
+- **Manual pause on the main screen**. The current conversation shows a progress row
+  above the editor, including in quick entry. Tap **Pause** there or in the expanded
+  capsule before taking over. Wait for **Screen control paused** while any in-flight
+  action finishes. **Resume** keeps the same run and leaves unsent drafts untouched.
+  Tap the status and chevron to open **Stop task**. With a draft, the send arrow
+  offers queuing or stopping and sending. Choosing neither leaves the task unchanged.
+  Without the overlay, the status at the top of Theta is also available.
+  The agent must obtain a new screen observation before sending further input. A batch
+  reports any steps already applied and does not automatically replay them. **Stop**
+  still ends the run. Taps outside the capsule and cancelled accessibility gestures
+  (including interactions with ad skippers) do not signal a takeover. Gesture failure
+  is still reported to the caller. During a pause, other tasks cannot use the physical
+  display or move an app onto it. Separate virtual display tasks can keep running.

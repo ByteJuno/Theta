@@ -304,7 +304,7 @@ internal fun mergeRecalledQueueText(queuedText: String, currentDraft: String): S
     else -> "$queuedText\n$currentDraft"
 }
 
-private const val USER_INTERRUPTION = "Interrupted by user"
+internal const val USER_INTERRUPTION = "Interrupted by user"
 internal fun ChatState.queueNeedsRecovery() = !active && forkBlocked && result?.reason != USER_INTERRUPTION
 
 internal fun ChatState.queueHoldLabel(): Int = queued?.blockedReason ?: when {

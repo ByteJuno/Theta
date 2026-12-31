@@ -172,7 +172,11 @@ class ChatControlSurfacesTest {
             editor.performTextReplacement("corrected")
             click(node(R.string.chat_controls_fork_send).performScrollTo())
             rule.runOnIdle { assertEquals("corrected", selected!!.second); state = state.copy(active = true) }
+            fun openFollowUp() = click(rule.onNodeWithContentDescription(activity.getString(R.string.chat_follow_up_options)))
+            node(R.string.chat_controls_queue).assertDoesNotExist()
+            openFollowUp()
             click(node(R.string.chat_controls_queue)); rule.runOnIdle { assertEquals(false, queued) }
+            openFollowUp()
             click(node(R.string.chat_controls_interrupt)); rule.runOnIdle {
                 assertEquals(true, queued)
                 state = state.copy(queued = QueuedChatMessage("q", "s", "next", emptyList(), emptyList(), null, "run", false, true))

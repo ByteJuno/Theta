@@ -27,6 +27,7 @@ import androidx.core.widget.doAfterTextChanged
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.chat.localizedToolTitle
 import io.github.bytejuno.thetacore.chat.isDelegationPresence
+import io.github.bytejuno.thetacore.screen.virtualdisplay.ScreenPause
 import io.github.bytejuno.thetacore.sdk.TaskPhase
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -38,6 +39,7 @@ internal class FloatingProgressView(
     private val stop: (FloatingTask) -> Unit,
     private val open: () -> Unit,
     private val supplement: ((FloatingSupplement) -> Unit)? = null,
+    private val onPauseChange: (FloatingTask) -> Unit = {},
 ) : LinearLayout(context) {
     private val indicator = PhaseIndicatorView(context)
     private val header = LinearLayout(context)
@@ -68,6 +70,7 @@ internal class FloatingProgressView(
     internal val supplementButton = ImageButton(context)
     internal val openButton = ImageButton(context)
     internal val dockButton = ImageButton(context)
+    internal val pauseButton = ImageButton(context)
     internal val stopButton = ImageButton(context)
     private val supplementPanel = LinearLayout(context)
     internal val supplementInput = EditText(context)
@@ -90,15 +93,6 @@ internal class FloatingProgressView(
     var drag: (Int, Int, Boolean) -> Unit = { _, _, _ -> }
     var onDock: (Boolean) -> Unit = {}
     var onFocusableChanged: (Boolean) -> Unit = {}
-    var onOutsideTouch: () -> Unit = {}
-
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) {
-            onOutsideTouch()
-            return false
-        }
-        return super.onTouchEvent(event)
-    }
 
     private var downX = 0f; private var downY = 0f
     private var lastX = 0f; private var lastY = 0f
@@ -179,7 +173,10 @@ internal class FloatingProgressView(
                 bindThetaPress(compact = true)
                 setOnClickListener { onClick() }
             }
-            controlsRow.addView(button, LayoutParams(context.dp(50), context.dp(48)))
+            controlsRow.addView(button, LayoutParams(context.dp(48), context.dp(48)))
+        }
+        action(pauseButton, R.string.main_screen_pause, R.drawable.ic_floating_pause) {
+            task?.takeIf { !retired && it.canPause && it.pause != ScreenPause.PAUSING }?.let(onPauseChange)
         }
         action(supplementButton, R.string.floating_progress_supplement, R.drawable.ic_chat_edit) {
             setSupplementMode(true)
@@ -189,7 +186,9 @@ internal class FloatingProgressView(
             open()
         }
         action(dockButton, R.string.floating_progress_tuck, R.drawable.ic_floating_dock) { onDock(!docked) }
-        action(stopButton, R.string.floating_progress_stop, R.drawable.ic_floating_close) { task?.let(stop) }
+        action(stopButton, R.string.floating_progress_stop, R.drawable.ic_floating_close) {
+            task?.takeIf { !retired && !it.canPause && !it.monitoring }?.let(stop)
+        }
         body.addView(controlsRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         installSupplementPanel()
         applyTheme(palette)
@@ -256,10 +255,10 @@ internal class FloatingProgressView(
             return InsetDrawable(RippleDrawable(ColorStateList.valueOf(next.ripple(!primary)), pill, null),
                 context.dp(inset), context.dp(7), context.dp(inset), context.dp(7))
         }
-        for (button in listOf(supplementButton, openButton, dockButton, stopButton)) {
+        for (button in listOf(pauseButton, supplementButton, openButton, dockButton, stopButton)) {
             button.background = chip(next.surfaceHigh, 5)
             button.imageTintList = ColorStateList.valueOf(if (button === stopButton) next.error else next.onSurface)
-            button.setPadding(context.dp(16), context.dp(15), context.dp(16), context.dp(15))
+            button.setPadding(context.dp(15), context.dp(15), context.dp(15), context.dp(15))
         }
         supplementInput.setTextColor(next.onSurface)
         supplementInput.setHintTextColor(next.hintText)
@@ -276,10 +275,12 @@ internal class FloatingProgressView(
     }
 
     private fun updateAccent() {
-        val color = if (attention) palette.warning else palette.primary
-        indicator.configure(color, !attention)
+        val idle = attention || task?.pause != null
+        val color = if (idle) palette.warning else palette.primary
+        pauseButton.imageTintList = ColorStateList.valueOf(palette.primary)
+        indicator.configure(color, !idle)
         surface.setStroke((0.75f * resources.displayMetrics.density).roundToInt().coerceAtLeast(1),
-            if (attention) color else OverlayThemePalette.withAlpha(palette.onSurface, 23))
+            if (idle) color else OverlayThemePalette.withAlpha(palette.onSurface, 23))
     }
 
     private fun handleHeaderTap() {
@@ -385,7 +386,7 @@ internal class FloatingProgressView(
         if (switched) {
             // Retire any queued click before exposing a different conversation's controls.
             cancelPendingInputEvents()
-            listOf(status, supplementButton, openButton, dockButton, stopButton, sendSupplementButton).forEach {
+            listOf(status, pauseButton, supplementButton, openButton, dockButton, stopButton, sendSupplementButton).forEach {
                 it.isPressed = false
             }
             if (velocityTracker != null) {
@@ -406,7 +407,7 @@ internal class FloatingProgressView(
             }
         }
         if (switched || !virtual) microThumb.setImageDrawable(null)
-        val text = value.control?.let { context.getString(it.label) } ?: when (value.phase) {
+        val text = value.control?.let { context.getString(it.statusLabel(value.pause)) } ?: when (value.phase) {
             TaskPhase.TOOL -> if (value.monitoring) context.getString(if (isDelegationPresence(value.taskId))
                 R.string.chat_background_delegation else R.string.chat_wakeup_codex_watching)
                 else localizedToolTitle(context, value.toolName, value.builtinToolKey)
@@ -416,7 +417,7 @@ internal class FloatingProgressView(
             else -> context.getString(R.string.floating_progress_model)
         }
         setTitle(text, animate = !switched && animateChanges)
-        val sub = if (value.control != null) {
+        val sub = if (value.pause != null) "" else if (value.control != null) {
             value.builtinToolKey?.takeIf { value.phase == TaskPhase.TOOL && it.startsWith("host/") }
                 ?.let { localizedToolTitle(context, value.toolName, it) }.orEmpty()
         } else value.subtitle.trim().takeUnless { value.needsAttention }.orEmpty()
@@ -440,7 +441,14 @@ internal class FloatingProgressView(
             if (attention) R.string.floating_progress_open else R.string.floating_progress_toggle, text,
         )
         header.contentDescription = status.contentDescription
-        if (previous?.needsAttention != attention) updateAccent()
+        if (previous?.needsAttention != attention || previous.pause != value.pause) updateAccent()
+        if (previous?.pause != value.pause || previous?.canPause != value.canPause) {
+            stopButton.cancelPendingInputEvents()
+            stopButton.isPressed = false
+            pauseButton.cancelPendingInputEvents()
+            pauseButton.isPressed = false
+            updateButtons()
+        }
         if (switched || previous.virtualDisplay != virtual || previous.needsAttention != attention) {
             transition(animate = !switched)
         } else if (previous.canSupplement != value.canSupplement || previous.monitoring != value.monitoring) {
@@ -476,7 +484,14 @@ internal class FloatingProgressView(
     }
 
     private fun updateButtons() {
-        stopButton.visibility = if (task?.monitoring == true) GONE else VISIBLE
+        val pause = task?.pause
+        pauseButton.visibility = if (task?.canPause == true) VISIBLE else GONE
+        pauseButton.isEnabled = pause != ScreenPause.PAUSING
+        pauseButton.alpha = if (pauseButton.isEnabled) 1f else 0.42f
+        pauseButton.contentDescription = context.getString(pause.actionLabel())
+        pauseButton.tooltipText = pauseButton.contentDescription
+        pauseButton.setImageResource(if (pause == ScreenPause.PAUSED) R.drawable.ic_floating_resume else R.drawable.ic_floating_pause)
+        stopButton.visibility = if (task?.monitoring == true || task?.canPause == true) GONE else VISIBLE
         supplementButton.visibility = if (supplement != null && !attention && task?.canSupplement == true) VISIBLE else GONE
         openButton.visibility = if (attention) GONE else VISIBLE
         dockButton.visibility = openButton.visibility

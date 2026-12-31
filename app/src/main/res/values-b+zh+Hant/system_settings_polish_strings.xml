@@ -27,7 +27,7 @@
     <string name="system_settings_overlay_return">如何返回</string>
     <string name="system_settings_overlay_return_detail">輕點懸浮條展開控制，點斜箭頭返回 Theta。等待審批或恢復時，輕點標題即可處理。</string>
     <string name="system_settings_overlay_stop">如何停止</string>
-    <string name="system_settings_overlay_stop_detail">展開懸浮條，點紅色叉號即可停止任務。也可以在普通通知中點「停止」。</string>
+    <string name="system_settings_overlay_stop_detail">操控主螢幕時，點選輸入框上方的工作狀態，再選擇停止工作。其他工作可點選浮動列中的紅色叉號停止，也可以從一般通知停止。</string>
     <string name="system_settings_background_exempt">已獲電池最佳化豁免</string>
     <string name="system_settings_background_restricted">受電池最佳化限制</string>
     <string name="system_settings_background_help">背景中斷怎麼辦？</string>

@@ -14,9 +14,6 @@ internal suspend fun ToolEnv.approveRootRecheck(summary: String) = requestApprov
 
 internal object ScreenRuntime {
     @Volatile var captureVisibilityHook: ScreenCaptureVisibilityHook? = null
-    @Volatile var mainScreenGuard: MainScreenControlGuard? = null
-    @Volatile var disarmMainScreenRun: ((String?) -> Unit)? = null
-    @Volatile var onGestureCancelledByUser: (() -> Unit)? = null
     private val mainRootInputScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var mainRootInputClient: RootMainScreenClient? = null
 
@@ -93,7 +90,7 @@ internal object ScreenRuntime {
             activityProvider = { ThetaAccessibilityService.connected?.activityFor(android.view.Display.DEFAULT_DISPLAY) },
             treeCollector = { maxNodes -> ThetaAccessibilityService.connected?.collectCompactTree(maxNodes) },
             confirmRoot = confirmRoot,
-            mainScreenGuardProvider = { mainScreenGuard },
+            controlRoutes = io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime.controlRoutes,
         )
         val appBackend = object : ScreenControlBackend {
             override val ready = true

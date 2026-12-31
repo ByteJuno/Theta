@@ -6,7 +6,8 @@ import io.github.bytejuno.thetacore.plugin.DataPersona
 import kotlinx.coroutines.*
 
 internal data class ChatPersonaState(val personas: List<DataPersona> = emptyList(),
-    val selection: PersonaSelection = PersonaSelection(), val busy: Boolean = true, val error: Boolean = false) {
+    val selection: PersonaSelection = PersonaSelection(), val busy: Boolean = true, val error: Boolean = false,
+    val skills: List<io.github.bytejuno.thetacore.plugin.DataSkill> = emptyList()) {
     val label: String? get() = personas.firstOrNull { it.id == selection.id }?.name
 }
 internal class ChatPersonaSelection(private val host: ThetaApplication, private val scope: CoroutineScope) {
@@ -23,9 +24,9 @@ internal class ChatPersonaSelection(private val host: ThetaApplication, private 
                     if (save) { check(id == null || data.personas.any { it.id == id }); host.personaSettings.select(id) }
                     host.personaSettings.resolve(data)
                 }
-                state = ChatPersonaState(data.personas.toList(), withContext(Dispatchers.IO) { host.personaSettings.current() }, false)
+                state = ChatPersonaState(data.personas.toList(), withContext(Dispatchers.IO) { host.personaSettings.current() }, false, skills = data.skills)
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { state = state.copy(busy = false, error = true) }
+            catch (_: Exception) { state = state.copy(busy = false, error = true, skills = emptyList()) }
         }
     }
 }

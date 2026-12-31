@@ -21,9 +21,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.*
@@ -41,6 +44,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlin.math.roundToInt
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -59,11 +63,9 @@ import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Camera1
-import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.File
 import top.yukonga.miuix.kmp.icon.symbol.Microphone
 import top.yukonga.miuix.kmp.icon.symbol.Photos
-import top.yukonga.miuix.kmp.icon.symbol.Send
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 private val composerButtonSize = 40.dp
@@ -104,8 +106,16 @@ internal fun ChatComposerContent(
     val available = chatComposerAvailability(state, snapshot.models.saving || snapshot.persona.busy, draft)
     val edit = available.edit
     val attach = available.attach
-    val stop = available.stop
-    val send = available.send && !snapshot.models.loading
+    val screenTask = snapshot.screenTask
+    val inputFocus = remember { FocusRequester() }
+    val commands = rememberComposerCommands(snapshot, actions, openModel, quickFocus == null, edit, compact)
+    val goalPause = quickFocus == null && state.active && state.goalRound != null &&
+        state.chatGoal?.phase == io.github.bytejuno.thetacore.agent.run.GoalPhase.ACTIVE &&
+        actions.pauseGoalRun != null && actions.saveGoal != null
+    val stop = available.stop && screenTask == null && !goalPause && !commands.intercept
+    val followUp = !commands.intercept && (state.active || state.queued != null) && !state.queueLocksDraft() &&
+        (draft.text.isNotBlank() || draft.images.isNotEmpty() || draft.documents.isNotEmpty())
+    val send = if (commands.intercept) commands.canSubmit else available.send && !snapshot.models.loading
     var attachments by remember { mutableStateOf(false) }
     LaunchedEffect(attach) { if (!attach) attachments = false }
     val composerTopInWindowPx = remember { mutableIntStateOf(0) }
@@ -252,6 +262,7 @@ internal fun ChatComposerContent(
         val localCommand = draft.images.isEmpty() && draft.documents.isEmpty() &&
             parseSlashInvocation(draft.text, snapshot.slashCommands) != null
         when {
+            commands.intercept -> commands.submit()
             openModel == null || localCommand || modelAccess == ChatModelAccess.READY -> {
                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                 focus.clearFocus()
@@ -262,7 +273,7 @@ internal fun ChatComposerContent(
         }
     }
     val sendControl: @Composable () -> Unit = {
-        AnimatedContent(stop, transitionSpec = { thetaControlMorph(tokens.uiStyle) }) { stopping ->
+        if (!followUp || stop) AnimatedContent(stop, transitionSpec = { thetaControlMorph(tokens.uiStyle) }) { stopping ->
             ThetaMotionTarget(stopping == stop) {
                 if (stopping) {
                     val stopSource = remember { MutableInteractionSource() }
@@ -288,14 +299,10 @@ internal fun ChatComposerContent(
                         contentAlignment = Alignment.Center,
                     ) {
                         Box(
-                            modifier = Modifier.size(32.dp).background(colors.error, CircleShape),
+                            modifier = Modifier.size(32.dp).background(colors.onSurface, CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (tokens.hyper) {
-                                Icon(rememberSymbolPainter(MiuixIcons.Symbol.Close1), null, Modifier.size(16.dp), tint = colors.onError)
-                            } else {
-                                Icon(painterResource(R.drawable.ic_chat_stop), null, Modifier.size(16.dp), tint = colors.onError)
-                            }
+                            Icon(painterResource(R.drawable.ic_chat_stop), null, Modifier.size(16.dp), tint = colors.surface)
                         }
                     }
                 } else {
@@ -331,24 +338,15 @@ internal fun ChatComposerContent(
                             modifier = Modifier.size(32.dp).background(sendBg, CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (tokens.hyper) {
-                                Icon(
-                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Send),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(17.dp),
-                                    tint = sendTint,
-                                )
-                            } else {
-                                Icon(
-                                    thetaIconPainter(R.drawable.ic_chat_send),
-                                    null,
-                                    Modifier.size(17.dp),
-                                    tint = sendTint,
-                                )
-                            }
+                            Icon(thetaIconPainter(R.drawable.ic_composer_up), null, Modifier.size(19.dp), tint = sendTint)
                         }
                     }
                 }
+            }
+        }
+        if (followUp) {
+            key(state.sessionId, state.executionId, state.queued?.id) {
+                ComposerFollowUpButton(snapshot, actions, edit, composerTopInWindowPx.intValue)
             }
         }
     }
@@ -358,9 +356,7 @@ internal fun ChatComposerContent(
             .onGloballyPositioned { composerTopInWindowPx.intValue = it.positionInWindow().y.roundToInt() }
             .padding(horizontal = if (quickFocus != null) 5.dp else 10.dp, vertical = if (compact) 4.dp else 8.dp),
     ) {
-            if (!compact && state.chatGoal != null &&
-                (state.chatGoal.phase != io.github.bytejuno.thetacore.agent.run.GoalPhase.COMPLETED || LocalOpenInspector.current == null)
-            ) ChatGoalStrip(state, actions)
+            screenTask?.let { ComposerScreenProgress(it, actions, composerTopInWindowPx.intValue) }
             io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayChatStatus(state.executionId, compact = compact)
             ThetaExpandable(state.queued != null, Modifier.weight(1f, fill = false)) {
                 Column(Modifier.heightIn(max = if (compact) 120.dp else 240.dp)
@@ -380,7 +376,6 @@ internal fun ChatComposerContent(
                     DocumentDraftPreview(draft, edit, actions.removeDocument)
                 }
             }
-            ChatRunningSendActions(snapshot, actions, available.edit)
             if (showPendingBar) {
                 ComposerBannerCard(
                     accent = colors.primary,
@@ -479,53 +474,7 @@ internal fun ChatComposerContent(
                     }
                 }
             }
-            val slashSuggestions = remember(draft.text, snapshot.slashCommands) {
-                matchSlashSuggestions(draft.text, snapshot.slashCommands)
-            }
-            if (edit && slashSuggestions.isNotEmpty() && referenceToken(draft.text) == null) {
-                ComposerPanel(
-                    corner = 16.dp,
-                    color = colors.surfaceContainerHigh,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                ) {
-                    Column(Modifier.fillMaxWidth().heightIn(max = if (compact) 100.dp else 220.dp)
-                        .verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
-                        Text(
-                            strings.get(R.string.sdk_v2_slash_suggestions_title),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                        )
-                        slashSuggestions.take(6).forEach { cmd ->
-                            val labelText = cmd.usageHint?.takeIf { it.isNotBlank() }?.let { hint ->
-                                strings.get(R.string.sdk_v2_slash_command_usage, cmd.name, hint)
-                            } ?: strings.get(R.string.sdk_v2_slash_command_prefix, cmd.name)
-                            val source = remember { MutableInteractionSource() }
-                            Column(
-                                Modifier
-                                    .fillMaxWidth().heightIn(min = 48.dp)
-                                    .thetaPress(true, source)
-                                    .clickable(role = Role.Button, interactionSource = source,
-                                        indication = if (tokens.hyper) null else ripple()) {
-                                        if (cmd.usageHint.isNullOrBlank()) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                            focus.clearFocus()
-                                            actions.runSlashCommand(cmd, String())
-                                        } else {
-                                            actions.edit(buildSlashDraftText(cmd))
-                                        }
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                            ) {
-                                Text(labelText, style = MaterialTheme.typography.labelLarge, color = colors.primary)
-                                if (cmd.description.isNotBlank()) {
-                                    Text(cmd.description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            commands.panel(Modifier.fillMaxWidth().weight(1f, fill = false).padding(bottom = 4.dp))
             val actionContext = remember(snapshot.composerActions.isEmpty(), snapshot, actions) {
                 if (snapshot.composerActions.isEmpty()) null else buildComposerActionContext(snapshot, actions)
             }
@@ -557,10 +506,20 @@ internal fun ChatComposerContent(
                 )
                 val editor: @Composable (Modifier) -> Unit = { modifier ->
                     key(state.sessionId) {
+                        // Keep IME composition and the selection while typing. A programmatic
+                        // replacement (slash, skill, recalled draft) starts at its end.
+                        var editing by remember { mutableStateOf(TextFieldValue()) }
+                        val field = if (editing.text == draft.text) editing
+                            else TextFieldValue(draft.text, TextRange(draft.text.length))
+                        if (editing !== field) SideEffect { editing = field }
                         BasicTextField(
-                            value = draft.text,
-                            onValueChange = actions.edit,
-                            modifier = modifier.heightIn(min = 36.dp),
+                            value = field,
+                            onValueChange = { next ->
+                                val changed = next.text != editing.text
+                                editing = next
+                                if (changed) actions.edit(next.text)
+                            },
+                            modifier = modifier.heightIn(min = 36.dp).focusRequester(inputFocus).onPreviewKeyEvent(commands.onKey),
                             enabled = edit,
                             cursorBrush = SolidColor(colors.primary),
                             textStyle = inputStyle.copy(color = colors.onSurface),
@@ -590,7 +549,7 @@ internal fun ChatComposerContent(
                         attachmentControl()
                         quickScreenAction?.invoke()
                         editor(Modifier.weight(1f).focusRequester(quickFocus))
-                        if (showVoice && !stop && (dictation.listening || (draft.text.isBlank() &&
+                        if (showVoice && !available.stop && (dictation.listening || (draft.text.isBlank() &&
                                 draft.images.isEmpty() && draft.documents.isEmpty()))) microphone()
                         else sendControl()
                     }
@@ -608,18 +567,29 @@ internal fun ChatComposerContent(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         attachmentControl()
-                        if (layered && snapshot.slashCommands.isNotEmpty()) {
-                            val prefix = strings.get(R.string.chat_shell_command_prefix)
+                        if (layered) {
                             ThetaAccessoryButton(
-                                onClick = {
-                                    if (!draft.text.startsWith(prefix)) {
-                                        actions.edit(if (draft.text.isEmpty()) prefix else prefix + draft.text)
-                                    }
-                                },
+                                onClick = { inputFocus.requestFocus(); commands.trigger() },
                                 enabled = edit,
                                 modifier = Modifier.size(composerButtonSize),
                             ) {
                                 Icon(painterResource(R.drawable.ic_chat_slash), strings.get(R.string.chat_shell_commands), Modifier.size(20.dp))
+                            }
+                        }
+                        if (openModel != null) {
+                            val configured = snapshot.models.catalog.availableChatModel()?.label
+                            val label = configured ?: strings.get(R.string.quick_model_choose)
+                            val canChoose = !available.stop && edit && !snapshot.models.loading
+                            val description = strings.get(R.string.chat_composer_model, label)
+                            Row(Modifier.widthIn(max = 112.dp).heightIn(min = 48.dp).clip(CircleShape)
+                                .clickable(enabled = canChoose, role = Role.Button, onClick = openModel)
+                                .semantics { contentDescription = description }.padding(horizontal = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(label, Modifier.weight(1f, fill = false).clearAndSetSemantics {},
+                                    color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (canChoose) Icon(painterResource(R.drawable.ic_chat_chevron_down), null,
+                                    Modifier.size(13.dp), tint = colors.onSurfaceVariant)
                             }
                         }
                         ComposerReasoningControl(snapshot, actions, composerTopInWindowPx.intValue)
@@ -638,7 +608,7 @@ internal fun ChatComposerContent(
                             canCompact = state.canCompactContext,
                         )
                     }
-                    if (showVoice) microphone()
+                    if (showVoice && (!followUp || !stop || dictation.listening)) microphone()
                     sendControl()
                 }
             }
@@ -805,7 +775,7 @@ private fun ComposerBannerPillButton(
 }
 
 @Composable
-private fun ComposerPanel(color: Color, corner: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+internal fun ComposerPanel(color: Color, corner: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     if (LocalThetaThemeTokens.current.hyper) {
         WithSafeSquircle {
             Box(modifier.squircleSurface(color = color, cornerRadius = corner)) { content() }

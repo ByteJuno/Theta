@@ -2,6 +2,7 @@ package io.github.bytejuno.thetacore.overlay
 
 import android.app.Application
 import android.app.Activity
+import io.github.bytejuno.thetacore.screen.virtualdisplay.ScreenPause
 import io.github.bytejuno.thetacore.screen.virtualdisplay.RequestedDisplay
 import io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime
 import org.robolectric.Robolectric
@@ -41,6 +42,58 @@ class FloatingProgressRuntimeTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val windows get() = (shadowOf(app.getSystemService(WindowManager::class.java)) as ShadowWindowManagerImpl).views
     private val schema = Json.parseToJsonElement("""{"type":"object","additionalProperties":false}""").jsonObject
+
+    @Test fun homeGestureOnlyRequestsEarlyPromotionForOrdinaryRunningTasks() = scenario {
+        val root = Files.createTempDirectory("foreground-routing").toFile()
+        val entered = CompletableDeferred<String>()
+        val release = CompletableDeferred<Unit>()
+        val tool = object : Tool {
+            override val id = "write"
+            override val spec = ToolSpec(id, "test write", schema, risk = ToolRisk.WRITE)
+            override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult {
+                entered.complete(env.runId)
+                release.await()
+                return ToolResult("done", effect = ToolEffect.APPLIED)
+            }
+        }
+        val f = fixture(root, tool)
+        val activity = withContext(Dispatchers.Main) { Robolectric.buildActivity(Activity::class.java).setup().visible() }
+        val foreground = mutableListOf<Boolean>()
+        try {
+            withContext(Dispatchers.Main) {
+                f.runtime.observeForeground { foreground += it }
+                f.runtime.onUserLeavingForeground(activity.get())
+                assertEquals(listOf(true), foreground)
+            }
+            f.owner.open().join(); f.owner.send("goal").join()
+            await { f.owner.state.value.records.values.any { it.pending != null } }
+            withContext(Dispatchers.Main) {
+                f.runtime.onUserLeavingForeground(activity.get())
+                assertEquals(listOf(true), foreground)
+            }
+            val record = f.owner.state.value.records.values.single()
+            f.owner.decide(record.callId, record.pending!!.id, Decision.ALLOW_ONCE).join()
+            val runId = withTimeout(10_000) { entered.await() }
+            withContext(Dispatchers.Main) {
+                f.runtime.onUserLeavingForeground(activity.get())
+                assertEquals(listOf(true, false), foreground)
+                activity.pause().resume()
+                assertTrue(foreground.last())
+                VirtualDisplayRuntime.controlRoutes.routed(runId, RequestedDisplay.MAIN)
+            }
+            awaitPresentation("screen control", { windows.any { it is FloatingProgressView } }) {
+                val before = foreground.toList()
+                f.runtime.onUserLeavingForeground(activity.get())
+                assertEquals(before, foreground)
+                activity.pause().stop()
+                assertFalse(foreground.last())
+            }
+        } finally {
+            release.complete(Unit)
+            withContext(Dispatchers.Main) { activity.destroy() }
+            f.close(); root.deleteRecursively()
+        }
+    }
 
     @Test fun actualRunShowsSelfAndMainHintsAcrossForegroundPermissionAndCompletion() = scenario {
         val root = Files.createTempDirectory("control-visibility").toFile()
@@ -113,6 +166,75 @@ class FloatingProgressRuntimeTest {
         } finally {
             release.complete(Unit)
             withContext(Dispatchers.Main) { activity.destroy() }
+            f.close(); root.deleteRecursively()
+        }
+    }
+
+    @Test fun explicitPauseSurvivesOverlayLossAndResumesTheSameRun() = pausedRun(stop = false)
+
+    @Test fun stopCanStillCancelAPausedRun() = pausedRun(stop = true)
+
+    private fun pausedRun(stop: Boolean) = scenario {
+        val root = Files.createTempDirectory("manual-pause").toFile()
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val routes = VirtualDisplayRuntime.controlRoutes
+        val tool = object : Tool {
+            override val id = "write"
+            override val spec = ToolSpec(id, "test write", schema, risk = ToolRisk.WRITE)
+            override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult {
+                routes.routed(env.runId, RequestedDisplay.MAIN)
+                entered.complete(Unit)
+                release.await()
+                return ToolResult("done", effect = ToolEffect.APPLIED)
+            }
+        }
+        val f = fixture(root, tool)
+        val activity = withContext(Dispatchers.Main) { Robolectric.buildActivity(Activity::class.java).setup().visible() }
+        try {
+            f.owner.open().join()
+            f.owner.send("goal").join()
+            await { f.owner.state.value.records.values.any { it.pending != null } }
+            val record = f.owner.state.value.records.values.single()
+            f.owner.decide(record.callId, record.pending!!.id, Decision.ALLOW_ONCE).join()
+            withTimeout(10_000) { entered.await() }
+            val execution = requireNotNull(f.owner.state.value.executionId)
+            fun card() = windows.filterIsInstance<FloatingProgressView>().singleOrNull()
+            awaitPresentation("explicit pause", { card()?.pauseButton?.visibility == android.view.View.VISIBLE }) {
+                val view = requireNotNull(card())
+                view.setExpanded(true)
+                view.pauseButton.performClick()
+            }
+            awaitPresentation("paused task", { card()?.status?.text == app.getString(R.string.main_screen_paused) }) {
+                assertEquals(ScreenPause.PAUSED, routes.active.value.pauses[execution])
+            }
+            release.complete(Unit)
+            await { f.owner.state.value.records.values.any { it.state == Status.SUCCEEDED } }
+            assertTrue(f.owner.state.value.active)
+            assertEquals(1, f.models.get())
+            withContext(Dispatchers.Main) {
+                if (stop) {
+                    assertEquals(android.view.View.GONE, requireNotNull(card()).stopButton.visibility)
+                    val live = f.owner.state.value
+                    val task = requireNotNull(live.screenTask(routes.active.value))
+                    task.perform(ScreenTaskAction.STOP, live, routes) { f.owner.stop(it) }
+                } else {
+                    ShadowSettings.setCanDrawOverlays(false)
+                    f.runtime.setEnabled(true)
+                    val fallback = requireNotNull(f.runtime.inAppTask.value)
+                    assertNull(card())
+                    assertEquals(ScreenPause.PAUSED, fallback.pause)
+                    f.runtime.changePause(fallback.copy(taskId = "another"))
+                    assertEquals(ScreenPause.PAUSED, routes.active.value.pauses[execution])
+                    f.runtime.changePause(fallback)
+                }
+            }
+            await { !f.owner.state.value.active && execution !in routes.active.value.main }
+            assertFalse(execution in routes.active.value.pauses)
+            assertEquals(if (stop) 1 else 2, f.models.get())
+        } finally {
+            release.complete(Unit)
+            withContext(Dispatchers.Main) { activity.destroy(); ShadowSettings.setCanDrawOverlays(true) }
             f.close(); root.deleteRecursively()
         }
     }
