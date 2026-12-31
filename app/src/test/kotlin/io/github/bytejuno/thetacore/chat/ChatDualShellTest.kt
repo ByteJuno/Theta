@@ -332,8 +332,10 @@ class ChatDualShellTest {
     }
 
     @Test fun observationToolsUseOneCompactTimelineRowUntilExpanded() = withActivity { activity, view ->
-        val bindings = listOf("screen_observe" to "观察屏幕", "device_status" to "查看设备状态")
-        bindings.forEach { (key, title) ->
+        val bindings = listOf("screen_observe" to R.string.chat_builtin_screen_observe,
+            "device_status" to R.string.chat_builtin_device_status)
+        bindings.forEach { (key, label) ->
+            val title = activity.getString(label)
             val binding = callBinding(key, "request-$key", "response-$key", 0, "wire-$key")
             val definition = FrozenDefinition("host/$key", key, key, "Read-only observation", "{}",
                 Risk.READ, Source.FIRST_PARTY, "host", "1", 1, true, null, true, null)
@@ -342,7 +344,8 @@ class ChatDualShellTest {
                 definitionDigest = definition.digest)
             val call = toolCallPart(binding, key, "{}")
             view.setContent { ThetaTheme { ToolCard(call, completed, null, null, null, false, actions()) } }
-            rule.onNodeWithText(title).assertIsDisplayed()
+            val row = rule.onNodeWithText(title).assertIsDisplayed().assertHasClickAction()
+            assertTrue(row.getUnclippedBoundsInRoot().height < 48.dp)
             rule.onNodeWithText(activity.getString(R.string.chat_tool_details)).assertDoesNotExist()
             rule.onNodeWithText(title).performClick()
             rule.onNodeWithText(activity.getString(R.string.chat_arguments)).assertIsDisplayed()

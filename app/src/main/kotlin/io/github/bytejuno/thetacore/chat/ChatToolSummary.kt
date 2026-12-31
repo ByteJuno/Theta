@@ -58,8 +58,7 @@ internal fun isTerminalToolKey(toolKey: String?): Boolean = toolKey in TERMINAL_
 internal fun formatTimelineToolTitle(baseTitle: String, argPreview: String?): String =
     if (argPreview.isNullOrBlank()) baseTitle else "$baseTitle · $argPreview"
 
-/** Read-only device observations use the same compact timeline row as other settled work.
- * They may still be expanded to inspect arguments, output, or an attached screenshot. */
+/** Use the same compact row for built-in observations even outside grouped steps. */
 internal fun isCompactObservationTool(toolKey: String?): Boolean = toolKey == "host/screen_observe" ||
     toolKey == io.github.bytejuno.thetacore.utility.DEVICE_STATUS_TOOL_KEY
 

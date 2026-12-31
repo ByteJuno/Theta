@@ -96,7 +96,7 @@ internal fun ToolCard(
     val toolName = builtinToolTitle(call.name, record)?.let { strings.get(it) } ?: call.name
     val title = if (callNumber != null) strings.get(R.string.timeline_call_number, toolName, callNumber) else toolName
     val toolKey = record?.input?.definition?.toolKey
-    val compactObservation = inTimeline || isCompactObservationTool(toolKey)
+    val compactObservation = inTimeline || isCompactObservationTool(record?.input?.definition?.builtinToolKey)
     val effectiveArgsJson = if (record?.input?.catalogMetaTool != null) {
         record.executionArgs ?: io.github.bytejuno.thetacore.agent.ledger.extractCatalogCallArgs(call.argsJson) ?: call.argsJson
     } else {
@@ -194,7 +194,7 @@ internal fun ToolCard(
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
-    val compactIssue = inTimeline && attention && !actionRequired && !showRaw
+    val compactIssue = compactObservation && attention && !actionRequired && !showRaw
     // Keep the original failure label and disclosure. Only the visual emphasis changes.
     val quiet = inTimeline && settledIssue && !actionRequired && record?.result?.effect == Effect.NONE
     val alert = attention && !quiet
