@@ -234,6 +234,47 @@ class ChatHistoryNavigationTest {
         assertEquals(parts.indices.map { WorkRow(it) }, workRows(parts, ChatState(records = records)))
     }
 
+    @Test fun observationFrameKeepsItsParallelDeviceCheckOnTheRailWithoutSwallowingMedia() {
+        val base = readAttempt("frame", Status.SUCCEEDED)
+        val def = requireNotNull(base.input.definition).copy(toolKey = "host/screen_observe", modelName = "host_screen_observe")
+        val frame = BlobWrite(byteArrayOf(1, 2), "image/jpeg").ref
+        val output = StoredToolOutput(BlobWrite(byteArrayOf(3), "application/json").ref, listOf(frame))
+        val result = requireNotNull(base.result).copy(output = output)
+        val observed = base.copy(input = base.input.copy(definition = def, modelName = def.modelName),
+            definitionDigest = def.digest, result = result)
+        val sibling = readAttempt("device", Status.SUCCEEDED)
+        val deviceDef = def.copy(toolKey = "host/device_status", modelName = "host_device_status")
+        val device = sibling.copy(input = sibling.input.copy(definition = deviceDef, modelName = deviceDef.modelName,
+            stepId = observed.input.stepId), definitionDigest = deviceDef.digest)
+        val observe = toolCallPart(observed.input.binding, def.modelName, "{}")
+        val check = toolCallPart(device.input.binding, deviceDef.modelName, "{}")
+        val messages = listOf(message(Role.ASSISTANT, textPart("Checking"), observe, check),
+            message(Role.ASSISTANT, textPart("Done")))
+        val state = ChatState(sessionId = "s", messages = messages, records = listOf(observed, device).associateBy { it.callId })
+        val indices = listOf(0, 1)
+        for (qa in listOf(false, true)) {
+            val entries = buildTimelineEntries(indices, state, qaOnly = qa)
+            val work = entries.first() as ReadingTimelineEntry.WorkGroup
+            assertEquals(listOf(0), work.messageIndices)
+            assertTrue(work.hasAnswer)
+            assertEquals(1, (entries.last() as ReadingTimelineEntry.Single).messageIndex)
+        }
+        assertFalse(observe.canFoldInHistory(state))
+        assertTrue(buildTimelineEntries(indices, state, revealIndex = 0).first() is ReadingTimelineEntry.Single)
+        assertTrue(buildTimelineEntries(indices, state, compactThinking = false).first() is ReadingTimelineEntry.Single)
+        for (other in listOf(observed.copy(effectiveRisk = Risk.WRITE), observed.copy(recoveryPending = true),
+            observed.copy(restartRequired = true), observed.copy(instance = null),
+            observed.copy(input = observed.input.copy(definition = def.copy(owner = "plugin"))),
+            observed.copy(input = observed.input.copy(definition = def.copy(toolKey = IMAGE_TOOL_KEY))),
+            observed.copy(result = result.copy(effect = Effect.UNKNOWN)), observed.copy(result = result.copy(inconsistentRead = true)),
+            observed.copy(result = result.copy(output = output.copy(warning = "check"))),
+            observed.copy(result = result.copy(output = output.copy(media = listOf(frame, frame)))),
+            observed.copy(result = result.copy(output = output.copy(media = listOf(output.raw)))))) {
+            val changed = state.copy(records = state.records + (observed.callId to other))
+            assertTrue(buildTimelineEntries(indices, changed).first() is ReadingTimelineEntry.Single)
+        }
+    }
+
     @Test fun aProblemInTheMiddleNeverDisappearsInsideARepeat() {
         val bindings = (1..5).map { callBinding("p", "r$it", "resp$it", 0, "w$it") }
         val parts = bindings.map { toolCallPart(it, "Read", "{}") }
