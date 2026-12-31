@@ -42,6 +42,8 @@ class ComposerCommandsTest {
     private var browser = 0
     private var compactions = 0
     private var live = true
+    private var references: ReferenceLookup? = null
+    private var attached: String? = null
     private var skill = DataSkill("local/research", "research", "Read")
     private val catalog = ProviderCatalog(listOf(ConfiguredProvider(
         ProviderConnection("local", "Local", "https://example.invalid"), listOf(EnabledModel("Atlas")))),
@@ -60,6 +62,13 @@ class ComposerCommandsTest {
             val actions = ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, { draft = it }, {}, {}, {},
                 { fail("Unexpected model request") }, { stops++ }, {}, { settings++ }, {}, {}, {}, {},
                 { _, _, _ -> }, { _, _, _ -> }, { _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> null }, { _, _ -> null },
+                referenceSource = references,
+                addReference = { selection, document ->
+                    selection.removeFrom(draft)?.also { remaining ->
+                        draft = remaining
+                        attached = document.text
+                    }
+                },
                 queue = { fail("unexpected queue") }, saveGoal = { chat = chat.copy(chatGoal = it) },
                 runGoal = { launches++ }, pauseGoalRun = { pauses++ }, resumeGoalRun = { launches++ },
                 saveCommandGoal = { saved, run ->
@@ -152,6 +161,48 @@ class ComposerCommandsTest {
         menu.performClick()
         editor.performTextInput("补充")
         rule.runOnIdle { assertEquals("会议补充材料", draft) }
+    }
+
+    @Test fun referencePickerFollowsCaretAndKeepsTheSuffixAndInsertionPoint() {
+        references = object : ReferenceLookup {
+            override val kinds = listOf(ReferenceKind.FILE)
+            override suspend fun search(kind: ReferenceKind, query: String, folder: String) =
+                listOf(ReferenceChoice("$query.md") { "要引用的内容" })
+        }
+        ui { activity ->
+            val editor = rule.onNode(hasSetTextAction())
+            val text = "请看，＠报告。还有 @计划。"
+            fun caret(start: Int, end: Int = start) = editor.performTextInputSelection(androidx.compose.ui.text.TextRange(start, end))
+            fun waitFor(label: String) {
+                rule.waitUntil(6_000) { rule.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
+                rule.onNodeWithText(label).assertIsDisplayed()
+            }
+            editor.performTextInput(text)
+            caret(4, 6)
+            rule.onNodeWithText("文件").assertDoesNotExist()
+            caret(text.lastIndex)
+            waitFor("计划.md")
+            editor.performKeyInput { pressKey(androidx.compose.ui.input.key.Key.Escape) }
+            rule.onNodeWithText("计划.md").assertDoesNotExist()
+            caret(6)
+            waitFor("报告.md")
+            val menu = rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_commands))
+            menu.performClick()
+            rule.onNodeWithText("/goal").assertIsDisplayed()
+            rule.onNodeWithText("报告.md").assertDoesNotExist()
+            menu.performClick()
+            waitFor("报告.md")
+            capture("reference-cursor")
+            rule.onNodeWithText("报告.md").performClick()
+            waitFor("要引用的内容")
+            rule.onNodeWithText("引用摘录").performClick()
+            rule.runOnIdle {
+                assertEquals("要引用的内容", attached)
+                assertEquals("请看，。还有 @计划。", draft)
+            }
+            editor.performTextInput("这份材料")
+            rule.runOnIdle { assertEquals("请看，这份材料。还有 @计划。", draft) }
+        }
     }
 
     @Test fun manualMenuKeepsChineseDraftAndItsMidSentenceSelection() = ui { activity ->

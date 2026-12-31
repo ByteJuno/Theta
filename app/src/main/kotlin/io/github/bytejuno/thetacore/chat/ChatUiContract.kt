@@ -121,7 +121,7 @@ internal data class ChatUiActions(
     val readOutline: (suspend (String, Long) -> HistoryOutline)? = null,
     val readOutlineTurn: (suspend (HistoryOutlineTurn) -> ChatState)? = null,
     val referenceSource: ReferenceLookup? = null,
-    val addReference: ((String, ComposerDocument) -> Unit)? = null,
+    val addReference: ((ReferenceSelection, ComposerDocument) -> String?)? = null,
     val searchConversations: SearchConversations? = null,
     val openConversationMatch: OpenConversationMatch? = null,
     val consumeConversationJump: (ConversationJump) -> Unit = {},

@@ -13,4 +13,8 @@
     <string name="ref_root">根目录</string>
     <string name="ref_invalid_path">请使用相对路径，例如 docs/指南。</string>
     <string name="ref_caption">%1$s · %2$s</string>
+    <string name="ref_mcp_tools">工具（%1$d）</string>
+    <string name="ref_mcp_back">‹ 全部服务  ·  %1$s</string>
+    <string name="ref_mcp_hint">添加引用不会调用工具或授予权限。</string>
+    <string name="ref_mcp_changed">服务或工具已变更或不可用，请重新选择。</string>
 </resources>

@@ -4,6 +4,8 @@ import android.app.Application
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import io.github.bytejuno.thetacore.workspace.WorkspaceBrowser
+import io.github.bytejuno.thetacore.mcp.McpReferenceServer
+import io.github.bytejuno.thetacore.mcp.McpReferenceTool
 import java.io.File
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.*
@@ -58,6 +60,137 @@ class ReferenceSuggestionsTest {
             else listOf(ReferenceChoice("chat:$folder:$query"))
     }
 
+    private val docsServer = McpReferenceServer("docs", "项目资料", "v1", listOf(
+        McpReferenceTool("find_guide", 1L, "按关键词查找使用指南"),
+        McpReferenceTool("read_page", 2L, "读取指定页面的正文")))
+
+    private fun directory(servers: () -> List<McpReferenceServer>) = object : ReferenceLookup {
+        override val kinds = listOf(ReferenceKind.FILE, ReferenceKind.MCP)
+        override suspend fun search(kind: ReferenceKind, query: String, folder: String) =
+            if (kind == ReferenceKind.MCP) mcpReferences(query) { servers() } else emptyList()
+    }
+
+    @Test fun mcpDrillDownAndBackOnlyAttachTheConfirmedText() {
+        val source = directory { listOf(docsServer) }
+        var attached: Pair<String, String>? = null
+        val draft = "帮我参考 @MCP:项目"
+        screen(content = {
+            androidx.compose.material3.Surface {
+                ReferenceSuggestions(ChatDraftSnapshot(draft, emptyList(), null), source) { raw, doc ->
+                    attached = raw.expected to doc.text
+                }
+            }
+        }) {
+            waitFor("项目资料")
+            rule.onNodeWithText("工具（2）").performClick()
+            waitFor("find_guide")
+            waitFor("读取指定页面的正文")
+            System.getenv("THETA_UI_EVIDENCE")?.let { root ->
+                File(root, "reference-mcp.png").outputStream().use {
+                    check(rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+                }
+            }
+            rule.onNodeWithText("全部服务", substring = true).performClick()
+            waitFor("项目资料")
+            rule.onNodeWithText("工具（2）").performClick()
+            rule.onNodeWithText("find_guide").performClick()
+            rule.waitUntil(6_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNode(hasSetTextAction()).assertTextContains("Key: mcp/docs/find_guide", substring = true)
+            rule.onNodeWithText("添加引用不会调用工具或授予权限。").assertIsDisplayed()
+            rule.onNode(hasSetTextAction()).performTextReplacement("仅引用 find_guide")
+            assertNull(attached)
+            rule.onNodeWithText("引用摘录").performClick()
+            rule.waitUntil(6_000) { attached != null }
+            assertEquals(draft to "仅引用 find_guide", attached)
+        }
+    }
+
+    @Test fun identicalMcpMentionsDoNotShareAnExpandedDirectoryOrPreview() {
+        val source = directory { listOf(docsServer) }
+        val text = "对比 @mcp:项目 和 @mcp:项目"
+        var cursor by mutableIntStateOf(text.indexOf(" 和"))
+        var remaining: String? = null
+        screen(content = {
+            ReferenceSuggestions(ChatDraftSnapshot(text, emptyList(), null), source,
+                token = referenceToken(text, cursor)) { selection, _ -> remaining = selection.removeFrom(text) }
+        }) {
+            waitFor("项目资料")
+            rule.onNodeWithText("工具（2）").performClick()
+            waitFor("find_guide")
+            rule.onNodeWithText("find_guide").performClick()
+            rule.waitUntil(6_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNode(hasSetTextAction()).performTextReplacement("不应被带入后一个引用")
+            rule.runOnIdle { cursor = text.length }
+            waitFor("项目资料")
+            rule.onNode(hasSetTextAction()).assertDoesNotExist()
+            rule.onNodeWithText("find_guide").assertDoesNotExist()
+            assertNull(remaining)
+            rule.onNodeWithText("项目资料").performClick()
+            rule.waitUntil(6_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNode(hasSetTextAction()).assertTextContains("MCP server: 项目资料", substring = true)
+            rule.onNodeWithText("引用摘录").performClick()
+            rule.waitUntil(6_000) { remaining != null }
+            assertEquals("对比 @mcp:项目 和 ", remaining)
+        }
+    }
+
+    @Test fun disabledAfterPreviewCannotBeAttachedFromCompactPicker() {
+        val enabled = java.util.concurrent.atomic.AtomicBoolean(true)
+        val source = directory { if (enabled.get()) listOf(docsServer) else emptyList() }
+        screen(style = UiStyle.MATERIAL3, content = {
+            ReferenceSuggestions(ChatDraftSnapshot("@read", emptyList(), null), source, compact = true) { _, _ -> fail() }
+        }) {
+            rule.onNodeWithText("MCP").performClick()
+            waitFor("项目资料")
+            rule.onNodeWithText("工具（1）").performClick()
+            waitFor("read_page")
+            rule.onNodeWithText("find_guide").assertDoesNotExist()
+            rule.onNodeWithText("read_page").performClick()
+            rule.waitUntil(6_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+            enabled.set(false)
+            rule.onNodeWithText("引用摘录").performClick()
+            waitFor("服务或工具已变更或不可用，请重新选择。")
+            rule.onNodeWithText("引用摘录").assertIsNotEnabled()
+            rule.onNodeWithContentDescription("取消").performClick()
+            waitFor("暂无匹配项，请更换关键词或来源。")
+            rule.onNodeWithText("read_page").assertDoesNotExist()
+        }
+    }
+
+    @Test fun mcpPreviewIsDiscardedWhenSessionChangesDuringConfirmation() {
+        val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val checks = java.util.concurrent.atomic.AtomicInteger()
+        val first = object : ReferenceLookup {
+            override val kinds = listOf(ReferenceKind.MCP)
+            override suspend fun search(kind: ReferenceKind, query: String, folder: String) =
+                mcpReferences(query) {
+                    if (checks.incrementAndGet() == 3) {
+                        started.complete(Unit)
+                        release.await()
+                    }
+                    listOf(docsServer)
+                }
+        }
+        val source = mutableStateOf<ReferenceLookup>(first)
+        var attached = false
+        screen(content = {
+            ReferenceSuggestions(ChatDraftSnapshot("@mcp:", emptyList(), null), source.value) { _, _ -> attached = true }
+        }) {
+            waitFor("项目资料")
+            rule.onNodeWithText("项目资料").performClick()
+            rule.waitUntil(6_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNodeWithText("引用摘录").performClick()
+            rule.waitUntil(6_000) { started.isCompleted }
+            rule.runOnIdle { source.value = directory { emptyList() } }
+            waitFor("暂无匹配项，请更换关键词或来源。")
+            release.complete(Unit)
+            rule.waitForIdle()
+            rule.onNode(hasSetTextAction()).assertDoesNotExist()
+            assertFalse(attached)
+        }
+    }
+
     @Test fun typedPathCanJumpToAncestorsWithoutChangingTheDraftOrOtherTabs() {
         val deep = files.newFolder("文档", "手册", "入门")
         deep.resolve("示例.md").writeText("可选摘录")
@@ -102,7 +235,7 @@ class ReferenceSuggestionsTest {
         var attached: Pair<String, String>? = null
         screen(content = {
             ReferenceSuggestions(ChatDraftSnapshot(input.value, emptyList(), null), lookup, compact = true) { draft, doc ->
-                attached = draft to doc.text
+                attached = draft.expected to doc.text
             }
         }) {
             waitFor("Product Notes/")
@@ -119,6 +252,34 @@ class ReferenceSuggestionsTest {
             rule.waitUntil(6_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
             rule.onNodeWithText("引用摘录").performClick()
             assertEquals("@docs/" to "新文件", attached)
+        }
+    }
+
+    @Test fun switchingBetweenIdenticalMentionsRetiresTheEditedPreview() {
+        files.newFile("报告.md").writeText("原始摘录")
+        val lookup = localFiles()
+        val text = "@报告 和 @报告"
+        var cursor by mutableIntStateOf(3)
+        var attachment: Pair<String?, String>? = null
+        screen(content = {
+            ReferenceSuggestions(ChatDraftSnapshot(text, emptyList(), null), lookup, token = referenceToken(text, cursor)) { selection, doc ->
+                attachment = selection.removeFrom(text) to doc.text
+            }
+        }) {
+            fun preview() {
+                waitFor("报告.md")
+                rule.onNodeWithText("报告.md").performClick()
+                rule.waitUntil(6_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+                rule.onNode(hasSetTextAction()).assertTextContains("原始摘录")
+            }
+            preview()
+            rule.onNode(hasSetTextAction()).performTextReplacement("旧预览")
+            rule.runOnIdle { cursor = text.length }
+            rule.onNodeWithText("旧预览").assertDoesNotExist()
+            assertNull(attachment)
+            preview()
+            rule.onNodeWithText("引用摘录").performClick()
+            assertEquals("@报告 和 " to "原始摘录", attachment)
         }
     }
 

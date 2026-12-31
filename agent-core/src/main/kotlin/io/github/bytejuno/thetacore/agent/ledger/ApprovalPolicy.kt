@@ -14,6 +14,18 @@ class DefinitionGate {
         freshness[owner] = Freshness(keys, System.nanoTime() + ttlMs * 1_000_000L, expired)
     }
     fun clearFreshness(owner: String) = withGate { freshness.remove(owner); Unit }
+
+    /** Null means stale or in transition. A fresh directory can legitimately be empty.
+     * Looking at the picker must never initiate a network refresh. */
+    fun freshDefinitions(owner: String): List<FrozenDefinition>? = withGate {
+        val entry = freshness[owner] ?: return@withGate null
+        if (System.nanoTime() - entry.expires >= 0) return@withGate null
+        entry.keys.map { key ->
+            if (key in refreshing) return@withGate null
+            definitions[key] ?: return@withGate null
+        }
+    }
+
     /** Checked under the exact same monitor as durable admission, not just by a delayed UI timer. */
     fun checkFreshness() = withGate {
         val expired = freshness.filterValues { System.nanoTime() - it.expires >= 0 }

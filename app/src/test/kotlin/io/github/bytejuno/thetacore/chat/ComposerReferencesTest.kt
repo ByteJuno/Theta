@@ -43,10 +43,46 @@ class ComposerReferencesTest {
 
     @Test fun onlyAnActiveMentionOpensThePicker() {
         assertEquals(ReferenceToken(0, ""), referenceToken("@"))
-        assertEquals(ReferenceToken(3, "note"), referenceToken("看一下@note"))
         assertEquals(ReferenceToken(5, "新"), referenceToken("text @新"))
+        assertEquals(ReferenceToken(3, "屏幕"), referenceToken("请看，＠屏幕"))
+        assertNull(referenceToken("看一下@note"))
         for (other in listOf("name@domain.com", "@file ", "done @x\n", "a@@", "https://x/@b", "@" + "x".repeat(129)))
             assertNull(other, referenceToken(other))
+    }
+
+    @Test fun mentionFollowsCursorAndQuotedPathsKeepTheirExactRange() {
+        val text = "前缀 @note 后缀"
+        assertEquals(ReferenceToken(3, "note", 8), referenceToken(text, cursor = 8))
+        assertNull(referenceToken(text, cursor = 8, selectionEnd = 9))
+        val quoted = "对比 @\"my folder/sub file"
+        assertEquals(ReferenceToken(3, "my folder/sub file", quoted.length, quoted = true), referenceToken(quoted))
+        assertNull(referenceToken("对比 @\"my folder\" test"))
+    }
+
+    @Test fun previousLinesAndClosingQuotesDoNotSuppressAnotherMention() {
+        for (prefix in listOf("上一行\n", "前文\r\n", "\"前文\" ", "@\"已关闭\" ", "「", "\t")) {
+            assertEquals(prefix, ReferenceToken(prefix.length, "手册"), referenceToken(prefix + "＠手册"))
+        }
+        val max = "x".repeat(128)
+        assertEquals(max, referenceToken("@" + max)?.query)
+        assertEquals(max, referenceToken("＠\"" + max)?.query)
+        for (invalid in listOf("@\"" + max + "x", "@a\u0000z", "＠\"dir\tfile", "@\"a\nb", "@a，后文")) {
+            assertNull(invalid, referenceToken(invalid))
+        }
+        assertNull(referenceToken("@😀", 2))
+        assertNull(referenceToken("@x", -1))
+        assertNull(referenceToken("@x", 3))
+    }
+
+    @Test fun removalChecksOriginalTextAndRangeBeforeChangingEitherSideOfTheCaret() {
+        val input = "👋，＠\"my notes/文档。请总结 @其他"
+        val token = requireNotNull(referenceToken(input, input.indexOf('。')))
+        val selection = ReferenceSelection(input, token)
+        assertEquals("👋，。请总结 @其他", selection.removeFrom(input))
+        assertNull(selection.removeFrom(input + "!"))
+        assertNull(selection.copy(token = token.copy(start = -1)).removeFrom(input))
+        assertNull(selection.copy(token = token.copy(end = input.length + 1)).removeFrom(input))
+        assertNull(selection.copy(token = token.copy(query = "elsewhere")).removeFrom(input))
     }
 
     @Test fun conversationReferenceOmitsPrivateAndInternalParts() {
