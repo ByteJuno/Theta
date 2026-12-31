@@ -31,6 +31,8 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaAbovePopupMenu
+import io.github.bytejuno.thetacore.ui.theme.ThetaMenuItem
 import io.github.bytejuno.thetacore.ui.theme.ThetaActionGroup
 import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
@@ -202,55 +204,46 @@ internal fun ChatQueueStatus(snapshot: ChatUiSnapshot, actions: ChatUiActions, m
 }
 
 @Composable
-internal fun ChatRunningSendActions(snapshot: ChatUiSnapshot, actions: ChatUiActions, editable: Boolean) {
-    if ((!snapshot.chat.active && snapshot.chat.queued == null) || snapshot.chat.queueLocksDraft()) return
-    val draft = snapshot.draft
-    val hasDraft = draft.text.isNotBlank() || draft.images.isNotEmpty() || draft.documents.isNotEmpty()
-    if (!hasDraft) return
+internal fun ComposerFollowUpButton(snapshot: ChatUiSnapshot, actions: ChatUiActions, editable: Boolean, boundary: Int) {
     val strings = uiStrings()
+    val colors = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current
     val haptic = LocalHapticFeedback.current
-    FlowRow(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        val full = snapshot.chat.followUps.size + 1 >= io.github.bytejuno.thetacore.agent.ledger.MAX_COMPOSER_FOLLOW_UPS
-        ThetaTonalButton(
-            onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                focus.clearFocus()
-                actions.queue(false)
-            },
-            enabled = editable && !full,
-            cornerRadius = thetaCorner(Corner.CONTROL),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+    val full = snapshot.chat.followUps.size + 1 >= io.github.bytejuno.thetacore.agent.ledger.MAX_COMPOSER_FOLLOW_UPS
+    val enabled = editable && !full
+    val label = strings.get(when {
+        full -> R.string.queue_full
+        snapshot.chat.active -> R.string.chat_follow_up_options
+        else -> R.string.chat_controls_queue
+    })
+    var expanded by remember { mutableStateOf(false) }
+    LaunchedEffect(enabled) { if (!enabled) expanded = false }
+    fun submit(interrupt: Boolean) {
+        expanded = false
+        if (!enabled) return
+        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+        focus.clearFocus()
+        actions.queue(interrupt)
+    }
+    Box {
+        ThetaIconButton(
+            onClick = { if (snapshot.chat.active) expanded = true else submit(false) },
+            enabled = enabled,
+            modifier = Modifier.size(48.dp).semantics { contentDescription = label },
         ) {
-            Text(
-                strings.get(if (full) R.string.queue_full else R.string.chat_controls_queue),
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Box(Modifier.size(32.dp).background(if (enabled) colors.primary else colors.surfaceVariant, CircleShape),
+                contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_composer_up), null, Modifier.size(19.dp),
+                    tint = if (enabled) colors.onPrimary else colors.onSurfaceVariant)
+            }
         }
-        if (snapshot.chat.active) ThetaTextButton(
-            onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                focus.clearFocus()
-                actions.queue(true)
-            },
-            enabled = editable && !full,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        ) {
-            Icon(painterResource(R.drawable.ic_chat_bolt), null, Modifier.size(15.dp))
-            Spacer(Modifier.width(4.dp))
-            Text(
-                strings.get(R.string.chat_controls_interrupt),
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-            )
+        ThetaAbovePopupMenu(expanded && enabled && snapshot.chat.active, { expanded = false }, boundary) {
+            ThetaMenuItem(text = { Text(strings.get(R.string.chat_controls_queue)) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_composer_up), null, Modifier.size(18.dp)) },
+                onClick = { submit(false) })
+            ThetaMenuItem(text = { Text(strings.get(R.string.chat_controls_interrupt)) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_chat_bolt), null, Modifier.size(18.dp)) },
+                onClick = { submit(true) })
         }
     }
 }

@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import io.github.bytejuno.thetacore.*
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.provider.*
+import io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime
 import io.github.bytejuno.thetacore.sdk.ChatSurface
 import io.github.bytejuno.thetacore.sdk.ChatSurfaceState
 import io.github.bytejuno.thetacore.sdk.SlashCommand
@@ -95,7 +96,11 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
     } else {
         ChatDraftSnapshot(composer.input, composer.images.toList(), composer.error, composer.documents.toList(), composer.importing)
     }
-    val snapshot = ChatUiSnapshot(state.copy(loading = state.loading || operating), modelState, approval,
+    val routes = VirtualDisplayRuntime.controlRoutes
+    val screenTargets by routes.active.collectAsState()
+    val displayed = state.copy(loading = state.loading || operating)
+    val snapshot = ChatUiSnapshot(displayed, modelState, approval,
+        screenTask = displayed.screenTask(screenTargets),
         quickChoice = quickChoice,
         persona = persona.state, stream = stream,
         draft = projectedDraft,
@@ -245,6 +250,11 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         } },
         gallery = { if (!draftLocked() && liveComposer()) gallery() }, camera = { if (!draftLocked() && liveComposer()) camera() },
         send = { sendComposer(allowSlash = true) }, stop = { owner.stop(expectedExecutionId = state.executionId) }, plugins = onPlugins,
+        screenAction = { request, action ->
+            if (!operating && liveComposer() && !host.chatTaskPresence.isWaitingForUser(request.executionId)) {
+                request.perform(action, liveState(), routes) { owner.stop(expectedExecutionId = it) }
+            }
+        },
         settings = { settings.open(SettingsDestination.HOME) }, providers = { settings.open(SettingsDestination.PROVIDERS) },
         devicePermissions = { settings.open(SettingsDestination.DEVICE_PERMISSIONS) },
         personas = { settings.open(SettingsDestination.PERSONAS) },

@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlin.math.roundToInt
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.DpOffset
@@ -60,11 +61,9 @@ import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Camera1
-import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.File
 import top.yukonga.miuix.kmp.icon.symbol.Microphone
 import top.yukonga.miuix.kmp.icon.symbol.Photos
-import top.yukonga.miuix.kmp.icon.symbol.Send
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 private val composerButtonSize = 40.dp
@@ -105,7 +104,10 @@ internal fun ChatComposerContent(
     val available = chatComposerAvailability(state, snapshot.models.saving || snapshot.persona.busy, draft)
     val edit = available.edit
     val attach = available.attach
-    val stop = available.stop
+    val screenTask = snapshot.screenTask
+    val stop = available.stop && screenTask == null
+    val followUp = (state.active || state.queued != null) && !state.queueLocksDraft() &&
+        (draft.text.isNotBlank() || draft.images.isNotEmpty() || draft.documents.isNotEmpty())
     val send = available.send && !snapshot.models.loading
     var attachments by remember { mutableStateOf(false) }
     LaunchedEffect(attach) { if (!attach) attachments = false }
@@ -263,7 +265,7 @@ internal fun ChatComposerContent(
         }
     }
     val sendControl: @Composable () -> Unit = {
-        AnimatedContent(stop, transitionSpec = { thetaControlMorph(tokens.uiStyle) }) { stopping ->
+        if (!followUp || stop) AnimatedContent(stop, transitionSpec = { thetaControlMorph(tokens.uiStyle) }) { stopping ->
             ThetaMotionTarget(stopping == stop) {
                 if (stopping) {
                     val stopSource = remember { MutableInteractionSource() }
@@ -289,14 +291,10 @@ internal fun ChatComposerContent(
                         contentAlignment = Alignment.Center,
                     ) {
                         Box(
-                            modifier = Modifier.size(32.dp).background(colors.error, CircleShape),
+                            modifier = Modifier.size(32.dp).background(colors.onSurface, CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (tokens.hyper) {
-                                Icon(rememberSymbolPainter(MiuixIcons.Symbol.Close1), null, Modifier.size(16.dp), tint = colors.onError)
-                            } else {
-                                Icon(painterResource(R.drawable.ic_chat_stop), null, Modifier.size(16.dp), tint = colors.onError)
-                            }
+                            Icon(painterResource(R.drawable.ic_chat_stop), null, Modifier.size(16.dp), tint = colors.surface)
                         }
                     }
                 } else {
@@ -332,24 +330,15 @@ internal fun ChatComposerContent(
                             modifier = Modifier.size(32.dp).background(sendBg, CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (tokens.hyper) {
-                                Icon(
-                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Send),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(17.dp),
-                                    tint = sendTint,
-                                )
-                            } else {
-                                Icon(
-                                    painterResource(R.drawable.ic_chat_send),
-                                    null,
-                                    Modifier.size(17.dp),
-                                    tint = sendTint,
-                                )
-                            }
+                            Icon(painterResource(R.drawable.ic_composer_up), null, Modifier.size(19.dp), tint = sendTint)
                         }
                     }
                 }
+            }
+        }
+        if (followUp) {
+            key(state.sessionId, state.executionId, state.queued?.id) {
+                ComposerFollowUpButton(snapshot, actions, edit, composerTopInWindowPx.intValue)
             }
         }
     }
@@ -359,6 +348,7 @@ internal fun ChatComposerContent(
             .onGloballyPositioned { composerTopInWindowPx.intValue = it.positionInWindow().y.roundToInt() }
             .padding(horizontal = if (quickFocus != null) 5.dp else 10.dp, vertical = if (compact) 4.dp else 8.dp),
     ) {
+            screenTask?.let { ComposerScreenProgress(it, actions, composerTopInWindowPx.intValue) }
             if (!compact && state.chatGoal != null &&
                 (state.chatGoal.phase != io.github.bytejuno.thetacore.agent.run.GoalPhase.COMPLETED || LocalOpenInspector.current == null)
             ) ChatGoalStrip(state, actions)
@@ -381,7 +371,6 @@ internal fun ChatComposerContent(
                     DocumentDraftPreview(draft, edit, actions.removeDocument)
                 }
             }
-            ChatRunningSendActions(snapshot, actions, available.edit)
             if (showPendingBar) {
                 ComposerBannerCard(
                     accent = colors.primary,
@@ -591,7 +580,7 @@ internal fun ChatComposerContent(
                         attachmentControl()
                         quickScreenAction?.invoke()
                         editor(Modifier.weight(1f).focusRequester(quickFocus))
-                        if (showVoice && !stop && (dictation.listening || (draft.text.isBlank() &&
+                        if (showVoice && !available.stop && (dictation.listening || (draft.text.isBlank() &&
                                 draft.images.isEmpty() && draft.documents.isEmpty()))) microphone()
                         else sendControl()
                     }
@@ -623,6 +612,22 @@ internal fun ChatComposerContent(
                                 Icon(painterResource(R.drawable.ic_chat_slash), strings.get(R.string.chat_shell_commands), Modifier.size(20.dp))
                             }
                         }
+                        if (openModel != null) {
+                            val configured = snapshot.models.catalog.availableChatModel()?.label
+                            val label = configured ?: strings.get(R.string.quick_model_choose)
+                            val canChoose = !available.stop && edit && !snapshot.models.loading
+                            val description = strings.get(R.string.chat_composer_model, label)
+                            Row(Modifier.widthIn(max = 112.dp).heightIn(min = 48.dp).clip(CircleShape)
+                                .clickable(enabled = canChoose, role = Role.Button, onClick = openModel)
+                                .semantics { contentDescription = description }.padding(horizontal = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(label, Modifier.weight(1f, fill = false).clearAndSetSemantics {},
+                                    color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (canChoose) Icon(painterResource(R.drawable.ic_chat_chevron_down), null,
+                                    Modifier.size(13.dp), tint = colors.onSurfaceVariant)
+                            }
+                        }
                         ComposerReasoningControl(snapshot, actions, composerTopInWindowPx.intValue)
                     }
                     val effectiveStats = state.contextStats
@@ -639,7 +644,7 @@ internal fun ChatComposerContent(
                             canCompact = state.canCompactContext,
                         )
                     }
-                    if (showVoice) microphone()
+                    if (showVoice && (!followUp || !stop || dictation.listening)) microphone()
                     sendControl()
                 }
             }

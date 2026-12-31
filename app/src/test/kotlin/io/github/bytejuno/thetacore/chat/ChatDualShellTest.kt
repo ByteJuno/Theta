@@ -155,6 +155,12 @@ class ChatDualShellTest {
         } else rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_island)).assertIsDisplayed()
         rule.onNodeWithContentDescription(activity.getString(R.string.chat_new)).performClick()
         rule.runOnIdle { assertEquals(1, created) }
+        rule.onNodeWithContentDescription(activity.getString(R.string.chat_composer_model, "Alpha"))
+            .assertIsDisplayed().assertIsEnabled().performClick()
+        rule.onNode(isDialog()).assertIsDisplayed()
+        rule.onNodeWithText(activity.getString(R.string.chat_session_model_title)).assertIsDisplayed()
+        rule.onNode(hasContentDescription(activity.getString(R.string.close)) and hasAnyAncestor(isDialog())).performClick()
+        rule.waitUntil(5000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
         rule.onNode(hasSetTextAction()).performTextInput("Send this")
         rule.onNodeWithContentDescription(activity.getString(R.string.chat_send)).assertIsEnabled().performClick()
         rule.runOnIdle { assertEquals(1, sent); current = current.copy(chat = current.chat.copy(active = true)) }

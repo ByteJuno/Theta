@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="floating_progress_title">懸浮助手</string>
-    <string name="floating_progress_description">普通任務切到背景後優先使用流體雲。螢幕操控優先顯示懸浮條，可展開停止任務或查看虛擬屏。</string>
+    <string name="floating_progress_description">一般背景工作優先使用流體雲。展開浮動列可暫停主螢幕操控或查看虛擬螢幕。</string>
     <string name="floating_progress_fallback">未授權時，螢幕操控提示顯示在 Theta 內，切到背景後使用流體雲或通知。</string>
     <string name="floating_progress_granted">已授權。開啟後，操控主屏、虛擬屏或 Theta 時優先顯示懸浮條。關閉後，前景顯示應用內提示，背景使用流體雲或通知。</string>
     <string name="control_main">正在操控主屏</string>

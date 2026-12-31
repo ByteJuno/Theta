@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="chat_live_update_running_count">正在執行 %1$d 個任務</string>
-    <string name="main_screen_takeover_toast">檢測到手動觸控，已暫停 AI 操機</string>
+    <string name="main_screen_pause">暫停</string>
+    <string name="main_screen_resume">繼續</string>
+    <string name="main_screen_pausing">正在暫停…</string>
+    <string name="main_screen_paused">主螢幕操控已暫停</string>
+    <string name="main_screen_control_action">%1$s · %2$s</string>
+    <string name="main_screen_pause_guide">手動操作前，在輸入框上方的工作列或展開的膠囊中點選「暫停」。等主螢幕操控暫停後再接手，操作完點選「繼續」。其他點按不會暫停工作。要結束工作，可點選工作列的狀態文字，再選擇停止工作。</string>
+    <string name="main_screen_paused_short">已暫停</string>
+    <string name="main_screen_pause_notice">在輸入框上方點選「繼續」，或開啟工作選單停止操控。</string>
 </resources>

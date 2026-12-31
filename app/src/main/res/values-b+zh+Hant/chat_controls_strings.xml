@@ -18,5 +18,7 @@
     <string name="chat_controls_fork_hint">從這一輪建立新會話，保留原會話完整歷史和工具記錄，附件一併保留。</string>
     <string name="chat_controls_fork_send">在新會話傳送</string>
     <string name="chat_controls_recovery_required">請先結束執行並完成恢復核對，再從這條訊息建立新會話。</string>
-    <string name="chat_running_hint">輸入補充，可排隊或停止後傳送</string>
+    <string name="chat_follow_up_options">傳送補充訊息</string>
+    <string name="chat_running_hint">補充說明或安排下一步</string>
+    <string name="chat_composer_model">對話模型，%1$s</string>
 </resources>

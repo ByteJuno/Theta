@@ -26,6 +26,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
+import io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime
 import java.util.UUID
 
 internal const val CHAT_PROVIDER_ID = "chat"
@@ -1530,11 +1531,14 @@ internal class ChatSessionOwner(
             }
         })
         val bridge = object : ToolExecutionBridge by entrySessions.observeTools(delegate, host, run.sessionId) {
-            override suspend fun beforeSubmit(callId: String) = gate.withLock {
-                currentCoroutineContext().ensureActive()
-                val record = requireNotNull(host.ledger.get(callId))
-                check(record.input.runId == run.runId && record.input.sessionId == run.sessionId)
-                run.presence(presence).update(run.executionId, ChatTaskProgress.Model, ChatTaskRunMeta(run.sessionId, run.modelLabel))
+            override suspend fun beforeSubmit(callId: String) {
+                VirtualDisplayRuntime.controlRoutes.awaitRunning(run.executionId)
+                gate.withLock {
+                    currentCoroutineContext().ensureActive()
+                    val record = requireNotNull(host.ledger.get(callId))
+                    check(record.input.runId == run.runId && record.input.sessionId == run.sessionId)
+                    run.presence(presence).update(run.executionId, ChatTaskProgress.Model, ChatTaskRunMeta(run.sessionId, run.modelLabel))
+                }
             }
         }
         return LedgerToolExecutor(
@@ -1581,7 +1585,7 @@ internal class ChatSessionOwner(
         cancelTitle(disk.sessionId)
         activeRuns[disk.sessionId] = run
         activePreviews[disk.sessionId] = run
-        io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime.bindExecution(running.runId, executionId)
+        VirtualDisplayRuntime.bindExecution(running.runId, executionId)
         val (activeIds, executionIds) = activeSessionSnapshot()
         if (history?.sessionId == disk.sessionId) {
             if (acceptMessage) {
@@ -1693,9 +1697,7 @@ internal class ChatSessionOwner(
             runError = reportRunError(run.sessionId, error)
         }
         try {
-            try { io.github.bytejuno.thetacore.screen.ScreenRuntime.disarmMainScreenRun?.invoke(run.runId) }
-            catch (_: Exception) { }
-            try { io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime.finish(run.runId) }
+            try { VirtualDisplayRuntime.finish(run.runId, run.executionId) }
             catch (error: Exception) { failed(error) }
             val host = tools
             try {
@@ -1993,11 +1995,15 @@ internal class ChatSessionOwner(
                     }
                 },
                 requestViewLimit = runViewLimit,
-                beforeModelSubmit = { gate.withLock {
-                    currentCoroutineContext().ensureActive()
-                    run.presence(presence).update(run.executionId, ChatTaskProgress.Model, ChatTaskRunMeta(run.sessionId, run.modelLabel))
-                    run.modelTiming.start(timelineNowMillis())
-                } },
+                beforeModelSubmit = {
+                    VirtualDisplayRuntime.controlRoutes.awaitRunning(run.executionId)
+                    VirtualDisplayRuntime.controlRoutes.beforeModel(run.executionId)
+                    gate.withLock {
+                        currentCoroutineContext().ensureActive()
+                        run.presence(presence).update(run.executionId, ChatTaskProgress.Model, ChatTaskRunMeta(run.sessionId, run.modelLabel))
+                        run.modelTiming.start(timelineNowMillis())
+                    }
+                },
                 hooks = hooks,
                 refreshToolsAtStepBoundary = {
                     withContext(Dispatchers.IO) {

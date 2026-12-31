@@ -35,6 +35,7 @@ internal data class ChatUiSnapshot(
     val conversationJump: ConversationJump? = null,
     val quickChoice: io.github.bytejuno.thetacore.provider.QuickModelChoice? = null,
     val tailAnchorToken: Long = 0L,
+    val screenTask: ComposerScreenTask? = null,
 )
 internal data class ChatDraftSnapshot(val text: String, val images: List<PendingUserImage>, val error: Int?,
     val documents: List<ComposerDocument> = emptyList(), val importing: Boolean = false)
@@ -138,4 +139,5 @@ internal data class ChatUiActions(
     val resolveGoal: ((io.github.bytejuno.thetacore.agent.run.GoalCheckpoint, Boolean) -> Unit)? = null,
     val openTerminal: (() -> Unit)? = null,
     val saveLesson: SaveLesson? = null,
+    val screenAction: (ComposerScreenTask, ScreenTaskAction) -> Unit = { _, _ -> },
 )

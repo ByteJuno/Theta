@@ -41,29 +41,14 @@ internal class FloatingProgressWindow(
     private val open: () -> Unit,
     private val supplement: ((FloatingSupplement) -> Unit)? = null,
     private val onWindowLost: () -> Unit = {},
-    private val onOutsideTouch: () -> Unit = {},
+    private val onPauseChange: (FloatingTask) -> Unit = {},
 ) {
     private var host: OverlayWindowHost? = null
     private var view: FloatingProgressView? = null
     private var configuration: Configuration? = null
-    private var watchOutsideTouch = false
 
     val isAttached: Boolean get() = view != null
 
-    fun setWatchOutsideTouch(active: Boolean) {
-        if (watchOutsideTouch == active) return
-        watchOutsideTouch = active
-        val nextFlags = if (active) {
-            params.flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
-        } else {
-            params.flags and WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH.inv()
-        }
-        params.flags = nextFlags
-        val current = view ?: return
-        val manager = host?.manager ?: return
-        try { manager.updateViewLayout(current, params) }
-        catch (_: RuntimeException) { remove(); onWindowLost() }
-    }
     internal val params = WindowManager.LayoutParams(
         WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.WRAP_CONTENT,
@@ -108,7 +93,7 @@ internal class FloatingProgressWindow(
             if (configuration != context.resources.configuration || host?.windowType != resolved.windowType) {
                 remove()
             }
-            val current = view ?: FloatingProgressView(resolved.context, stop, open, supplement).also { created ->
+            val current = view ?: FloatingProgressView(resolved.context, stop, open, supplement, onPauseChange).also { created ->
                 created.drag = { dx, dy, snap -> move(dx, dy, snap, fromDrag = true) }
                 created.onDock = { tuck ->
                     dockEdge = if (!tuck) 0 else if (params.x < 0) -1 else 1
@@ -119,7 +104,6 @@ internal class FloatingProgressWindow(
                         if (tuck) 0 else context.dp(6) - params.y, snap = true)
                 }
                 created.onFocusableChanged = { focusable -> setInputFocusable(focusable) }
-                created.onOutsideTouch = { if (watchOutsideTouch) onOutsideTouch() }
                 created.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> move(0, 0, false) }
                 created.bind(task)
                 val restoring = task.taskId == capturedTaskId
