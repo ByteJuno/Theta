@@ -43,6 +43,28 @@ class FloatingProgressRuntimeTest {
     private val windows get() = (shadowOf(app.getSystemService(WindowManager::class.java)) as ShadowWindowManagerImpl).views
     private val schema = Json.parseToJsonElement("""{"type":"object","additionalProperties":false}""").jsonObject
 
+    @Test fun homeGestureWaitsForApprovalEvenBeforeTheProgressCallback() = scenario {
+        val root = Files.createTempDirectory("foreground-pending").toFile()
+        val hold = CompletableDeferred<Unit>()
+        val f = fixture(root, writeTool(AtomicInteger()), hold)
+        val activity = withContext(Dispatchers.Main) { Robolectric.buildActivity(Activity::class.java).setup().visible() }
+        try {
+            f.owner.open().join(); f.owner.send("goal").join()
+            await { f.owner.state.value.records.values.any { it.pending != null } }
+            withContext(Dispatchers.Main) {
+                val foreground = mutableListOf<Boolean>()
+                f.runtime.observeForeground { foreground += it }
+                assertTrue(f.owner.state.value.active)
+                f.runtime.onUserLeavingForeground(activity.get())
+                assertEquals("Approval is already in chat, but not in the progress callback", listOf(true), foreground)
+            }
+        } finally {
+            hold.complete(Unit)
+            withContext(Dispatchers.Main) { activity.destroy() }
+            f.close(); root.deleteRecursively()
+        }
+    }
+
     @Test fun homeGestureOnlyRequestsEarlyPromotionForOrdinaryRunningTasks() = scenario {
         val root = Files.createTempDirectory("foreground-routing").toFile()
         val entered = CompletableDeferred<String>()
@@ -86,7 +108,10 @@ class FloatingProgressRuntimeTest {
                 assertEquals(listOf(true, false), foreground)
                 activity.pause().resume()
                 assertTrue(foreground.last())
-                VirtualDisplayRuntime.controlRoutes.routed(runId, RequestedDisplay.MAIN)
+                val before = foreground.toList()
+                assertTrue(VirtualDisplayRuntime.controlRoutes.routed(runId, RequestedDisplay.MAIN))
+                f.runtime.onUserLeavingForeground(activity.get())
+                assertEquals("The active screen route takes priority even in the same frame", before, foreground)
             }
             awaitPresentation("screen control", { windows.any { it is FloatingProgressView } }) {
                 val before = foreground.toList()
@@ -414,13 +439,13 @@ class FloatingProgressRuntimeTest {
         }
     }
 
-    private suspend fun fixture(root: File, tool: Tool): Fixture {
+    private suspend fun fixture(root: File, tool: Tool, approvalGate: Deferred<Unit>? = null): Fixture {
         val store = AndroidAgentStore.open(root, BundledSQLiteDriver())
         val budget = PluginExecutionBudget()
         val host = HostToolBridgeRoot(budget, tool).initialize(
             policy = ApprovalPolicy(mode = { ApprovalMode.STRICT }),
         ) { store }
-        return Fixture(store, budget, host).also { f ->
+        return Fixture(store, budget, host, approvalGate).also { f ->
             withContext(Dispatchers.Main) {
                 ShadowSettings.setCanDrawOverlays(true)
                 f.runtime.install(); f.runtime.setEnabled(true)
@@ -429,7 +454,7 @@ class FloatingProgressRuntimeTest {
     }
 
     private inner class Fixture(val store: AndroidAgentStore, val budget: PluginExecutionBudget,
-        val host: HostToolExecutionService) {
+        val host: HostToolExecutionService, approvalGate: Deferred<Unit>?) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val failures = CopyOnWriteArrayList<Throwable>()
         val models = AtomicInteger()
@@ -452,11 +477,14 @@ class FloatingProgressRuntimeTest {
                 }
             }, Credentials { "test-key" })
         }, presence = object : ChatTaskPresence {
-            override suspend fun update(executionId: String, progress: ChatTaskProgress) = withContext(Dispatchers.Main) {
-                events.incrementAndGet(); runtime.present(progress.outputTask(executionId))
-            }
-            override suspend fun finish(executionId: String, waiting: ChatTaskProgress?) = withContext(Dispatchers.Main) {
-                events.incrementAndGet(); runtime.present(waiting?.outputTask(executionId))
+            override suspend fun update(executionId: String, progress: ChatTaskProgress) = publish(executionId, progress)
+            override suspend fun finish(executionId: String, waiting: ChatTaskProgress?) = publish(executionId, waiting)
+
+            private suspend fun publish(executionId: String, progress: ChatTaskProgress?) {
+                if (progress == ChatTaskProgress.Approval) approvalGate?.await()
+                withContext(Dispatchers.Main) {
+                    events.incrementAndGet(); runtime.present(progress?.outputTask(executionId))
+                }
             }
         })
         suspend fun close() {
