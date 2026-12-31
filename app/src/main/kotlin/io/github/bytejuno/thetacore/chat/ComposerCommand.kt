@@ -2,23 +2,31 @@ package io.github.bytejuno.thetacore.chat
 
 import io.github.bytejuno.thetacore.R
 
-internal enum class ComposerCommand(val id: String, val label: Int) {
-    GOAL("goal", R.string.command_goal),
-    MODEL("model", R.string.chat_session_model_title),
-    STATUS("status", R.string.chat_context_usage_title),
-    COMPACT("compact", R.string.chat_context_compact_action),
-    SKILLS("skills", R.string.skills_title),
-    TERMINAL("terminal", R.string.inspector_terminal),
-    BROWSER("browser", R.string.browser_stage_title),
-    EXPORT("export", R.string.session_export),
-    NEW("new", R.string.chat_new),
-    MEMORY("memory", R.string.memory_title),
-    SETTINGS("settings", R.string.chat_settings),
-    STOP("stop", R.string.chat_stop),
+internal enum class ComposerCommand(val id: String, val label: Int, private vararg val aliases: String) {
+    GOAL("goal", R.string.command_goal, "目标", "目標"),
+    MODEL("model", R.string.chat_session_model_title, "模型"),
+    STATUS("status", R.string.chat_context_usage_title, "状态", "狀態"),
+    COMPACT("compact", R.string.chat_context_compact_action, "压缩", "壓縮"),
+    SKILLS("skills", R.string.skills_title, "技能"),
+    TERMINAL("terminal", R.string.inspector_terminal, "终端", "終端"),
+    BROWSER("browser", R.string.browser_stage_title, "浏览器", "瀏覽器"),
+    EXPORT("export", R.string.session_export, "导出", "匯出", "導出"),
+    NEW("new", R.string.chat_new, "新建", "新对话", "新對話"),
+    MEMORY("memory", R.string.memory_title, "记忆", "記憶"),
+    SETTINGS("settings", R.string.chat_settings, "设置", "設定", "設置"),
+    STOP("stop", R.string.chat_stop, "停止");
+
+    // Command spellings are stable across locale changes, including in restored drafts.
+    fun startsWith(query: String) = id.startsWith(query, true) || aliases.any { it.startsWith(query) }
+
+    companion object {
+        fun resolve(token: String): ComposerCommand? =
+            entries.firstOrNull { it.id.equals(token, true) || token in it.aliases }
+    }
 }
 
 internal data class CommandInput(val query: String, val args: String, val separated: Boolean) {
-    val name: ComposerCommand? get() = ComposerCommand.entries.firstOrNull { it.id.equals(query, true) }
+    val name: ComposerCommand? = ComposerCommand.resolve(query)
 }
 
 /** Only leading commands. Leave paths, Markdown, code, // comments and URLs alone. */

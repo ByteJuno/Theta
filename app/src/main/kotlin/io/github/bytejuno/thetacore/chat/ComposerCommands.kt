@@ -60,7 +60,7 @@ internal fun rememberComposerCommands(
             if (builtin) for (choice in ComposerCommand.entries) {
                 val label = strings.get(choice.label)
                 val match = if (query.separated || query.name != null) choice == query.name
-                    else choice.id.startsWith(query.query, true) || label.contains(query.query, true)
+                    else choice.startsWith(query.query) || label.contains(query.query, true)
                 if (!match || (choice == ComposerCommand.STOP && !state.active && query.name != choice)) continue
                 val goal = choice == ComposerCommand.GOAL
                 val seed = if (goal) query.args else ""
@@ -80,7 +80,7 @@ internal fun rememberComposerCommands(
             if (!manual && !snapshot.recoveryMode) {
                 val slash = prefix + text.trimStart().drop(1)
                 matchSlashSuggestions(slash, snapshot.slashCommands).forEach { command ->
-                    if (builtin && ComposerCommand.entries.any { it.id.equals(command.name, true) }) return@forEach
+                    if (builtin && ComposerCommand.resolve(command.name) != null) return@forEach
                     val title = command.usageHint?.takeIf { it.isNotBlank() }?.let {
                         strings.get(R.string.sdk_v2_slash_command_usage, command.name, it)
                     } ?: strings.get(R.string.sdk_v2_slash_command_prefix, command.name)
@@ -90,7 +90,7 @@ internal fun rememberComposerCommands(
             }
             if (builtin && state.character == null && !snapshot.recoveryMode && !query.separated) {
                 for (skill in snapshot.persona.skills) {
-                    if (ComposerCommand.entries.any { it.id.equals(skill.name, true) }) continue
+                    if (ComposerCommand.resolve(skill.name) != null) continue
                     if (skill.name.contains(query.query, true) || skill.id.contains(query.query, true))
                         add(CommandRow(prefix + skill.name, skill.id, true, skill = skill))
                 }
