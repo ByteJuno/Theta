@@ -278,6 +278,13 @@ class SessionProjectTest {
         assertEquals(Triple("one", initial, "改用公交出行"), saves.single())
         capture("project-conflict.png")
         text("载入已保存的版本").performScrollTo().performClick()
+        text("核对已保存的设置").assertIsDisplayed()
+        text("继续编辑").performClick()
+        edit.assertTextContains("改用公交出行")
+        text("保存").assertIsNotEnabled()
+        assertEquals(1, saves.size)
+        text("载入已保存的版本").performScrollTo().performClick()
+        text("放弃修改并载入").performClick()
         edit.assertTextContains("其他窗口的版本")
         accept = true
         text("清空").performClick()
@@ -285,6 +292,23 @@ class SessionProjectTest {
         rule.waitForIdle()
         assertEquals(Triple("one", "其他窗口的版本", ""), saves.last())
     }
+    @Test fun anotherExternalChangeInvalidatesReloadConfirmation() = show(UiStyle.MATERIAL3, 1f) {
+        val edit = rule.onNode(hasSetTextAction())
+        edit.performTextReplacement("本地修改")
+        rule.runOnIdle { group = group.copy(instructions = "外部修改", workingDirectory = "/saved/a") }
+        text("载入已保存的版本").performScrollTo().performClick()
+        text("/saved/a").assertExists()
+        rule.runOnIdle { group = group.copy(instructions = "", workingDirectory = "/saved/b") }
+        text("放弃修改并载入").assertDoesNotExist()
+        edit.assertTextContains("本地修改")
+        text("载入已保存的版本").performScrollTo().performClick()
+        text("/saved/b").assertExists()
+        text("暂无项目指令").assertExists()
+        text("放弃修改并载入").performClick()
+        text("保存").assertIsNotEnabled()
+        assertTrue(saves.isEmpty())
+    }
+
     @Test fun largeTextKeepsSaveVisibleAndCountsUnicodeCharacters() = show(UiStyle.MATERIAL3, 1.4f) {
         val edit = rule.onNode(hasSetTextAction())
         text("清空").performClick()
