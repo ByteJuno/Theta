@@ -10,7 +10,7 @@ Theta 默认采用 **Miuix 0.9.5 液态玻璃（HyperOS 风格）** 界面，完
 先用留白、对齐和字重区分层次。没有内容就不占位，操作含义明确就不重复解释。底色只用于需要强调的状态，卡片只用于需要独立分组的内容。风险、错误和内容截短必须明确可见。
 
 1. **原生现代质感（Miuix 0.9.5 液态玻璃 + Material 3 双引擎）**
-   - Miuix 侧基于仓库锁定的 `miuix = 0.9.5-rc06`（`miuix-ui` / `miuix-blur` / `miuix-glass` / `miuix-material` / `miuix-icons-symbol` / `miuix-preference`），提供液态玻璃面板与渐进毛玻璃顶/底栏（`progressiveTextureBlur`、`glassPanel`、`ThetaDemandSceneBackdrop` 按需采帧、`LocalEnableBlur` 实时毛玻璃开关），并在 Android 14+ 安全启用 AGSL 连续曲率（squircle）。
+   - Miuix 侧基于仓库锁定的 `miuix = 0.9.5-rc08`（`miuix-ui` / `miuix-blur` / `miuix-glass` / `miuix-material` / `miuix-icons-symbol` / `miuix-preference`），提供液态玻璃面板与渐进毛玻璃顶/底栏（`progressiveTextureBlur`、`glassPanel`、`ThetaDemandSceneBackdrop` 按需采帧、`LocalEnableBlur` 实时毛玻璃开关），并在 Android 14+ 安全启用 AGSL 连续曲率（squircle）。
    - Material 3 侧基于 `compose-bom = 2026.09.00`（`surfaceContainer*` 分层容器、`MotionScheme.expressive()` 弹簧动效；Hyper 模式使用临界阻尼 `HyperMotion`），共同遵循系统「减弱动画」无障碍设置。
    - 图标优先采用轻量 Android Vector Drawable（`res/drawable/ic_*.xml`）、Miuix VariableSymbol 与 `material-icons-core`，**禁止引入体积庞大的 `material-icons-extended`**；常规宿主界面与聊天消息渲染不引入 WebView（WebView 仅限 [DESIGN.md](DESIGN.md) 第 2 节定义的宿主内置浏览器基础能力层受控使用）。
 2. **品牌识别、统一经典色板与排版**
@@ -73,7 +73,7 @@ flowchart TD
 
 ### 2.2 内部抽象与 SDK API Level 2 契约
 
-- 宿主内部通过 `ThetaTheme`、`ThetaThemeTokens`、`LocalThetaUiTokens`、`LocalThetaUiKit`（同步包装 `MaterialTheme` 与 `MiuixTheme`）向下透传主题与共享组件。
+- 宿主内部由 `ThetaAppearanceTheme` 单点提供同一份色板、排版、形状与动效给 `MaterialTheme` / `MiuixTheme`；设置预览复用该 Provider，插件通过 `LocalThetaUiTokens`、`LocalThetaUiKit` 继承相同主题。
 - SDK API Level 2 已遵循 [DESIGN.md](DESIGN.md) §8 规则（公开 API 不用 `data class`、接口方法带默认实现、纯增量向后兼容）正式开放 `io.github.bytejuno.thetacore.sdk.ui` 统一组件契约以及 `SlashCommand`、`MessagePartRenderer`、`ComposerAction`、`ChatSurface` 扩展点（详见 [PLUGIN_API.md](PLUGIN_API.md)）。
 
 ---

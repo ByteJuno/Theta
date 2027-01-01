@@ -173,7 +173,7 @@ dependencies {
     implementation(libs.miuix.glass.android) // Apache-2.0; liquid glass panels, bars, dialogs & sheets.
     implementation(libs.miuix.material.android) // Apache-2.0; liquid glass material presets & edge strokes.
     implementation(libs.miuix.icons.symbol.android) // Apache-2.0; HyperOS variable symbol icons.
-    implementation(libs.material.color.utilities) // Match the color engine used by Miuix 0.9.5-rc06.
+    implementation(libs.material.color.utilities) // Match the color engine used by Miuix 0.9.5-rc08.
     implementation(libs.miuix.preference.android) // Apache-2.0; Miuix preference components.
     implementation("com.tom-roush:pdfbox-android:2.0.27.0") // Apache-2.0; document text extraction.
     implementation("org.commonmark:commonmark:0.33.0")

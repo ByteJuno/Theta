@@ -176,7 +176,7 @@ preview, and explicit save, cancel and reset actions. Narrow displays and
 large fonts switch to one column. The saved accent survives monochrome
 mode. The same theme serializer is used for storage and backup.
 
-Theta uses the MaterialKolor engine already included with Miuix 0.9.4 for
+Theta uses the MaterialKolor engine already included with Miuix 0.9.5-rc08 for
 nine HCT schemes. The CMF treatment is specific to Theta, combining neutral
 surfaces and a high-chroma primary. The Android app uses shared color roles
 for Miuix and Material 3, preserves error colors and applies night background

@@ -31,7 +31,7 @@ internal fun PaletteStyle.generate(base: ColorScheme, seed: Color, dark: Boolean
         PaletteStyle.MONO -> SchemeMonochrome(hct, dark, 0.0, SPEC_2021)
         PaletteStyle.FIDELITY -> SchemeFidelity(hct, dark, 0.0, SPEC_2021)
         PaletteStyle.CONTENT -> SchemeContent(hct, dark, 0.0, SPEC_2021)
-        // Theta's own CMF treatment for Miuix 0.9.4. Near-neutral surfaces, one vivid material accent.
+        // Theta's CMF treatment keeps surfaces near-neutral and gives the selected seed one vivid accent.
         PaletteStyle.CMF -> SchemeMonochrome(hct, dark, 0.0, SPEC_2021)
     }
     val cmf = this == PaletteStyle.CMF

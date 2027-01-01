@@ -81,7 +81,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 // Stay in the chat window: a focusable sheet would steal the microphone's pointer stream.
@@ -301,7 +301,7 @@ internal fun GeminiInlineVoiceBar(control: Dictation) {
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     if (hyper) {
-                                        Icon(rememberSymbolPainter(MiuixIcons.Symbol.Close1), null, Modifier.size(15.dp), tint = colors.onSurfaceVariant)
+                                        Icon(rememberSymbolPainter(MiuixIcons.Symbol.Close), null, Modifier.size(15.dp), tint = colors.onSurfaceVariant)
                                     } else {
                                         Icon(thetaIconPainter(R.drawable.ic_chat_remove_image), null, Modifier.size(15.dp), tint = colors.onSurfaceVariant)
                                     }

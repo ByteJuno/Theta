@@ -20,7 +20,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSearchField
 import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.icon.symbol.Search
 
 @Composable
@@ -43,7 +43,7 @@ internal fun TaskHistory(task: ScheduledTask, open: (String) -> Unit, back: () -
     }
     ToolsPage(strings.get(R.string.task_center_history), { if (searching) reset() else back() }, actions = {
         SettingsHeaderIconAction(
-            symbol = if (searching) MiuixIcons.Symbol.Close1 else MiuixIcons.Symbol.Search,
+            symbol = if (searching) MiuixIcons.Symbol.Close else MiuixIcons.Symbol.Search,
             fallbackDrawable = if (searching) R.drawable.ic_chat_remove_image else R.drawable.ic_chat_search,
             description = strings.get(if (searching) R.string.close else R.string.task_history_search),
         ) {

@@ -63,10 +63,10 @@ import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
-import top.yukonga.miuix.kmp.icon.symbol.Camera1
+import top.yukonga.miuix.kmp.icon.symbol.Camera
 import top.yukonga.miuix.kmp.icon.symbol.File
 import top.yukonga.miuix.kmp.icon.symbol.Menu
-import top.yukonga.miuix.kmp.icon.symbol.Microphone
+import top.yukonga.miuix.kmp.icon.symbol.Mic
 import top.yukonga.miuix.kmp.icon.symbol.Photos
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
@@ -235,8 +235,8 @@ internal fun ChatComposerContent(
                 }
                 // Keep the popup mounted so it can morph back into the button.
                 val photoVec = rememberThetaSymbolVector(MiuixIcons.Symbol.Photos)
-                val cameraVec = rememberThetaSymbolVector(MiuixIcons.Symbol.Camera1)
-                val audioVec = rememberThetaSymbolVector(MiuixIcons.Symbol.Microphone)
+                val cameraVec = rememberThetaSymbolVector(MiuixIcons.Symbol.Camera)
+                val audioVec = rememberThetaSymbolVector(MiuixIcons.Symbol.Mic)
                 val fileVec = rememberThetaSymbolVector(MiuixIcons.Symbol.File)
                 val commandsVec = rememberThetaSymbolVector(MiuixIcons.Symbol.Menu)
                 val popupVisuals = thetaOpaquePopupVisuals(colors, colors.surface.luminance() < 0.5f)
