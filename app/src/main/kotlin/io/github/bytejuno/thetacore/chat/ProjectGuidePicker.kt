@@ -120,8 +120,8 @@ private fun ColumnScope.GuideParagraphs(guides: List<ProjectGuide>, draft: Strin
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (selected.isEmpty()) Spacer(Modifier.weight(1f))
-        else Text(strings.get(R.string.project_guide_selected, selected.size), Modifier.weight(1f),
+        // Reserve the same line height before the first selection so the sheet stays anchored.
+        Text(if (selected.isEmpty()) String() else strings.get(R.string.project_guide_selected, selected.size), Modifier.weight(1f),
             color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
         Text(strings.get(R.string.project_count, count, PROJECT_INSTRUCTIONS_LIMIT),
             color = if (excess > 0) colors.error else colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
