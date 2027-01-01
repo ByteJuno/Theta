@@ -9,6 +9,7 @@ internal const val RESEARCH_WRITE = "host/memory_research_write"
 
 internal class ResearchTool(
     private val write: Boolean, private val store: BriefStore,
+    private val exportToWorkspace: (ResearchNote) -> Boolean = { false },
     private val allowed: suspend (ToolEnv, String) -> Boolean,
 ) : Tool {
     private val key = if (write) RESEARCH_WRITE else RESEARCH_READ
@@ -16,11 +17,13 @@ internal class ResearchTool(
     override val spec = if (write) ToolSpec(id,
         "Save a user-requested local Markdown research note. Use a lowercase slug [a-z0-9][a-z0-9_-]{0,63}. " +
             "Omit version to create. To replace, read first, pass the exact version and the full new content. " +
-            "Optional topic_key is a label only. This does not start monitoring, export files or use the network. Never store secrets.",
+            "Optional topic_key is a label only. Set export_to_workspace=true only when the user explicitly asks for a workspace copy. " +
+            "That copy is created under briefs/ and an existing file is never overwritten. This does not start monitoring or use the network. Never store secrets.",
         Json.parseToJsonElement("""{"type":"object","properties":{
             "slug":{"type":"string","maxLength":64},"title":{"type":"string","maxLength":120},
             "content":{"type":"string","maxLength":48000},"topic_key":{"type":"string","maxLength":128},
-            "version":{"type":"string","maxLength":36}},
+            "version":{"type":"string","maxLength":36},
+            "export_to_workspace":{"type":"boolean","description":"Export a workspace copy only when the user explicitly requests it. Defaults to false and never overwrites an existing file."}},
             "required":["slug","title","content"],"additionalProperties":false}""").jsonObject,
         risk = ToolRisk.WRITE, exclusiveResource = "host/memory")
     else ToolSpec(id,
@@ -45,6 +48,10 @@ internal class ResearchTool(
             fun number(name: String, range: IntRange) = args[name]?.let {
                 require(it is JsonPrimitive && !it.isString)
                 requireNotNull(it.intOrNull).also { n -> require(n in range) }
+            }
+            fun boolean(name: String) = args[name]?.let {
+                require(it is JsonPrimitive && !it.isString && it.booleanOrNull != null)
+                it.boolean
             }
             suspend fun canAccess() = !env.unattended && allowed(env, key)
             if (!canAccess()) return@withContext errorResult("interactive_memory_required")
@@ -96,13 +103,30 @@ internal class ResearchTool(
                 requireNotNull(string("content")), string("topic_key").orEmpty().trim(), System.currentTimeMillis())
             if (listOf(note.slug, note.title, note.topic, note.content).any(MemoryExtractor::containsSecret))
                 return@withContext errorResult("sensitive_note")
+            val exportRequested = boolean("export_to_workspace") ?: false
             ensureActive()
             writing = true
             when (store.saveResearch(note, version, ::canAccess)) {
                 NoteSave.CHANGED -> errorResult("note_changed_read_first")
                 NoteSave.FULL -> errorResult("research_storage_full")
                 NoteSave.DENIED -> errorResult("interactive_memory_required")
-                NoteSave.SAVED -> ToolResult(note.json(full = false).toString(), effect = ToolEffect.APPLIED)
+                NoteSave.SAVED -> {
+                    val exported = if (exportRequested) try {
+                        exportToWorkspace(note)
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (_: Exception) {
+                        false
+                    } else null
+                    val result = buildJsonObject {
+                        note.json(full = false).forEach { (name, value) -> put(name, value) }
+                        if (exportRequested) {
+                            put("workspace_exported", exported == true)
+                            if (exported == true) put("workspace_file", "briefs/${note.filename}")
+                        }
+                    }
+                    ToolResult(result.toString(), effect = ToolEffect.APPLIED)
+                }
             }
         } catch (cancel: CancellationException) { throw cancel }
         catch (error: Exception) {
