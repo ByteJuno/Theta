@@ -2,11 +2,16 @@ package io.github.bytejuno.thetacore.provider
 
 import android.app.Application
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.settings.ImageGenerationSettingsContent
 import io.github.bytejuno.thetacore.ui.theme.ThetaTheme
+import io.github.bytejuno.thetacore.ui.theme.UiStyle
+import io.github.bytejuno.thetacore.ui.theme.themePreferenceStore
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -40,6 +45,47 @@ class ImageGenerationSettingsTest {
         }
         store.write(ImageGenerationPreferences())
         assertEquals(ImageGenerationPreferences(), store.read())
+    }
+
+    @Test fun hyperEmptyCatalogHasOnlyManagementAndNoConflictingStatus() = emptyCatalog(UiStyle.HYPER)
+    @Test fun materialEmptyCatalogHasOnlyManagementAndNoConflictingStatus() = emptyCatalog(UiStyle.MATERIAL3)
+
+    private fun emptyCatalog(style: UiStyle) {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            runBlocking { themePreferenceStore(activity).setUiStyle(style) }
+            val catalog = mutableStateOf<ProviderCatalog?>(null)
+            val failed = mutableStateOf(false)
+            var managed = false
+            var cleared = false
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                ThetaTheme {
+                    ImageGenerationSettingsContent(catalog.value, ImageGenerationPreferences(), false, failed.value, {},
+                        { managed = true }, { cleared = it == null }, { error("No defaults should change") })
+                }
+            } })
+            fun node(id: Int) = rule.onNodeWithText(activity.getString(id))
+            node(R.string.image_settings_model_empty).assertDoesNotExist()
+            node(R.string.image_settings_model_none).assertDoesNotExist()
+            rule.runOnIdle { failed.value = true }
+            node(R.string.image_settings_error).assertIsDisplayed()
+            node(R.string.image_settings_model_empty).assertDoesNotExist()
+            rule.runOnIdle { failed.value = false; catalog.value = ProviderCatalog() }
+            node(R.string.image_settings_error).assertDoesNotExist()
+            node(R.string.image_settings_model_empty).assertExists()
+            node(R.string.image_settings_reset).assertDoesNotExist()
+            node(R.string.image_settings_aspect).assertDoesNotExist()
+            node(R.string.image_settings_resolution).assertDoesNotExist()
+            node(R.string.image_settings_manage_providers).performScrollTo().performClick()
+            assertTrue(managed)
+            assertFalse(cleared)
+            rule.runOnIdle {
+                catalog.value = ProviderCatalog(bindings = ModelBindings(activeImageModelRef = ModelRef("gone", "old")))
+            }
+            node(R.string.image_settings_model_none).performScrollTo().performClick()
+            assertTrue(cleared)
+        } finally { controller.pause().stop().destroy() }
     }
 
     @Test fun modelRowsShowRequiredReferencesAndOnlyOfferSupportedSizes() {
@@ -99,7 +145,10 @@ class ImageGenerationSettingsTest {
             })
             rule.onNodeWithText("Edit only · Reference images required (1–3) · Auto (model default)", substring = true)
                 .performScrollTo().assertIsDisplayed()
-            rule.onAllNodesWithText("Auto (model default)").assertCountEquals(2)
+            rule.onAllNodesWithText("Auto (model default)").assertCountEquals(0)
+            rule.onNodeWithText(controller.get().getString(R.string.image_settings_aspect)).assertDoesNotExist()
+            rule.onNodeWithText(controller.get().getString(R.string.image_settings_resolution)).assertDoesNotExist()
+            rule.onNodeWithText(controller.get().getString(R.string.image_output_bound)).assertExists()
             for (label in listOf("1:1", "16:9", "1K", "2K", "4K")) rule.onNodeWithText(label).assertDoesNotExist()
         } finally {
             controller.pause().stop().destroy()
