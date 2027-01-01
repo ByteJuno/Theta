@@ -6,6 +6,7 @@ import io.github.bytejuno.thetacore.agent.ledger.InvocationStore
 import io.github.bytejuno.thetacore.agent.memory.MemoryPrompt
 import io.github.bytejuno.thetacore.chat.ChatPromptSnapshot
 import io.github.bytejuno.thetacore.plugin.AndroidAgentStore
+import io.github.bytejuno.thetacore.workspace.WorkspaceManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -26,7 +27,10 @@ internal fun memoryTools(context: android.content.Context, store: InvocationStor
         }
         val forget = MemoryForgetTool(RelatedRecords(memories, app.briefings, app.memoryNotices) { app.scheduleBriefings() },
             app.forgetReviews, context.getString(R.string.focus_forget_preview)) { allowed(it, MEMORY_FORGET_KEY) }
-        listOf(forget, ResearchTool(false, app.briefings, ::allowed), ResearchTool(true, app.briefings, ::allowed),
+        listOf(forget, ResearchTool(false, app.briefings, allowed = ::allowed),
+            ResearchTool(true, app.briefings,
+                exportToWorkspace = { note -> note.exportCopy(WorkspaceManager.get(context).rootDir) },
+                allowed = ::allowed),
             FocusReadTool(app.briefings) { allowed(it, FOCUS_READ) },
             FocusUpdateTool(app.briefings, app.focusReviews, context.getString(R.string.focus_review),
                 { allowed(it, FOCUS_UPDATE) }, { app.scheduleBriefings() }))

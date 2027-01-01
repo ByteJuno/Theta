@@ -70,8 +70,19 @@ internal fun ResearchNote.exportCopy(root: File): Boolean {
     } catch (_: FileAlreadyExistsException) {
         require(Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS))
     }
+    val temporary = Files.createTempFile(directory, ".$slug-", ".tmp")
     return try {
-        Files.write(directory.resolve(filename), markdown().toByteArray(), StandardOpenOption.CREATE_NEW)
-        true
-    } catch (_: FileAlreadyExistsException) { false }
+        Files.write(temporary, markdown().toByteArray(Charsets.UTF_8),
+            StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)
+        try {
+            // Moving a same-directory temporary file publishes the complete copy and,
+            // without REPLACE_EXISTING, leaves an already-present workspace file intact.
+            Files.move(temporary, directory.resolve(filename))
+            true
+        } catch (_: FileAlreadyExistsException) {
+            false
+        }
+    } finally {
+        Files.deleteIfExists(temporary)
+    }
 }
