@@ -61,6 +61,12 @@ class AgentDatabase private constructor(
 
     internal fun materializeComposerInTransaction(id: String) {
         val composer = emptyComposers.remove(id) ?: return
+        insertComposerInTransaction(id, composer)
+    }
+
+    // The caller must hold the database monitor until both SQLite and the in-memory
+    // composer have been published. The invocation store permits retry after rollback.
+    internal fun insertComposerInTransaction(id: String, composer: EmptyComposer) {
         check(!isSessionDeleted(id))
         io.github.bytejuno.thetacore.agent.run.SqliteRunHistory.insertEmptyHistory(this, id) {}
         connection.prepare("INSERT INTO chat_drafts(session_id,quick) VALUES(?,?)").use {

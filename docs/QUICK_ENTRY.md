@@ -118,5 +118,10 @@ Hook installation and scope selection are separate from opening the visible UI.
 The screen button and suggestions request a single `host/screen_capture`. Theta hides
 the keyboard and assistant before capture, uses the existing durable tool/approval/resource gates,
 and copies the validated image to the draft. It does not read the UI tree or send a model
-request. Permission failures and resource/recovery blocks preserve the draft. The Activity
-never enables show-when-locked or dismiss-keyguard.
+request. Permission failures and resource/recovery blocks preserve the draft.
+
+For a blank window, looking up the capture tool does not save a conversation. The
+first accepted tool call and its private recovery target commit together. If that
+write rolls back, the window can still use its original draft ID. After a committed
+capture, recovery can find the call without adding an empty conversation to history.
+The Activity never enables show-when-locked or dismiss-keyguard.

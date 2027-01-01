@@ -13,6 +13,42 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class QuickScreenAttachmentTest {
+    @Test fun missingScreenshotToolLeavesTheAssistantTransientAndRetryable() = runBlocking {
+        val root = Files.createTempDirectory("quick-missing").toFile()
+        val store = AndroidAgentStore.open(root, androidx.sqlite.driver.bundled.BundledSQLiteDriver())
+        val budget = PluginExecutionBudget()
+        try {
+            val service = HostToolBridgeRoot(budget).initialize { store }
+            store.createHistory("existing").close()
+            store.sessionMetadata.selectChat("existing")
+            val id = store.sessionMetadata.newComposer(quick = true)
+            repeat(2) {
+                try { captureQuickAttachment(service, id) { error("No image expected") }; fail("Missing capture tool") }
+                catch (_: IllegalStateException) { }
+                assertFalse(store.sessionMetadata.hasSession(id))
+                assertTrue(store.sessionMetadata.isQuickDraft(id))
+                assertTrue(store.records().isEmpty())
+                assertEquals("existing", store.initialChatId())
+            }
+            val backend = object : ScreenControlBackend {
+                override val ready = true
+                override suspend fun execute(action: ScreenAction): ScreenReply {
+                    check(store.sessionMetadata.hasSession(id))
+                    return ScreenReply(ToolResult(effect = ToolEffect.NONE).withContent(
+                        listOf(ToolContent.Media(ToolMediaKind.IMAGE, "image/png", byteArrayOf(1, 2, 3)))))
+                }
+            }
+            service.catalog.registerHost(QuickEntryContract.CAPTURE_TOOL, "1",
+                ScreenTool("screen_capture", ScreenController(backend, backend, { "unavailable" })))
+            val result = captureQuickAttachment(service, id) { ValidatedUserImage("image/png", 1, 1, it) }
+            assertArrayEquals(byteArrayOf(1, 2, 3), result.bytes)
+            assertEquals(id, store.records().single().input.sessionId)
+            assertTrue(store.sessionMetadata.isQuickDraft(id))
+            assertEquals(listOf("existing"), store.sessionIds())
+            assertEquals("existing", store.initialChatId())
+        } finally { budget.close(); store.close(); root.deleteRecursively() }
+    }
+
     @Test fun productionTimeoutReturnsWhileWorkerAndScreenLeaseRemainOwned() = runBlocking {
         val root = Files.createTempDirectory("quick-timeout").toFile()
         val store = AndroidAgentStore.open(root, androidx.sqlite.driver.bundled.BundledSQLiteDriver())

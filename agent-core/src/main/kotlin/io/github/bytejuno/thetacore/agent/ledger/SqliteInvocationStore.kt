@@ -233,6 +233,11 @@ class SqliteInvocationStore private constructor(
         }
         val refs = if (isDeleted) emptySet() else snapshot.blobReferences().toSet()
         require(blobs.all { it.ref in refs }) { "Unowned blob publication" }
+        // A standalone tool (e.g. quick screenshot) may be the first durable event
+        // for a blank editor. Persist its recovery target and call together. Never
+        // create a conversation for an unallocated ID or an update to an old call.
+        val session = snapshot.input.sessionId
+        val composer = if (previous == null) database.emptyComposers[session] else null
         val oldRefs = if (isDeleted) emptySet() else previous?.blobReferences().orEmpty().toSet()
         // A new call may retain a reference to previously quarantined content, but its
         // identical payload cannot silently overwrite the bytes or resurrect an old ID.
@@ -276,6 +281,7 @@ class SqliteInvocationStore private constructor(
             // actual-exit or approval bookkeeping; new references must be verified before commit.
             addedRefs.filterNot { isQuarantined(it.contentHash) }.forEach(::verifyContent)
             fault(SqliteWriteStage.AFTER_CONTENT)
+            if (composer != null) database.insertComposerInTransaction(session, composer)
             val payload = codec.encode(snapshot).toByteArray(Charsets.UTF_8)
             if (expectedRevision == null) {
                 db.prepare("INSERT INTO invocations(call_id,revision,size,hash) VALUES(?,?,?,?)").use {
@@ -303,6 +309,7 @@ class SqliteInvocationStore private constructor(
             fault(SqliteWriteStage.BEFORE_COMMIT)
             commitAttempted = true
             db.execute("COMMIT"); begun = false
+            if (composer != null) database.emptyComposers.remove(session)
             fault(SqliteWriteStage.AFTER_COMMIT)
             if (!isDeleted) roots.replace(previous, snapshot)
             for (ref in oldRefs - refs) if (!roots.ownsFile("${ref.contentHash}.blob")) {
