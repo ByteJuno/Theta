@@ -36,14 +36,23 @@ internal inline fun <T> remoteItemKeys(group: Char, items: List<T>, id: (T) -> S
 }
 
 internal data class RemoteTimelineRow(
-    val key: String, val index: Int, val tools: Int = 0, val thoughts: Int = 0, val failures: Int = 0,
+    val key: String,
+    val index: Int,
+    val tools: Int = 0,
+    val thoughts: Int = 0,
+    val failures: Int = 0,
+    val running: Int = 0,
+    val unknown: Int = 0,
+    val singleToolTitle: String? = null,
+    val singleToolState: RemoteToolState? = null,
 ) {
     val summary get() = tools + thoughts > 0
 }
 
 // Preserve lazy rendering, message indices and duplicate provider IDs. A status notice is
 // always displayed separately, and the next user's answer never closes an earlier turn.
-internal fun remoteTimeline(messages: List<RemoteChatItem>, expanded: Set<String>, running: Boolean = false): List<RemoteTimelineRow> {
+// Even one tool uses the same compact summary affordance so provider payloads stay on demand.
+internal fun remoteTimeline(messages: List<RemoteChatItem>, expanded: Set<String>): List<RemoteTimelineRow> {
     val keys = remoteItemKeys('m', messages) { it.id }
     val answered = BooleanArray(messages.size)
     var reply = false
@@ -59,21 +68,18 @@ internal fun remoteTimeline(messages: List<RemoteChatItem>, expanded: Set<String
             val first = i
             var tools = 0
             var failures = 0
+            var active = 0
+            var unknown = 0
             while (i < messages.size) {
                 val item = messages[i]
                 when (item.kind) {
                     RemoteChatKind.REASONING -> Unit
                     RemoteChatKind.TOOL -> {
-                        // A provider may emit a plan with no status next to completed
-                        // commands. Keep that step visible without pinning the whole group.
                         when (item.toolState) {
                             RemoteToolState.FAILED -> failures++
                             RemoteToolState.SUCCEEDED -> Unit
-                            // Some providers omit a terminal tool state even after the assistant
-                            // has replied. Fold that settled history into the same summary, but
-                            // leave it visible while the session is running or has no reply.
-                            RemoteToolState.UNKNOWN -> if (running || !answered[i]) break
-                            RemoteToolState.RUNNING -> break
+                            RemoteToolState.RUNNING -> active++
+                            RemoteToolState.UNKNOWN -> unknown++
                         }
                         tools++
                     }
@@ -81,18 +87,26 @@ internal fun remoteTimeline(messages: List<RemoteChatItem>, expanded: Set<String
                 }
                 i++
             }
-            if (i == first) {
+            val count = i - first
+            if (count == 0) {
+                add(RemoteTimelineRow(keys[i], i))
                 i++
-            } else if (answered[first] && (tools > 0 || i - first > 1)) {
-                val key = 'g' + keys[first]
-                add(RemoteTimelineRow(key, first, tools, i - first - tools, failures))
+            } else if (tools > 0 || count > 1) {
+                // The reply transition changes the key so a user-opened live disclosure
+                // automatically returns to its compact state when the turn settles.
+                val settled = answered[first] && active == 0
+                val key = 'g' + keys[first] + if (settled) 'a' else 'l'
+                val singleTool = messages.subList(first, i).singleOrNull { it.kind == RemoteChatKind.TOOL }
+                val singleTitle = singleTool?.let { item ->
+                    (item.title.ifBlank { item.text }).lineSequence().firstOrNull(String::isNotBlank)?.trim()?.take(120)
+                }
+                add(RemoteTimelineRow(key, first, tools, count - tools, failures, active, unknown,
+                    singleToolTitle = singleTitle, singleToolState = singleTool?.toolState))
                 if (key !in expanded) continue
-            }
-            for (index in first until i) {
-                // A lone thought already has a one-line disclosure. Reset it once on reply.
-                val thought = messages[index].kind == RemoteChatKind.REASONING
-                val key = if (thought && answered[index]) 'r' + keys[index] else keys[index]
-                add(RemoteTimelineRow(key, index))
+                for (index in first until i) add(RemoteTimelineRow(keys[index], index))
+            } else {
+                val key = if (answered[first] && active == 0) 'r' + keys[first] else keys[first]
+                add(RemoteTimelineRow(key, first))
             }
         }
     }
@@ -143,12 +157,39 @@ internal fun ColumnScope.RemoteReadingFlow(
                     val item = state.messages[index]
                     Column(Modifier.widthIn(max = ReadingColumnWidth).fillMaxWidth()) {
                         if (row.summary) {
-                            val failed = row.failures > 0
+                            val summaryParts = row.singleToolTitle?.let { title ->
+                                listOf(strings.get(R.string.timeline_pair, title,
+                                    strings.get(row.singleToolState.resource())))
+                            } ?: buildList {
+                                when {
+                                    row.running > 0 -> add(strings.get(R.string.timeline_running_tools, row.running, row.tools))
+                                    row.failures > 0 -> add(strings.get(R.string.timeline_issues, row.failures, row.tools))
+                                    row.unknown > 0 -> add(strings.get(R.string.timeline_unknown_tools, row.tools, row.unknown))
+                                    else -> add(workSummary(row.tools, row.thoughts))
+                                }
+                                if (row.running > 0 && row.failures > 0) {
+                                    add(strings.get(R.string.timeline_failed_count, row.failures))
+                                }
+                                if (row.unknown > 0 && (row.running > 0 || row.failures > 0)) {
+                                    add(strings.get(R.string.timeline_unknown_count, row.unknown))
+                                }
+                                if (row.thoughts > 0 && (row.running > 0 || row.failures > 0 || row.unknown > 0)) {
+                                    add(workSummary(0, row.thoughts))
+                                }
+                            }
+                            val icon = when {
+                                row.running > 0 -> R.drawable.ic_chat_thinking
+                                row.failures > 0 || row.unknown > 0 -> R.drawable.ic_chat_task
+                                else -> R.drawable.ic_chat_check
+                            }
+                            val summary = summaryParts.reduce { left, right ->
+                                strings.get(R.string.timeline_pair, left, right)
+                            }
                             WorkSummaryRow(
-                                if (failed) strings.get(R.string.timeline_issues, row.failures, row.tools)
-                                else workSummary(row.tools, row.thoughts),
-                                if (failed) R.drawable.ic_chat_task else R.drawable.ic_chat_check,
+                                summary,
+                                icon,
                                 row.key in remote.expanded,
+                                working = row.running > 0,
                             ) { remote.toggle(row.key) }
                         } else when (item.kind) {
                             RemoteChatKind.USER, RemoteChatKind.ASSISTANT -> {
@@ -203,12 +244,7 @@ internal fun ColumnScope.RemoteReadingFlow(
 @Composable
 private fun RemoteTool(item: RemoteChatItem) {
     var expanded by remember { mutableStateOf(false) }
-    val state = when (item.toolState) {
-        RemoteToolState.RUNNING -> R.string.chat_tool_running
-        RemoteToolState.FAILED -> R.string.chat_tool_failed
-        RemoteToolState.SUCCEEDED -> R.string.chat_tool_complete
-        RemoteToolState.UNKNOWN -> R.string.chat_tool_unknown
-    }
+    val state = item.toolState.resource()
     val title = item.title.ifBlank { item.text }.lineSequence().firstOrNull { it.isNotBlank() }?.trim()
         ?: uiStrings().get(R.string.timeline_tool, 1)
     ToolDisclosureRow(title, state, expanded) { expanded = !expanded }
@@ -224,6 +260,13 @@ private fun RemoteTool(item: RemoteChatItem) {
             }
         }
     }
+}
+
+private fun RemoteToolState?.resource(): Int = when (this) {
+    RemoteToolState.RUNNING -> R.string.chat_tool_running
+    RemoteToolState.FAILED -> R.string.chat_tool_failed
+    RemoteToolState.SUCCEEDED -> R.string.chat_tool_complete
+    RemoteToolState.UNKNOWN, null -> R.string.chat_tool_unknown
 }
 
 @Composable

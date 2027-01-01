@@ -162,7 +162,7 @@ private fun NativeConversation(
         openExternalSession = { group, id -> if (active()) navigation.openExternalSession(group, id) },
     )
     var expanded by remember { mutableStateOf(emptySet<String>()) }
-    val rows = remember(visible.messages, expanded, visible.running) { remoteTimeline(visible.messages, expanded, visible.running) }
+    val rows = remember(visible.messages, expanded) { remoteTimeline(visible.messages, expanded) }
     val remote = RemotePresentation(
         visible, local, drawerActions,
         listOf(route.provider.groupTitle, state.subtitle, state.model).filter(String::isNotBlank)

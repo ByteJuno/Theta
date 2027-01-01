@@ -10,6 +10,10 @@
     <string name="timeline_pair">%1$s · %2$s</string>
     <string name="timeline_tool">%1$d 次工具调用</string>
     <string name="timeline_tools">%1$d 次工具调用</string>
+    <string name="timeline_running_tools">%1$d/%2$d 次工具调用进行中</string>
+    <string name="timeline_unknown_tools">%1$d 次工具调用 · %2$d 项状态未知</string>
+    <string name="timeline_failed_count">%1$d 次失败</string>
+    <string name="timeline_unknown_count">%1$d 项状态未知</string>
     <string name="timeline_note">%1$d 条过程消息</string>
     <string name="timeline_notes">%1$d 条过程消息</string>
     <string name="timeline_thought">%1$d 段思考</string>
