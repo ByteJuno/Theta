@@ -27,6 +27,8 @@ import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.agent.run.*
 import io.github.bytejuno.thetacore.chat.markdown.MarkdownText
+import io.github.bytejuno.thetacore.entry.QuickEntryControls
+import io.github.bytejuno.thetacore.entry.QuickEntrySurface
 import io.github.bytejuno.thetacore.plugin.DataPersona
 import io.github.bytejuno.thetacore.plugin.PluginToolProgress
 import io.github.bytejuno.thetacore.provider.*
@@ -434,6 +436,90 @@ class ChatDualShellTest {
         return base.copy(input = base.input.copy(definition = def, modelName = def.modelName),
             definitionDigest = def.digest, result = requireNotNull(base.result).copy(output = output),
             instance = ExecutionInstance(java.util.UUID.randomUUID().toString(), "epoch", InstanceState.EXIT_CONFIRMED))
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "zh-w360dp-h780dp-mdpi")
+    fun assistantOverlayKeepsProgressOnOneRowAndResetsExpansionAtFirstReply() = withActivity(UiStyle.HYPER) { activity, view ->
+        val binding = callBinding("one", "capture", "res", 0, "wire")
+        val done = finishedCapture(binding)
+        val running = done.copy(state = Status.RUNNING, result = null,
+            instance = requireNotNull(done.instance).copy(state = InstanceState.UNCONFIRMED))
+        val note = "正在查看当前页面"
+        val messages = listOf(message(Role.USER, textPart("今天还有什么安排？")),
+            message(Role.ASSISTANT, textPart(note), toolCallPart(binding, done.input.modelName, "{}")))
+        val state = ChatState(sessionId = "s", loading = false, active = true, messages = messages,
+            records = mapOf(binding.callId to done))
+        var current by mutableStateOf(snapshot(state.copy(records = mapOf(binding.callId to running),
+            toolProgress = mapOf(binding.callId to PluginToolProgress("正在读取画面", 0.5f)))))
+        val controls = QuickEntryControls({}, {}, {}, false, requestKeyboard = false, assistantId = "s")
+        view.setContent { ThetaTheme { QuickEntrySurface(current, actions(), controls) } }
+        val label = activity.getString(R.string.chat_builtin_screen_capture)
+        val live = rule.onNodeWithText(activity.getString(R.string.timeline_task_progress, label, 50))
+        rule.onNodeWithText(note).assertDoesNotExist()
+        rule.onNodeWithText("正在读取画面").assertDoesNotExist()
+        val bounds = live.assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(bounds.bottom - bounds.top <= 36.dp)
+        saveTimeline("overlay-live")
+        live.performClick()
+        rule.onNodeWithText(note).assertIsDisplayed()
+        saveTimeline("overlay-open")
+        rule.runOnIdle { current = snapshot(state) }
+        rule.onNodeWithText(note).assertIsDisplayed()
+        val reply = "下午三点有会议。"
+        rule.runOnIdle { current = current.copy(stream = reply) }
+        rule.onNodeWithText(reply).assertIsDisplayed()
+        rule.onNodeWithText(note).assertDoesNotExist()
+        rule.onNodeWithText(label, substring = true).assertDoesNotExist()
+        saveTimeline("overlay-reply")
+        rule.onNodeWithText(activity.getString(R.string.timeline_pair, activity.getString(R.string.timeline_tool, 1),
+            activity.getString(R.string.timeline_note, 1))).performClick()
+        rule.onNodeWithText(note).assertIsDisplayed()
+        rule.runOnIdle { current = snapshot(state.copy(active = false, messages = messages + message(Role.ASSISTANT, textPart(reply)))) }
+        rule.onNodeWithText(note).assertIsDisplayed()
+        rule.onNodeWithText(reply).assertIsDisplayed()
+        saveTimeline("overlay-reopen")
+    }
+
+    @Test @Config(qualifiers = "en-w360dp-h780dp-mdpi")
+    fun assistantOverlayHidesOnlyTheLivePreviewAndKeepsFullThoughtsReadable() = withActivity { activity, view ->
+        val state = ChatState(sessionId = "s", loading = false, active = true,
+            messages = listOf(message(Role.USER, textPart("Read the schedule"))))
+        var current by mutableStateOf(snapshot(state).copy(liveReasoning = "Checking the date"))
+        var overlay by mutableStateOf(true)
+        view.setContent { ThetaTheme { Column { ChatReadingFlow(current, actions(), compact = true, assistant = overlay) } } }
+        val header = rule.onNodeWithText(activity.getString(R.string.chat_thinking_live))
+        rule.onNodeWithText("Checking the date").assertDoesNotExist()
+        header.assertIsDisplayed().performClick()
+        rule.onNodeWithText("Checking the date").assertIsDisplayed()
+        rule.runOnIdle { current = current.copy(liveReasoning = "Checking the date and time") }
+        rule.onNodeWithText("Checking the date and time").assertIsDisplayed()
+        header.performClick()
+        rule.onNodeWithText("Checking the date and time").assertDoesNotExist()
+        rule.runOnIdle { overlay = false }
+        rule.onNodeWithText("Checking the date and time").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = "en-w360dp-h780dp-mdpi")
+    fun assistantOverlayLeavesApprovalsAndInterruptedStepsOpenLikeNarrowChat() = withActivity { activity, view ->
+        val binding = callBinding("one", "capture", "res", 0, "wire")
+        val note = "Checking the screen"
+        val state = ChatState(sessionId = "s", loading = false, active = true, messages = listOf(
+            message(Role.USER, textPart("Check the date")), message(Role.ASSISTANT, textPart(note),
+                toolCallPart(binding, "Tool", "{}"))))
+        var current by mutableStateOf(snapshot(state.copy(records = mapOf(binding.callId to record(binding, Status.WAITING_APPROVAL)))))
+        var overlay by mutableStateOf(true)
+        view.setContent { ThetaTheme { Column { ChatReadingFlow(current, actions(), compact = true, assistant = overlay) } } }
+        rule.onNodeWithText(activity.getString(R.string.timeline_action, 1)).assertIsDisplayed()
+        rule.onNodeWithText(note).assertIsDisplayed()
+        rule.runOnIdle { current = snapshot(state.copy(records = mapOf(binding.callId to record(binding, Status.FAILED)))) }
+        rule.onNodeWithText(note).assertIsDisplayed()
+        val ready = state.copy(records = mapOf(binding.callId to record(binding)))
+        rule.runOnIdle { current = snapshot(ready.copy(notice = R.string.chat_paused)) }
+        rule.onNodeWithText(note).assertIsDisplayed()
+        rule.runOnIdle { current = snapshot(ready.copy(active = false)) }
+        rule.onNodeWithText(note).assertIsDisplayed()
+        rule.runOnIdle { current = snapshot(ready); overlay = false }
+        rule.onNodeWithText(note).assertIsDisplayed()
     }
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "zh-w360dp-h780dp-mdpi")
