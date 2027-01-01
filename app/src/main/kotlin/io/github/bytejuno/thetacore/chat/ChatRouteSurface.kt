@@ -318,7 +318,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         resolve = { call, request, choice -> owner.recover(call, request, choice) },
         recover = { token, action, window, confirmed -> tailAnchorToken++; launchTask { owner.recover(token, action, window, confirmed) } },
         input = { call, request, answer -> owner.respondInput(call, request, answer) },
-        userImage = owner::userImage, generatedImage = owner::image,
+        userImage = owner::userImage, generatedImage = owner::image, screenFrame = owner::screenFrame,
         readWebResult = owner::readWebResult,
         subagentReports = remember(host, owner, settings) {
             fun canSend(session: String) = owner.state.value.let { current ->

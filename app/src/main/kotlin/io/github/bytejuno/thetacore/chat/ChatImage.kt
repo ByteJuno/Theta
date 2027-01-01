@@ -44,6 +44,14 @@ internal fun ChatImage(record: InvocationRecord, actions: ChatUiActions) {
 }
 
 @Composable
+internal fun ScreenFramePreview(record: InvocationRecord, load: suspend (InvocationRecord) -> ByteArray?) {
+    key(record.input.sessionId, record.callId, record.revision) {
+        HistoryImage(R.string.chat_builtin_screen_capture, Modifier.sizeIn(maxWidth = 200.dp, maxHeight = 160.dp),
+            attach = null) { load(record) }
+    }
+}
+
+@Composable
 internal fun UserChatImage(blob: BlobRef, sessionId: String?,
     attach: ((suspend () -> ByteArray?) -> Unit)? = null, load: suspend (String, String) -> ByteArray?) {
     key(sessionId, blob.id) {

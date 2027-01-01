@@ -10,18 +10,10 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaMonospace
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -41,7 +33,6 @@ import io.github.bytejuno.thetacore.plugin.PluginToolProgress
 import io.github.bytejuno.thetacore.plugin.ToolInputRequest
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
-import io.github.bytejuno.thetacore.ui.theme.thetaPress
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
@@ -81,22 +72,23 @@ internal fun ToolCard(
     callNumber: Int? = null,
     settledIssue: Boolean = false,
     onDisclosure: ((Boolean) -> Unit)? = null,
+    renderCustom: @Composable () -> Unit = {},
 ) {
     val strings = uiStrings()
     var expanded by rememberSaveable(call.binding.callId) { mutableStateOf(false) }
     val forced = forceToolExpanded(record, inputRequest != null) || recovery != null
-    val visible = expanded || forced
     val toolName = builtinToolTitle(call.name, record)?.let { strings.get(it) } ?: call.name
     val title = if (callNumber != null) strings.get(R.string.timeline_call_number, toolName, callNumber) else toolName
     val toolKey = record?.input?.definition?.toolKey
-    val compactObservation = inTimeline || isCompactObservationTool(record?.input?.definition?.builtinToolKey)
+    val builtinKey = record?.input?.definition?.builtinToolKey
+    val compactObservation = inTimeline || isCompactObservationTool(builtinKey) ||
+        record?.input?.definition?.source?.let { it != Source.FIRST_PARTY } == true
     val effectiveArgsJson = if (record?.input?.catalogMetaTool != null) {
         record.executionArgs ?: io.github.bytejuno.thetacore.agent.ledger.extractCatalogCallArgs(call.argsJson) ?: call.argsJson
     } else {
         call.argsJson
     }
     val argPreview = remember(toolKey, effectiveArgsJson) { toolTimelineArgPreview(toolKey, effectiveArgsJson) }
-    val onExpandItem = LocalOnChatItemExpand.current
     val elapsed = durationMillis?.takeIf { it > 0 }?.let { strings.get(R.string.timeline_duration, it / 1000.0) }
     if (record != null && record.input.definition?.builtinToolKey == io.github.bytejuno.thetacore.subagent.BUILTIN_SUBAGENT_KEY &&
         actions.subagentReports != null && inputRequest == null && recovery == null && record.pending == null &&
@@ -109,65 +101,21 @@ internal fun ToolCard(
     }
     // Keep the same disclosure row mounted. Only its body grows; duration, title and the
     // timeline node never move into a second card when the user inspects an operation.
-    if (!visible || (compactObservation && !forced)) {
+    if (!forced) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (compactObservation) {
-                val colors = MaterialTheme.colorScheme
-                val running = record?.state == Status.RUNNING
-                val status = strings.get(toolState(record))
-                val rowSource = remember { MutableInteractionSource() }
-                val hyper = LocalThetaThemeTokens.current.hyper
-                Row(
-                    Modifier.fillMaxWidth()
-                        .thetaPress(true, rowSource)
-                        .semantics { stateDescription = status }
-                        .clickable(role = Role.Button, onClickLabel = strings.get(if (expanded) R.string.chat_collapse else R.string.chat_tool_details),
-                            interactionSource = rowSource, indication = if (hyper) null else ripple()) {
-                            if (!expanded) onExpandItem()
-                            expanded = !expanded
-                            onDisclosure?.invoke(expanded)
-                        }
-                        .heightIn(min = TimelineRowHeight)
-                        .padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        buildAnnotatedString {
-                            val label = when {
-                                argPreview != null -> formatTimelineToolTitle(title, argPreview)
-                                record?.isTimelineSuccess() == true -> title
-                                else -> strings.get(R.string.chat_tool_capsule, title, status)
-                            }
-                            append(label)
-                            val start = label.indexOf(title)
-                            if (start >= 0) addStyle(SpanStyle(color = if (running) colors.primary else colors.onSurface,
-                                fontWeight = FontWeight.SemiBold), start, start + title.length)
-                        },
-                        Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodyMedium.chatStepStyle(),
-                        color = colors.onSurfaceVariant,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (argPreview != null && record?.state != Status.SUCCEEDED) Text(status,
-                        style = MaterialTheme.typography.labelSmall, color = if (running) colors.primary else colors.onSurfaceVariant)
-                    if (elapsed != null) Text(elapsed, style = MaterialTheme.typography.labelSmall,
-                        color = colors.onSurfaceVariant)
-                    ThetaExpandChevron(expanded, Modifier.padding(end = 4.dp).size(13.dp))
-                }
-            } else ChatToolPill(title, toolState(record)) { expanded = true }
-            if (record?.state == Status.RUNNING && progress != null) {
+            ToolDisclosureRow(title, toolState(record), expanded, argPreview, elapsed,
+                fraction = progress?.fraction?.takeIf { record?.state == Status.RUNNING && !expanded && it in 0f..1f },
+                succeeded = record?.isTimelineSuccess() == true) {
+                expanded = !expanded
+                onDisclosure?.invoke(expanded)
+            }
+            if (expanded && record?.state == Status.RUNNING && progress != null) {
                 if (progress.text.isNotBlank()) {
                     Text(
                         if (record.input.definition?.source == Source.MCP && progress.text == MCP_PROGRESS_RUNNING)
                             strings.get(R.string.mcp_running) else progress.text,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = if (compactObservation && !expanded) 1 else Int.MAX_VALUE,
-                        softWrap = !compactObservation || expanded,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 progress.fraction?.let { fraction ->
@@ -176,8 +124,12 @@ internal fun ToolCard(
             }
             ScreenPermissionReminder(record, actions.devicePermissions)
             if (expanded) {
+                renderCustom()
                 if (record?.state == Status.SUCCEEDED) {
-                    SkillDiscoveryResults(record.input.definition?.builtinToolKey, record.result?.text)
+                    if (actions.screenFrame != null && record.hasScreenFrame()) {
+                        ScreenFramePreview(record, actions.screenFrame)
+                    }
+                    SkillDiscoveryResults(builtinKey, record.result?.text)
                 }
                 TimelineToolDetails(call.name.takeUnless { it == toolName }, effectiveArgsJson, record?.result?.text)
             }
@@ -191,7 +143,7 @@ internal fun ToolCard(
         record?.recoveryPending == true || inputRequest != null || recovery != null
     var rawExpanded by rememberSaveable(call.binding.callId) { mutableStateOf(false) }
     val imageCall = record?.input?.definition?.toolKey == IMAGE_TOOL_KEY
-    val showRaw = if (attention || imageCall) rawExpanded || actionRequired else !rawExpanded
+    val showRaw = rawExpanded || actionRequired
     val summary = remember(record?.result?.text, attention, compactObservation) {
         if (attention && !compactObservation) record?.result?.text?.let(::toolFailureSummary) else null
     }
@@ -242,7 +194,7 @@ internal fun ToolCard(
                 }
             } else {
                 Row(Modifier.fillMaxWidth().timelineToggle(showRaw) {
-                    if (!forced) expanded = false else rawExpanded = !rawExpanded
+                    rawExpanded = !rawExpanded
                 }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
@@ -374,6 +326,7 @@ internal fun ToolCard(
                     }
                 }
             }
+            if (showRaw && !actionRequired) renderCustom()
             if (showRaw && compactIssue) {
                 TimelineToolDetails(call.name.takeUnless { it == toolName }, effectiveArgsJson, record?.result?.text)
             } else if (showRaw) {

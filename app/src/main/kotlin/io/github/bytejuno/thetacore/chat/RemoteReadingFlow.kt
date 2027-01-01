@@ -35,6 +35,72 @@ internal inline fun <T> remoteItemKeys(group: Char, items: List<T>, id: (T) -> S
     }
 }
 
+internal data class RemoteTimelineRow(
+    val key: String, val index: Int, val tools: Int = 0, val thoughts: Int = 0, val failures: Int = 0,
+) {
+    val summary get() = tools + thoughts > 0
+}
+
+// Preserve lazy rendering, message indices and duplicate provider IDs. A status notice is
+// always displayed separately, and the next user's answer never closes an earlier turn.
+internal fun remoteTimeline(messages: List<RemoteChatItem>, expanded: Set<String>): List<RemoteTimelineRow> {
+    val keys = remoteItemKeys('m', messages) { it.id }
+    val answered = BooleanArray(messages.size)
+    var reply = false
+    for (i in messages.indices.reversed()) {
+        val item = messages[i]
+        if (item.kind == RemoteChatKind.USER) reply = false
+        if (item.kind == RemoteChatKind.ASSISTANT && item.text.isNotBlank()) reply = true
+        answered[i] = reply
+    }
+    return buildList {
+        var i = 0
+        while (i < messages.size) {
+            val first = i
+            var tools = 0
+            var failures = 0
+            while (i < messages.size) {
+                val item = messages[i]
+                when (item.kind) {
+                    RemoteChatKind.REASONING -> Unit
+                    RemoteChatKind.TOOL -> {
+                        // A provider may emit a plan with no status next to completed
+                        // commands. Keep that step visible without pinning the whole group.
+                        when (item.toolState) {
+                            RemoteToolState.FAILED -> failures++
+                            RemoteToolState.SUCCEEDED -> Unit
+                            RemoteToolState.UNKNOWN, RemoteToolState.RUNNING -> break
+                        }
+                        tools++
+                    }
+                    else -> break
+                }
+                i++
+            }
+            if (i == first) {
+                i++
+            } else if (answered[first] && (tools > 0 || i - first > 1)) {
+                val key = 'g' + keys[first]
+                add(RemoteTimelineRow(key, first, tools, i - first - tools, failures))
+                if (key !in expanded) continue
+            }
+            for (index in first until i) {
+                // A lone thought already has a one-line disclosure. Reset it once on reply.
+                val thought = messages[index].kind == RemoteChatKind.REASONING
+                val key = if (thought && answered[index]) 'r' + keys[index] else keys[index]
+                add(RemoteTimelineRow(key, index))
+            }
+        }
+    }
+}
+
+internal val RemoteConversation.hasStatusRow: Boolean
+    get() = loading || running || notice.isNotBlank() || readOnly
+
+internal fun List<RemoteTimelineRow>.scrollTarget(message: Int?, hasStatus: Boolean): Int =
+    if (message == null) size + 1 + (if (hasStatus) 1 else 0)
+    else indexOfFirst { it.index == message } + 1
+
 @Composable
 internal fun ColumnScope.RemoteReadingFlow(
     snapshot: ChatUiSnapshot, actions: ChatUiActions, remote: RemotePresentation,
@@ -47,7 +113,6 @@ internal fun ColumnScope.RemoteReadingFlow(
     val focus = LocalFocusManager.current
     val tail = remember { ChatTailAnchor { focus.clearFocus() } }
     val time = remember { mutableStateOf<Long?>(null) }
-    val keys = remember(state.messages) { remoteItemKeys('m', state.messages) { it.id } }
     val approvalKeys = remember(state.approvals) { remoteItemKeys('a', state.approvals) { it.id } }
     LaunchedEffect(list) {
         snapshotFlow { !list.canScrollForward && !list.isScrollInProgress }.collect { if (it) tail.following = true }
@@ -69,9 +134,19 @@ internal fun ColumnScope.RemoteReadingFlow(
                     if (remote.older != null) ThetaTextButton(onClick = remote.older) { Text(strings.get(R.string.chat_older)) }
                     else Spacer(Modifier.height(2.dp))
                 }
-                itemsIndexed(state.messages, key = { i, _ -> keys[i] }) { index, item ->
+                items(remote.rows, key = { it.key }) { row ->
+                    val index = row.index
+                    val item = state.messages[index]
                     Column(Modifier.widthIn(max = ReadingColumnWidth).fillMaxWidth()) {
-                        when (item.kind) {
+                        if (row.summary) {
+                            val failed = row.failures > 0
+                            WorkSummaryRow(
+                                if (failed) strings.get(R.string.timeline_issues, row.failures, row.tools)
+                                else workSummary(row.tools, row.thoughts),
+                                if (failed) R.drawable.ic_chat_task else R.drawable.ic_chat_check,
+                                row.key in remote.expanded,
+                            ) { remote.toggle(row.key) }
+                        } else when (item.kind) {
                             RemoteChatKind.USER, RemoteChatKind.ASSISTANT -> {
                                 val msg = remember(item.kind, item.text) {
                                     message(if (item.kind == RemoteChatKind.USER) Role.USER else Role.ASSISTANT, textPart(item.text))
@@ -86,7 +161,7 @@ internal fun ColumnScope.RemoteReadingFlow(
                         }
                     }
                 }
-                if (state.loading || state.running || state.notice.isNotBlank() || state.readOnly) item(key = -2) {
+                if (state.hasStatusRow) item(key = -2) {
                     val status = when {
                         state.loading -> strings.get(R.string.external_sessions_loading)
                         state.readOnly -> strings.get(R.string.remote_read_only)
@@ -124,19 +199,20 @@ internal fun ColumnScope.RemoteReadingFlow(
 @Composable
 private fun RemoteTool(item: RemoteChatItem) {
     var expanded by remember { mutableStateOf(false) }
-    val expand = LocalOnChatItemExpand.current
     val state = when (item.toolState) {
         RemoteToolState.RUNNING -> R.string.chat_tool_running
         RemoteToolState.FAILED -> R.string.chat_tool_failed
         RemoteToolState.SUCCEEDED -> R.string.chat_tool_complete
-        RemoteToolState.UNKNOWN -> R.string.chat_tool_details
+        RemoteToolState.UNKNOWN -> R.string.chat_tool_unknown
     }
-    ChatToolPill(item.title.ifBlank { item.text.lineSequence().firstOrNull().orEmpty().take(80) }, state) {
-        if (!expanded) expand()
-        expanded = !expanded
-    }
+    val title = item.title.ifBlank { item.text }.lineSequence().firstOrNull { it.isNotBlank() }?.trim()
+        ?: uiStrings().get(R.string.timeline_tool, 1)
+    ToolDisclosureRow(title, state, expanded) { expanded = !expanded }
     ThetaExpandable(expanded) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (item.title.isNotBlank() && item.title != title && item.title != item.text && item.title != item.detail) {
+                ToolRawDetail(item.title, arguments = true)
+            }
             if (item.text.isNotBlank()) ToolRawDetail(item.text, arguments = true)
             if (item.detail.isNotBlank() && item.detail != item.text) ToolRawDetail(item.detail)
             item.inspect?.let { inspect ->
@@ -259,7 +335,7 @@ internal fun RemoteInspector(remote: RemotePresentation, close: () -> Unit) {
             Spacer(Modifier.height(12.dp))
         }
         if (state.approvals.isNotEmpty()) item {
-            ThetaTextButton(onClick = { run { remote.jump(state.messages.size + 1) } }) {
+            ThetaTextButton(onClick = { run { remote.jump(null) } }) {
                 Text(strings.get(R.string.chat_tool_approval), color = colors.error)
             }
         }
@@ -278,7 +354,7 @@ internal fun RemoteInspector(remote: RemotePresentation, close: () -> Unit) {
             state.messages.forEachIndexed { index, message ->
                 if (message.kind == RemoteChatKind.USER) item {
                     Text(message.text, Modifier.fillMaxWidth().clip(thetaShape(Corner.CONTROL))
-                        .clickable { run { remote.jump(index + 1) } }.heightIn(min = 48.dp)
+                        .clickable { run { remote.jump(index) } }.heightIn(min = 48.dp)
                         .padding(horizontal = 8.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }

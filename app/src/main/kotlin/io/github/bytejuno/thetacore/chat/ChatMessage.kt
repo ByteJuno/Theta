@@ -42,6 +42,22 @@ internal fun ContentPart.isVisibleReplyContent(): Boolean = when (this) {
 
 internal fun ContentPart.isTimelineContent(): Boolean = this is ContentPart.ToolCall || isVisibleReplyContent()
 
+// Resolve only mounted parts. Hidden tool results should never require a plugin callback.
+@Composable
+internal fun ChatUiSnapshot.matchPart(part: ContentPart, author: Role = Role.ASSISTANT): MatchedChatPart? {
+    if (messagePartRenderers.isEmpty()) return null
+    val record = (part as? ContentPart.ToolCall)?.let { chat.records[it.binding.callId] }
+    return remember(chat.sessionId, author, part, record, messagePartRenderers) {
+        val view = buildChatMessagePartView(chat.sessionId, author, part, record)
+        findMatchingPartRenderer(messagePartRenderers, view)?.let { MatchedChatPart(it, view) }
+    }
+}
+
+@Composable
+internal fun ChatUiSnapshot.CustomToolContent(call: ContentPart.ToolCall) {
+    matchPart(call)?.let { it.renderer.Render(it.view) }
+}
+
 @Composable
 internal fun ChatMessage(
     message: Message,
@@ -84,20 +100,16 @@ internal fun ChatMessage(
         Column(modifier, verticalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
             parts.forEachIndexed { index, part ->
                 if (!part.isTimelineContent() || (hideIntermediateReasoning && part is ContentPart.Reasoning)) return@forEachIndexed
-                val partRecord = (part as? ContentPart.ToolCall)?.let { state.records[it.binding.callId] }
-                val customPartView = if (snapshot.messagePartRenderers.isNotEmpty()) {
-                    buildChatMessagePartView(state.sessionId, message, part, partRecord)
-                } else null
-                val customRenderer = customPartView?.let { findMatchingPartRenderer(snapshot.messagePartRenderers, it) }
-                if (customRenderer != null) {
-                    customRenderer.Render(customPartView)
+                val custom = if (part is ContentPart.ToolCall) null else snapshot.matchPart(part, message.role)
+                if (custom != null && part !is ContentPart.Reasoning) {
+                    custom.renderer.Render(custom.view)
                 } else when (part) {
                     is ContentPart.Text -> if (message.role == Role.USER) {
                         SentDocumentText(prompts.getValue(part), collapsed = !userExpanded)
                     } else if (isAnswer) MarkdownText(part.text, selectable = !showActions) { parsedParts[index] = it }
                     else MarkdownText(part.text)
                     is ContentPart.Media -> UserChatImage(part.blob, state.sessionId, actions.attachFromHistory, actions.userImage)
-                    is ContentPart.Reasoning -> part.summary?.let { ChatReasoning(it) }
+                    is ContentPart.Reasoning -> part.summary?.let { ChatReasoning(it, custom = custom) }
                     is ContentPart.ToolCall -> ToolCard(
                         part,
                         state.records[part.binding.callId],
@@ -105,7 +117,7 @@ internal fun ChatMessage(
                         state.toolInputs[part.binding.callId],
                         state.recoveries[part.binding.callId],
                         snapshot.approval.allowRootLongTerm,
-                        actions,
+                        actions, renderCustom = { snapshot.CustomToolContent(part) },
                     )
                     is ContentPart.ToolResult, is ContentPart.Opaque -> Unit
                 }

@@ -150,10 +150,9 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
     val visibleIndices = remember(state.messages) {
         state.messages.indices.filter { state.messages[it].taskEventId == null && state.messages[it].parts.any(ContentPart::isTimelineContent) }
     }
-    val timelineEntries = remember(state.messages, visibleIndices, state.records, state.toolInputs, state.recoveries,
-        qaOnly, snapshot.messagePartRenderers, state.showingOlder, state.active, state.interruptedTurn, searchMatch, state.messageOffset) {
-        buildTimelineEntries(visibleIndices, state, qaOnly, compactThinking = snapshot.messagePartRenderers.isEmpty(),
-            revealIndex = searchMatch?.minus(state.messageOffset)?.toInt())
+    val timelineEntries = remember(state.sessionId, state.messages, visibleIndices, state.records, state.toolInputs, state.recoveries,
+        qaOnly, state.showingOlder, state.active, state.interruptedTurn, searchMatch, state.messageOffset) {
+        buildTimelineEntries(visibleIndices, state, qaOnly, revealIndex = searchMatch?.minus(state.messageOffset)?.toInt())
     }
     val stream = snapshot.stream
     val liveReasoning = snapshot.liveReasoning

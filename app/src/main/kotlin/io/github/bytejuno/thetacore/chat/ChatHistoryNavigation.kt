@@ -96,10 +96,12 @@ internal fun Message.hasAnswerBody(): Boolean = role == Role.ASSISTANT &&
 
 // A screenshot used for grounding is not a generated deliverable. Keep the entire assistant
 // step on the rail, but retain the existing media guards against repeat folding and Q&A omission.
-private fun InvocationRecord.isObservationFrame(state: ChatState): Boolean {
-    if (input.definition?.builtinToolKey != "host/screen_observe" || input.sessionId != state.sessionId ||
-        effectiveRisk != Risk.READ || !isTimelineSuccess() || restartRequired ||
-        instance?.state != InstanceState.EXIT_CONFIRMED || callId in state.recoveries || callId in state.toolInputs) return false
+internal fun InvocationRecord.isObservationFrame(state: ChatState): Boolean =
+    input.sessionId == state.sessionId && callId !in state.recoveries && callId !in state.toolInputs && hasScreenFrame()
+
+internal fun InvocationRecord.hasScreenFrame(): Boolean {
+    if (!isScreenFrameTool(input.definition?.builtinToolKey) || effectiveRisk != Risk.READ ||
+        !isTimelineSuccess() || restartRequired || instance?.state != InstanceState.EXIT_CONFIRMED) return false
     val outcome = result ?: return false
     val output = outcome.output ?: return false
     return outcome.effect == Effect.NONE && !outcome.inconsistentRead && output.warning == null &&
@@ -164,8 +166,7 @@ internal fun buildTimelineEntries(
     compactThinking: Boolean = true,
     revealIndex: Int? = null,
 ): List<ReadingTimelineEntry> = buildList {
-    // Plugins need the original part and its message. History search needs an exact lazy-list
-    // target, even for a note that would otherwise be inside a collapsed run.
+    // Search needs an exact lazy-list target even for a note inside a collapsed run.
     fun standalone(index: Int): Boolean = !compactThinking || index == revealIndex ||
         state.messages[index].standalone(state)
     val answeredAcrossCards by lazy(LazyThreadSafetyMode.NONE) { answeredBeforeCards(indices, state, revealIndex) }

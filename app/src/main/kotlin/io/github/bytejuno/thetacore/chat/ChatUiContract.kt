@@ -148,4 +148,5 @@ internal data class ChatUiActions(
     val openTerminal: (() -> Unit)? = null,
     val saveLesson: SaveLesson? = null,
     val branchReply: ((ChatForkPoint) -> Unit)? = null,
+    val screenFrame: (suspend (InvocationRecord) -> ByteArray?)? = null,
 )

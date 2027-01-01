@@ -92,11 +92,16 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
     }
     val failures = issues.size
     val completed = records.count(InvocationRecord::isTimelineSuccess)
-    val working = state.active && (current != null || (atLiveEdge && !hasAnswer && snapshot.stream.isBlank()))
+    // A reply reaches the live edge before its message is saved. Only fold the current
+    // group, and let it become live again if the model continues with another tool.
+    val streamingReply = atLiveEdge && state.active && !state.interruptedTurn && current == null && snapshot.stream.isNotBlank()
+    val answered = hasAnswer || streamingReply
+    val holdOpen = keepOpen && !streamingReply
+    val working = state.active && (current != null || (atLiveEdge && !answered))
     val unresolved = current != null && !state.active
     // A settled failure belongs in the count once there's a reply. Don't fold uncertain
     // execution, a partially applied change or a warning into an ordinary history row.
-    val needsReview = unresolved || (failures > 0 && (!hasAnswer || keepOpen)) || records.any { record ->
+    val needsReview = unresolved || (failures > 0 && (!answered || holdOpen)) || records.any { record ->
         val result = record.result
         record.restartRequired || (record.state.terminal && record.instance?.state == InstanceState.UNCONFIRMED) ||
             result?.inconsistentRead == true || result?.output?.warning != null ||
@@ -104,14 +109,14 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
             (record.state.terminal && record.state != Status.SUCCEEDED && result?.effect != Effect.NONE)
     }
     val strings = uiStrings()
-    val colors = MaterialTheme.colorScheme
     val rows = remember(parts, state.records, state.toolInputs, state.recoveries) { workRows(parts, state) }
     val repeated = rows.singleOrNull()?.takeIf { it.size > 1 }
-    val openByDefault = working || needsReview || (keepOpen && snapshot.stream.isBlank())
-    // Separate saved live and answered disclosures, including when the row was off screen.
-    var manual by key(hasAnswer) {
+    val openByDefault = working || needsReview || holdOpen
+    // Live and settled rows must not restore each other's expansion. A drained stream
+    // and the persisted reply are the same settled row, even if saved on different frames.
+    var manual by key(openByDefault) {
         rememberSaveable(state.sessionId, state.messageOffset + indices.first(),
-            openByDefault, working, needsReview, requiresAction, failures) { mutableStateOf<Boolean?>(null) }
+            working, needsReview, requiresAction, failures) { mutableStateOf<Boolean?>(null) }
     }
     val expanded = requiresAction || (manual ?: openByDefault)
     fun name(call: ContentPart.ToolCall) =
@@ -135,54 +140,68 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
             val notes = indices.count { index -> index != answerReasoningIndex &&
                 state.messages[index].parts.any { it is ContentPart.Text && it.text.isNotBlank() } }
             val thoughts = parts.count { it is ContentPart.Reasoning }
-            val tools = if (calls.isEmpty()) null else strings.get(
-                if (calls.size == 1) R.string.timeline_tool else R.string.timeline_tools, calls.size)
-            val detail = when {
-                notes > 0 -> strings.get(if (notes == 1) R.string.timeline_note else R.string.timeline_notes, notes)
-                thoughts > 0 -> strings.get(if (thoughts == 1) R.string.timeline_thought else R.string.timeline_thoughts, thoughts)
-                else -> null
-            }
-            if (tools != null && detail != null) strings.get(R.string.timeline_pair, tools, detail)
-            else tools ?: detail.orEmpty()
+            workSummary(calls.size, thoughts, notes)
         }
     }
     val headerIcon = when {
         requiresAction -> R.drawable.ic_chat_task
         working -> R.drawable.ic_chat_thinking
-        failures > 0 || needsReview || keepOpen -> R.drawable.ic_chat_task
+        failures > 0 || needsReview || holdOpen -> R.drawable.ic_chat_task
         else -> R.drawable.ic_chat_check
     }
-    val tint = if (requiresAction || working) colors.primary else colors.onSurfaceVariant
     ChatAssistantBody {
         Column {
             if (showAssistantLabel) ChatAssistantLabel(snapshot.historicalModel(indices.first()), active = activeAssistant)
             val single = parts.singleOrNull()
             if (single is ContentPart.Reasoning) {
-                ChatReasoning(single.summary.orEmpty())
+                key(openByDefault) {
+                    ChatReasoning(single.summary.orEmpty(), custom = snapshot.matchPart(single))
+                }
                 return@Column
             }
-            if (single is ContentPart.ToolCall && (needsReview || requiresAction ||
-                    (!hasAnswer && (!working || current != null)))) {
+            if (single is ContentPart.ToolCall && (!answered || current != null || needsReview || requiresAction)) {
                 ChatStepTimeline(parts, snapshot, actions, rows = rows)
                 return@Column
             }
-            val toggle = if (requiresAction) Modifier else Modifier.timelineToggle(expanded) { manual = !expanded }
-            Row(Modifier.fillMaxWidth().then(toggle).heightIn(min = TimelineRowHeight).padding(vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TimelineGutterGap)) {
-                val pulse = rememberPulseAlpha(working && !requiresAction)
-                Box(Modifier.width(TimelineGutterWidth), contentAlignment = Alignment.Center) {
-                    Icon(thetaIconPainter(headerIcon), null, Modifier.size(15.dp).graphicsLayer { alpha = pulse }, tint = tint)
-                }
-                Text(taskTitle ?: summary, Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium.chatStepStyle(),
-                    color = tint, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                if (!requiresAction) ThetaExpandChevron(expanded, Modifier.padding(end = 4.dp).size(14.dp))
-            }
+            WorkSummaryRow(taskTitle ?: summary, headerIcon, expanded, working, requiresAction) { manual = !expanded }
             ThetaExpandable(expanded) {
                 ChatStepTimeline(parts, snapshot, actions, rows = rows, live = working && !requiresAction,
-                    settled = hasAnswer && !keepOpen && !working && !needsReview && !requiresAction)
+                    settled = answered && !holdOpen && !working && !needsReview && !requiresAction)
             }
         }
+    }
+}
+
+@Composable
+internal fun workSummary(toolCount: Int, thoughts: Int, notes: Int = 0): String {
+    val strings = uiStrings()
+    val tools = if (toolCount == 0) null else strings.get(
+        if (toolCount == 1) R.string.timeline_tool else R.string.timeline_tools, toolCount)
+    val detail = when {
+        notes > 0 -> strings.get(if (notes == 1) R.string.timeline_note else R.string.timeline_notes, notes)
+        thoughts > 0 -> strings.get(if (thoughts == 1) R.string.timeline_thought else R.string.timeline_thoughts, thoughts)
+        else -> null
+    }
+    return if (tools != null && detail != null) strings.get(R.string.timeline_pair, tools, detail)
+    else tools ?: detail.orEmpty()
+}
+
+@Composable
+internal fun WorkSummaryRow(title: String, headerIcon: Int, expanded: Boolean, working: Boolean = false,
+    requiresAction: Boolean = false, onToggle: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val tint = if (requiresAction || working) colors.primary else colors.onSurfaceVariant
+    val toggle = if (requiresAction) Modifier else Modifier.timelineToggle(expanded) { onToggle() }
+    Row(Modifier.fillMaxWidth().then(toggle).heightIn(min = TimelineRowHeight).padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TimelineGutterGap)) {
+        val pulse = rememberPulseAlpha(working && !requiresAction)
+        Box(Modifier.width(TimelineGutterWidth), contentAlignment = Alignment.Center) {
+            Icon(thetaIconPainter(headerIcon), null, Modifier.size(15.dp).graphicsLayer { alpha = pulse }, tint = tint)
+        }
+        Text(title, Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium.chatStepStyle(),
+            color = tint, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        if (!requiresAction) ThetaExpandChevron(expanded, Modifier.padding(end = 4.dp).size(14.dp))
     }
 }
 
@@ -324,9 +343,10 @@ internal fun ChatStepTimeline(
                 Box(Modifier.weight(1f)) {
                     when (part) {
                         is ContentPart.Text -> Box(Modifier.heightIn(min = TimelineRowHeight).padding(vertical = 5.dp)) {
-                            MarkdownText(part.text.trim(), MarkdownTone.Thinking)
+                            val custom = snapshot.matchPart(part)
+                            if (custom != null) custom.renderer.Render(custom.view) else MarkdownText(part.text.trim(), MarkdownTone.Thinking)
                         }
-                        is ContentPart.Reasoning -> ChatReasoning(part.summary.orEmpty(), inline = true)
+                        is ContentPart.Reasoning -> ChatReasoning(part.summary.orEmpty(), inline = true, custom = snapshot.matchPart(part))
                         is ContentPart.ToolCall -> {
                             val id = part.binding.callId
                             if (row.size == 1) TimelineCall(part, snapshot, actions, if (numbered) row.first + 1 else null,
@@ -394,5 +414,5 @@ private fun TimelineCall(call: ContentPart.ToolCall, snapshot: ChatUiSnapshot, a
     ToolCard(call, state.records[id], state.toolProgress[id], state.toolInputs[id],
         state.recoveries[id], snapshot.approval.allowRootLongTerm, actions,
         inTimeline = true, durationMillis = state.timelineTiming?.durations?.get(id), callNumber = number,
-        settledIssue = settledIssue, onDisclosure = onDisclosure)
+        settledIssue = settledIssue, onDisclosure = onDisclosure, renderCustom = { snapshot.CustomToolContent(call) })
 }

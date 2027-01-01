@@ -40,7 +40,10 @@ internal class RemotePresentation(
     val accessories: @Composable () -> Unit,
     val respond: (RemoteApproval, RemoteChoice, Map<String, List<String>>) -> Unit,
     val scroll: LazyListState,
-    val jump: (Int) -> Unit,
+    val rows: List<RemoteTimelineRow>,
+    val expanded: Set<String>,
+    val toggle: (String) -> Unit,
+    val jump: (Int?) -> Unit,
     val error: String?,
 )
 
@@ -158,6 +161,8 @@ private fun NativeConversation(
         openSkills = navigation.openSkills?.let { { leave(it) } },
         openExternalSession = { group, id -> if (active()) navigation.openExternalSession(group, id) },
     )
+    var expanded by remember { mutableStateOf(emptySet<String>()) }
+    val rows = remember(visible.messages, expanded) { remoteTimeline(visible.messages, expanded) }
     val remote = RemotePresentation(
         visible, local, drawerActions,
         listOf(route.provider.groupTitle, state.subtitle, state.model).filter(String::isNotBlank)
@@ -183,7 +188,10 @@ private fun NativeConversation(
             }
         },
         scroll = scroll,
-        jump = { index -> scope.launch { scroll.animateScrollToItem(index) } },
+        rows = rows,
+        expanded = expanded,
+        toggle = { key -> expanded = if (key in expanded) expanded - key else expanded + key },
+        jump = { index -> scope.launch { scroll.animateScrollToItem(rows.scrollTarget(index, visible.hasStatusRow)) } },
         error = failure,
     )
     val times = remember(state.messages) {

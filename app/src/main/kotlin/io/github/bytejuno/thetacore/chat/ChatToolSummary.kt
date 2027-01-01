@@ -80,8 +80,13 @@ internal fun isTerminalToolKey(toolKey: String?): Boolean = toolKey in TERMINAL_
 internal fun formatTimelineToolTitle(baseTitle: String, argPreview: String?): String =
     if (argPreview.isNullOrBlank()) baseTitle else "$baseTitle · $argPreview"
 
+internal fun isScreenFrameTool(builtinKey: String?): Boolean = when (builtinKey) {
+    "host/screen_observe", "host/screen_capture", "host/screen_zoom" -> true
+    else -> false
+}
+
 /** Use the same compact row for built-in observations even outside grouped steps. */
-internal fun isCompactObservationTool(toolKey: String?): Boolean = toolKey == "host/screen_observe" ||
+internal fun isCompactObservationTool(toolKey: String?): Boolean = isScreenFrameTool(toolKey) ||
     toolKey == io.github.bytejuno.thetacore.utility.DEVICE_STATUS_TOOL_KEY
 
 /** Extract a concise single-line argument preview for known tool keys inside the timeline. */
