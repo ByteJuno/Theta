@@ -927,8 +927,8 @@ class ChatDualShellTest {
         var live by mutableStateOf(snapshot(state))
         view.setContent { ThetaTheme { Column { ChatReadingFlow(live, actions()) } } }
         val row = rule.onNodeWithText("Read")
-        row.assertDoesNotExist()
-        rule.onNodeWithText(activity.getString(R.string.timeline_finished_calls, 1)).assertIsDisplayed()
+        row.assertIsDisplayed()
+        rule.onNodeWithText(activity.getString(R.string.timeline_finished_calls, 1)).assertDoesNotExist()
         rule.runOnIdle { live = live.copy(stream = "Here is the result") }
         row.assertDoesNotExist()
         rule.runOnIdle { live = live.copy(stream = "") }
@@ -938,8 +938,7 @@ class ChatDualShellTest {
         rule.runOnIdle { live = snapshot(state).copy(stream = "Answer") }
         row.assertDoesNotExist()
         rule.runOnIdle { live = snapshot(state.copy(executionId = "next")) }
-        rule.onNodeWithText(activity.getString(R.string.timeline_finished_calls, 1)).assertIsDisplayed()
-        row.assertDoesNotExist()
+        row.assertIsDisplayed()
         rule.runOnIdle { live = snapshot(state).copy(stream = "Here is the result") }
         rule.onNodeWithText(activity.getString(R.string.timeline_tool, 1)).assertIsDisplayed()
         rule.runOnIdle { live = live.copy(chat = state.copy(records = mapOf(binding.callId to
