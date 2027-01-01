@@ -499,6 +499,55 @@ class ChatDualShellTest {
         step.assertDoesNotExist()
     }
 
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "zh-w360dp-h780dp-mdpi")
+    fun replyBeyondPluginMediaFoldsEarlierStepsWithoutHidingThePlugin() = withActivity { activity, view ->
+        val capture = callBinding("p", "req", "res", 0, "wire")
+        val preview = callBinding("p", "req2", "res2", 0, "wire2")
+        val tool = FrozenDefinition("demo/preview", "preview", "插件预览", "Preview", "{}",
+            Risk.READ, Source.THIRD_PARTY, "demo", "1", 1, true, null, true, null)
+        val media = finishedCapture(preview).let {
+            it.copy(input = it.input.copy(definition = tool, modelName = tool.modelName), definitionDigest = tool.digest)
+        }
+        val messages = listOf(message(Role.USER, textPart("看看截图里的日程")),
+            message(Role.ASSISTANT, textPart("正在查看当前页面"), toolCallPart(capture, "screen_capture", "{}")),
+            message(Role.ASSISTANT, toolCallPart(preview, tool.modelName, "{}")))
+        val state = ChatState(sessionId = "s", active = true, loading = false, messages = messages,
+            timelineTiming = TimelineTiming("run", 0), records = listOf(finishedCapture(capture), media).associateBy { it.callId })
+        var live by mutableStateOf(snapshot(state).copy(stream = "  "))
+        view.setContent { ThetaTheme { androidx.compose.material3.Surface { Column { ChatReadingFlow(live, actions()) } } } }
+        val captureRow = rule.onNodeWithText(activity.getString(R.string.chat_builtin_screen_capture), substring = true)
+        val pluginRow = rule.onNodeWithText(tool.modelName, substring = true)
+        captureRow.assertIsDisplayed()
+        pluginRow.assertIsDisplayed()
+        saveTimeline("viewer-before")
+        rule.runOnIdle { live = live.copy(stream = "今天有两项日程。") }
+        rule.onNodeWithText("今天有两项日程。").assertIsDisplayed()
+        saveTimeline("viewer-stream")
+        captureRow.assertDoesNotExist()
+        // A Finished event drains the presentation buffer before the final history page arrives.
+        rule.runOnIdle { live = live.copy(stream = "") }
+        captureRow.assertDoesNotExist()
+        rule.runOnIdle { live = live.copy(liveReasoning = "正在进一步核实") }
+        captureRow.assertIsDisplayed()
+        rule.runOnIdle { live = live.copy(liveReasoning = "", stream = "今天有两项日程。") }
+        captureRow.assertDoesNotExist()
+        val bounds = pluginRow.assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(bounds.bottom - bounds.top < 48.dp)
+        rule.onNodeWithText(activity.getString(R.string.timeline_pair,
+            activity.getString(R.string.timeline_tool, 1), activity.getString(R.string.timeline_note, 1))).performClick()
+        captureRow.assertIsDisplayed()
+        val answer = "今天有两项日程。第一项是早会。"
+        rule.runOnIdle { live = live.copy(stream = answer) }
+        captureRow.assertIsDisplayed()
+        val saved = state.copy(messages = messages + message(Role.ASSISTANT, textPart(answer)))
+        rule.runOnIdle { live = snapshot(saved) }
+        captureRow.assertIsDisplayed()
+        rule.runOnIdle { live = snapshot(saved.copy(active = false)) }
+        captureRow.assertIsDisplayed()
+        pluginRow.assertIsDisplayed()
+        saveTimeline("viewer-reopen")
+    }
+
     @Test fun continuedCaptureAfterTextReopensTheRunAndKeepsEveryFrameDistinct() = withActivity { activity, view ->
         val bindings = (1..3).map { callBinding("p", "req$it", "res$it", 0, "wire$it") }
         val frames = bindings.map(::finishedCapture)
@@ -576,6 +625,15 @@ class ChatDualShellTest {
         rule.onNodeWithText(activity.getString(R.string.timeline_finished_calls, 1)).assertDoesNotExist()
         rule.runOnIdle { live = live.copy(stream = "Here is the result") }
         row.assertDoesNotExist()
+        rule.runOnIdle { live = live.copy(stream = "") }
+        row.assertDoesNotExist()
+        rule.runOnIdle { live = snapshot(state.copy(pending = true)) }
+        row.assertIsDisplayed()
+        rule.runOnIdle { live = snapshot(state).copy(stream = "Answer") }
+        row.assertDoesNotExist()
+        rule.runOnIdle { live = snapshot(state.copy(executionId = "next")) }
+        row.assertIsDisplayed()
+        rule.runOnIdle { live = snapshot(state).copy(stream = "Here is the result") }
         rule.onNodeWithText(activity.getString(R.string.timeline_tool, 1)).assertIsDisplayed()
         rule.runOnIdle { live = live.copy(chat = state.copy(records = mapOf(binding.callId to
             done.copy(result = requireNotNull(done.result).copy(inconsistentRead = true))))) }

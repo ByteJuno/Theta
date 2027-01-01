@@ -58,15 +58,16 @@ class ChatHistoryNavigationTest {
             buildTimelineEntries(listOf(0, 1, 2), resolved, qaOnly = true).single())
     }
 
+    private fun viewer(step: String, key: String): InvocationRecord {
+        val row = readAttempt(step, Status.SUCCEEDED)
+        val definition = row.input.definition!!.copy(toolKey = key)
+        return row.copy(input = row.input.copy(definition = definition), definitionDigest = definition.digest)
+    }
+
     @Test fun finalReplyFoldsWorkBeforeIndependentViewersWithoutMovingThem() {
         val failed = readAttempt("failed", Status.FAILED)
-        fun card(step: String, key: String): InvocationRecord {
-            val row = readAttempt(step, Status.SUCCEEDED)
-            val definition = row.input.definition!!.copy(toolKey = key)
-            return row.copy(input = row.input.copy(definition = definition), definitionDigest = definition.digest)
-        }
-        val image = card("image", IMAGE_TOOL_KEY)
-        val child = card("child", io.github.bytejuno.thetacore.subagent.BUILTIN_SUBAGENT_KEY)
+        val image = viewer("image", IMAGE_TOOL_KEY)
+        val child = viewer("child", io.github.bytejuno.thetacore.subagent.BUILTIN_SUBAGENT_KEY)
         val rows = listOf(failed, image, child)
         val messages = listOf(message(Role.ASSISTANT, textPart("Checking"))) + rows.map {
             message(Role.ASSISTANT, toolCallPart(it.input.binding, it.input.modelName, "{}"))
@@ -94,6 +95,41 @@ class ChatHistoryNavigationTest {
         }
         assertFalse(first(reveal = 2).hasAnswer)
         assertTrue(first(state.copy(active = true, messages = messages + message(Role.USER, textPart("Next")))).hasAnswer)
+    }
+
+    @Test fun liveReplyOnlyReachesEarlierStepsThroughSettledViewersInTheSameRun() {
+        val read = readAttempt("read", Status.FAILED)
+        val photo = viewer("photo", IMAGE_TOOL_KEY)
+        val child = viewer("child", io.github.bytejuno.thetacore.subagent.BUILTIN_SUBAGENT_KEY)
+        val rows = listOf(read, photo, child)
+        val messages = listOf(message(Role.ASSISTANT, textPart("Checking"))) + rows.map {
+            message(Role.ASSISTANT, toolCallPart(it.input.binding, it.input.modelName, "{}"))
+        }
+        val state = ChatState(sessionId = "s", active = true, messages = messages, timelineTiming = TimelineTiming("run", 0),
+            records = rows.associateBy { it.callId })
+        fun group(page: ChatState = state, reveal: Int? = null, qa: Boolean = false) =
+            buildTimelineEntries(page.messages.indices.toList(), page, qaOnly = qa, revealIndex = reveal,
+                streamingReply = true).first() as ReadingTimelineEntry.WorkGroup
+        for (qa in listOf(false, true)) {
+            val work = group(qa = qa)
+            assertTrue(work.hasAnswer)
+            assertFalse(work.keepOpen)
+            assertEquals(if (qa) listOf(1) else listOf(0, 1), work.messageIndices)
+            assertTrue(work.recovered.isEmpty())
+        }
+        assertFalse(group(reveal = 2).hasAnswer)
+        assertFalse(group(state.copy(messages = messages + message(Role.USER, textPart("Next")) + messages.last())).hasAnswer)
+        fun replace(row: InvocationRecord) = state.copy(records = state.records + (row.callId to row))
+        for (page in listOf(state.copy(showingOlder = true), state.copy(active = false), state.copy(pending = true),
+            state.copy(error = 1), state.copy(timelineTiming = TimelineTiming("different", 0)),
+            state.copy(records = state.records - child.callId), state.copy(messages = messages + message(Role.USER, textPart("New"))),
+            replace(child.copy(state = Status.RUNNING, result = null)), replace(child.copy(recoveryPending = true)),
+            replace(photo.copy(state = Status.WAITING_APPROVAL, result = null)),
+            replace(photo.copy(input = photo.input.copy(runId = "other"))), replace(read.copy(input = read.input.copy(sessionId = "other"))))) {
+            val work = group(page)
+            assertFalse(work.hasAnswer)
+            assertTrue(work.keepOpen)
+        }
     }
 
     @Test fun monitorCountsTrackLiveWorkIndependentlyOfExecutionAndDelivery() {

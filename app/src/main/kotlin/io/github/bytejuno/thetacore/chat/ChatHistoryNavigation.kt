@@ -124,10 +124,13 @@ private fun Message.standalone(state: ChatState): Boolean = role != Role.ASSISTA
 
 // A standalone viewer splits the layout, not necessarily the run. Walk backwards once
 // from each turn's final reply; never move a card or infer recovery across a split.
-private fun answeredBeforeCards(indices: List<Int>, state: ChatState, revealIndex: Int?): BooleanArray {
+private fun answeredBeforeCards(
+    indices: List<Int>, state: ChatState, revealIndex: Int?, streamingReply: Boolean,
+): BooleanArray {
     val answers = BooleanArray(indices.size)
     var atEnd = true
     var answered = false
+    var live = false
     var run: String? = null
     for (position in indices.indices.reversed()) {
         val index = indices[position]
@@ -138,20 +141,27 @@ private fun answeredBeforeCards(indices: List<Int>, state: ChatState, revealInde
         }
         if (atEnd) {
             atEnd = false
-            run = null
-            answered = message.hasAnswerBody() && (position != indices.lastIndex || state.showingOlder ||
-                (!state.active && !state.interruptedTurn))
+            // The visible stream has no stored message index yet. It can only answer the
+            // last turn, and must not reach past a different run or an unsettled viewer.
+            live = position == indices.lastIndex && streamingReply && state.active && !state.showingOlder &&
+                !state.interruptedTurn
+            run = if (live) state.timelineTiming?.runId else null
+            answered = live || (message.hasAnswerBody() && (position != indices.lastIndex || state.showingOlder ||
+                (!state.active && !state.interruptedTurn)))
         }
         if (index == revealIndex) answered = false
         if (!answered) continue
         for (part in message.parts) {
             if (part !is ContentPart.ToolCall) continue
-            val input = state.records[part.binding.callId]?.input
-            if (input == null || input.sessionId != state.sessionId || (run != null && input.runId != run)) {
+            val id = part.binding.callId
+            val row = state.records[id]
+            if (row == null || row.input.sessionId != state.sessionId || (run != null && row.input.runId != run) ||
+                (live && (!row.state.terminal || row.pending != null || row.recoveryPending || row.restartRequired ||
+                    id in state.recoveries || id in state.toolInputs))) {
                 answered = false
                 break
             }
-            run = input.runId
+            run = row.input.runId
         }
         answers[position] = answered
     }
@@ -165,11 +175,14 @@ internal fun buildTimelineEntries(
     qaOnly: Boolean = false,
     compactThinking: Boolean = true,
     revealIndex: Int? = null,
+    streamingReply: Boolean = false,
 ): List<ReadingTimelineEntry> = buildList {
     // Search needs an exact lazy-list target even for a note inside a collapsed run.
     fun standalone(index: Int): Boolean = !compactThinking || index == revealIndex ||
         state.messages[index].standalone(state)
-    val answeredAcrossCards by lazy(LazyThreadSafetyMode.NONE) { answeredBeforeCards(indices, state, revealIndex) }
+    val answeredAcrossCards by lazy(LazyThreadSafetyMode.NONE) {
+        answeredBeforeCards(indices, state, revealIndex, streamingReply)
+    }
     var cursor = 0
     while (cursor < indices.size) {
         val first = indices[cursor]
