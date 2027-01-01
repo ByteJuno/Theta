@@ -12,8 +12,7 @@
     <string name="plugin_page_tools">工具</string>
     <string name="plugin_page_scope">作用域</string>
     <string name="plugin_page_language">语言</string>
-    <string name="plugin_page_size">大小</string>
-    <string name="plugin_page_chars">%1$d 个字符</string>
+    <string name="plugin_page_character_count">字符数</string>
     <string name="plugin_page_install">安装插件</string>
     <string name="plugin_page_upgrade">更新插件</string>
     <string name="plugin_page_code_access">此插件与 Theta 在同一进程运行，拥有与应用相同的权限。</string>

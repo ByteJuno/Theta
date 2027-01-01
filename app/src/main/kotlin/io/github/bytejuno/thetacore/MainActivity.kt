@@ -633,7 +633,7 @@ private fun ThetaCoreApp(
                     InstallIdentity(localFile.toolName, MarketPluginType.SCRIPT, localFile.toolName)
                     InstallFact(R.string.plugin_page_source, strings.get(R.string.plugin_page_local))
                     InstallFact(R.string.plugin_page_language, localFile.extension)
-                    InstallFact(R.string.plugin_page_size, strings.get(R.string.plugin_page_chars, localFile.content.length))
+                    InstallFact(R.string.plugin_page_character_count, localFile.content.length.toString())
                     Text(strings.get(R.string.plugin_page_script_access))
                 }
             }

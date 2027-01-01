@@ -12,8 +12,7 @@
     <string name="plugin_page_tools">Tools</string>
     <string name="plugin_page_scope">Scope</string>
     <string name="plugin_page_language">Language</string>
-    <string name="plugin_page_size">Size</string>
-    <string name="plugin_page_chars">%1$d characters</string>
+    <string name="plugin_page_character_count">Character count</string>
     <string name="plugin_page_install">Install plugin</string>
     <string name="plugin_page_upgrade">Update plugin</string>
     <string name="plugin_page_code_access">This plugin runs inside Theta with the same access as the app.</string>
