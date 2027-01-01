@@ -15,4 +15,9 @@
     <string name="plan_failure">帳號更新失敗，請檢查網路或重新授權。</string>
     <string name="plan_cancel">取消</string>
     <string name="plan_status">%1$s · %2$s</string>
+    <string name="plan_in_use">正在使用 ChatGPT 訂閱</string>
+    <string name="plan_manage_usage">管理用量</string>
+    <string name="plan_usage_account">請確認瀏覽器登入的是要查看的帳號。</string>
+    <string name="plan_browser_failed">無法開啟瀏覽器，請檢查瀏覽器設定後重試。</string>
+    <string name="plan_reopen">重新開啟瀏覽器</string>
 </resources>

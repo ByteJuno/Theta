@@ -184,6 +184,21 @@ class ChatGptPlanTest {
         )) assertTrue(runCatching(check).isFailure)
     }
 
+    @Test fun planHintOnlyAppliesToAnAvailableSubscriptionModel() {
+        val plan = PlanProvider("test", "ChatGPT", listOf(EnabledModel("Alpha"))) { error("no network") }
+        val connection = plan.configured.connection
+        fun shows(source: ProviderConnection = connection, model: EnabledModel = EnabledModel("Alpha")) =
+            ProviderCatalog(listOf(ConfiguredProvider(source, listOf(model))),
+                ModelBindings(ModelRef(source.providerId, "Alpha"))).usesChatGptPlan()
+        assertTrue(shows())
+        assertFalse(shows(connection.copy(enabled = false)))
+        assertFalse(shows(connection.copy(protocol = "openai-responses", noAuth = false)))
+        assertFalse(shows(connection.copy(baseUrl = "https://example.invalid")))
+        assertFalse(shows(connection.copy(providerId = "other")))
+        assertFalse(shows(model = EnabledModel("Alpha", chat = false, image = true)))
+        assertFalse(shows(model = EnabledModel("Beta")))
+    }
+
     @Test fun failedRenewalKeepsTransientErrorsAndDropsRejectedGrant(): Unit = runBlocking {
         val store = PlanStore(File(folder.root, "expiry"),
             AesGcmSecretCipher("test") { SecretKeySpec(ByteArray(32) { 13 }, "AES") })

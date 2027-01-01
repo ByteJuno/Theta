@@ -18,6 +18,7 @@ import kotlinx.coroutines.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.json.JSONObject
 
+internal const val PLAN_USAGE_URL = "https://chatgpt.com/settings/usage"
 internal const val PLAN_API = "https://api.openai.com/v1"
 internal const val PLAN_ISSUER = "https://auth.openai.com"
 internal const val PLAN_SCOPE = "chatgpt.tokens.use.direct"
@@ -101,12 +102,20 @@ internal class PlanAttempt(val redirect: String, private val priorClient: String
     }
 }
 
-internal suspend fun authorizePlan(host: String, client: String?, launch: (String) -> Unit) =
+/** One live loopback listener. Never persist this page or expose its address in Compose text. */
+internal class PlanLoginPage(private val address: String, private val waiting: Job) {
+    fun open(launch: (String) -> Unit) {
+        if (waiting.isActive) launch(address)
+    }
+}
+
+internal suspend fun authorizePlan(host: String, client: String?, launch: (PlanLoginPage) -> Unit) =
     withContext(Dispatchers.IO) {
         withTimeout(300_000L) {
             ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).use { server ->
                 val attempt = PlanAttempt("http://127.0.0.1:${server.localPort}$CALLBACK", client)
-                withContext(Dispatchers.Main) { launch(attempt.authorization(host).toString()) }
+                val page = PlanLoginPage(attempt.authorization(host).toString(), currentCoroutineContext().job)
+                withContext(Dispatchers.Main) { launch(page) }
                 attempt to attempt.await(server)
             }
         }

@@ -15,4 +15,9 @@
     <string name="plan_failure">Could not update the account. Check the network or reconnect.</string>
     <string name="plan_cancel">Cancel</string>
     <string name="plan_status">%1$s · %2$s</string>
+    <string name="plan_in_use">Using ChatGPT plan</string>
+    <string name="plan_manage_usage">Manage usage</string>
+    <string name="plan_usage_account">Check which account is signed in to your browser.</string>
+    <string name="plan_browser_failed">Could not open the browser. Check your browser settings and try again.</string>
+    <string name="plan_reopen">Reopen browser</string>
 </resources>
