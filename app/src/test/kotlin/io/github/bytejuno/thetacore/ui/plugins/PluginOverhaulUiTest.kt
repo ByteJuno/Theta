@@ -242,7 +242,8 @@ class PluginOverhaulUiTest {
                 }
             }
             rule.waitForIdle()
-            rule.onNodeWithText("测试插件中文名").assertExists()
+            rule.onNodeWithText("这是中文插件简介").assertDoesNotExist()
+            rule.onNodeWithText("测试插件中文名").performScrollTo().performClick()
             rule.onNodeWithText("这是中文插件简介").assertExists()
             rule.onNodeWithText("Sample English Name").assertDoesNotExist()
             // Search query matches English localized text even while Chinese is displayed.
@@ -306,7 +307,8 @@ class PluginOverhaulUiTest {
                 }
             }
             rule.waitForIdle()
-            rule.onNodeWithText("Localized English Name").assertExists()
+            rule.onNodeWithText("Localized English summary").assertDoesNotExist()
+            rule.onNodeWithText("Localized English Name").performScrollTo().performClick()
             rule.onNodeWithText("Localized English summary").assertExists()
             rule.onNodeWithText("中文名称").assertDoesNotExist()
         } finally {
@@ -314,7 +316,7 @@ class PluginOverhaulUiTest {
         }
     }
 
-    @Test fun codePackagesLocalizesNameAndSummary() {
+    @Test fun codePackagesLocalizesNameAndReservesSummaryForMarket() {
         val locales = mapOf(
             "en" to io.github.bytejuno.thetacore.plugin.LocalizedPluginText(
                 name = "Localized English Name",
@@ -340,7 +342,6 @@ class PluginOverhaulUiTest {
                             onToggle = {},
                             onUninstall = {},
                             onRollback = {},
-                            onTool = {},
                             onOpen = {},
                             marketLocales = mapOf("test.market" to locales),
                         )
@@ -348,8 +349,8 @@ class PluginOverhaulUiTest {
                 }
             }
             rule.waitForIdle()
-            rule.onNodeWithText(activity.getString(R.string.package_name_version, "Localized English Name", "1.0")).assertExists()
-            rule.onNodeWithText("Localized English summary").assertExists()
+            rule.onNodeWithText("Localized English Name").assertExists()
+            rule.onNodeWithText("Localized English summary").assertDoesNotExist()
         } finally {
             controller.pause().stop().destroy()
         }

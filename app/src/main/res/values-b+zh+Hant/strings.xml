@@ -513,7 +513,7 @@
     <string name="chat_persona_selected">%1$s · 已選擇</string>
     <string name="chat_persona_close">完成</string>
     <string name="item_actions">%1$s的操作</string>
-    <string name="plugin_import_menu">匯入外掛</string>
+    <string name="plugin_import_menu">管理</string>
     <string name="external_sessions_refresh">重新整理</string>
     <string name="external_sessions_loading">正在載入…</string>
     <string name="external_sessions_empty">暫無會話</string>

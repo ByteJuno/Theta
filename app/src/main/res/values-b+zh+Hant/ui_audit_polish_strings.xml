@@ -12,7 +12,7 @@
 
     <!-- P1: 插件已安装与发现 -->
     <string name="plugin_more_actions">%1$s 的更多操作</string>
-    <string name="plugin_empty_data_hint">可前往「發現擴充套件」安裝主題、語言或人設資料包，或點右上角「匯入」安裝本地包。</string>
+    <string name="plugin_empty_data_hint">從市集選擇主題、語言或人設，也可以匯入本機資料包。</string>
     <string name="market_error_official_title">無法載入官方索引</string>
     <string name="market_error_custom_title">無法載入第三方索引</string>
     <string name="market_official_signature_failed">官方索引校驗未透過。請重新整理重試，或檢查網路/代理是否攔截了響應。</string>

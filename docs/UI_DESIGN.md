@@ -207,23 +207,21 @@ Miuix 设置目录用文字、摘要与箭头排列常规入口，保留服务�
 
 ### 3.4 扩展与插件页（`PluginsScreen`）
 
-全屏管理页统一承载代码/混合插件、数据插件、轻量脚本、Hook 槽位与多源插件市场，同时**严格守住 S1/S2 自动化设备验收契约**：
+「扩展与插件」使用宿主设置页的导航、双主题和动效。主视图分为「已安装」和「插件市场」。
 
 1. **视觉与信息层级**
-   - **顶栏与智能导入**：返回按钮 + 标题 + API 等级（`API 1..2`）副标题；提供智能统一导入（自动识别代码 APK、混合 Dex+Hook APK、脚本 ZIP 与数据 ZIP），同时保留清晰可达的 `Import code APK` 与 `Import data ZIP` 操作入口（支持取消读取与重试清理）；
-   - **分段筛选与多源市场（发现页）**：`All`（默认选中）/ `Code` / `Data` / `Scripts` / `Environment & Hook`，并可一键切换至**发现页**浏览多源市场索引、缓存版本、`v1/stats.json` 下载/星标统计与排序安装；
-   - **详情页与混合 Hook 管理**：卡片展示名称、版本、状态徽标与能力标签，点击进入独立插件详情页；混合 Dex+Hook APK 在卡片与详情页内提供一键发布/更新内嵌 Hook、实时运行态（`ACTIVE` / `PENDING_RESTART` / `SCOPE_MISSING` / `QUARANTINED` 等）与隔离重置；
-   - **脚本工作台**：管理 `type: "script"` ZIP 包与本地热重载单文件脚本，内置脚本编辑器、启停开关与“让 AI 帮我写脚本”入口；
-   - **可折叠环境与 Hook 诊断**：折叠展示无障碍 / Shizuku / Root / LSPosed 状态、刷新快捷跳转、单一免责提示与 Hook 运行日志导出。
-   - **图标与动效**：两套主题共用无边框的功能图标，保留插件上传的品牌图标。名称、状态和操作上下分层，窄屏按需换行。导入菜单、诊断区和技术详情复用全局按压及展开动画，关闭时立即停止接收操作。筛选和文件切换只使用新内容。
+   - **已安装**。全部、代码、数据、脚本共用无边框图标、名称、版本、状态和独立开关。窄屏和大字号时操作移到下一行。仅有一个可用设置页时直接打开，管理操作收进更多菜单。数据插件点开查看内容，脚本点开显示管理工具。已安装列表和设置目录省略介绍，设置搜索仍可匹配摘要。
+   - **插件市场**。点击图标或名称查看本地化介绍、作者、审核信息、源码与反馈入口。列表和介绍都能发起安装或更新。索引只有一种类型时隐藏分类筛选，多种类型时只列出实际存在的类型。
+   - **安装确认**。宿主统一展示来源、版本、权限与关键风险，底部固定取消和确认按钮。长内容可滚动，技术详情按需展开。来源标识跟随签名索引实际所属的源。离线缓存只供查看。
+   - **管理**。右上角集中提供本地导入、环境与 Hook、清理操作。环境页提供无障碍、Shizuku、Root、LSPosed 状态与 Hook 日志。常规列表只在插件需要处理时提示相关异常，安全恢复、撤回和重启提醒始终独立于分类。
+   - **脚本工作台**。管理脚本 ZIP 包与本地单文件脚本，提供编辑器、启停开关与「让 AI 帮我写脚本」入口。
+   - **动效**。管理菜单、诊断区和技术详情复用全局按压及展开动画，关闭时立即停止接收操作。插件页面切换只保留新页面的交互，离场时释放原页面。
+
 2. **S1/S2 自动化回归脚本兼容性红线（强制遵守）**
-   - `scripts/emulator-test.py`、`scripts/lifecycle-acceptance.py` 与受保护的 `scripts/verify-signatures.sh`（调用 `scripts/signature-acceptance.py`）依赖 `uiautomator` 节点文本匹配：
-     - **抽屉导航入口**：先查屏幕是否已有 `Plugins and diagnostics`，否则通过抽屉菜单图标 `content-desc` 打开抽屉再点击 `Plugins and diagnostics`，并确保恢复模式（`--ez skip_plugins true`）继续直达插件恢复界面。
-     - **默认视图可达性**：插件页默认停留在 `All` 标签，主列表保持单一 `scrollable="true"` 纵向容器，保证以下英文精确文本节点在默认视图下**唯一且滚屏可达**（避免重复文本触发 `require(len(matches) <= 1)` 失败）：
-       - `Import code APK`、`Import data ZIP`、`Code packages`、`Data packages`、`No plugins installed`、`No selected data packages`
-       - `Disable <name>` / `Enable <name>` / `Uninstall <name>` / `Roll back <name>` / `Clear-data uninstall <id>`
-       - `Disable data` / `Enable data` / `Uninstall data` / `View data content`
-       - 所有安装/卸载/回滚确认弹窗按钮文本（`Code APK`、`Data ZIP`、`Install`、`Confirm uninstall`、`Delete package and data`、`Confirm rollback`、`Confirm this ZIP`）保持零变更。
+   - 保留 `scripts/emulator-test.py`、`scripts/lifecycle-acceptance.py` 和受保护的 `scripts/verify-signatures.sh` 的验收目标。设备验收需要分别验证入口、启停、卸载、回滚、签名与更新。模拟数据和渲染测试不能代替设备验收。
+   - 进入默认的 `All` 列表后，以 `Extensions and plugins` 和 `Manage` 同时出现作为到达条件。恢复启动 `--ez skip_plugins true` 仍需直达恢复界面。列表必须可滚动，空状态可达。
+   - `Manage` 菜单包含 `Import code APK` 和 `Import data ZIP`。启停开关通过包含动作及插件名的无障碍名称定位。单一设置页和已启用的数据内容通过插件行进入，卸载和回滚通过对应插件的更多菜单进入。每个操作都必须唯一可定位，避免重复匹配、误操作或把不可见当作已移除。
+   - 安装与更新必须核对插件身份、版本、签名指纹或文件摘要及授权提示。身份信息分行展示，指纹可从技术详情展开。保留确认、卸载、删除数据和回滚操作的明确文案与独立确认。旧设备脚本若仍依赖单行标题或独立操作文本，须先适配并复验，禁止跳过签名或生命周期检查。
 
 ---
 

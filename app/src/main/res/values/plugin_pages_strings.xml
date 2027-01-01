@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plugin_page_intro">Plugin overview</string>
+    <string name="plugin_page_about">About %1$s</string>
+    <string name="plugin_page_manage">Manage %1$s</string>
+    <string name="plugin_page_sort">Sort by</string>
+    <string name="plugin_page_local">Local file</string>
+    <string name="plugin_page_id">Package ID</string>
+    <string name="plugin_page_source">Source</string>
+    <string name="plugin_page_signature">Signature</string>
+    <string name="plugin_page_target">Target</string>
+    <string name="plugin_page_tools">Tools</string>
+    <string name="plugin_page_scope">Scope</string>
+    <string name="plugin_page_language">Language</string>
+    <string name="plugin_page_size">Size</string>
+    <string name="plugin_page_chars">%1$d characters</string>
+    <string name="plugin_page_install">Install plugin</string>
+    <string name="plugin_page_upgrade">Update plugin</string>
+    <string name="plugin_page_code_access">This plugin runs inside Theta with the same access as the app.</string>
+    <string name="plugin_page_script_access">This script can run commands on your device.</string>
+    <string name="plugin_page_browse">Browse market</string>
+</resources>

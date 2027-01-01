@@ -15,7 +15,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -269,9 +270,9 @@ class TabletSettingsLayoutTest {
         rule.mainClock.advanceTimeBy(300)
         rule.waitForIdle()
         rule.waitUntil(5_000) {
-            rule.onAllNodesWithText(activity.getString(R.string.market_configure)).fetchSemanticsNodes().isNotEmpty()
+            rule.onAllNodesWithContentDescription(activity.getString(R.string.market_configure)).fetchSemanticsNodes().isNotEmpty()
         }
-        val configureBounds = rule.onNodeWithText(activity.getString(R.string.market_configure)).fetchSemanticsNode().boundsInRoot
+        val configureBounds = rule.onNodeWithContentDescription(activity.getString(R.string.market_configure)).fetchSemanticsNode().boundsInRoot
         assertTrue("Expected discover content inset >= 180dp, got ${configureBounds.left}", configureBounds.left >= 180f)
         assertTrue("Expected discover content right inset >= 180dp, got ${1200f - configureBounds.right}", (1200f - configureBounds.right) >= 180f)
     }

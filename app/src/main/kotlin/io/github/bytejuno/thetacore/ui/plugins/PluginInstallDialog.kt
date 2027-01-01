@@ -7,9 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -32,13 +31,14 @@ import io.github.bytejuno.thetacore.plugin.PluginImportSession
 import io.github.bytejuno.thetacore.plugin.StagedPlugin
 import io.github.bytejuno.thetacore.plugin.evaluate
 import io.github.bytejuno.thetacore.plugin.market.StagedHookPlugin
+import io.github.bytejuno.thetacore.plugin.market.MarketPluginType
 import io.github.bytejuno.thetacore.plugin.resolvePluginDisplayName
+import io.github.bytejuno.thetacore.plugin.RequirementCheck
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsCodeBlock
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaCheckbox
-import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.uiStrings
@@ -59,10 +59,8 @@ internal fun CodePluginInstallDialog(
     onDismiss: () -> Unit,
     previousVersion: String? = null,
     marketLocales: Map<String, LocalizedPluginText>? = null,
-    isOfficialMarket: Boolean = false,
 ) {
     val strings = uiStrings()
-    val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     // This consent belongs to this exact staged confirmation, never to the ID.
     var allowCodeOnlyRollback by remember(plugin, importSession) { mutableStateOf(false) }
@@ -75,11 +73,7 @@ internal fun CodePluginInstallDialog(
     val isMarket = importSession.marketConfirmation != null
     val sourceLabel = importSession.marketConfirmation?.version?.repositoryUrl
         ?: strings.get(R.string.plugin_install_source_local)
-    val shortSource = when {
-        !isMarket -> strings.get(R.string.plugin_install_source_local_short)
-        isOfficialMarket -> strings.get(R.string.plugin_install_source_official_market)
-        else -> strings.get(R.string.plugin_install_source_custom_market)
-    }
+    val shortSource = installSourceLabel(importSession.marketConfirmation)
     val shortSig = strings.get(
         if (plugin.signers.isSigned) R.string.plugin_install_signed_short
         else R.string.plugin_install_unsigned_short,
@@ -94,12 +88,8 @@ internal fun CodePluginInstallDialog(
     val evaluation = plugin.manifest.requires.evaluate(hostEnvironment)
     val unreadyChecks = evaluation.checks.filter { it.readiness != EnvironmentReadiness.READY }
 
-    ThetaDialog(
-        title = strings.get(
-            if (isUpdate) R.string.plugin_update_dialog_title else R.string.plugin_install_dialog_title,
-            displayName,
-        ),
-        onDismissRequest = onDismiss,
+    PluginInstallSheet(
+        title = strings.get(if (isUpdate) R.string.plugin_page_upgrade else R.string.plugin_page_install),
         confirmLabel = strings.get(if (isUpdate) R.string.market_update else R.string.install),
         onConfirm = {
             onConfirm(
@@ -108,168 +98,125 @@ internal fun CodePluginInstallDialog(
                 plugin.embeddedHook != null && publishEmbeddedHook,
             )
         },
-        confirmEnabled = true,
-        dismissLabel = strings.get(R.string.cancel),
         onDismiss = onDismiss,
     ) {
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+        InstallIdentity(plugin.manifest.id, MarketPluginType.CODE, displayName, versionLine)
+        Text(strings.get(R.string.plugin_install_summary_source_sig, shortSource, shortSig),
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (plugin.signers.isSigned) colors.onSurfaceVariant else colors.error)
+        Text(stringResource(R.string.plugin_page_code_access), style = MaterialTheme.typography.bodySmall)
+        if (isUpdate) Text(strings.get(R.string.plugin_install_update_restart_hint),
+            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        if (unreadyChecks.isNotEmpty()) {
             SettingsCard {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(versionLine, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        strings.get(R.string.plugin_install_summary_source_sig, shortSource, shortSig),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
+                        strings.get(R.string.plugin_install_env_missing_title),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
                     )
-                    if (isUpdate) {
+                    PluginRequirementWarnings(unreadyChecks, onOpenAccessibility)
+                }
+            }
+        }
+        plugin.embeddedHook?.let { hook ->
+            SettingsCard {
+                Row(
+                    Modifier.fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .toggleable(
+                            value = publishEmbeddedHook,
+                            role = Role.Checkbox,
+                            onValueChange = { publishEmbeddedHook = it },
+                        )
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ThetaCheckbox(checked = publishEmbeddedHook, onCheckedChange = null)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            strings.get(R.string.plugin_install_update_restart_hint),
+                            strings.get(R.string.plugin_embedded_hook_publish_toggle),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Text(
+                            strings.get(R.string.plugin_install_embedded_hook_target, hook.displayTargets),
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant,
                         )
                     }
                 }
             }
-            if (unreadyChecks.isNotEmpty()) {
-                SettingsCard {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            strings.get(R.string.plugin_install_env_missing_title),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(tokens.smallGap),
-                            verticalArrangement = Arrangement.spacedBy(tokens.smallGap),
-                        ) {
-                            unreadyChecks.forEach { check ->
-                                val tag = when (check.key) {
-                                    HostRequirementKey.ACCESSIBILITY -> R.string.plugin_req_accessibility_missing
-                                    HostRequirementKey.SHIZUKU -> if (check.readiness == EnvironmentReadiness.DETECTED_UNVERIFIED) {
-                                        R.string.plugin_req_shizuku_unverified
-                                    } else {
-                                        R.string.plugin_req_shizuku_missing
-                                    }
-                                    HostRequirementKey.ROOT -> if (check.readiness == EnvironmentReadiness.DETECTED_UNVERIFIED) {
-                                        R.string.plugin_req_root_unverified
-                                    } else {
-                                        R.string.plugin_req_root_missing
-                                    }
-                                    HostRequirementKey.LSPOSED -> R.string.plugin_req_lsposed_missing
-                                }
-                                PluginBadge(strings.get(tag))
-                            }
-                        }
-                        if (evaluation.missingAccessibility) {
-                            ThetaTextButton(onClick = onOpenAccessibility) {
-                                Text(strings.get(R.string.plugin_env_open_accessibility))
-                            }
-                        }
-                    }
-                }
-            }
-            plugin.embeddedHook?.let { hook ->
-                SettingsCard {
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .toggleable(
-                                value = publishEmbeddedHook,
-                                role = Role.Checkbox,
-                                onValueChange = { publishEmbeddedHook = it },
-                            )
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ThetaCheckbox(checked = publishEmbeddedHook, onCheckedChange = null)
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                strings.get(R.string.plugin_embedded_hook_publish_toggle),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            Text(
-                                strings.get(R.string.plugin_install_embedded_hook_target, hook.displayTargets),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
-            val detailsLabel = strings.get(
-                if (isUpdate) R.string.plugin_install_technical_details_advanced
-                else R.string.plugin_install_technical_details,
-            )
-            InstallTechnicalDetailsSection(
-                label = detailsLabel,
-                expanded = detailsExpanded,
-                onToggle = { detailsExpanded = !detailsExpanded },
-            ) {
-                Text(strings.get(R.string.install_activation_notice, plugin.manifest.id), style = MaterialTheme.typography.bodySmall)
-                Text(strings.get(R.string.plugin_install_version_code, plugin.manifest.version, plugin.manifest.versionCode), style = MaterialTheme.typography.bodySmall)
-                Text(strings.get(R.string.plugin_install_source_label, sourceLabel), style = MaterialTheme.typography.bodySmall)
-                SettingsCardDivider(insetStart = 0.dp)
-                PluginManifestEnvironmentSummary(
-                    manifest = plugin.manifest,
-                    environment = hostEnvironment,
-                    onOpenAccessibility = onOpenAccessibility,
-                    showAdvisoryNotice = false,
-                )
-                plugin.embeddedHook?.let { hook ->
-                    SettingsCardDivider(insetStart = 0.dp)
-                    Text(
-                        strings.get(R.string.plugin_embedded_hook_metadata, hook.id, hook.version, hook.displayTargets, hook.displayScopes),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Text(
-                        strings.get(R.string.hook_system_scope_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                    )
-                }
-                SettingsCardDivider(insetStart = 0.dp)
-                if (plugin.signers.isSigned) {
-                    Text(strings.get(R.string.integrity_notice), style = MaterialTheme.typography.bodySmall)
-                    Text(strings.get(R.string.signer_digest_title), style = MaterialTheme.typography.bodySmall)
-                    plugin.signers.sha256.forEach { SettingsCodeBlock(it) }
-                    Text(strings.get(R.string.open_signer_update_notice), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                } else {
-                    Text(strings.get(R.string.open_signer_status_unsigned_title), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
-                    Text(strings.get(R.string.open_signer_unsigned_notice), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                }
-                if (isUpdate) {
-                    SettingsCardDivider(insetStart = 0.dp)
-                    Text(strings.get(R.string.rollback_data_boundary), style = MaterialTheme.typography.bodySmall)
-                    Text(strings.get(R.string.observation_start_notice), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .toggleable(
-                                value = allowCodeOnlyRollback,
-                                role = Role.Checkbox,
-                                onValueChange = { allowCodeOnlyRollback = it },
-                            ),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ThetaCheckbox(checked = allowCodeOnlyRollback, onCheckedChange = null)
-                        Text(strings.get(R.string.allow_code_only_rollback), style = MaterialTheme.typography.bodySmall)
-                    }
-                    if (allowCodeOnlyRollback) {
-                        Text(
-                            strings.get(R.string.code_only_warning),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.error,
-                        )
-                    }
-                }
-            }
-            MarketAuthorityNotice(importSession)
         }
+        val detailsLabel = strings.get(
+            if (isUpdate) R.string.plugin_install_technical_details_advanced
+            else R.string.plugin_install_technical_details,
+        )
+        InstallTechnicalDetailsSection(
+            label = detailsLabel,
+            expanded = detailsExpanded,
+            onToggle = { detailsExpanded = !detailsExpanded },
+        ) {
+            Text(strings.get(R.string.install_activation_notice, plugin.manifest.id), style = MaterialTheme.typography.bodySmall)
+            Text(strings.get(R.string.plugin_install_version_code, plugin.manifest.version, plugin.manifest.versionCode), style = MaterialTheme.typography.bodySmall)
+            Text(strings.get(R.string.plugin_install_source_label, sourceLabel), style = MaterialTheme.typography.bodySmall)
+            SettingsCardDivider(insetStart = 0.dp)
+            PluginManifestEnvironmentSummary(
+                manifest = plugin.manifest,
+                environment = hostEnvironment,
+                onOpenAccessibility = onOpenAccessibility,
+                showAdvisoryNotice = false,
+            )
+            plugin.embeddedHook?.let { hook ->
+                SettingsCardDivider(insetStart = 0.dp)
+                Text(
+                    strings.get(R.string.plugin_embedded_hook_metadata, hook.id, hook.version, hook.displayTargets, hook.displayScopes),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
+                    strings.get(R.string.hook_system_scope_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+            SettingsCardDivider(insetStart = 0.dp)
+            if (plugin.signers.isSigned) {
+                Text(strings.get(R.string.integrity_notice), style = MaterialTheme.typography.bodySmall)
+                Text(strings.get(R.string.signer_digest_title), style = MaterialTheme.typography.bodySmall)
+                plugin.signers.sha256.forEach { SettingsCodeBlock(it) }
+                Text(strings.get(R.string.open_signer_update_notice), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            } else {
+                Text(strings.get(R.string.open_signer_status_unsigned_title), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                Text(strings.get(R.string.open_signer_unsigned_notice), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
+            if (isUpdate) {
+                SettingsCardDivider(insetStart = 0.dp)
+                Text(strings.get(R.string.rollback_data_boundary), style = MaterialTheme.typography.bodySmall)
+                Text(strings.get(R.string.observation_start_notice), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                Row(
+                    Modifier.fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .toggleable(
+                            value = allowCodeOnlyRollback,
+                            role = Role.Checkbox,
+                            onValueChange = { allowCodeOnlyRollback = it },
+                        ),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ThetaCheckbox(checked = allowCodeOnlyRollback, onCheckedChange = null)
+                    Text(strings.get(R.string.allow_code_only_rollback), style = MaterialTheme.typography.bodySmall)
+                }
+                if (allowCodeOnlyRollback) {
+                    Text(
+                        strings.get(R.string.code_only_warning),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.error,
+                    )
+                }
+            }
+        }
+        MarketAuthorityNotice(importSession)
     }
 }
 
@@ -285,65 +232,44 @@ internal fun MarketHookInstallDialog(
     var detailsExpanded by remember(hookStage, importSession) { mutableStateOf(false) }
     val signerLabel = hookStage.hook.signers.ifBlank { strings.get(R.string.hook_signer_unsigned) }
     val normalizedVersion = hookStage.version.version.trimStart { it == 'v' || it == 'V' }
-    ThetaDialog(
-        title = strings.get(R.string.market_hook_confirm_title, hookStage.entry.name),
-        onDismissRequest = onDismiss,
+    PluginInstallSheet(
+        title = strings.get(R.string.import_smart_hook_title),
         confirmLabel = strings.get(R.string.market_hook_install_action),
         onConfirm = { onConfirm(importSession.marketConfirmation != null) },
-        confirmEnabled = true,
-        dismissLabel = strings.get(R.string.cancel),
         onDismiss = onDismiss,
     ) {
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            SettingsCard {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        strings.get(R.string.plugin_install_version_short, normalizedVersion),
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Text(
-                        strings.get(R.string.plugin_install_embedded_hook_target, hookStage.hook.descriptor.target),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                    )
-                    Text(
-                        strings.get(R.string.market_hook_confirm_notice),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                    )
-                }
-            }
-            if (!HookHost.isConnected) {
-                Text(
-                    strings.get(R.string.market_hook_framework_required),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.error,
-                )
-            }
-            InstallTechnicalDetailsSection(
-                label = strings.get(R.string.plugin_install_technical_details),
-                expanded = detailsExpanded,
-                onToggle = { detailsExpanded = !detailsExpanded },
-            ) {
-                Text(
-                    strings.get(
-                        R.string.market_hook_confirm_metadata,
-                        hookStage.hook.descriptor.id,
-                        hookStage.version.version,
-                        hookStage.hook.descriptor.version,
-                        hookStage.hook.descriptor.target,
-                        hookStage.version.repositoryUrl,
-                        signerLabel,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            MarketAuthorityNotice(importSession)
+        InstallIdentity(hookStage.entry.id, MarketPluginType.HOOK, hookStage.entry.name,
+            strings.get(R.string.plugin_install_version_short, normalizedVersion))
+        InstallFact(R.string.plugin_page_source, installSourceLabel(importSession.marketConfirmation))
+        InstallFact(R.string.plugin_page_target, hookStage.hook.descriptor.displayTargets)
+        InstallFact(R.string.plugin_page_scope, hookStage.hook.descriptor.displayScopes)
+        Text(strings.get(R.string.market_hook_confirm_notice), style = MaterialTheme.typography.bodyMedium)
+        if (!HookHost.isConnected) {
+            Text(
+                strings.get(R.string.market_hook_framework_required),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.error,
+            )
         }
+        InstallTechnicalDetailsSection(
+            label = strings.get(R.string.plugin_install_technical_details),
+            expanded = detailsExpanded,
+            onToggle = { detailsExpanded = !detailsExpanded },
+        ) {
+            Text(
+                strings.get(
+                    R.string.market_hook_confirm_metadata,
+                    hookStage.hook.descriptor.id,
+                    hookStage.version.version,
+                    hookStage.hook.descriptor.version,
+                    hookStage.hook.descriptor.target,
+                    hookStage.version.repositoryUrl,
+                    signerLabel,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        MarketAuthorityNotice(importSession)
     }
 }
 
@@ -362,6 +288,42 @@ internal fun InstallTechnicalDetailsSection(
                     content()
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun PluginRequirementWarnings(
+    unreadyChecks: List<RequirementCheck>, onOpenAccessibility: () -> Unit,
+) {
+    if (unreadyChecks.isEmpty()) return
+    val tokens = LocalThetaThemeTokens.current
+    val strings = uiStrings()
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(tokens.smallGap),
+        verticalArrangement = Arrangement.spacedBy(tokens.smallGap),
+    ) {
+        unreadyChecks.forEach { check ->
+            val tag = when (check.key) {
+                HostRequirementKey.ACCESSIBILITY -> R.string.plugin_req_accessibility_missing
+                HostRequirementKey.SHIZUKU -> if (check.readiness == EnvironmentReadiness.DETECTED_UNVERIFIED) {
+                    R.string.plugin_req_shizuku_unverified
+                } else {
+                    R.string.plugin_req_shizuku_missing
+                }
+                HostRequirementKey.ROOT -> if (check.readiness == EnvironmentReadiness.DETECTED_UNVERIFIED) {
+                    R.string.plugin_req_root_unverified
+                } else {
+                    R.string.plugin_req_root_missing
+                }
+                HostRequirementKey.LSPOSED -> R.string.plugin_req_lsposed_missing
+            }
+            PluginBadge(strings.get(tag))
+        }
+    }
+    if (unreadyChecks.any { it.key == HostRequirementKey.ACCESSIBILITY }) {
+        ThetaTextButton(onClick = onOpenAccessibility) {
+            Text(strings.get(R.string.plugin_env_open_accessibility))
         }
     }
 }

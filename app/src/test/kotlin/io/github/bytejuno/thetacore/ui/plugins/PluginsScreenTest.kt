@@ -110,42 +110,48 @@ class PluginsScreenTest {
         }
     }
 
-    @Test fun defaultAllHasUniqueImportAndEmptySectionsInOneScrollContainer() = withScreen {
+    @Test fun managementMenuScrollsIndependentlyOfEmptyInventory() = withScreen {
         assertEquals(0, count(R.string.import_code))
         click(R.string.plugin_import_menu)
-        for (id in listOf(R.string.import_code, R.string.import_data, R.string.data_packages, R.string.code_packages,
-            R.string.no_plugins, R.string.no_data_packages, R.string.plugin_env_advisory_notice)) assertEquals(text(id), 1, count(id))
-        assertEquals(1, nodes(true).count { it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null })
+        for (id in listOf(R.string.data_packages, R.string.code_packages, R.string.no_data_packages)) {
+            assertEquals(0, count(id))
+        }
+        for (id in listOf(R.string.import_code, R.string.import_data, R.string.plugin_page_browse,
+            R.string.no_plugins, R.string.plugins_filter_environment)) assertEquals(text(id), 1, count(id))
+        assertEquals(2, nodes(true).count { it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null })
         assertEquals(true, matches(text(R.string.plugins_filter_all), true).single().config.getOrNull(SemanticsProperties.Selected))
         click(R.string.import_code); click(R.string.import_data); click(R.string.retry_import_cleanup)
         assertEquals(1, codeImports); assertEquals(1, dataImports); assertEquals(1, cleanup)
-        scroll.dispatchRawDelta(-scroll.value.toFloat()); settle()
-        scrollToBottom()
-        assertTrue("Footer must be scroll-reachable", matches(text(R.string.plugin_env_advisory_notice)).single().boundsInRoot.height > 0f)
+        click(R.string.plugins_filter_environment)
+        assertEquals(1, count(R.string.plugin_env_advisory_notice))
+        rule.onNodeWithText(text(R.string.plugin_env_advisory_notice)).performScrollTo().assertIsDisplayed()
     }
 
     @Test fun webSearchConfigurationIsNoLongerEmbeddedInAnyPluginFilter() = withScreen {
         for (tab in listOf(R.string.plugins_filter_all, R.string.plugins_filter_code, R.string.plugins_filter_data,
-            R.string.plugins_filter_environment)) {
+            R.string.plugins_filter_scripts)) {
             click(tab)
             assertEquals(0, count(R.string.web_title))
         }
     }
 
-    @Test fun everyFilterShowsOnlyItsSectionsAndOneDisclaimer() = withScreen {
+    @Test fun inventoryFiltersDoNotDuplicateTheEnvironmentPage() = withScreen {
         for ((tab, sections) in listOf(
             R.string.plugins_filter_code to listOf(1, 0, 0), R.string.plugins_filter_data to listOf(0, 1, 0),
-            R.string.plugins_filter_environment to listOf(0, 0, 1), R.string.plugins_filter_all to listOf(1, 1, 1))) {
+            R.string.plugins_filter_scripts to listOf(0, 0, 0), R.string.plugins_filter_all to listOf(0, 0, 0))) {
             click(tab)
             val selectedTab = matches(text(tab), true).single().config
             assertEquals(Role.Tab, selectedTab.getOrNull(SemanticsProperties.Role))
             assertEquals(true, selectedTab.getOrNull(SemanticsProperties.Selected))
             assertEquals(sections, listOf(count(R.string.code_packages), count(R.string.data_packages), count(R.string.plugin_env_host_title)))
-            assertEquals(1, count(R.string.plugin_env_advisory_notice))
+            assertEquals(0, count(R.string.plugin_env_advisory_notice))
         }
     }
 
     @Test fun environmentExpandsAndCollapsesWithoutLosingSummaryOrActions() = withScreen {
+        assertEquals(0, count(R.string.plugins_filter_environment))
+        click(R.string.plugin_import_menu)
+        click(R.string.plugins_filter_environment)
         assertEquals(0, count(R.string.plugin_env_refresh))
         click(R.string.plugin_env_host_title)
         assertEquals(1, count(R.string.plugin_env_refresh))
@@ -177,6 +183,7 @@ class PluginsScreenTest {
     private fun verifyEnvironment(dark: Boolean, style: UiStyle = UiStyle.MATERIAL3) = withScreen(
         dark = dark, style = style, fontScale = if (dark) 1.6f else 1f,
         environment = HostEnvironmentStatus(accessibilityEnabled = true, shizukuAvailable = true)) {
+        click(R.string.plugin_import_menu)
         click(R.string.plugins_filter_environment)
         scroll.dispatchRawDelta(-scroll.value.toFloat())
         settle()
@@ -198,12 +205,12 @@ class PluginsScreenTest {
 
     @Test fun safeModeDefaultsToAllAndKeepsRecoveryActionsAcrossFilters() = withScreen(safe = true, populated = true) {
         assertEquals(1, count(R.string.safe_mode_all)); assertEquals(1, count(R.string.recovery_requested))
-        assertEquals(1, matches("Disable Fixture").size)
+        rule.onNodeWithContentDescription("Disable Fixture").assertExists()
         assertEquals(1, matches(view.context.getString(R.string.suspect_plugins, "suspect.plugin")).size)
         if (count(R.string.import_data) == 0) click(R.string.plugin_import_menu)
         assertTrue(disabled(R.string.import_data))
-        click("Disable Fixture"); assertEquals(1, toggles)
-        click(R.string.plugins_filter_environment)
+        rule.onNodeWithContentDescription("Disable Fixture").performScrollTo().performClick(); assertEquals(1, toggles)
+        click(R.string.plugin_import_menu)
         click(R.string.resume_next_start); click("Clear-data uninstall rejected.plugin")
         assertEquals(1, resume); assertEquals(1, rejected)
     }
@@ -217,7 +224,7 @@ class PluginsScreenTest {
         assertEquals(1, count(R.string.market_invalid)); assertEquals(1, count(R.string.market_configure))
         assertEquals(0, count(R.string.market_loading)); assertEquals(0, count(R.string.code_packages))
         click(R.string.market_installed)
-        assertEquals(1, count(R.string.code_packages))
+        assertEquals(1, count(R.string.no_plugins))
     }
 
     @Test fun inventoryKeepsWithdrawnVersionAcrossRestartUntilUpdateActivation() {
@@ -246,26 +253,27 @@ class PluginsScreenTest {
         }
     }
     @Test fun codeActionsKeepExactLabelsAndDispatchOnce() = withScreen(populated = true) {
-        assertEquals(1, matches("Disable Fixture").size)
-        click("Disable Fixture")
+        rule.onNodeWithContentDescription("Disable Fixture").assertExists()
+        rule.onNodeWithContentDescription("Disable Fixture").performScrollTo().performClick()
         val moreLabel = view.context.getString(R.string.plugin_more_actions, "Fixture")
         rule.onNodeWithContentDescription(moreLabel).performScrollTo().performClick()
         rule.onNodeWithText("Roll back Fixture").assertIsDisplayed().performClick()
         rule.onNodeWithContentDescription(moreLabel).performScrollTo().performClick()
         rule.onNodeWithText("Uninstall Fixture").assertIsDisplayed().performClick()
         assertEquals(1, toggles); assertEquals(1, removals); assertEquals(1, rollbacks)
-        assertEquals(1, count(R.string.plugin_env_advisory_notice))
+        assertEquals(0, count(R.string.plugin_env_advisory_notice))
     }
 
     @Test fun busyCodeKeepsMutationControlsDisabled() = withScreen(populated = true, busy = true) {
-        assertTrue(matches("Disable Fixture", true).single().config.contains(SemanticsProperties.Disabled))
+        rule.onNodeWithContentDescription("Disable Fixture").assertIsNotEnabled()
         val moreLabel = view.context.getString(R.string.plugin_more_actions, "Fixture")
         rule.onNodeWithContentDescription(moreLabel).assertIsNotEnabled()
     }
 
     @Test fun pendingDataDeletionKeepsRetryVisibleAndEnableDisabled() = withScreen(data = ManagedDataRecord(
         PluginDataRecord("sample.data", PluginDataState(version = 1, pendingDelete = true)), null)) {
-        assertTrue(disabled(R.string.enable_data))
+        rule.onNodeWithContentDescription(view.context.getString(R.string.toggle_plugin, text(R.string.enable_data), "sample.data"))
+            .assertIsNotEnabled()
         assertEquals(1, count(R.string.retry_data_uninstall))
         click(R.string.retry_data_uninstall)
         assertEquals(1, dataRemovals); assertEquals(0, dataToggles)
@@ -291,7 +299,7 @@ class PluginsScreenTest {
         }
         click(R.string.plugin_import_menu)
         rule.onNodeWithText(text(R.string.import_code)).assertHasClickAction()
-        assertEquals(1, nodes(true).count { it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null })
+        assertEquals(2, nodes(true).count { it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null })
     }
 
     @Test fun miuixShellKeepsImportsTabsAndEmptyStates() = shellInteractions(UiStyle.HYPER)
@@ -299,7 +307,7 @@ class PluginsScreenTest {
 
     private fun shellInteractions(style: UiStyle) = withScreen(style = style) {
         assertEquals(1, count(R.string.no_plugins))
-        assertEquals(1, count(R.string.no_data_packages))
+        assertEquals(0, count(R.string.no_data_packages))
         click(R.string.plugin_import_menu)
         click(R.string.import_code)
         click(R.string.import_data)
@@ -309,10 +317,12 @@ class PluginsScreenTest {
         click(R.string.plugin_env_host_title)
         click(R.string.plugin_env_refresh)
         assertEquals(1, refresh)
+        rule.onNodeWithContentDescription(text(R.string.settings_back)).performClick()
+        settle()
         click(R.string.market_discover)
         assertEquals(0, count(R.string.code_packages))
         click(R.string.market_installed)
-        assertEquals(1, count(R.string.plugin_env_host_title))
+        assertEquals(0, count(R.string.plugin_env_host_title))
     }
 
 }

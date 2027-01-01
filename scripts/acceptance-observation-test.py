@@ -397,7 +397,8 @@ class DataPackageObservations(unittest.TestCase):
                     resource(locale, 'no_data_packages'),
                     resource(locale, 'operation_failed'),
                     resource(locale, 'no_data_packages'),
-                    'Fixture data · 2.0', 'Enable data', 'Enable data',
+                    'Fixture data · 2.0', 'Disable data Fixture data',
+                    'Enable data Fixture data', 'Enable data Fixture data', 'Enable data Fixture data',
                     f'Uninstall data {lc.DATA_ID}?',
                     resource(locale, 'no_data_packages'),
                     resource(locale, 'no_data_packages'),
@@ -406,6 +407,8 @@ class DataPackageObservations(unittest.TestCase):
 
                 def matching(description, predicate, **kwargs):
                     label = next(expected)
+                    if label.endswith('data Fixture data'):
+                        self.assertEqual('content-desc', kwargs['attribute'])
                     self.assertTrue(predicate(label), f'{description} must match {label!r}')
                     observed.append(label)
                     return ET.Element('node', text=label)
@@ -416,8 +419,9 @@ class DataPackageObservations(unittest.TestCase):
                         patch.object(lc, 'diagnostic'), patch.object(lc, 'install_data'), \
                         patch.object(lc, 'data_content'), patch.object(lc, 'code_refused') as refused, \
                         patch.object(lc, 'restart'), patch.object(lc, 'tap'), patch.object(lc, 'absent'), \
-                        patch.object(lc, 'wait'), patch.object(lc.em, 'tap'), patch.dict(lc.APKS):
+                        patch.object(lc, 'wait'), patch.object(lc.em, 'tap'), patch.object(lc.em, 'open_plugin_actions') as menu, patch.dict(lc.APKS):
                     lc.data_zip('host.apk', {'normalV1': 'fixture.apk'})
+                menu.assert_called_once_with('Fixture data')
                 self.assertEqual(4, observed.count(resource(locale, 'no_data_packages')))
                 self.assertEqual(2, refused.call_count)
                 self.assertEqual([], list(expected))
@@ -461,6 +465,22 @@ class DataPackageObservations(unittest.TestCase):
 
 
 class PluginActionMenus(unittest.TestCase):
+    def test_native_switch_requires_unique_exact_description_and_valid_tap_target(self):
+        for module, lookup in ((em, 'wait_for'), (lc, 'matching')):
+            with self.subTest(module=module.__name__), patch.object(module, lookup) as find, \
+                    patch.object(em if module is em else lc.em, 'tap') as tap:
+                module.plugin_switch('Enable Fixture')
+                tap.assert_not_called()
+                module.plugin_switch('Enable Fixture', toggle=True)
+                tap.assert_called_once_with(find.return_value)
+                for call, toggle in zip(find.call_args_list, (False, True)):
+                    self.assertEqual('content-desc', call.kwargs['attribute'])
+                    self.assertEqual(toggle, call.kwargs['for_tap'])
+                    if module is em:
+                        self.assertTrue(call.kwargs['unique'])
+                    self.assertTrue(call.args[1]('Enable Fixture'))
+                    self.assertFalse(call.args[1]('Enable Fixture 2'))
+
     def menu_path(self, *, runner=None, name='Probe', action='Uninstall', duplicate=False,
                   disabled=False, clipped=False, missing=False, missing_action=False):
         runner = em if runner is None else runner
@@ -753,7 +773,7 @@ class Observations(unittest.TestCase):
             return ET.Element('node', text='PASS 18/18')
         with patch.object(em, 'adb', return_value='onDisable\ncleanup:second\ncleanup:first'), patch.object(em, 'install_plugin'), \
                 patch.object(em, 'tap_card'), patch.object(em, 'tap_text'), patch.object(em, 'open_plugins'), \
-                patch.object(em, 'tap_plugin_action') as action, \
+                patch.object(em, 'tap_plugin_action') as action, patch.object(em, 'tap'), \
                 patch.object(em, 'absent'), patch.object(em, 'wait_for', side_effect=waiting):
             with self.assertRaises(ReachedRestore):
                 em.run('host.apk', 'probe.apk', 'hello.apk')
@@ -897,10 +917,10 @@ class Observations(unittest.TestCase):
 
 class ChatNavigation(unittest.TestCase):
     def plugin_header(self):
-        return [ET.Element('node', text=label) for label in ('Extensions and plugins', 'Import plugin')]
+        return [ET.Element('node', text=label) for label in ('Extensions and plugins', 'Manage')]
 
     def test_partial_plugin_header_and_import_action_do_not_signal_arrival(self):
-        for label in ('Extensions and plugins', 'Import plugin', 'Import code APK'):
+        for label in ('Extensions and plugins', 'Manage', 'Import code APK'):
             with self.subTest(label=label), patch.object(em, 'screen', return_value=[ET.Element('node', text=label)]):
                 self.assertFalse(em.plugin_entry_ready())
 
@@ -988,7 +1008,7 @@ class ChatNavigation(unittest.TestCase):
                 tap.assert_not_called()
 
     def test_similar_plugin_text_does_not_navigate_or_signal_arrival(self):
-        for label in ('Installed plugins', 'Plugins unavailable', 'Import plugin', 'Extensions and plugins'):
+        for label in ('Installed plugins', 'Plugins unavailable', 'Manage', 'Extensions and plugins'):
             with self.subTest(label=label), \
                     patch.object(em, 'screen', return_value=[ET.Element('node', text=label)]), \
                     patch.object(em, 'tap') as tap:

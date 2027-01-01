@@ -620,8 +620,8 @@ internal class PluginManager(context: Context,
     val market: MarketCatalog get() = marketLazy.value
     internal fun peekMarket(): MarketCatalog? = if (marketLazy.isInitialized()) marketLazy.value else null
 
-    fun marketEngine(trustedKeys: List<ByteArray>, available: () -> Boolean = { true }): MarketEngine = MarketEngine(this,
-        MarketDownloader(app.cacheDir, PlatformPluginSignatureVerifier(app.packageManager)), trustedKeys, sourceAvailable = available)
+    fun marketEngine(trustedKeys: List<ByteArray>, officialSource: Boolean, available: () -> Boolean): MarketEngine = MarketEngine(this,
+        MarketDownloader(app.cacheDir, PlatformPluginSignatureVerifier(app.packageManager)), trustedKeys, sourceAvailable = available, officialSource = officialSource)
 
     suspend fun marketNotice(id: String): MarketRevocationNotice? = operation {
         withContext(Dispatchers.IO) { marketRevocations.notice(id) }

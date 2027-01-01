@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="market_installed">Installed</string>
-    <string name="market_discover">Discover</string>
+    <string name="market_discover">Plugin market</string>
     <string name="market_custom">Third-party index</string>
-    <string name="market_official">Official index (ByteJuno/theta-plugins)</string>
+    <string name="market_official">Official index</string>
     <string name="market_reset_official">Reset to official index</string>
     <string name="market_configure">Configure a third-party index</string>
     <string name="market_empty_title">No official index configured</string>
