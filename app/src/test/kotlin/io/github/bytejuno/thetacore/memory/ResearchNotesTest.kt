@@ -23,10 +23,12 @@ class ResearchNotesTest {
     private var authorized = true
     private val read by lazy { ResearchTool(false, store) { _, key -> authorized && key == RESEARCH_READ } }
     private val write by lazy { ResearchTool(true, store) { _, key -> authorized && key == RESEARCH_WRITE } }
-    private fun args(slug: String = note.slug, content: String = note.content, version: String? = null) =
+    private fun args(slug: String = note.slug, content: String = note.content, version: String? = null,
+        exportToWorkspace: Boolean? = null) =
         buildJsonObject {
             put("slug", slug); put("content", content); put("title", note.title); put("topic_key", note.topic)
             version?.let { put("version", it) }
+            exportToWorkspace?.let { put("export_to_workspace", it) }
         }
 
     @Test fun oldBookReadsAndResearchPersistsWithoutEnablingBackgroundWork() = runBlocking {
@@ -108,7 +110,7 @@ class ResearchNotesTest {
             assertTrue(write.call(args(slug), env).isError)
         for (body in listOf("", "x".repeat(48_001), "password: placeholder", "123\u0000x"))
             assertTrue(write.call(args(content = body), env).isError)
-        assertTrue(write.call(JsonObject(args() + ("export_to_workspace" to JsonPrimitive(true))), env).isError)
+        assertTrue(write.call(JsonObject(args() + ("export_to_workspace" to JsonPrimitive("true"))), env).isError)
         assertTrue(write.call(args(), ToolEnv("run", "s", "c", true, { _, _ -> })).isError)
         authorized = false
         assertTrue(write.call(args(), env).isError)
@@ -116,6 +118,33 @@ class ResearchNotesTest {
         var checks = 0
         assertTrue(ResearchTool(true, store) { _, _ -> ++checks == 1 }.call(args(), env).isError)
         assertTrue(store.read().research.isEmpty())
+    }
+
+    @Test fun workspaceExportIsOptInAndNeverOverwritesAnExistingCopy() = runBlocking {
+        val workspace = temp.newFolder()
+        val writer = ResearchTool(true, store,
+            exportToWorkspace = { saved -> saved.exportCopy(workspace) }) { _, key ->
+            authorized && key == RESEARCH_WRITE
+        }
+
+        val default = writer.call(args(), env)
+        assertFalse(default.isError)
+        assertFalse(workspace.resolve("briefs/${note.filename}").exists())
+        assertFalse(default.text.contains("workspace_exported"))
+
+        val first = writer.call(args(version = store.read().research.single().version, exportToWorkspace = true), env)
+        assertFalse(first.isError)
+        assertTrue(Json.parseToJsonElement(first.text).jsonObject["workspace_exported"]!!.jsonPrimitive.boolean)
+        val copy = workspace.resolve("briefs/${note.filename}")
+        assertEquals(note.markdown(), copy.readText())
+        val version = store.read().research.single().version
+
+        val update = writer.call(args(content = "Updated research", version = version, exportToWorkspace = true), env)
+        assertFalse(update.isError)
+        assertFalse(Json.parseToJsonElement(update.text).jsonObject["workspace_exported"]!!.jsonPrimitive.boolean)
+        assertEquals(note.markdown(), copy.readText())
+        assertEquals("Updated research", store.read().research.single().content)
+        assertEquals(listOf(note.filename), copy.parentFile!!.list()!!.toList())
     }
 
     @Test fun topicAndKeywordDeletionRejectOutdatedSnapshots() = runBlocking {
