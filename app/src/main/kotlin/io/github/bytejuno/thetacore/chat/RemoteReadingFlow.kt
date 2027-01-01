@@ -43,7 +43,7 @@ internal data class RemoteTimelineRow(
 
 // Preserve lazy rendering, message indices and duplicate provider IDs. A status notice is
 // always displayed separately, and the next user's answer never closes an earlier turn.
-internal fun remoteTimeline(messages: List<RemoteChatItem>, expanded: Set<String>): List<RemoteTimelineRow> {
+internal fun remoteTimeline(messages: List<RemoteChatItem>, expanded: Set<String>, running: Boolean = false): List<RemoteTimelineRow> {
     val keys = remoteItemKeys('m', messages) { it.id }
     val answered = BooleanArray(messages.size)
     var reply = false
@@ -69,7 +69,11 @@ internal fun remoteTimeline(messages: List<RemoteChatItem>, expanded: Set<String
                         when (item.toolState) {
                             RemoteToolState.FAILED -> failures++
                             RemoteToolState.SUCCEEDED -> Unit
-                            RemoteToolState.UNKNOWN, RemoteToolState.RUNNING -> break
+                            // Some providers omit a terminal tool state even after the assistant
+                            // has replied. Fold that settled history into the same summary, but
+                            // leave it visible while the session is running or has no reply.
+                            RemoteToolState.UNKNOWN -> if (running || !answered[i]) break
+                            RemoteToolState.RUNNING -> break
                         }
                         tools++
                     }
