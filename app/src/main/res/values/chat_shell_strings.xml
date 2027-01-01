@@ -10,6 +10,10 @@
     <string name="timeline_pair">%1$s · %2$s</string>
     <string name="timeline_tool">%1$d tool call</string>
     <string name="timeline_tools">%1$d tool calls</string>
+    <string name="timeline_running_tools">%1$d/%2$d tool calls running</string>
+    <string name="timeline_unknown_tools">%1$d tool calls · %2$d status unknown</string>
+    <string name="timeline_failed_count">%1$d failed</string>
+    <string name="timeline_unknown_count">%1$d unknown</string>
     <string name="timeline_note">%1$d update</string>
     <string name="timeline_notes">%1$d updates</string>
     <string name="timeline_thought">%1$d thought</string>

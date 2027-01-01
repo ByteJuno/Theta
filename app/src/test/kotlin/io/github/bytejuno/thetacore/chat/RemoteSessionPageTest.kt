@@ -52,6 +52,21 @@ class RemoteSessionPageTest {
         assertNotEquals(keys.first(), remoteItemKeys('m', listOf("a")) { it }.single())
     }
 
+    @Test fun oneCaptureCallUsesACompactSummaryAndKeepsItsPayloadBehindExpansion() {
+        val capture = RemoteChatItem("capture", RemoteChatKind.TOOL, "capture arguments ".repeat(80),
+            title = "截取屏幕", detail = "capture output ".repeat(80), toolState = RemoteToolState.RUNNING)
+        val closed = remoteTimeline(listOf(capture), emptySet()).single()
+        assertTrue(closed.summary)
+        assertEquals(1, closed.tools)
+        assertEquals("截取屏幕", closed.singleToolTitle)
+        assertEquals(RemoteToolState.RUNNING, closed.singleToolState)
+
+        val open = remoteTimeline(listOf(capture), setOf(closed.key))
+        assertEquals(listOf(0, 0), open.map { it.index })
+        assertTrue(open.first().summary)
+        assertFalse(open.last().summary)
+    }
+
     @Test fun longHistoryKeepsDuplicateIdsDistinctAndJumpsToTheRightQuestionAndApproval() {
         val tool = RemoteChatItem("dup", RemoteChatKind.TOOL, "pwd", toolState = RemoteToolState.SUCCEEDED)
         val question = RemoteChatItem("dup", RemoteChatKind.USER, "Next")
@@ -71,7 +86,7 @@ class RemoteSessionPageTest {
         assertEquals(1006, open.scrollTarget(null, true))
     }
 
-    @Test fun noCrossTurnFoldingAndNoHiddenNoticesOrUnsettledTools() {
+    @Test fun groupsPreserveTurnBoundariesNoticesAndUnsettledStatuses() {
         val tool = RemoteChatItem("t", RemoteChatKind.TOOL, "cmd", toolState = RemoteToolState.SUCCEEDED)
         val question = RemoteChatItem("q", RemoteChatKind.USER, "Next")
         val reply = RemoteChatItem("a", RemoteChatKind.ASSISTANT, "Done")
@@ -80,46 +95,47 @@ class RemoteSessionPageTest {
         for (pending in listOf(RemoteToolState.RUNNING, RemoteToolState.UNKNOWN)) {
             val rows = remoteTimeline(listOf(tool, reply.copy(text = " "), question, thought,
                 tool.copy(toolState = pending), notice, tool.copy(toolState = RemoteToolState.FAILED),
-                thought, notice, reply), emptySet(), running = pending == RemoteToolState.RUNNING)
-            val expected = if (pending == RemoteToolState.UNKNOWN) listOf(0, 1, 2, 3, 5, 6, 8, 9)
-                else listOf(0, 1, 2, 3, 4, 5, 6, 8, 9)
-            assertEquals(expected, rows.map { it.index })
+                thought, notice, reply), emptySet())
+            assertEquals(listOf(0, 1, 2, 3, 5, 6, 8, 9), rows.map { it.index })
             val summaries = rows.filter { it.summary }
-            if (pending == RemoteToolState.UNKNOWN) {
-                assertEquals(listOf(3, 6), summaries.map { it.index })
-                assertEquals(1, summaries.first().tools)
-                assertEquals(1, summaries.first().thoughts)
-                assertEquals(0, summaries.first().failures)
-            } else {
-                assertEquals(listOf(6), summaries.map { it.index })
-            }
+            assertEquals(listOf(0, 3, 6), summaries.map { it.index })
+            assertEquals(1, summaries.first().tools)
+            assertEquals(0, summaries.first().failures)
+            assertEquals(0, summaries.first().thoughts)
+            assertEquals(0, summaries.first().running)
+            assertEquals(0, summaries.first().unknown)
+            assertEquals(1, summaries[1].tools)
+            assertEquals(1, summaries[1].thoughts)
+            assertEquals(if (pending == RemoteToolState.RUNNING) 1 else 0, summaries[1].running)
+            assertEquals(if (pending == RemoteToolState.UNKNOWN) 1 else 0, summaries[1].unknown)
             val failedSummary = summaries.last()
             assertEquals(1, failedSummary.failures)
             assertEquals(1, failedSummary.thoughts)
+            assertEquals(0, failedSummary.unknown)
         }
     }
 
-    @Test fun aPlanOrRunningStepDoesNotPinFinishedCommandsOnEitherSide() {
+    @Test fun liveGroupClosesOnceWhenTheReplyStartsAndToolsHaveSettled() {
         val cmd = RemoteChatItem("dup", RemoteChatKind.TOOL, "git status", toolState = RemoteToolState.SUCCEEDED)
         val plan = RemoteChatItem("dup", RemoteChatKind.TOOL, "Steps", "Plan")
         val thought = RemoteChatItem("dup", RemoteChatKind.REASONING, "Checking")
         val reply = RemoteChatItem("a", RemoteChatKind.ASSISTANT, "Done")
         val steps = listOf(cmd, cmd, plan.copy(toolState = RemoteToolState.RUNNING), thought,
             cmd.copy(toolState = RemoteToolState.FAILED))
-        assertEquals(steps.indices.toList(), remoteTimeline(steps, emptySet()).map { it.index })
         val messages = steps + reply
-        val rows = remoteTimeline(messages, emptySet(), running = true)
-        assertEquals(listOf(0, 2, 3, 5), rows.map { it.index })
-        assertEquals(2, rows.first().tools)
-        assertFalse(rows[1].summary)
-        assertEquals(1, rows[2].failures)
-        assertEquals(1, rows[2].thoughts)
-        val open = remoteTimeline(messages, rows.filter { it.summary }.map { it.key }.toSet(), running = true)
+        val rows = remoteTimeline(messages, emptySet())
+        assertEquals(listOf(0, 5), rows.map { it.index })
+        assertTrue(rows[0].summary)
+        assertEquals(4, rows[0].tools)
+        assertEquals(1, rows[0].running)
+        assertEquals(1, rows[0].failures)
+        assertEquals(1, rows[0].thoughts)
+        val liveKey = rows.first().key
+        val open = remoteTimeline(messages, setOf(liveKey))
         assertEquals(messages.indices.toList(), open.filterNot { it.summary }.map { it.index })
         assertEquals(open.size, open.map { it.key }.toSet().size)
 
-        // Unknown means the provider omitted a terminal state. It can still be folded once
-        // the remote session is settled and an assistant reply follows the step.
+        // A missing status stays visible in a compact summary after the provider replies.
         val unknownPlan = listOf(cmd, cmd, plan.copy(toolState = RemoteToolState.UNKNOWN), thought,
             cmd.copy(toolState = RemoteToolState.FAILED), reply)
         val settled = remoteTimeline(unknownPlan, emptySet())
@@ -128,9 +144,13 @@ class RemoteSessionPageTest {
         assertEquals(4, settled.first().tools)
         assertEquals(1, settled.first().thoughts)
         assertEquals(1, settled.first().failures)
+        assertEquals(1, settled.first().unknown)
+        assertNotEquals(liveKey, settled.first().key)
         assertEquals(unknownPlan.indices.toList(),
             remoteTimeline(unknownPlan, setOf(settled.first().key)).filterNot { it.summary }.map { it.index })
-        assertEquals(listOf(0, 2, 3, 5), remoteTimeline(unknownPlan, emptySet(), running = true).map { it.index })
+        assertEquals(settled, remoteTimeline(unknownPlan.dropLast(1) + reply.copy(text = "Done."), emptySet()))
+        assertEquals(unknownPlan.indices.toList(),
+            remoteTimeline(unknownPlan, setOf(settled.first().key)).filterNot { it.summary }.map { it.index })
 
         val live = remoteTimeline(listOf(thought), emptySet()).single()
         val settledThought = remoteTimeline(listOf(thought, reply), emptySet()).first()
@@ -158,11 +178,13 @@ class RemoteSessionPageTest {
             activity.setContentView(view)
             var inspected = 0
             val title = "终端命令 · " + "读取工作区记录".repeat(20)
+            val captureOutput = "screen pixels and capture metadata ".repeat(80)
             val base = listOf(RemoteChatItem("q", RemoteChatKind.USER, "检查项目状态"),
                 RemoteChatItem("dup", RemoteChatKind.REASONING, "先查看工作区"),
                 RemoteChatItem("dup", RemoteChatKind.TOOL, "git status", title, "working tree clean",
                     RemoteToolState.SUCCEEDED, inspect = { inspected++ }),
-                RemoteChatItem("dup", RemoteChatKind.TOOL, "ls", "查看文件", toolState = RemoteToolState.RUNNING))
+                RemoteChatItem("dup", RemoteChatKind.TOOL, "capture screen", "截取屏幕", captureOutput,
+                    RemoteToolState.RUNNING))
             var state by mutableStateOf(RemoteConversation("s", "项目状态", "", base, running = true))
             fun provider(name: String) = object : RemoteSessionProvider {
                 override val id = "shared"
@@ -187,38 +209,61 @@ class RemoteSessionPageTest {
                 }
             }
             val row = rule.onNodeWithText("终端命令", substring = true)
+            val liveSummary = rule.onNodeWithText(activity.getString(R.string.timeline_pair,
+                activity.getString(R.string.timeline_running_tools, 1, 2),
+                activity.getString(R.string.timeline_thought, 1)))
             save("live")
-            val bounds = row.assertIsDisplayed().getUnclippedBoundsInRoot()
+            val bounds = liveSummary.assertIsDisplayed().getUnclippedBoundsInRoot()
             assertTrue(bounds.bottom - bounds.top <= 36.dp)
+            row.assertDoesNotExist()
+            rule.onNodeWithText("截取屏幕").assertDoesNotExist()
+            rule.onNodeWithText(captureOutput, substring = true).assertDoesNotExist()
             rule.onNodeWithText("working tree clean").assertDoesNotExist()
+            liveSummary.assertHasClickAction().performClick()
+            save("live-open")
+            val captureRow = rule.onNodeWithText("截取屏幕", substring = true).assertIsDisplayed()
+            captureRow.performClick()
+            rule.onNodeWithText(captureOutput.take(50), substring = true).assertIsDisplayed()
+            captureRow.performClick()
+            rule.onNodeWithText(captureOutput, substring = true).assertDoesNotExist()
+            liveSummary.performClick()
             val done = base.dropLast(1) + base.last().copy(toolState = RemoteToolState.SUCCEEDED)
             fun reply(text: String) = RemoteChatItem("answer", RemoteChatKind.ASSISTANT, text)
             rule.runOnIdle { state = state.copy(messages = done + reply("  ")) }
-            row.assertIsDisplayed()
-            rule.runOnIdle { state = state.copy(messages = done + reply("工作区")) }
             row.assertDoesNotExist()
+            rule.runOnIdle { state = state.copy(messages = done + reply("工作区")) }
             val summary = rule.onNodeWithText(activity.getString(R.string.timeline_pair,
                 activity.getString(R.string.timeline_tools, 2), activity.getString(R.string.timeline_thought, 1)))
             save("answer")
+            summary.assertIsDisplayed()
+            row.assertDoesNotExist()
+            rule.onNodeWithText(captureOutput, substring = true).assertDoesNotExist()
+            rule.runOnIdle { state = state.copy(messages = done + reply("工作区没有改动。"), running = false) }
+            row.assertDoesNotExist()
+            rule.onNodeWithText("working tree clean").assertDoesNotExist()
             summary.assertIsDisplayed().performClick()
             row.assertIsDisplayed().performClick()
-            rule.runOnIdle { state = state.copy(messages = done + reply("工作区没有改动。"), running = false) }
+            rule.onNodeWithText(captureOutput, substring = true).assertDoesNotExist()
             rule.onNodeWithText("working tree clean").assertIsDisplayed()
             rule.onNodeWithText(activity.getString(R.string.chat_tool_details)).performClick()
             assertEquals(1, inspected)
+            row.performClick()
+            summary.performClick()
             rule.runOnIdle { owner = provider("HAPI") }
             summary.assertIsDisplayed()
             row.assertDoesNotExist()
             rule.onNodeWithText("working tree clean").assertDoesNotExist()
             val request = RemoteApproval("rq", "确认执行", "ls", listOf(RemoteChoice("once", "仅此一次"))) { _, _ -> }
             rule.runOnIdle { state = state.copy(messages = base + reply("仍在检查"), approvals = listOf(request)) }
-            rule.onNodeWithText("查看文件", substring = true).assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.timeline_pair,
+                activity.getString(R.string.timeline_running_tools, 1, 2),
+                activity.getString(R.string.timeline_thought, 1))).assertIsDisplayed()
             row.assertDoesNotExist()
             rule.onNodeWithText("仅此一次").assertIsDisplayed()
             save("mixed")
             rule.runOnIdle { state = state.copy(messages = base.dropLast(1) +
                 base.last().copy(toolState = RemoteToolState.FAILED) + reply("读取失败")) }
-            rule.onNodeWithText(activity.getString(R.string.timeline_issues, 1, 2)).assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.timeline_issues, 1, 2), substring = true).assertIsDisplayed()
             rule.onNodeWithText("仅此一次").assertIsDisplayed()
 
             val largeOutput = "long plugin output ".repeat(80)
@@ -226,7 +271,7 @@ class RemoteSessionPageTest {
                 "large plugin arguments ".repeat(60), "插件查找", largeOutput, RemoteToolState.UNKNOWN)
             rule.runOnIdle { state = state.copy(messages = base.dropLast(1) + unknownPluginCall + reply("插件结果已整理。"),
                 approvals = emptyList(), running = false) }
-            val compactPlugin = rule.onNodeWithText(activity.getString(R.string.timeline_tools, 2) + " · " +
+            val compactPlugin = rule.onNodeWithText(activity.getString(R.string.timeline_unknown_tools, 2, 1) + " · " +
                 activity.getString(R.string.timeline_thought, 1))
             compactPlugin.assertIsDisplayed()
             rule.onNodeWithText("插件查找").assertDoesNotExist()
@@ -236,6 +281,21 @@ class RemoteSessionPageTest {
             rule.onNodeWithText(largeOutput, substring = true).assertDoesNotExist()
             pluginRow.performClick()
             rule.onNodeWithText(largeOutput.take(40), substring = true).assertIsDisplayed()
+
+            val singleCapture = RemoteChatItem("single-capture", RemoteChatKind.TOOL,
+                "large capture arguments ".repeat(60), "截取屏幕", captureOutput, RemoteToolState.RUNNING)
+            rule.runOnIdle { state = state.copy(messages = listOf(singleCapture), approvals = emptyList(), running = true) }
+            val singleSummary = rule.onNodeWithText(activity.getString(R.string.timeline_pair,
+                "截取屏幕", activity.getString(R.string.chat_tool_running)))
+            val singleBounds = singleSummary.assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue(singleBounds.bottom - singleBounds.top <= 36.dp)
+            rule.onNodeWithText(captureOutput, substring = true).assertDoesNotExist()
+            singleSummary.performClick()
+            val singleRow = rule.onAllNodesWithText("截取屏幕", substring = true).onLast()
+                .assertIsDisplayed().assertHasClickAction()
+            rule.onNodeWithText(captureOutput, substring = true).assertDoesNotExist()
+            singleRow.performClick()
+            rule.onNodeWithText(captureOutput.take(50), substring = true).assertIsDisplayed()
         } finally { controller.pause().stop().destroy() }
     }
 
