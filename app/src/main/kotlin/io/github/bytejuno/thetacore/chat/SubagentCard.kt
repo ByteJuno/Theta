@@ -17,8 +17,6 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.InvocationRecord
 import io.github.bytejuno.thetacore.agent.ledger.Status
-import io.github.bytejuno.thetacore.settings.SettingsCard
-import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.subagent.*
 import io.github.bytejuno.thetacore.ui.theme.*
 import io.github.bytejuno.thetacore.uiStrings
@@ -63,7 +61,7 @@ internal fun SubagentCard(title: String, record: InvocationRecord, elapsed: Stri
             }
             Text(label, style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false,
                 overflow = TextOverflow.Ellipsis, color = if (running) colors.primary else colors.onSurfaceVariant)
-            if (live.isNotEmpty()) BatchBar(live)
+            if (live.size > 1 && live.any { it.active }) BatchBar(live)
         }
     }
     if (open) {
@@ -124,7 +122,7 @@ internal fun SubagentSheet(rows: List<Subtask>, loading: Boolean, raw: String, a
         Column(Modifier.fillMaxWidth().navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ThetaSheetHeader(strings.get(R.string.subagents_inspector), close)
-            if (rows.isNotEmpty()) {
+            if (rows.size > 1 && active > 0) {
                 Text(strings.get(R.string.subagents_batch, rows.size - active, rows.size),
                     style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 BatchBar(rows)
@@ -164,10 +162,8 @@ internal fun SubagentSheet(rows: List<Subtask>, loading: Boolean, raw: String, a
                             ThetaExpandChevron(details)
                         }
                         if (details || rows.isEmpty()) {
-                            Text(strings.get(R.string.chat_result), style = MaterialTheme.typography.titleSmall)
-                            ToolRawDetail(raw)
-                            Text(strings.get(R.string.chat_arguments), style = MaterialTheme.typography.titleSmall)
-                            ToolRawDetail(args, arguments = true)
+                            ToolDetailSection(raw)
+                            ToolDetailSection(args, arguments = true)
                         }
                     }
                 }
@@ -193,9 +189,8 @@ internal fun SubagentTaskRow(number: Int, row: Subtask, stop: (() -> Unit)?,
     val tint = when {
         row.blockedBy != null -> colors.onSurfaceVariant
         row.problem -> colors.error
-        row.stage == TaskStage.QUEUED -> colors.onSurfaceVariant
-        row.active -> colors.primary
-        else -> colors.secondary
+        row.stage == TaskStage.RUNNING -> colors.primary
+        else -> colors.onSurfaceVariant
     }
     val summary = buildList {
         row.readonly?.let { add(strings.get(if (it) R.string.delegate_readonly_applied else R.string.delegate_normal_applied)) }
@@ -207,88 +202,83 @@ internal fun SubagentTaskRow(number: Int, row: Subtask, stop: (() -> Unit)?,
         if (row.elapsedMs > 0) add(strings.get(R.string.subagents_elapsed_seconds, row.elapsedMs / 1000))
         row.tokens?.let { add(strings.get(R.string.subagents_tokens, it)) }
     }
-    SettingsCard {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(strings.get(R.string.subagents_number, number), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-                Surface(shape = CircleShape, color = tint.copy(alpha = 0.10f), contentColor = tint) {
-                    val waiting = row.waitingForTask?.takeIf { row.stage == TaskStage.QUEUED }
-                    Text(if (waiting == null) strings.get(status) else strings.get(R.string.subagent_waiting_for_task, waiting),
-                        Modifier.padding(horizontal = 10.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium)
-                }
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(strings.get(R.string.subagents_number, number), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+            val waiting = row.waitingForTask?.takeIf { row.stage == TaskStage.QUEUED }
+            Text(if (waiting == null) strings.get(status) else strings.get(R.string.subagent_waiting_for_task, waiting),
+                style = MaterialTheme.typography.labelMedium, color = tint)
+        }
+        if (row.promptTruncated) Text(strings.get(R.string.subagent_prompt_preview),
+            style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+        val description = row.receiptPrompt ?: row.prompt
+        if (description.isNotBlank()) SelectionContainer {
+            Text(description, style = MaterialTheme.typography.bodyLarge,
+                maxLines = if (inspect == null && row.childId.isNotBlank()) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis)
+        }
+        if (summary.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            summary.forEach { field ->
+                Text(field, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
-            if (row.promptTruncated) Text(strings.get(R.string.subagent_prompt_preview),
-                style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-            val description = row.receiptPrompt ?: row.prompt
-            if (description.isNotBlank()) SelectionContainer {
-                Text(description, style = MaterialTheme.typography.bodyLarge,
-                    maxLines = if (inspect == null && row.childId.isNotBlank()) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis)
+        }
+        row.currentTool?.let { tool ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.size(6.dp).background(tint, CircleShape))
+                Text(builtinTitleForKey(tool)?.let { strings.get(it) } ?: tool,
+                    style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            if (summary.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                summary.forEach { field ->
-                    Text(field, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                }
+        }
+        if (row.problem && row.reasonTruncated) {
+            Text(strings.get(R.string.subagent_reason_preview), style = MaterialTheme.typography.labelMedium,
+                color = colors.onSurfaceVariant)
+        }
+        if (row.blockedBy != null) {
+            val explanation = when (row.blockedBy.status) {
+                io.github.bytejuno.thetacore.sdk.SubagentStatus.PAUSED -> R.string.subagent_dependency_paused
+                io.github.bytejuno.thetacore.sdk.SubagentStatus.CANCELLED -> R.string.subagent_dependency_cancelled
+                else -> R.string.subagent_dependency_failed
             }
-            row.currentTool?.let { tool ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(Modifier.size(6.dp).background(tint, CircleShape))
-                    Text(builtinTitleForKey(tool)?.let { strings.get(it) } ?: tool,
-                        style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            if (row.problem && row.reasonTruncated) {
-                Text(strings.get(R.string.subagent_reason_preview), style = MaterialTheme.typography.labelMedium,
-                    color = colors.onSurfaceVariant)
-            }
-            if (row.blockedBy != null) {
-                val explanation = when (row.blockedBy.status) {
-                    io.github.bytejuno.thetacore.sdk.SubagentStatus.PAUSED -> R.string.subagent_dependency_paused
-                    io.github.bytejuno.thetacore.sdk.SubagentStatus.CANCELLED -> R.string.subagent_dependency_cancelled
-                    else -> R.string.subagent_dependency_failed
-                }
-                Text(strings.get(explanation, row.blockedBy.number), style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant)
-            } else if (row.problem && row.reason.isNotBlank()) SelectionContainer {
-                Text(row.reason, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
-            }
-            if (row.outputTruncated || row.output.isNotBlank()) {
-                SettingsCardDivider(0.dp)
-                SubagentResultBody(row.output, row.outputTruncated)
-                if (lesson != null && row.canExtractLesson()) TaskLessonAction(number, row, lesson)
-            }
-            if (row.childId.isNotBlank()) {
-                if (inspect != null) {
-                    ThetaTextButton({ inspect(row.childId) }, modifier = Modifier.fillMaxWidth(), contentColor = colors.onSurface) {
-                        Column(Modifier.weight(1f)) {
-                            Text(strings.get(R.string.subagents_child_tasks))
-                            Text(strings.get(R.string.subagents_child_id, row.childId), maxLines = 1,
-                                overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-                        }
-                        ThetaRowArrow()
+            Text(strings.get(explanation, row.blockedBy.number), style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant)
+        } else if (row.problem && row.reason.isNotBlank()) SelectionContainer {
+            Text(row.reason, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
+        }
+        if (row.outputTruncated || row.output.isNotBlank()) {
+            SubagentResultBody(row.output, row.outputTruncated)
+            if (lesson != null && row.canExtractLesson()) TaskLessonAction(number, row, lesson)
+        }
+        if (row.childId.isNotBlank()) {
+            if (inspect != null) {
+                ThetaTextButton({ inspect(row.childId) }, modifier = Modifier.fillMaxWidth(), contentColor = colors.onSurface) {
+                    Column(Modifier.weight(1f)) {
+                        Text(strings.get(R.string.subagents_child_tasks))
+                        Text(strings.get(R.string.subagents_child_id, row.childId), maxLines = 1,
+                            overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                     }
-                } else SelectionContainer {
-                    Text(strings.get(R.string.subagents_child_id, row.childId),
-                        style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                    ThetaRowArrow()
                 }
+            } else SelectionContainer {
+                Text(strings.get(R.string.subagents_child_id, row.childId),
+                    style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             }
-            key(number, row.prompt) { TaskControls(row, sendNote, stop?.takeIf { row.active }) }
-            if (appendDraft != null && row.canDraftContinuation()) {
-                var failed by remember(row.childId) { mutableStateOf(false) }
-                var followUp by rememberSaveable(row.childId, inspect == null) { mutableStateOf("") }
-                if (inspect == null) ThetaTextField(followUp, { followUp = it; failed = false },
-                    Modifier.fillMaxWidth(), maxLines = 5, placeholder = { Text(strings.get(R.string.subagents_follow_up)) })
-                ThetaTonalButton(modifier = Modifier.fillMaxWidth(), onClick = {
-                    val resume = strings.get(R.string.subagents_resume_prompt, row.childId)
-                    val prompt = if (row.readonly == true) strings.get(R.string.delegate_readonly_request) + '\n' + resume else resume
-                    failed = !appendDraft(if (inspect != null || followUp.isBlank()) prompt else prompt + '\n' + followUp.trim())
-                }) {
-                    ThetaActionLabel(strings.get(R.string.subagents_resume_draft), R.drawable.ic_chat_edit)
-                }
-                if (failed) Text(strings.get(R.string.subagents_draft_failed),
-                    style = MaterialTheme.typography.bodySmall, color = colors.error)
+        }
+        key(number, row.prompt) { TaskControls(row, sendNote, stop?.takeIf { row.active }) }
+        if (appendDraft != null && row.canDraftContinuation()) {
+            var failed by remember(row.childId) { mutableStateOf(false) }
+            var followUp by rememberSaveable(row.childId, inspect == null) { mutableStateOf("") }
+            if (inspect == null) ThetaTextField(followUp, { followUp = it; failed = false },
+                Modifier.fillMaxWidth(), maxLines = 5, placeholder = { Text(strings.get(R.string.subagents_follow_up)) })
+            ThetaTonalButton(modifier = Modifier.fillMaxWidth(), onClick = {
+                val resume = strings.get(R.string.subagents_resume_prompt, row.childId)
+                val prompt = if (row.readonly == true) strings.get(R.string.delegate_readonly_request) + '\n' + resume else resume
+                failed = !appendDraft(if (inspect != null || followUp.isBlank()) prompt else prompt + '\n' + followUp.trim())
+            }) {
+                ThetaActionLabel(strings.get(R.string.subagents_resume_draft), R.drawable.ic_chat_edit)
             }
+            if (failed) Text(strings.get(R.string.subagents_draft_failed),
+                style = MaterialTheme.typography.bodySmall, color = colors.error)
         }
     }
 }

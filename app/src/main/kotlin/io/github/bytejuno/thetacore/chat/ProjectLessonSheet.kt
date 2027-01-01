@@ -2,7 +2,6 @@ package io.github.bytejuno.thetacore.chat
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -65,31 +64,26 @@ internal fun ProjectLessonSheet(session: String, group: SessionGroup, source: St
                 navigationLabel = strings.get(R.string.cancel))
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(strings.get(R.string.lesson_scope), style = MaterialTheme.typography.bodyMedium)
+                if (capacity > 0) Text(strings.get(R.string.lesson_scope), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (group.instructions.isNotBlank()) {
                     ThetaDisclosureRow(strings.get(if (expanded) R.string.lesson_hide_instructions
                         else R.string.lesson_show_instructions), expanded) { expanded = !expanded }
-                    if (expanded) SelectionContainer {
-                        Text(group.instructions, Modifier.fillMaxWidth().heightIn(max = 140.dp).verticalScroll(rememberScrollState()),
-                            style = MaterialTheme.typography.bodySmall)
-                    }
+                    if (expanded) ResultText(group.instructions, 140.dp, MaterialTheme.typography.bodySmall)
                 }
                 if (capacity == 0) {
                     Text(strings.get(R.string.lesson_full), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else if (excerpt) {
                     Text(if (taskNumber == null) strings.get(R.string.lesson_extract) else strings.get(R.string.lesson_task_excerpt, taskNumber),
                         style = MaterialTheme.typography.labelLarge)
-                    SelectionContainer {
-                        Text(source, Modifier.fillMaxWidth().heightIn(max = 140.dp).verticalScroll(rememberScrollState()),
-                            style = MaterialTheme.typography.bodySmall)
-                    }
+                    ResultText(source, 140.dp, MaterialTheme.typography.bodySmall)
                 }
                 if (capacity > 0 || note.isNotEmpty()) {
                     // Never leave the previous excerpt ready to save when a paste exceeds the limit.
                     ThetaTextField(note, { note = it; failed = false },
                         Modifier.fillMaxWidth(), enabled = !saving, readOnly = capacity == 0, minLines = 3, maxLines = 7,
                         isError = tooLong && capacity > 0,
-                        label = { Text(strings.get(R.string.lesson_label, capacity)) })
+                        label = { Text(strings.get(R.string.lesson_label)) })
                     Text(strings.get(R.string.project_count, length, capacity),
                         Modifier.align(androidx.compose.ui.Alignment.End), style = MaterialTheme.typography.labelMedium,
                         color = if (tooLong && capacity > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)

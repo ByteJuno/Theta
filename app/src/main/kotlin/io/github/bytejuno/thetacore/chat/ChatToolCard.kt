@@ -3,7 +3,6 @@ package io.github.bytejuno.thetacore.chat
 import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.ThetaActionGroup
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
-import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
@@ -13,15 +12,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -384,11 +377,9 @@ internal fun ToolCard(
             if (showRaw && compactIssue) {
                 TimelineToolDetails(call.name.takeUnless { it == toolName }, effectiveArgsJson, record?.result?.text)
             } else if (showRaw) {
-                Text(strings.get(R.string.chat_arguments), style = MaterialTheme.typography.labelSmall)
-                ToolRawDetail(effectiveArgsJson, arguments = true)
+                ToolDetailSection(effectiveArgsJson, arguments = true)
                 record?.result?.let {
-                    Text(strings.get(R.string.chat_result), style = MaterialTheme.typography.labelSmall)
-                    ToolRawDetail(if (imageCall) strings.get(imageResultLabel(record) ?: R.string.chat_image_failed) else it.text)
+                    ToolDetailSection(if (imageCall) strings.get(imageResultLabel(record) ?: R.string.chat_image_failed) else it.text)
                 }
             }
         }
@@ -416,55 +407,31 @@ internal fun ToolCard(
 
 @Composable
 private fun TimelineToolDetails(alias: String?, arguments: String, output: String?) {
-    val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (alias != null) SelectionContainer {
             Text(alias, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text(strings.get(R.string.chat_arguments), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-        ToolRawDetail(arguments, arguments = true)
-        if (output != null) {
-            Text(strings.get(R.string.chat_result), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-            ToolRawDetail(output)
-        }
+        ToolDetailSection(arguments, arguments = true)
+        if (output != null) ToolDetailSection(output)
     }
 }
 
 @Composable
+internal fun ToolDetailSection(text: String, arguments: Boolean = false) {
+    if (remember(text) { text.isBlank() }) return
+    Text(uiStrings().get(if (arguments) R.string.chat_arguments else R.string.chat_result),
+        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    ToolRawDetail(text, arguments)
+}
+
+@Composable
 internal fun ToolRawDetail(text: String, arguments: Boolean = false) {
-    val tokens = LocalThetaThemeTokens.current
-    val colors = MaterialTheme.colorScheme
     val window = LocalWindowInfo.current.containerSize
     val height = with(LocalDensity.current) { window.height.toDp() }
     val limit = if (arguments) (height * 0.14f).coerceIn(72.dp, 112.dp)
         else (height * 0.25f).coerceIn(96.dp, 192.dp)
-    val content: @Composable () -> Unit = {
-        val scroll = rememberScrollState()
-        Box(Modifier.fillMaxWidth().heightIn(max = limit).drawWithContent {
-            drawContent()
-            val range = scroll.maxValue
-            if (range > 0 && range != Int.MAX_VALUE) {
-                val track = (size.height - 12.dp.toPx()).coerceAtLeast(0f)
-                val thumb = (track * size.height / (size.height + range)).coerceIn(minOf(18.dp.toPx(), track), track)
-                val x = if (layoutDirection == LayoutDirection.Ltr) size.width - 5.dp.toPx() else 3.dp.toPx()
-                val y = 6.dp.toPx() + (track - thumb) * scroll.value / range
-                drawRect(colors.onSurfaceVariant.copy(alpha = 0.55f), Offset(x, y), Size(2.dp.toPx(), thumb))
-            }
-        }.verticalScroll(scroll)) {
-            SelectionContainer {
-                Text(text, Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                    fontFamily = ThetaMonospace, fontSize = 12.sp, lineHeight = 18.sp)
-            }
-        }
-    }
-    if (tokens.hyper) {
-        WithSafeSquircle {
-            Box(Modifier.fillMaxWidth().squircleSurface(color = colors.surfaceContainerHigh, cornerRadius = thetaCorner(Corner.CONTROL))) {
-                CompositionLocalProvider(LocalContentColor provides colors.onSurface) { content() }
-            }
-        }
-    } else Surface(Modifier.fillMaxWidth(), shape = thetaShape(Corner.CONTROL),
-        color = colors.surfaceContainerHigh, contentColor = colors.onSurface) { content() }
+    ResultText(text, limit, MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurface,
+        fontFamily = ThetaMonospace, fontSize = 12.sp, lineHeight = 18.sp))
 }

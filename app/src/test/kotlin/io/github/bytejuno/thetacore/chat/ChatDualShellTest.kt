@@ -547,6 +547,35 @@ class ChatDualShellTest {
     }
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun hyperToolSectionsOnlyShowAvailableContent() = checkResultSections(UiStyle.HYPER)
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun materialToolSectionsOnlyShowAvailableContent() = checkResultSections(UiStyle.MATERIAL3)
+
+    private fun checkResultSections(style: UiStyle) = withActivity(style) { activity, view ->
+        var text by mutableStateOf("  \n")
+        view.setContent { ThetaTheme { Column {
+            ToolDetailSection("{}", arguments = true)
+            ToolDetailSection(text)
+        } } }
+        val result = rule.onNodeWithText(activity.getString(R.string.chat_result))
+        val args = rule.onNodeWithText("{}")
+        val top = args.assertIsDisplayed().getUnclippedBoundsInRoot()
+        result.assertDoesNotExist()
+        val original = "Start" + "x".repeat(32_768) + "End"
+        rule.runOnIdle { text = original }
+        result.assertIsDisplayed()
+        val reader = rule.onNode(hasScrollToIndexAction())
+        rule.onNodeWithText("End", substring = true).assertDoesNotExist()
+        reader.performScrollToIndex(original.resultSliceCount() - 1)
+        rule.onNodeWithText("End", substring = true).assertIsDisplayed()
+        assertEquals(top, args.getUnclippedBoundsInRoot())
+        rule.runOnIdle { text = "Other" + original.drop(5) }
+        rule.onNodeWithText("Other", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("End", substring = true).assertDoesNotExist()
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun longToolOutputScrollsInsideCardWithoutMovingArguments() = withActivity { activity, view ->
         val binding = callBinding("one", "request", "response", 0, "wire")
         val call = toolCallPart(binding, "Read", "{}")

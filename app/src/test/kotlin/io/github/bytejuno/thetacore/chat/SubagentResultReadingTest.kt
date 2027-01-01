@@ -29,6 +29,32 @@ import org.robolectric.annotation.GraphicsMode
 class SubagentResultReadingTest {
     @get:Rule val rule = createEmptyComposeRule()
 
+    @Test fun largeResultsOnlyComposeNearbyTextAndResetOnReplacement() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val original = "首段" + "行😀\r\n".repeat(100_000) + "最后一段"
+            val body = mutableStateOf(original)
+            activity.setContent { ThetaTheme { Column { SubagentResultBody(body.value, false) } } }
+            val expand = rule.onNodeWithText(activity.getString(R.string.subagents_expand_result))
+            val reader = rule.onNode(hasScrollToIndexAction())
+            val tail = rule.onNodeWithText("最后一段", substring = true)
+            reader.assertDoesNotExist()
+            tail.assertDoesNotExist()
+            expand.performClick()
+            assertTrue(reader.fetchSemanticsNode().boundsInRoot.height <= 208f)
+            tail.assertDoesNotExist()
+            reader.performScrollToIndex(original.resultSliceCount() - 1)
+            tail.assertExists()
+            rule.runOnIdle { body.value = "另一段" + original.drop(2) }
+            reader.assertDoesNotExist()
+            tail.assertDoesNotExist()
+            expand.performClick()
+            rule.onNodeWithText("另一段", substring = true).assertIsDisplayed()
+            tail.assertDoesNotExist()
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun truncationDoesNotSplitEmojiOrChangeTheParentReceipt() {
         for (output in listOf("x".repeat(4094) + "😀", "x".repeat(4095) + "😀tail", "x".repeat(4097))) {
             val progress = TaskProgress(Subtask("test")) {}

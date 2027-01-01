@@ -7,6 +7,8 @@
 
 Theta 默认采用 **Miuix 0.9.5 液态玻璃（HyperOS 风格）** 界面，完整保留用户可选的 **Material 3** 外观。两种界面共享聊天、分组、模型选择、草稿与插件扩展逻辑。
 
+先用留白、对齐和字重区分层次。没有内容就不占位，操作含义明确就不重复解释。底色只用于需要强调的状态，卡片只用于需要独立分组的内容。风险、错误和内容截短必须明确可见。
+
 1. **原生现代质感（Miuix 0.9.5 液态玻璃 + Material 3 双引擎）**
    - Miuix 侧基于仓库锁定的 `miuix = 0.9.5-rc06`（`miuix-ui` / `miuix-blur` / `miuix-glass` / `miuix-material` / `miuix-icons-symbol` / `miuix-preference`），提供液态玻璃面板与渐进毛玻璃顶/底栏（`progressiveTextureBlur`、`glassPanel`、`ThetaDemandSceneBackdrop` 按需采帧、`LocalEnableBlur` 实时毛玻璃开关），并在 Android 14+ 安全启用 AGSL 连续曲率（squircle）。
    - Material 3 侧基于 `compose-bom = 2026.09.00`（`surfaceContainer*` 分层容器、`MotionScheme.expressive()` 弹簧动效；Hyper 模式使用临界阻尼 `HyperMotion`），共同遵循系统「减弱动画」无障碍设置。
