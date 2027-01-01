@@ -1,6 +1,6 @@
 <resources>
     <string name="hub_search">搜尋設定</string>
-    <string name="hub_empty">沒有找到相關設定，試試其他關鍵詞。</string>
+    <string name="hub_empty">沒有符合的設定</string>
     <string name="hub_tools">工具與自動化</string>
     <string name="hub_data">資料與備份</string>
     <string name="hub_providers">模型服務商</string>

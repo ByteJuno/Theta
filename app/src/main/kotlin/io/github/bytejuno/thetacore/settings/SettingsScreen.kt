@@ -196,23 +196,27 @@ internal fun SettingsHome(navigate: (SettingsDestination) -> Unit, back: () -> U
     val section = remember(query) { deviceSectionFor(query) }
     val results = if (section == DeviceSection.ALL || section == DeviceSection.OPTIONAL) summaries
         else summaries + (SettingsDestination.DEVICE_PERMISSIONS to strings.get(section.label))
+    val open: (SettingsDestination) -> Unit = { destination ->
+        focus.clearFocus()
+        navigate(destination)
+    }
     SettingsPage(strings.get(R.string.chat_settings), back) {
         ThetaSearchField(query, { query = it.take(100) }, strings.get(R.string.hub_search),
             onClear = { query = String(); focus.clearFocus() })
         if (sections.isEmpty() && matchingPluginPages.isEmpty()) {
-            SettingsEmptyStateCard(
-                R.drawable.ic_chat_search, strings.get(R.string.hub_empty), query,
-                actionLabel = strings.get(R.string.chat_search_clear),
-                onAction = { query = String(); focus.clearFocus() },
-            )
+            SettingsHintText(strings.get(R.string.hub_empty))
         }
-        sections.forEach { section ->
-            key(section.title) {
-                SettingsGroup(section.title, section.entries, { destination ->
-                    focus.clearFocus()
-                    navigate(destination)
-                }, results, mode, uiStyle)
+        if (query.isNotBlank()) {
+            SettingsGroup(sections.flatMap { it.entries }, open, results, mode, uiStyle)
+        } else {
+            sections.filter { it.entries.size > 1 }.forEach { section ->
+                key(section.title) {
+                    SettingsSectionTitle(strings.get(section.title))
+                    SettingsGroup(section.entries, open, results, mode, uiStyle)
+                }
             }
+            // Device permissions and About share a footer, without two one-row sections.
+            SettingsGroup(sections.filter { it.entries.size == 1 }.flatMap { it.entries }, open, results, mode, uiStyle)
         }
         if (matchingPluginPages.isNotEmpty() && onOpenPluginPage != null) {
             SettingsSectionTitle(strings.get(R.string.plugin_settings_section))
@@ -236,10 +240,9 @@ internal fun SettingsHome(navigate: (SettingsDestination) -> Unit, back: () -> U
 }
 
 @Composable
-private fun SettingsGroup(title: Int, entries: List<SettingsEntry>, navigate: (SettingsDestination) -> Unit,
+private fun SettingsGroup(entries: List<SettingsEntry>, navigate: (SettingsDestination) -> Unit,
     summaries: Map<SettingsDestination, String>, mode: ThemeMode? = null, uiStyle: UiStyle? = null) {
     val strings = uiStrings()
-    SettingsSectionTitle(strings.get(title))
     SettingsItemGroup(entries.size) { index ->
         val (label, destination, icon) = entries[index]
         val resolvedSummary = when (destination) {

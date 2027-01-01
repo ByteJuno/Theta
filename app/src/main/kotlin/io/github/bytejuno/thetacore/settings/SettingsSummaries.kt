@@ -17,32 +17,22 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun settingsSummaries(host: ThetaApplication): Map<SettingsDestination, String> {
     val strings = uiStrings()
-    val providers by produceState<UiText?>(null, host) {
+    val models by produceState<Pair<UiText?, String?>>(null to null, host) {
         host.providerSettings.revision.collectLatest {
             value = try {
                 withContext(Dispatchers.IO) {
                     val catalog = host.providerSettings.readProviderCatalog()
                     val active = catalog.model(catalog.bindings.activeChatModelRef)
-                    if (active == null) uiText(R.string.settings_provider_total, catalog.providers.size)
-                    else uiText(R.string.settings_provider_active, active.label, catalog.providers.size)
+                    val providers = when {
+                        active != null -> uiText(R.string.settings_provider_active, active.label, catalog.providers.size)
+                        catalog.providers.isNotEmpty() -> uiText(R.string.settings_provider_total, catalog.providers.size)
+                        else -> null
+                    }
+                    providers to catalog.model(catalog.bindings.activeImageModelRef)?.label
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { uiText(R.string.chat_provider_read_failed) }
+            catch (_: Exception) { uiText(R.string.chat_provider_read_failed) to null }
         }
-    }
-    val imageModel by produceState<String?>(null, host) {
-        host.providerSettings.revision.collectLatest {
-            value = try {
-                withContext(Dispatchers.IO) {
-                    val catalog = host.providerSettings.readProviderCatalog()
-                    catalog.model(catalog.bindings.activeImageModelRef)?.label
-                }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { null }
-        }
-    }
-    val imagePrefs = remember(host) {
-        io.github.bytejuno.thetacore.provider.ImageGenerationPreferenceStore(host).read()
     }
     val memory by produceState<UiText?>(null, host) {
         try {
@@ -87,12 +77,10 @@ internal fun settingsSummaries(host: ThetaApplication): Map<SettingsDestination,
     val pack = LocalLocalePacks.current.selected
     val locales = LocalContext.current.getSystemService(LocaleManager::class.java).applicationLocales
     return buildMap {
-        put(SettingsDestination.BACKUP, strings.get(R.string.backup_summary))
-        providers?.let { put(SettingsDestination.PROVIDERS, strings.get(it)) }
-        put(
+        models.first?.let { put(SettingsDestination.PROVIDERS, strings.get(it)) }
+        if (!todayUsage.totals.isEmpty) put(
             SettingsDestination.USAGE,
             when {
-                todayUsage.totals.isEmpty -> strings.get(R.string.usage_summary_empty)
                 todayUsage.costsByCurrency.isNotEmpty() -> strings.get(
                     R.string.usage_summary_today_cost,
                     io.github.bytejuno.thetacore.chat.formatCompactTokens(todayUsage.totals.totalTokens),
@@ -108,47 +96,19 @@ internal fun settingsSummaries(host: ThetaApplication): Map<SettingsDestination,
         webSearch?.let { put(SettingsDestination.WEB_SEARCH, strings.get(it)) }
         automationBook?.let { book ->
             val enabledCount = book.tasks.count { it.enabled }
-            put(
-                SettingsDestination.AUTOMATION,
-                if (enabledCount > 0) strings.get(R.string.settings_automation_summary_enabled, enabledCount)
-                else strings.get(R.string.settings_automation_summary_none),
-            )
+            if (enabledCount > 0) put(SettingsDestination.AUTOMATION, strings.get(R.string.settings_automation_summary_enabled, enabledCount))
         }
-        if (!failed) put(SettingsDestination.MCP, strings.get(R.string.settings_mcp_ready, connections.count { it.ready }))
+        if (!failed && connections.isNotEmpty()) put(SettingsDestination.MCP, strings.get(R.string.settings_mcp_ready, connections.count { it.ready }))
         val enabledPluginsCount = host.plugins.plugins.count { it.enabled } + host.plugins.dataInventory.count { it.state.enabled }
-        put(
-            SettingsDestination.PLUGINS,
-            if (enabledPluginsCount > 0) strings.get(R.string.settings_plugins_summary_enabled, enabledPluginsCount)
-            else strings.get(R.string.settings_plugins_summary_none),
-        )
+        if (enabledPluginsCount > 0) put(SettingsDestination.PLUGINS, strings.get(R.string.settings_plugins_summary_enabled, enabledPluginsCount))
         put(SettingsDestination.DEVICE_PERMISSIONS, permissionSummary)
-        put(SettingsDestination.FLOATING_PROGRESS, strings.get(R.string.quick_model_queued,
-            quick.model?.modelId ?: strings.get(R.string.subagents_follow)))
-        put(SettingsDestination.HOST_CAPABILITIES, strings.get(R.string.host_cap_summary))
-        put(SettingsDestination.WORKSPACE, strings.get(R.string.files_summary))
-        put(SettingsDestination.TERMINAL, strings.get(R.string.console_summary))
-        put(SettingsDestination.SKILLS, strings.get(R.string.skills_summary))
-        put(SettingsDestination.CHARACTERS, strings.get(R.string.character_summary))
+        quick.model?.let { put(SettingsDestination.FLOATING_PROGRESS, strings.get(R.string.quick_model_queued, it.modelId)) }
         put(SettingsDestination.CHAT_TITLES, if (!titles.enabled) strings.get(R.string.subagents_disabled)
             else strings.get(R.string.titles_summary, titles.model?.modelId ?: strings.get(R.string.subagents_follow), titles.length))
         put(SettingsDestination.SUBAGENTS, if (agents.enabled) strings.get(R.string.subagents_summary, agents.parallel, agents.steps)
             else strings.get(R.string.subagents_disabled))
-        put(SettingsDestination.GALLERY, strings.get(R.string.gallery_hint))
-        val activeImage = imageModel
-        val imageOpts = imagePrefs.summaryOptions()
-        put(
-            SettingsDestination.IMAGE_GENERATION,
-            when {
-                activeImage == null -> strings.get(R.string.image_settings_summary_unset)
-                imageOpts.isEmpty() -> strings.get(R.string.image_settings_summary_model, activeImage)
-                else -> strings.get(R.string.image_settings_summary_with_opts, activeImage, imageOpts)
-            },
-        )
-        put(
-            SettingsDestination.REMOTE_CONTROL,
-            if (remoteState.running) strings.get(R.string.remote_ctrl_summary_on, remoteState.config.port)
-            else strings.get(R.string.remote_ctrl_summary_off),
-        )
+        models.second?.let { put(SettingsDestination.IMAGE_GENERATION, it) }
+        if (remoteState.running) put(SettingsDestination.REMOTE_CONTROL, strings.get(R.string.remote_ctrl_summary_on, remoteState.config.port))
         val languageSummary = pack?.locale?.getDisplayName(pack.locale) ?: if (locales.isEmpty) {
             strings.get(R.string.settings_language_follow_resolved, strings.get(R.string.system_settings_language_name))
         } else {

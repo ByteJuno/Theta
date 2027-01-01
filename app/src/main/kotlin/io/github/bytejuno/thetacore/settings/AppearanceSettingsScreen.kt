@@ -28,11 +28,6 @@ internal fun AppearanceSettingsScreen(back: () -> Unit) {
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     SettingsPage(strings.get(R.string.settings_appearance), back, canGoBack = !state.saving) {
-        SettingsCard {
-            SettingsDisclosure(strings.get(R.string.settings_preview_badge), enabled = enabled) {
-                ThemeChatPreview()
-            }
-        }
         if (state.loading || state.saving) ThetaLinearProgress(Modifier.fillMaxWidth())
         if (state.failed) {
             SettingsCard {
@@ -44,19 +39,22 @@ internal fun AppearanceSettingsScreen(back: () -> Unit) {
         }
         SettingsSectionTitle(strings.get(R.string.ui_style_title))
         SettingsCard {
-            SettingsRadioRow(strings.get(R.string.ui_style_hyper), state.preference.uiStyle == UiStyle.HYPER, enabled,
-                subtitle = strings.get(R.string.ui_style_hyper_detail)) { state.setUiStyle(UiStyle.HYPER) }
+            SettingsRadioRow(strings.get(R.string.ui_style_hyper), state.preference.uiStyle == UiStyle.HYPER, enabled) {
+                state.setUiStyle(UiStyle.HYPER)
+            }
             SettingsCardDivider()
             SettingsRadioRow(
                 label = strings.get(R.string.ui_style_material),
                 selected = state.preference.uiStyle == UiStyle.MATERIAL3,
                 enabled = enabled,
-                subtitle = strings.get(R.string.ui_style_material_detail),
             ) {
                 state.setUiStyle(UiStyle.MATERIAL3)
             }
+            SettingsCardDivider()
+            SettingsDisclosure(strings.get(R.string.settings_preview_badge), enabled = enabled) { ThemeChatPreview() }
+            SettingsCardDivider()
+            DisplaySizeSettings(state, enabled)
         }
-        DisplaySizeSettings(state, enabled)
         SettingsSectionTitle(strings.get(R.string.settings_theme_mode))
         SettingsCard {
             val modes = listOf(
@@ -106,44 +104,29 @@ internal fun AppearanceSettingsScreen(back: () -> Unit) {
             SettingsHintText(strings.get(if (state.preference.palette == BuiltInPalette()) R.string.plugin_theme_fallback
                 else R.string.palette_fallback))
         }
-        SettingsSectionTitle(strings.get(R.string.plugin_theme_heading))
-        SettingsCard {
-            if (choices.loading) ThetaLinearProgress(Modifier.fillMaxWidth())
-            if (choices.failed) {
-                Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(strings.get(R.string.plugin_theme_load_failed), color = colors.error, style = MaterialTheme.typography.bodyMedium)
-                    ThetaTextButton(onClick = choices.reload, enabled = enabled && !choices.loading) { Text(strings.get(R.string.chat_provider_reload)) }
+        if (choices.loading) ThetaLinearProgress(Modifier.fillMaxWidth())
+        if (choices.failed) {
+            Text(strings.get(R.string.plugin_theme_load_failed), color = colors.error, style = MaterialTheme.typography.bodyMedium)
+            ThetaTextButton(onClick = choices.reload, enabled = enabled && !choices.loading) { Text(strings.get(R.string.chat_provider_reload)) }
+        }
+        if (choices.themes.isNotEmpty()) {
+            SettingsSectionTitle(strings.get(R.string.plugin_theme_heading))
+            SettingsCard {
+                choices.themes.forEachIndexed { index, theme ->
+                    SettingsRadioRow(
+                        theme.displayName,
+                        state.preference.themeKey == theme.key,
+                        enabled && !choices.loading,
+                        subtitle = theme.selection.manifest.name.takeUnless { it == theme.displayName },
+                    ) { state.setTheme(theme.key) }
+                    if (index < choices.themes.lastIndex) SettingsCardDivider()
                 }
             }
-            if (!choices.loading && !choices.failed && choices.themes.isEmpty()) {
-                Text(
-                    strings.get(R.string.plugin_theme_empty),
-                    Modifier.fillMaxWidth().padding(tokens.pageInset),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
-                )
-            }
-            choices.themes.forEachIndexed { index, theme ->
-                SettingsRadioRow(
-                    theme.displayName,
-                    state.preference.themeKey == theme.key,
-                    enabled && !choices.loading,
-                    subtitle = theme.selection.manifest.name,
-                ) { state.setTheme(theme.key) }
-                if (index < choices.themes.lastIndex) SettingsCardDivider()
-            }
+            SettingsHintText(strings.get(R.string.plugin_theme_safety))
         }
-        SettingsHintText(strings.get(R.string.plugin_theme_safety))
         SettingsCard {
-            SettingsDisclosure(strings.get(R.string.appearance_effects_title), enabled = enabled) {
-                SettingsSwitchRow(
-                    strings.get(R.string.appearance_blur_title),
-                    state.preference.enableBlur,
-                    { state.setEnableBlur(it) },
-                    strings.get(R.string.appearance_blur_hint),
-                    enabled,
-                )
-            }
+            SettingsSwitchRow(strings.get(R.string.appearance_blur_title), state.preference.enableBlur,
+                { state.setEnableBlur(it) }, strings.get(R.string.appearance_blur_hint), enabled)
             SettingsCardDivider()
             val gestures = state.preference.gestures
             SettingsDisclosure(strings.get(R.string.navigation_gestures), enabled = enabled) {
@@ -151,14 +134,6 @@ internal fun AppearanceSettingsScreen(back: () -> Unit) {
                     { state.setGestures(gestures.copy(swipe = it)) }, strings.get(R.string.navigation_swipe_hint), enabled)
                 SettingsSwitchRow(strings.get(R.string.navigation_predictive), gestures.predictive,
                     { state.setGestures(gestures.copy(predictive = it)) }, strings.get(R.string.navigation_predictive_hint), enabled)
-            }
-        }
-        SettingsCard {
-            Column(Modifier.padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(strings.get(R.string.settings_future_chat), style = MaterialTheme.typography.labelLarge,
-                    color = colors.onSurfaceVariant)
-                Text(strings.get(R.string.settings_future_chat_detail), style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant)
             }
         }
     }
