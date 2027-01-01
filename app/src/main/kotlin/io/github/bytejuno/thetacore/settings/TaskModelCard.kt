@@ -5,7 +5,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
 import io.github.bytejuno.thetacore.provider.*
@@ -50,10 +49,12 @@ internal fun TaskModelCard(title: String, models: ProviderCatalog?, failed: Bool
         pinned == null -> strings.get(R.string.subagents_following, current.label)
         else -> strings.get(R.string.subagents_selected, current.provider, current.label)
     }
-    SettingsSectionTitle(strings.get(R.string.subagents_models))
     when {
-        failed -> SettingsEmptyStateCard(R.drawable.ic_settings_models, strings.get(R.string.subagents_load_failed),
-            strings.get(R.string.subagents_follow), strings.get(R.string.subagents_retry), onAction = retry)
+        failed -> Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text(strings.get(R.string.subagents_load_failed), Modifier.weight(1f), color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium)
+            ThetaTextButton(onClick = retry, enabled = enabled) { Text(strings.get(R.string.subagents_retry)) }
+        }
         models == null -> ThetaLinearProgress(Modifier.fillMaxWidth())
         else -> SettingsCard {
             SettingsLink(title, modelSummary, enabled = enabled) { picker = true }

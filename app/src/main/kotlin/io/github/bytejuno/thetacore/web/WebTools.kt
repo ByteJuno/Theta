@@ -75,7 +75,12 @@ internal fun searchRequest(settings: WebSearchSettings, query: String, count: In
     }
 }
 
-internal fun searchResults(backend: SearchBackend, response: WebResponse, count: Int, profile: WebProfile? = null): JsonObject {
+internal suspend fun WebHttp.search(settings: WebSearchSettings, query: String, count: Int): JsonObject {
+    val response = request(searchRequest(settings, query, count), redirects = false)
+    return searchResults(settings.backend, response, count, settings.search)
+}
+
+internal fun searchResults(backend: SearchBackend, response: WebResponse, count: Int, profile: WebProfile?): JsonObject {
     if (backend == SearchBackend.DUCKDUCKGO) return duckDuckGoResults(response, count)
     val root = Json.parseToJsonElement(response.bytes.decodeToString(throwOnInvalidSequence = true))
     val obj = root as? JsonObject
@@ -126,8 +131,7 @@ internal class WebSearchTool(private val http: WebHttp, private val settings: We
         val saved = settings.read()
         if (saved.unreadable) throw WebFailure(WebError.SETTINGS)
         val configuration = saved.value ?: WebSearchSettings.default()
-        val response = http.request(searchRequest(configuration, query, count))
-        val output = searchResults(configuration.backend, response, count, configuration.search)
+        val output = http.search(configuration, query, count)
         if (configuration.backend == SearchBackend.DEEPSEEK && query.trim().run { codePointCount(0, length) > 128 }) {
             JsonObject(output + ("queryTruncated" to JsonPrimitive(true)))
         } else output

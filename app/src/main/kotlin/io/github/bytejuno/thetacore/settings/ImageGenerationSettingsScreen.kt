@@ -17,7 +17,6 @@ import io.github.bytejuno.thetacore.agent.provider.openai.imageCapabilities
 import io.github.bytejuno.thetacore.provider.*
 import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
-import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.CancellationException
@@ -39,13 +38,15 @@ internal fun ImageGenerationSettingsScreen(
     var prefs by remember(store) { mutableStateOf(store.read()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
+    var loadFailed by remember { mutableStateOf(false) }
 
     LaunchedEffect(host) {
         host.providerSettings.revision.collectLatest {
             try {
                 catalog = withContext(Dispatchers.IO) { host.providerSettings.readProviderCatalog() }
+                loadFailed = false
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { error = true }
+            catch (_: Exception) { loadFailed = true }
         }
     }
 
@@ -53,7 +54,7 @@ internal fun ImageGenerationSettingsScreen(
         catalog = catalog,
         prefs = prefs,
         busy = busy,
-        error = error,
+        error = error || loadFailed,
         back = back,
         manageProviders = manageProviders,
         onSelectModel = { ref ->
@@ -91,7 +92,6 @@ internal fun ImageGenerationSettingsContent(
     onUpdatePrefs: (ImageGenerationPreferences) -> Unit,
 ) {
     val strings = uiStrings()
-    val tokens = LocalThetaThemeTokens.current
     val enabled = !busy
     val defaults = ImageGenerationPreferences()
     SettingsPage(
@@ -99,23 +99,14 @@ internal fun ImageGenerationSettingsContent(
         back,
         canGoBack = !busy,
         headerAction = {
-            SettingsHeaderTextAction(
-                label = strings.get(R.string.image_settings_reset),
-                enabled = enabled && prefs != defaults,
-            ) { onUpdatePrefs(defaults) }
+            if (prefs != defaults && catalog != null) {
+                SettingsHeaderTextAction(strings.get(R.string.image_settings_reset), enabled = enabled) { onUpdatePrefs(defaults) }
+            }
         },
     ) {
-        if (catalog == null || busy) ThetaLinearProgress(Modifier.fillMaxWidth())
-        if (error) {
-            SettingsCard {
-                Text(
-                    strings.get(R.string.image_settings_error),
-                    Modifier.fillMaxWidth().padding(tokens.pageInset),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-        }
+        if ((catalog == null && !error) || busy) ThetaLinearProgress(Modifier.fillMaxWidth())
+        if (error) Text(strings.get(R.string.image_settings_error), color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall)
         val activeRef = catalog?.bindings?.activeImageModelRef
         val imageEntries = catalog?.providers
             ?.filter { it.connection.enabled }
@@ -127,12 +118,11 @@ internal fun ImageGenerationSettingsContent(
         }
         val aspects = active?.aspects ?: IMAGE_ASPECT_RATIOS
         val resolutions = active?.resolutions ?: IMAGE_RESOLUTIONS
-        SettingsSectionTitle(strings.get(R.string.image_settings_model_section))
-        SettingsItemGroup(imageEntries.size + 1) { index ->
+        // Keep the off action available for a stale binding even when its provider disappeared.
+        if (imageEntries.isNotEmpty() || activeRef != null) SettingsItemGroup(imageEntries.size + 1) { index ->
             if (index == 0) {
                 SettingsRadioRow(
                     label = strings.get(R.string.image_settings_model_none),
-                    subtitle = strings.get(R.string.image_settings_model_none_hint),
                     selected = activeRef == null,
                     enabled = enabled,
                     onClick = { onSelectModel(null) },
@@ -162,20 +152,13 @@ internal fun ImageGenerationSettingsContent(
                 )
             }
         }
-        if (catalog != null && imageEntries.isEmpty()) {
-            SettingsHintText(strings.get(R.string.image_settings_model_empty))
-        }
-        SettingsCard {
-            SettingsLink(
-                strings.get(R.string.image_settings_manage_providers),
-                strings.get(R.string.image_settings_manage_providers_hint),
-                enabled = enabled,
-                onClick = manageProviders,
-            )
-        }
-        SettingsSectionTitle(strings.get(R.string.image_settings_aspect))
+        SettingsLink(strings.get(R.string.image_settings_manage_providers),
+            summary = if (catalog != null && imageEntries.isEmpty()) strings.get(R.string.image_settings_model_empty) else null,
+            enabled = enabled, onClick = manageProviders)
+        if (imageEntries.isEmpty()) return@SettingsPage
         val auto = strings.get(R.string.image_settings_auto)
-        SettingsCard {
+        if (aspects.isNotEmpty()) {
+            SettingsSectionTitle(strings.get(R.string.image_settings_aspect))
             SettingsChoiceTiles<String?>(
                 choices = listOf(null to auto) + aspects.map { it to it },
                 selected = prefs.aspectRatio?.takeIf { it in aspects },
@@ -183,8 +166,8 @@ internal fun ImageGenerationSettingsContent(
                 preview = { value, ink -> RatioPreview(value, ink) },
             ) { onUpdatePrefs(prefs.copy(aspectRatio = it)) }
         }
-        SettingsSectionTitle(strings.get(R.string.image_settings_resolution))
-        SettingsCard {
+        if (resolutions.isNotEmpty()) {
+            SettingsSectionTitle(strings.get(R.string.image_settings_resolution))
             SettingsChoiceTiles<String?>(
                 choices = listOf(null to auto) + resolutions.map { it to it },
                 selected = prefs.resolution?.takeIf { it in resolutions },
@@ -192,7 +175,6 @@ internal fun ImageGenerationSettingsContent(
                 minimum = 66.dp,
             ) { onUpdatePrefs(prefs.copy(resolution = it)) }
         }
-        SettingsHintText(strings.get(R.string.image_settings_hint))
         SettingsHintText(strings.get(R.string.image_output_bound))
     }
 }

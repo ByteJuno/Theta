@@ -21,8 +21,8 @@
     <string name="web_headers">Request headers</string>
     <string name="web_headers_hint">One per line, e.g. X-API-Key: {{api_key}}. Use the placeholder for secrets.</string>
     <string name="web_json_template">JSON body template</string>
-    <string name="web_search_template_hint">Default {\"query\":{{query_json}},\"count\":{{count}}}</string>
-    <string name="web_fetch_template_hint">Default {\"url\":{{url_json}}}</string>
+    <string name="web_search_template_hint">Default {\"query\":{{query_json}},\"count\":{{count}}}\nInside strings, use {{query}}</string>
+    <string name="web_fetch_template_hint">Default {\"url\":{{url_json}}}\nInside strings, use {{url}}</string>
     <string name="web_get_query_hint">Use {{query}} and {{count}} in query values or leave them out to add q and count.</string>
     <string name="web_get_url_hint">Use {{url}} in a query value or leave it out to add url.</string>
     <string name="web_field_hint">Use dot paths like data.items or data.0.text. Use $ for the root.</string>

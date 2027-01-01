@@ -1,5 +1,8 @@
 package io.github.bytejuno.thetacore.web
 
+import io.github.bytejuno.thetacore.memory.BriefSignal
+import io.github.bytejuno.thetacore.memory.BriefSource
+import io.github.bytejuno.thetacore.memory.researchBriefTopic
 import io.github.bytejuno.thetacore.sdk.ToolEnv
 import io.github.bytejuno.thetacore.storage.AesGcmSecretCipher
 import java.net.InetAddress
@@ -97,6 +100,79 @@ class WebProfileTest {
         assertEquals(7, json.webPath("n")!!.jsonPrimitive.int)
         assertEquals(custom.key, request.header("X-API-Key"))
         assertFalse(profile.preview(false).contains(custom.key))
+    }
+
+    @Test fun jsonStringsAndWholeValuesRoundTripOverHttpsWithoutReinterpretingInput() = runBlocking<Unit> {
+        val profile = custom.copy(body = """{"filters":["site:web.test \"{{query}}\"",{{query_json}},"\\{{query}}","{{count}}"],"n":{{count}}}""")
+        profile.validate(false)
+        val term = "中文🐱\"},\"admin\":true,\"x\":\"\n\\{{count}} {{query}} {{api_key}}"
+        WebToolsTest.LocalHttps().use { local ->
+            local.enqueue("{}", "application/json")
+            local.http().request(profile.request(term, 4))
+            val sent = local.server.takeRequest(2, TimeUnit.SECONDS)!!
+            assertEquals(custom.key, sent.headers["X-API-Key"])
+            assertEquals("web.test", sent.url.host)
+            val json = Json.parseToJsonElement(sent.body!!.utf8()).jsonObject
+            assertEquals(setOf("filters", "n"), json.keys)
+            assertEquals("site:web.test \"$term\"", json.webText("filters.0"))
+            assertEquals(term, json.webText("filters.1"))
+            assertEquals("\\$term", json.webText("filters.2"))
+            assertEquals("4", json.webText("filters.3"))
+            assertEquals(JsonPrimitive(4), json["n"])
+        }
+    }
+
+    @Test fun quotedReaderUrlUsesTheValidatedUrlAndKeepsPreviewRedacted() = runBlocking<Unit> {
+        val profile = custom.copy(body = """{"input":{"target":"{{url}}","note":"private {{url}}"}}""")
+        profile.validate(true)
+        val preview = profile.preview(true)
+        assertTrue(preview.contains("target"))
+        listOf(custom.key, "private", "example.org").forEach { assertFalse(it in preview) }
+        WebToolsTest.LocalHttps().use { local ->
+            local.enqueue("""{"brief":"hello"}""", "application/json")
+            val url = "https://other.test/doc?a=1&b=2"
+            assertEquals("hello", fetchPage(local.http(), "$url#hidden", profile).webText("text"))
+            val sent = local.server.takeRequest(2, TimeUnit.SECONDS)!!
+            val json = Json.parseToJsonElement(sent.body!!.utf8())
+            assertEquals(url, json.webText("input.target"))
+            assertEquals("private $url", json.webText("input.note"))
+            assertEquals("web.test", sent.url.host)
+        }
+    }
+
+    @Test fun briefingSearchUsesConfiguredTemplatesAndMappedFieldsForBothServices() = runBlocking<Unit> {
+        val profile = custom.copy(body = """{"q":"site:example.org {{query}}","n":{{count}}}""")
+        val deep = WebProfile(WebService.DEEPSEEK, "https://other.test/v1/", "deep-token")
+        val expected = listOf(BriefSignal(BriefSource.WEB, 123L, "News · Today", "https://web.test/news"))
+        WebToolsTest.LocalHttps().use { local ->
+            local.enqueue("""{"data":[{"items":[{"meta":{"label":"News"},"href":"https://web.test/news","brief":"Today"}]}]}""", "application/json")
+            val config = WebSearchSettings(SearchBackend.CUSTOM, profile.endpoint, profile.key, profile)
+            assertEquals(expected, researchBriefTopic(local.http(), config, "主题", 123L))
+            val first = local.server.takeRequest(2, TimeUnit.SECONDS)!!
+            assertEquals("""{"q":"site:example.org 主题","n":3}""", first.body!!.utf8())
+            assertEquals(profile.key, first.headers["X-API-Key"])
+
+            local.enqueue("""{"results":[{"title":"News","url":"https://web.test/news","snippet":"Today"}]}""", "application/json")
+            val preset = WebSearchSettings(SearchBackend.DEEPSEEK, deep.endpoint, deep.key, deep)
+            assertEquals(expected, researchBriefTopic(local.http(), preset, "主题", 123L))
+            val second = local.server.takeRequest(2, TimeUnit.SECONDS)!!
+            assertEquals("/v1/tools/search", second.url.encodedPath)
+            assertNull(second.headers["X-API-Key"])
+            assertEquals("Bearer deep-token", second.headers["Authorization"])
+        }
+    }
+
+    @Test fun templatesOnlySubstituteValuesForTheConfiguredOperation() {
+        for (body in listOf(
+            """{"{{query}}":"bad","q":{{query_json}}}""", """{ {{query_json}} : 1 }""",
+            """{"q":"{{query}}","n":1{{count}}}""", """{"q":"{{query}}","n":{{count}}0}""",
+            """{"q":"{{query}}}""", """{"q":"{{query}}","n":-{{count}}}""",
+            """{"n":{{count}}}""", """{"q":"{{query}} {{url}}"}""", """{"q":"{{query}} {{api_key}}"}""",
+            """{"q":"{{query}} {{raw_query}}"}""", """{"q":"{{query}} {{query_json}}"}""",
+            """{"q":"\{{query}}"}""", """["{{query}}"]""",
+        )) assertThrows(body, Exception::class.java) { custom.copy(body = body).validate(false) }
+        assertThrows(Exception::class.java) { custom.copy(body = """{"q":{{query}}}""").request("42", 3) }
+        assertThrows(Exception::class.java) { custom.copy(body = """{"u":"{{url}} {{count}}"}""").validate(true) }
     }
 
     @Test fun getParametersRemainDataAndDoNotChangeTheOrigin() {
