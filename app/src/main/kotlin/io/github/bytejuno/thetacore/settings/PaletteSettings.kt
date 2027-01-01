@@ -26,7 +26,6 @@ import io.github.bytejuno.thetacore.ui.theme.*
 import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val Accent.label get() = when (this) {
     Accent.COBALT -> R.string.palette_cobalt
@@ -103,10 +102,10 @@ internal fun PaletteSettings(state: ThemePreferenceState, enabled: Boolean) {
                             .selectable(selected, role = Role.RadioButton) { accent = option }
                             .semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
                             val tone = if (option == Accent.COBALT && style == PaletteStyle.ORIGINAL)
-                                thetaBrandScheme(darkNow).primary else if (darkNow) option.night else option.day
+                                thetaBrandScheme(dark).primary else if (dark) option.night else option.day
                             val rim = if (selected) Modifier.border(2.dp, tone, CircleShape) else Modifier
                             Box(rim.size(42.dp).padding(5.dp).background(tone, CircleShape), contentAlignment = Alignment.Center) {
-                                if (selected) Box(Modifier.size(10.dp).background(if (darkNow) Color.Black else Color.White, CircleShape))
+                                if (selected) Box(Modifier.size(10.dp).background(if (dark) Color.Black else Color.White, CircleShape))
                             }
                         }
                     }
@@ -192,12 +191,5 @@ private fun PalettePreview(preference: ThemePreference, dark: Boolean) {
     val context = LocalContext.current
     val base = systemPalette(context, dark, preference.dynamic)
     val theme = remember(preference, dark, base) { builtInTheme(preference, dark, base) }
-    CompositionLocalProvider(LocalThetaThemeTokens provides theme.tokens, LocalContentColor provides theme.colors.onSurface) {
-        MaterialTheme(colorScheme = theme.colors) {
-            if (theme.tokens.hyper) {
-                val miuix = remember(theme.colors, dark) { miuixColorsFrom(theme.colors, dark) }
-                MiuixTheme(colors = miuix) { ThemeChatPreview() }
-            } else ThemeChatPreview()
-        }
-    }
+    ThetaAppearanceTheme(theme, dark) { ThemeChatPreview() }
 }

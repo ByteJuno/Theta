@@ -146,38 +146,52 @@ internal fun ThetaTheme(systemDark: Boolean = isSystemInDarkTheme(), manager: io
             state.clearUnavailableTheme(key, preferenceRevision)
     }
     val sdkTokens = remember(colors, tokens, dark) { hostThetaUiTokens(colors, tokens, dark) }
-    CompositionLocalProvider(LocalThetaThemeTokens provides tokens,
-        LocalBackGestures provides preference.gestures,
+    CompositionLocalProvider(LocalBackGestures provides preference.gestures,
         LocalEnableBlur provides (preference.enableBlur && backdropShaderSupported),
         LocalThemePreferenceState provides state, LocalThemeChoices provides choices.copy(themes = available)) {
-        // Compose's platform MotionDurationScale remains in charge (including system scale 0).
+        val providedContent: @Composable () -> Unit = {
+            CompositionLocalProvider(
+                androidx.compose.foundation.LocalIndication provides ThetaPress(ink = true),
+                io.github.bytejuno.thetacore.sdk.ui.LocalThetaUiTokens provides sdkTokens,
+                io.github.bytejuno.thetacore.sdk.ui.LocalThetaUiKit provides HostThetaUiKit,
+                io.github.bytejuno.thetacore.sdk.ui.LocalThetaPairing provides HostPairing,
+                content = content,
+            )
+        }
+        DisplayScaling(preference.sizes) {
+            ThetaAppearanceTheme(ThemeAppearance(colors, tokens), dark) {
+                if (tokens.hyper && !LocalThetaGlassHostMounted.current) {
+                    ThetaGlassRootHost(canvasColor = tokens.canvas, content = providedContent)
+                } else {
+                    providedContent()
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun ThetaAppearanceTheme(
+    appearance: ThemeAppearance,
+    dark: Boolean,
+    content: @Composable () -> Unit,
+) {
+    val (colors, tokens) = appearance
+    CompositionLocalProvider(LocalThetaThemeTokens provides tokens) {
         MaterialTheme(
             colorScheme = colors,
             typography = ThetaTypography,
             shapes = themeShapes(tokens.uiStyle, tokens.cornerScale),
             motionScheme = if (tokens.hyper) HyperMotion else MotionScheme.expressive(),
         ) {
-            val providedContent: @Composable () -> Unit = {
-                CompositionLocalProvider(
-                    androidx.compose.foundation.LocalIndication provides ThetaPress(ink = true),
-                    io.github.bytejuno.thetacore.sdk.ui.LocalThetaUiTokens provides sdkTokens,
-                    io.github.bytejuno.thetacore.sdk.ui.LocalThetaUiKit provides HostThetaUiKit,
-                    io.github.bytejuno.thetacore.sdk.ui.LocalThetaPairing provides HostPairing,
-                    content = content,
-                )
-            }
             if (tokens.hyper) {
                 val miuixColors = remember(colors, dark) { miuixColorsFrom(colors, dark) }
                 CompositionLocalProvider(LocalSquircleEnabled provides squircleShaderSupported) {
-                    DisplayScaling(preference.sizes) {
-                        MiuixTheme(colors = miuixColors) {
-                            if (LocalThetaGlassHostMounted.current) providedContent()
-                            else ThetaGlassRootHost(canvasColor = tokens.canvas, content = providedContent)
-                        }
-                    }
+                    MiuixTheme(colors = miuixColors, content = content)
                 }
             } else {
-                DisplayScaling(preference.sizes, providedContent)
+                content()
             }
         }
     }

@@ -55,8 +55,8 @@ import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.thetaIconPainter
 import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Close1
-import top.yukonga.miuix.kmp.icon.symbol.Microphone
+import top.yukonga.miuix.kmp.icon.symbol.Close
+import top.yukonga.miuix.kmp.icon.symbol.Mic
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 @Composable
@@ -218,7 +218,7 @@ internal fun MicrophoneButton(control: Dictation, enabled: Boolean) {
         ) {
             if (hyper) {
                 Icon(
-                    painter = rememberSymbolPainter(if (listening && !control.holding) MiuixIcons.Symbol.Close1 else MiuixIcons.Symbol.Microphone),
+                    painter = rememberSymbolPainter(if (listening && !control.holding) MiuixIcons.Symbol.Close else MiuixIcons.Symbol.Mic),
                     contentDescription = desc,
                     modifier = Modifier.size(if (listening) 19.dp else 21.dp),
                     tint = tint,

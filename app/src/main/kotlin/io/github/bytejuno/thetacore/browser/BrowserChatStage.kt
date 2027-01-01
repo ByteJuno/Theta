@@ -75,7 +75,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ExpandLess
-import top.yukonga.miuix.kmp.icon.symbol.ExpandMore1
+import top.yukonga.miuix.kmp.icon.symbol.ExpandMore
 import top.yukonga.miuix.kmp.icon.symbol.OpenWithOtherApp
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.squircle.squircleBorder
@@ -287,7 +287,7 @@ internal fun BrowserStageCard(
                             ) {
                                 if (tokens.hyper) {
                                     Icon(
-                                        rememberSymbolPainter(if (expanded) MiuixIcons.Symbol.ExpandMore1 else MiuixIcons.Symbol.ExpandLess),
+                                        rememberSymbolPainter(if (expanded) MiuixIcons.Symbol.ExpandMore else MiuixIcons.Symbol.ExpandLess),
                                         contentDescription = strings.get(
                                             if (expanded) R.string.browser_stage_collapse else R.string.browser_stage_expand,
                                         ),

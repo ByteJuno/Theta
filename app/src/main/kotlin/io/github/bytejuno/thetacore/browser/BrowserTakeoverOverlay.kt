@@ -54,7 +54,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
@@ -362,7 +362,7 @@ private fun RowScope.AddressField(value: TextFieldValue, change: (TextFieldValue
             if (value.text.isNotEmpty()) {
                 ThetaIconButton(onClick = { change(TextFieldValue()) }, modifier = Modifier.size(44.dp)) {
                     if (tokens.hyper) {
-                        Icon(rememberSymbolPainter(MiuixIcons.Symbol.Close1), strings.get(R.string.chat_search_clear), Modifier.size(18.dp))
+                        Icon(rememberSymbolPainter(MiuixIcons.Symbol.Close), strings.get(R.string.chat_search_clear), Modifier.size(18.dp))
                     } else {
                         Icon(thetaIconPainter(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_search_clear), Modifier.size(18.dp))
                     }
