@@ -269,7 +269,7 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                                 } else null,
                                 enabled = editable && catalog.providers.isNotEmpty()) { picker = purpose }
                         }
-                        ChatGptAccountCard(host, editable)
+                        ChatGptAccountCard(host.chatGpt, editable)
                         if (catalog.providers.isNotEmpty()) SettingsSectionTitle(strings.get(R.string.providers_saved))
                         if (catalog.providers.isEmpty()) SettingsEmptyStateCard(
                             icon = R.drawable.ic_chat_model,

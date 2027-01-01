@@ -227,6 +227,33 @@ class ChatDualShellTest {
         rule.onNodeWithText(activity.getString(R.string.chat_image_add_photo)).assertIsDisplayed()
     }
 
+    @Test fun usageFollowsEffectivePlanInMaterial() = exercisePlanUsage(UiStyle.MATERIAL3, quick = false)
+    @Test fun usageFollowsEffectivePlanInQuickHyper() = exercisePlanUsage(UiStyle.HYPER, quick = true)
+
+    private fun exercisePlanUsage(style: UiStyle, quick: Boolean) = withActivity(style) { activity, view ->
+        val plan = PlanProvider("demo", "ChatGPT", listOf(EnabledModel("Alpha"))) { error("no network") }
+        val connection = ProviderConnection("direct", "ChatGPT", PLAN_API, protocol = "openai-responses")
+        val direct = ConfiguredProvider(connection, plan.configured.models)
+        val base = ProviderCatalog(listOf(plan.configured, direct), ModelBindings(ModelRef(plan.id, "Alpha")))
+        var current by mutableStateOf(snapshot().copy(models = ModelSelectionState(base),
+            quickChoice = if (quick) QuickModelChoice() else null))
+        view.setContent { ThetaTheme { ChatModelSheet(current, actions()) {} } }
+        val link = rule.onNodeWithText(activity.getString(R.string.plan_manage_usage))
+        val label = rule.onNodeWithText(activity.getString(R.string.plan_in_use))
+        label.assertIsDisplayed()
+        link.assertIsDisplayed().performClick()
+        val intent = org.robolectric.Shadows.shadowOf(activity.application).nextStartedActivity
+        assertEquals("https://chatgpt.com/settings/usage", intent.dataString)
+        assertNull(intent.extras)
+        rule.runOnIdle { current = current.copy(models = ModelSelectionState(base.copy(
+            bindings = ModelBindings(ModelRef("direct", "Alpha"))))) }
+        label.assertDoesNotExist()
+        link.assertDoesNotExist()
+        rule.runOnIdle { current = current.copy(models = ModelSelectionState(base.copy(providers = listOf(direct)))) }
+        label.assertDoesNotExist()
+        link.assertDoesNotExist()
+    }
+
     @Test fun modelSheetGroupsAndSelectsAcrossProvidersInMaterial() = exerciseModelSheet(UiStyle.MATERIAL3)
     @Test fun modelSheetGroupsAndSelectsAcrossProvidersInMiuix() = exerciseModelSheet(UiStyle.HYPER)
 

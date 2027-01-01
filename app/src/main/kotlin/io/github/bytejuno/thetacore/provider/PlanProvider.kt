@@ -36,7 +36,16 @@ internal class PlanStreams {
     }
 }
 
-internal fun planProviderId(id: String) = "plan.$id"
+private const val PLAN_PREFIX = "plan."
+internal fun planProviderId(id: String) = PLAN_PREFIX + id
+
+internal fun ProviderCatalog.usesChatGptPlan(): Boolean {
+    val ref = bindings.activeChatModelRef ?: return false
+    if (!ref.providerId.startsWith(PLAN_PREFIX)) return false
+    val (source, models) = providers.firstOrNull { it.connection.providerId == ref.providerId } ?: return false
+    return source.enabled && source.noAuth && source.protocol == "plugin" && source.baseUrl == PLAN_API &&
+        models.any { it.chat && it.modelId == ref.modelId }
+}
 
 /** Kept outside the editable connection and the SDK. Only the fixed Responses endpoint gets a bearer. */
 internal class PlanProvider(

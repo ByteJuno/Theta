@@ -78,6 +78,8 @@ internal fun ChatModelSheet(snapshot: ChatUiSnapshot, actions: ChatUiActions, cl
                         actions.personas()
                     }
                 }
+                // Quick chat can follow the session even when the picker has no explicit selection.
+                if (state.catalog.usesChatGptPlan()) PlanUsageRow()
                 if (model != null && options.isNotEmpty()) {
                     ModelEffortOptions(model.label, model.parameters.reasoningLevel, options, enabled) {
                         focus.clearFocus()

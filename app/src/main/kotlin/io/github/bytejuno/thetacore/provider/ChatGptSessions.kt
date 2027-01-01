@@ -130,7 +130,7 @@ internal class ChatGptSessions(
 
     suspend fun load() = locked { notifyAccounts(it) }
 
-    suspend fun signIn(id: String?, launch: (String) -> Unit) {
+    suspend fun signIn(id: String?, showPage: (PlanLoginPage?) -> Unit) {
         check(authorizing.tryLock())
         try {
             val (host, client, previous) = locked { root ->
@@ -138,7 +138,12 @@ internal class ChatGptSessions(
                 store.save(root)
                 Triple(root.getString("host"), selected?.getString("client"), selected?.optString("session"))
             }
-            val (attempt, grant) = authorizePlan(host, client, launch)
+            val (attempt, grant) = try {
+                authorizePlan(host, client, showPage)
+            } finally {
+                // The browser cannot help once the callback has arrived, even if model sync is slow.
+                showPage(null)
+            }
             currentCoroutineContext().ensureActive()
             complete(id, host, attempt, grant, previous)
         } finally {
