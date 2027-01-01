@@ -93,6 +93,52 @@ class MemoryDocumentsTest {
         assertEquals(label, after.category)
     }
 
+    @Test fun hyperLongSearchHidesStalePagesAndRecovers() = checkLongQuery(UiStyle.HYPER)
+    @Test fun materialLongSearchHidesStalePagesAndRecovers() = checkLongQuery(UiStyle.MATERIAL3)
+
+    private fun checkLongQuery(style: UiStyle) = screen(style = style, seed = { store ->
+        repeat(21) { store.save("查找记录 $it") }
+        store.save("唯一结果", pinned = true)
+    }) { store ->
+        val search = field(MemoryUiKeys.SEARCH)
+        val over = "x".repeat(199) + "🍵"
+        search.performScrollTo().performTextReplacement(over)
+        search.assertTextContains(over)
+        text("201 / 200").assertExists()
+        rule.onAllNodesWithTag(MemoryUiKeys.ENTRY).assertCountEquals(0)
+        text("没有匹配的记忆").assertDoesNotExist()
+        text("下一页").assertDoesNotExist()
+        search.performTextReplacement("x".repeat(198) + "🍵")
+        waitFor("没有匹配的记忆")
+        text("201 / 200").assertDoesNotExist()
+        search.performTextReplacement("查找记录")
+        search.performTextReplacement("唯一结果")
+        rule.waitUntil(10000) { rule.onAllNodesWithTag(MemoryUiKeys.ENTRY).fetchSemanticsNodes().size == 1 }
+        rule.onNode(hasText("唯一结果") and !hasSetTextAction()).assertExists()
+        search.performTextClearance()
+        rule.waitUntil(10000) { rule.onAllNodesWithTag(MemoryUiKeys.ENTRY).fetchSemanticsNodes().size == 20 }
+        assertTrue(store.search().all { it.accessCount == 0L })
+    }
+
+    @Test fun oversizedPreviewNeverUsesAPrefixOrShowsPinnedResults() = screen(seed = {
+        it.save("始终优先的内容", pinned = true)
+    }) { store ->
+        text("聊天记忆预览").performScrollTo().performClick()
+        waitFor("始终优先的内容")
+        val query = field(MemoryUiKeys.PREVIEW_QUERY)
+        val over = "a".repeat(199) + "🍵"
+        query.performTextReplacement(over)
+        query.assertTextContains(over)
+        rule.mainClock.advanceTimeBy(500)
+        text("201 / 200").assertExists()
+        text("始终优先的内容").assertDoesNotExist()
+        rule.onNodeWithTag(MemoryUiKeys.PREVIEW_RESULT).assertDoesNotExist()
+        query.performTextReplacement("a".repeat(198) + "🍵")
+        waitFor("始终优先的内容")
+        text("201 / 200").assertDoesNotExist()
+        assertEquals(0L, store.search().single().accessCount)
+    }
+
     @Test fun emptyPreviewDoesNotShowUsageOrBudgetUntilThereIsContent() = screen(seed = {}) { store ->
         text("聊天记忆预览").performScrollTo().performClick()
         waitFor("当前没有会带入的记忆。")
