@@ -82,6 +82,32 @@ class SessionProjectTest {
         rule.waitForIdle()
     }
 
+    @Test fun blankProjectShowsOnlyItsNameAndNoClearActionUntilEdited() {
+        group = group.copy(instructions = "")
+        show(UiStyle.HYPER, 1f, editor = false) {
+            text("为这组会话添加目标或偏好").assertDoesNotExist()
+            text(group.name).assertHasClickAction().performClick()
+            waitForText("保存")
+            text("清空").assertDoesNotExist()
+            rule.onNode(hasSetTextAction()).performTextReplacement("只在这个项目使用")
+            text("清空").performClick()
+            text("清空").assertDoesNotExist()
+            text("保存").assertIsNotEnabled()
+            assertTrue(saves.isEmpty())
+        }
+    }
+
+    @Test fun replacementProjectCannotInheritAnOpenDraftWithTheSameId() = show(UiStyle.MATERIAL3, 1f) {
+        rule.onNode(hasSetTextAction()).performTextReplacement("仅限原项目")
+        rule.runOnIdle { group = group.copy(createdAt = group.createdAt + 1, instructions = "新项目说明") }
+        rule.waitUntil(5000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isEmpty() }
+        text(group.name).performClick()
+        waitForText("保存")
+        rule.onNode(hasSetTextAction()).assertTextContains("新项目说明")
+        text("保存").assertIsNotEnabled()
+        assertTrue(saves.isEmpty())
+    }
+
     @Test fun projectWelcomeShowsBothFilesAndOnlyLoadsCurrentTextOnTap() {
         val root = java.nio.file.Files.createTempDirectory("trip").toFile().canonicalFile
         try {
@@ -165,13 +191,16 @@ class SessionProjectTest {
         try {
             group = group.copy(workingDirectory = root.path)
             File(root, "AGENTS.md").writeText("标注海拔。\n\n距离以公里为单位。\n\n补充雨天路线。\n\n步行\n\n公交\n\n驾车")
-            File(root, "CLAUDE.md").writeText("标注海拔。\n\n建议休息点。")
+            File(root, "CLAUDE.md").writeText("建议休息点。\n\n标注海拔。")
             show(UiStyle.HYPER, 1f) {
                 val edit = rule.onNode(hasSetTextAction())
                 edit.performTextReplacement("骑行优先。")
                 openGuides()
                 waitForText("AGENTS.md")
                 text("追加到说明").assertIsNotEnabled()
+                text("已选 0 段").assertDoesNotExist()
+                text("清空").assertDoesNotExist()
+                text("AGENTS.md").assertHasClickAction()
                 val switcher = text("CLAUDE.md").getUnclippedBoundsInRoot().top
                 text("标注海拔。").performClick()
                 edit.performTextReplacement("雨天")
@@ -218,10 +247,14 @@ class SessionProjectTest {
                 File(root, "CLAUDE.md").writeText("包含山路\n\n步行")
                 text("重新读取").performClick()
                 waitForText("CLAUDE.md")
+                text("CLAUDE.md").assertHasNoClickAction()
+                text("已选 0 段").assertDoesNotExist()
                 text("包含山路").performClick()
                 text("追加到说明").assertIsNotEnabled()
                 text("超出 2 字，请减少所选段落。").assertExists()
                 text("清空").performClick()
+                text("清空").assertDoesNotExist()
+                text("追加到说明").assertIsNotEnabled()
                 text("步行").performClick()
                 text("追加到说明").assertIsEnabled().performClick()
                 rule.onNode(hasSetTextAction()).assertTextContains(group.instructions + "\n\n步行")

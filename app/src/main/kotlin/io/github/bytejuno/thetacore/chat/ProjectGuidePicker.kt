@@ -66,15 +66,24 @@ private fun ColumnScope.GuideParagraphs(guides: List<ProjectGuide>, draft: Strin
     var guide by remember(guides) { mutableStateOf(guides.first()) }
     var query by remember(guide) { mutableStateOf("") }
     var selected by remember(guides, draft) { mutableStateOf(emptyMap<String, String>()) }
-    val shown = remember(guide, query) { guide.paragraphs.filter { it.contains(query.trim(), ignoreCase = true) } }
-    val updated = remember(guides, draft, selected) {
-        appendGuideParagraphs(draft, guides.flatMap { it.paragraphs }.filter { selected[guideParagraphKey(it)] == it })
+    val shown = remember(guide, query) {
+        val term = query.trim()
+        if (term.isEmpty()) guide.paragraphs else guide.paragraphs.filter { it.contains(term, ignoreCase = true) }
     }
-    val count = updated.codePointCount(0, updated.length)
+    // Preserve file order and the chosen indentation without rescanning both files on each tap.
+    val order = remember(guides) {
+        buildMap<String, Int> {
+            for (file in guides) for (paragraph in file.paragraphs) putIfAbsent(paragraph, size)
+        }
+    }
+    val updated = remember(guides, draft, selected) {
+        if (selected.isEmpty()) draft else appendGuideParagraphs(draft, selected.values.sortedBy { order.getValue(it) })
+    }
+    val count = remember(updated) { updated.codePointCount(0, updated.length) }
     val excess = count - PROJECT_INSTRUCTIONS_LIMIT
-    Text(strings.get(R.string.project_guide_hint), color = colors.onSurfaceVariant,
-        style = MaterialTheme.typography.bodyMedium)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    if (guides.size == 1) {
+        Text(guide.fileName, style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+    } else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         for (file in guides) ThetaFilterChip(guide == file, { guide = file }, file.fileName)
     }
     if (searchable) ThetaSearchField(
@@ -102,7 +111,7 @@ private fun ColumnScope.GuideParagraphs(guides: List<ProjectGuide>, draft: Strin
                     Column(Modifier.weight(1f)) {
                         Text(paragraph, style = MaterialTheme.typography.bodyMedium,
                             color = if (used) colors.onSurfaceVariant else colors.onSurface)
-                        if (used) Text(strings.get(R.string.project_guide_existing), color = colors.primary,
+                        if (used) Text(strings.get(R.string.project_guide_existing), color = colors.onSurfaceVariant,
                             style = MaterialTheme.typography.labelMedium)
                     }
                 }
@@ -111,7 +120,8 @@ private fun ColumnScope.GuideParagraphs(guides: List<ProjectGuide>, draft: Strin
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(strings.get(R.string.project_guide_selected, selected.size), Modifier.weight(1f),
+        // Reserve the same line height before the first selection so the sheet stays anchored.
+        Text(if (selected.isEmpty()) String() else strings.get(R.string.project_guide_selected, selected.size), Modifier.weight(1f),
             color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
         Text(strings.get(R.string.project_count, count, PROJECT_INSTRUCTIONS_LIMIT),
             color = if (excess > 0) colors.error else colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
@@ -120,7 +130,7 @@ private fun ColumnScope.GuideParagraphs(guides: List<ProjectGuide>, draft: Strin
         style = MaterialTheme.typography.labelMedium)
     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        ThetaTextButton(onClick = { selected = emptyMap() }, enabled = selected.isNotEmpty()) {
+        if (selected.isNotEmpty()) ThetaTextButton(onClick = { selected = emptyMap() }) {
             Text(strings.get(R.string.project_clear))
         }
         ThetaPrimaryButton(onClick = { append(updated) }, enabled = updated != draft && excess <= 0,
