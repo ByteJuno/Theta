@@ -118,6 +118,39 @@ class SubagentCardTest {
         }
     }
 
+    @Test fun longSearchFollowsLatestQueryFilterAndLiveSourceWithoutRenumbering() {
+        val large = "长结果".repeat(90_000)
+        val first = tasks[1].copy(output = large + "first-only")
+        val second = tasks[2].copy(output = large + "second-only")
+        live.value = listOf(first, second)
+        show(UiStyle.MATERIAL3) {
+            fun await(label: String) = rule.waitUntil(5000) {
+                rule.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty()
+            }
+            val field = rule.onNode(hasSetTextAction())
+            field.performTextReplacement("first-only")
+            field.performTextReplacement("  SECOND-only ")
+            await("核对版本说明")
+            settle()
+            text("任务 2").assertIsDisplayed()
+            text("任务 1").assertDoesNotExist()
+            text("需关注 1").performClick()
+            settle()
+            text("任务 2").assertIsDisplayed()
+            live.value = listOf(second.copy(steps = 8), first)
+            await("第 8 步")
+            text("任务 1").assertIsDisplayed()
+            text("任务 2").assertDoesNotExist()
+            field.performTextReplacement("no-such-result")
+            await("没有匹配的任务")
+            field.performTextClearance()
+            settle()
+            text("没有匹配的任务").assertDoesNotExist()
+            text("任务 1").assertIsDisplayed()
+            text("任务 2").assertDoesNotExist()
+        }
+    }
+
     @Test fun shrinkingBatchKeepsSearchUntilTheQueryIsCleared() = show {
         rule.onNode(hasSetTextAction()).performTextReplacement("64 期")
         settle()
