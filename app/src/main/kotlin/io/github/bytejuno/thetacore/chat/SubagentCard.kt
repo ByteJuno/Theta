@@ -20,6 +20,9 @@ import io.github.bytejuno.thetacore.agent.ledger.Status
 import io.github.bytejuno.thetacore.subagent.*
 import io.github.bytejuno.thetacore.ui.theme.*
 import io.github.bytejuno.thetacore.uiStrings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun SubagentCard(title: String, record: InvocationRecord, elapsed: String?, reports: SubagentReports) {
@@ -86,10 +89,21 @@ private enum class TaskFilter { ALL, ACTIVE, ISSUES }
 // A conservative proxy for overflow in the five-line preview, without measuring offscreen rows.
 private const val LongTaskResultChars = 512
 
-private fun Subtask.matchesTaskQuery(term: String): Boolean =
-    term.isEmpty() || prompt.contains(term, ignoreCase = true) ||
-        model?.contains(term, ignoreCase = true) == true || reason.contains(term, ignoreCase = true) ||
-        output.contains(term, ignoreCase = true)
+@Composable
+private fun rememberTaskMatches(rows: List<Subtask>, query: String): List<Int>? {
+    val term = remember(query) { query.trim() }
+    if (term.isEmpty()) return remember(rows.size) { rows.indices.toList() }
+    val fields = remember(rows) { rows.map { TaskSearchText(it) } }
+    // Identity key avoids hashing the receipt. A new query or source starts with no indices;
+    // never attach a stale match (or its stop action) to a different task.
+    val request = remember(fields, term) { Any() }
+    return key(request) {
+        if (remember { fields.smallTaskSearch(term) }) remember { fields.taskMatches(term) }
+        else produceState<List<Int>?>(null) {
+            value = withContext(Dispatchers.Default) { fields.taskMatches(term) { ensureActive() } }
+        }.value
+    }
+}
 
 @Composable
 internal fun SubagentSheet(rows: List<Subtask>, loading: Boolean, raw: String, args: String, close: () -> Unit, stop: ((Int) -> Unit)? = null) {
@@ -105,16 +119,15 @@ internal fun SubagentSheet(rows: List<Subtask>, loading: Boolean, raw: String, a
         selected == TaskFilter.ISSUES && issues == 0 -> TaskFilter.ALL
         else -> selected
     }
-    val visible = remember(rows, filter, query) {
-        val term = query.trim()
-        rows.indices.filter { index ->
+    val matches = rememberTaskMatches(rows, query)
+    val visible = remember(rows, filter, matches) {
+        matches.orEmpty().filter { index ->
             val row = rows[index]
-            val show = when (filter) {
+            when (filter) {
                 TaskFilter.ACTIVE -> row.active
                 TaskFilter.ISSUES -> row.problem
                 TaskFilter.ALL -> true
             }
-            show && row.matchesTaskQuery(term)
         }
     }
     fun choose(value: TaskFilter) { selected = value; list.requestScrollToItem(0) }
@@ -149,7 +162,7 @@ internal fun SubagentSheet(rows: List<Subtask>, loading: Boolean, raw: String, a
                     }
                 }
                 if (loading) item { Text(strings.get(R.string.subagents_pending)) }
-                if (!loading && rows.isNotEmpty() && visible.isEmpty()) item { Text(strings.get(R.string.subagents_empty_results)) }
+                if (!loading && matches != null && rows.isNotEmpty() && visible.isEmpty()) item { Text(strings.get(R.string.subagents_empty_results)) }
                 items(visible, key = { it }) { index ->
                     SubagentTaskRow(index + 1, rows[index], stop?.let { cancel -> { cancel(index) } })
                 }
