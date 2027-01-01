@@ -50,7 +50,8 @@ private val TimelineDoneIconSize = 13.5.dp
 internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapshot, actions: ChatUiActions,
     showAssistantLabel: Boolean = true, qaOnly: Boolean = false, atLiveEdge: Boolean = true,
     activeAssistant: Boolean = false, answerReasoningIndex: Int? = null, keepOpen: Boolean = false,
-    hasAnswer: Boolean = false, recovered: Set<String> = emptySet()) {
+    hasAnswer: Boolean = false, recovered: Set<String> = emptySet(),
+    replyStarted: Boolean = snapshot.stream.isNotBlank()) {
     val state = snapshot.chat
     val parts = remember(indices, state.messages, answerReasoningIndex, qaOnly, recovered, state.records, state.toolInputs, state.recoveries) {
         buildList {
@@ -92,7 +93,7 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
     val completed = records.count(InvocationRecord::isTimelineSuccess)
     // A reply reaches the live edge before its message is saved. Only fold the current
     // group, and let it become live again if the model continues with another tool.
-    val streamingReply = atLiveEdge && state.active && !state.interruptedTurn && current == null && snapshot.stream.isNotBlank()
+    val streamingReply = atLiveEdge && state.active && !state.interruptedTurn && current == null && replyStarted
     val answered = hasAnswer || streamingReply
     val holdOpen = keepOpen && !streamingReply
     val working = state.active && (current != null || (atLiveEdge && !answered))

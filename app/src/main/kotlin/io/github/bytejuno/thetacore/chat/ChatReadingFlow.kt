@@ -51,6 +51,27 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 internal val ReadingColumnWidth = 820.dp
 
+// Finished clears ChatRunStream before history publishes the saved answer. Remember only
+// that text was displayed, never the text itself. A new step or interruption breaks the link.
+@Composable
+private fun rememberReplyStarted(snapshot: ChatUiSnapshot, visible: List<Int>): Boolean {
+    val state = snapshot.chat
+    if (!state.active || state.showingOlder || state.interruptedTurn) return false
+    val hasText = snapshot.stream.isNotBlank()
+    if (!hasText && snapshot.liveReasoning.isNotBlank()) return false
+    val step = remember(visible, state.messages, state.messageOffset) {
+        visible.lastOrNull { !state.messages[it].hasAnswerBody() }?.let { index ->
+            val call = state.messages[index].parts.lastOrNull { it is ContentPart.ToolCall } as? ContentPart.ToolCall
+            (state.messageOffset + index) to call?.binding?.callId
+        }
+    }
+    var started by remember(state.sessionId, state.executionId, state.timelineTiming?.runId, step) {
+        mutableStateOf(hasText)
+    }
+    if (hasText && !started) SideEffect { started = true }
+    return hasText || started
+}
+
 private fun LazyListScope.readingItem(key: Int, gap: Dp = 8.dp, content: @Composable () -> Unit) {
     item(key = key) {
         Column(Modifier.widthIn(max = ReadingColumnWidth).fillMaxWidth().padding(top = gap)) { content() }
@@ -150,11 +171,15 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
     val visibleIndices = remember(state.messages) {
         state.messages.indices.filter { state.messages[it].taskEventId == null && state.messages[it].parts.any(ContentPart::isTimelineContent) }
     }
-    val timelineEntries = remember(state.sessionId, state.messages, visibleIndices, state.records, state.toolInputs, state.recoveries,
-        qaOnly, state.showingOlder, state.active, state.interruptedTurn, searchMatch, state.messageOffset) {
-        buildTimelineEntries(visibleIndices, state, qaOnly, revealIndex = searchMatch?.minus(state.messageOffset)?.toInt())
-    }
     val stream = snapshot.stream
+    // A new token in the same answer must not rebuild the timeline or reset manual expansion.
+    val streamingReply = rememberReplyStarted(snapshot, visibleIndices)
+    val timelineEntries = remember(state.sessionId, state.messages, visibleIndices, state.records, state.toolInputs, state.recoveries,
+        qaOnly, state.showingOlder, state.active, state.interruptedTurn, searchMatch, state.messageOffset,
+        streamingReply, state.timelineTiming?.runId) {
+        buildTimelineEntries(visibleIndices, state, qaOnly, revealIndex = searchMatch?.minus(state.messageOffset)?.toInt(),
+            streamingReply = streamingReply)
+    }
     val liveReasoning = snapshot.liveReasoning
     val listState = rememberLazyListState()
     val timeSelection = remember(state.sessionId) { mutableStateOf<Long?>(null) }
@@ -443,7 +468,7 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                             atLiveEdge = position == timelineEntries.lastIndex && !state.showingOlder,
                             activeAssistant = position == activeAssistantTurnStart,
                             answerReasoningIndex = entry.answerReasoningIndex, keepOpen = entry.keepOpen,
-                            hasAnswer = entry.hasAnswer, recovered = entry.recovered)
+                            hasAnswer = entry.hasAnswer, recovered = entry.recovered, replyStarted = streamingReply)
                         is ReadingTimelineEntry.Single -> ChatMessage(
                             state.messages[entry.messageIndex],
                             snapshot,
