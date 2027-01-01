@@ -12,7 +12,7 @@
 
     <!-- P1: 插件已安装与发现 -->
     <string name="plugin_more_actions">%1$s 的更多操作</string>
-    <string name="plugin_empty_data_hint">可前往「发现扩展」安装主题、语言或人设数据包，或点右上角「导入」安装本地包。</string>
+    <string name="plugin_empty_data_hint">从市场选择主题、语言或人设，也可以导入本地数据包。</string>
     <string name="market_error_official_title">无法加载官方索引</string>
     <string name="market_error_custom_title">无法加载第三方索引</string>
     <string name="market_official_signature_failed">官方索引校验未通过。请刷新重试，或检查网络/代理是否拦截了响应。</string>

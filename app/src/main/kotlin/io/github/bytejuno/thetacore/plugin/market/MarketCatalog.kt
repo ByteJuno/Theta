@@ -232,7 +232,9 @@ internal class MarketCatalog(
 
     private fun engineFor(selection: MarketSource): MarketEngine {
         val identity = generation
-        return manager.marketEngine(listOf(selection.publicKey())) { generation == identity && index != null && !loading }
+        return manager.marketEngine(listOf(selection.publicKey()), officialSource = selection == OFFICIAL_MARKET_SOURCE) {
+            generation == identity && index != null && !loading
+        }
     }
 
     private fun cacheFiles(url: String): Pair<File, File> {

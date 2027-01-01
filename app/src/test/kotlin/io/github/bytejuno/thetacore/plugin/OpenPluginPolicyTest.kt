@@ -353,7 +353,7 @@ class OpenPluginPolicyTest {
                 revocation = io.github.bytejuno.thetacore.plugin.market.MarketRevocation(false, null),
             )
             val marketSession = PluginImportSession().apply {
-                marketConfirmation = io.github.bytejuno.thetacore.plugin.market.MarketConfirmation(marketEntry, marketVersion) {}
+                marketConfirmation = io.github.bytejuno.thetacore.plugin.market.MarketConfirmation(marketEntry, marketVersion, officialSource = true) {}
             }
             activity.setContentView(ComposeView(activity).apply {
                 setContent {
@@ -370,7 +370,6 @@ class OpenPluginPolicyTest {
                             },
                             onDismiss = {},
                             previousVersion = "1.0",
-                            isOfficialMarket = true,
                         )
                     }
                 }

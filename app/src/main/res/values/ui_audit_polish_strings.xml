@@ -12,7 +12,7 @@
 
     <!-- P1: Plugins installed & discover -->
     <string name="plugin_more_actions">More actions for %1$s</string>
-    <string name="plugin_empty_data_hint">Browse Discover to install theme, locale, or persona data packages, or use Import above.</string>
+    <string name="plugin_empty_data_hint">Find themes, languages and personas in the market, or import a local package.</string>
     <string name="market_error_official_title">Unable to reach the official index</string>
     <string name="market_error_custom_title">Unable to load third-party index</string>
     <string name="market_official_signature_failed">Official index verification failed. Refresh to retry, or check if a proxy or network is altering responses.</string>

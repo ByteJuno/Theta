@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.plugin.script.ManagedScriptEntry
 import org.junit.Assert.assertEquals
@@ -72,13 +73,15 @@ class ScriptPluginsUiTest {
 
             composeRule.waitForIdle()
             composeRule.onNodeWithText("weather_fetch").assertIsDisplayed()
+            composeRule.onNodeWithText("script/local/weather_fetch").assertDoesNotExist()
+            composeRule.onNodeWithText("weather_fetch").performClick()
             composeRule.onNodeWithText("script/local/weather_fetch").assertIsDisplayed()
 
             // Toggle disable
-            composeRule.onNodeWithText("Disable script").performClick()
+            composeRule.onNodeWithContentDescription("Disable script weather_fetch").performClick()
             composeRule.waitForIdle()
             assertFalse(entries.single().enabled)
-            composeRule.onNodeWithText("Enable script").assertIsDisplayed()
+            composeRule.onNodeWithContentDescription("Enable script weather_fetch").assertIsDisplayed()
 
             // Refresh
             composeRule.onNodeWithText("Refresh").performClick()

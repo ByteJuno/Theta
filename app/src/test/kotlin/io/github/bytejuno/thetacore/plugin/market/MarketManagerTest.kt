@@ -226,7 +226,7 @@ class MarketManagerTest {
         val bytes = f.bundle()
         val download = MarketDownloader(context.cacheDir, PluginSignatureVerifier { error("data only") },
             MarketTransfer { _, file, _ -> file.writeBytes(bytes) }, { f.now })
-        val engine = MarketEngine(manager, download, listOf(f.key.public.encoded), { f.now })
+        val engine = MarketEngine(manager, download, listOf(f.key.public.encoded), { f.now }, officialSource = true)
         suspend fun accept(revoked: Boolean = false) {
             val raw = f.json(digest = marketDigest(bytes), revoked = revoked, expires = f.now + 100_000).toByteArray()
             engine.accept(raw, f.sign(raw))
@@ -234,6 +234,7 @@ class MarketManagerTest {
         accept()
         val session = PluginImportSession()
         val stage = (engine.stage("test.market", 1, session) as MarketStage.Data).staged
+        assertTrue(checkNotNull(session.marketConfirmation).officialSource)
         assertTrue(manager.dataInventory.isEmpty())
         try { manager.installData(session, stage, stage.sha256, true); fail("missing authority disclosure") }
         catch (_: PluginPackageException) { }
@@ -261,6 +262,7 @@ class MarketManagerTest {
         engine.accept(raw, f.sign(raw))
         val session = PluginImportSession()
         val stage = (engine.stage("test.market", 1, session) as MarketStage.Data).staged
+        assertFalse(checkNotNull(session.marketConfirmation).officialSource)
         f.now = expiry + 1
         try { manager.installData(session, stage, stage.sha256, true, true); fail("expired confirmation") }
         catch (_: PluginPackageException) { }

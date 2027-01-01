@@ -1,32 +1,27 @@
 package io.github.bytejuno.thetacore
 
-import io.github.bytejuno.thetacore.plugin.market.MarketStage
-import io.github.bytejuno.thetacore.plugin.market.StagedHookPlugin
-import io.github.bytejuno.thetacore.ui.plugins.MarketAuthorityNotice
-import io.github.bytejuno.thetacore.ui.plugins.MarketHookInstallDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.viewModels
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Column
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -44,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.entry.PendingWakeup
 import io.github.bytejuno.thetacore.entry.QuickEntryContract
@@ -51,27 +47,34 @@ import io.github.bytejuno.thetacore.entry.WakeupRequest
 import io.github.bytejuno.thetacore.hook.HookHost
 import io.github.bytejuno.thetacore.plugin.AndroidHostEnvironmentDetector
 import io.github.bytejuno.thetacore.plugin.HostEnvironmentStatus
+import io.github.bytejuno.thetacore.plugin.ManagedPlugin
 import io.github.bytejuno.thetacore.plugin.ManagedPluginData
+import io.github.bytejuno.thetacore.plugin.PluginCrashRecovery
 import io.github.bytejuno.thetacore.plugin.PluginDataPage
 import io.github.bytejuno.thetacore.plugin.PluginImportRequests
-import io.github.bytejuno.thetacore.plugin.StagedPluginData
-import io.github.bytejuno.thetacore.plugin.ManagedPlugin
 import io.github.bytejuno.thetacore.plugin.PluginManager
-import io.github.bytejuno.thetacore.plugin.PluginCrashRecovery
 import io.github.bytejuno.thetacore.plugin.PluginPackageException
 import io.github.bytejuno.thetacore.plugin.StagedPlugin
+import io.github.bytejuno.thetacore.plugin.StagedPluginData
 import io.github.bytejuno.thetacore.plugin.detectHostEnvironmentSafely
+import io.github.bytejuno.thetacore.plugin.market.MarketPluginType
+import io.github.bytejuno.thetacore.plugin.market.MarketStage
+import io.github.bytejuno.thetacore.plugin.market.StagedHookPlugin
 import io.github.bytejuno.thetacore.plugin.openAccessibilitySettings
 import io.github.bytejuno.thetacore.sdk.ExternalSessionGroup
 import io.github.bytejuno.thetacore.sdk.SettingsPage
+import io.github.bytejuno.thetacore.ui.plugins.InstallFact
+import io.github.bytejuno.thetacore.ui.plugins.InstallIdentity
+import io.github.bytejuno.thetacore.ui.plugins.MarketAuthorityNotice
+import io.github.bytejuno.thetacore.ui.plugins.MarketHookInstallDialog
+import io.github.bytejuno.thetacore.ui.plugins.PluginInstallSheet
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
+import io.github.bytejuno.thetacore.ui.theme.thetaSelectionMotion
 import io.github.bytejuno.thetacore.ui.theme.withToggleFeedback
-import java.io.IOException
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CancellationException
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.ui.semantics.Role
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
+import java.io.IOException
 
 class MainActivity : ComponentActivity() {
     private var incoming by mutableStateOf<Uri?>(null)
@@ -417,7 +420,8 @@ private fun ThetaCoreApp(
 
     io.github.bytejuno.thetacore.ui.theme.ThetaTheme(manager = manager) {
         Surface(modifier = Modifier.fillMaxSize()) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            // Animate the incoming destination only. A departing plugin must release its page immediately.
+            Column(modifier = Modifier.fillMaxSize().thetaSelectionMotion(selectedOwner.orEmpty())) {
                 if (pendingShare) Box(Modifier.statusBarsPadding()) {
                     io.github.bytejuno.thetacore.entry.PendingQuickShareNotice()
                 }
@@ -577,81 +581,60 @@ private fun ThetaCoreApp(
             stagedLocalHook?.let { localHook ->
                 val desc = localHook.hook.descriptor
                 val signerLabel = localHook.hook.signers.ifBlank { strings.get(R.string.hook_signer_unsigned) }
-                io.github.bytejuno.thetacore.ui.theme.ThetaDialog(
+                PluginInstallSheet(
                     title = strings.get(R.string.import_smart_hook_title),
-                    onDismissRequest = { localHook.file.delete(); stagedLocalHook = null },
                     confirmLabel = strings.get(R.string.import_smart_confirm_install),
                     onConfirm = {
                         stagedLocalHook = null
                         operate { manager.installLocalHook(localHook) }
                     },
-                    dismissLabel = strings.get(R.string.cancel),
                     onDismiss = { localHook.file.delete(); stagedLocalHook = null },
                 ) {
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
-                        Text(
-                            strings.get(
-                                R.string.import_smart_hook_metadata,
-                                desc.id,
-                                desc.version,
-                                desc.displayTargets,
-                                desc.displayScopes,
-                                signerLabel,
-                            ),
-                        )
-                        if (!HookHost.isConnected) {
-                            Text(strings.get(R.string.market_hook_framework_required), color = MaterialTheme.colorScheme.error)
-                        }
+                    InstallIdentity(desc.id, MarketPluginType.HOOK, desc.id,
+                        strings.get(R.string.plugin_install_version_short, desc.version.toString()))
+                    InstallFact(R.string.plugin_page_source, strings.get(R.string.plugin_page_local))
+                    InstallFact(R.string.plugin_page_target, desc.displayTargets)
+                    InstallFact(R.string.plugin_page_scope, desc.displayScopes)
+                    InstallFact(R.string.plugin_page_signature, signerLabel)
+                    if (!HookHost.isConnected) {
+                        Text(strings.get(R.string.market_hook_framework_required), color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
             stagedLocalScriptZip?.let { localScript ->
                 val m = localScript.manifest
-                io.github.bytejuno.thetacore.ui.theme.ThetaDialog(
+                PluginInstallSheet(
                     title = strings.get(R.string.import_smart_script_zip_title),
-                    onDismissRequest = { localScript.file.delete(); stagedLocalScriptZip = null },
                     confirmLabel = strings.get(R.string.import_smart_confirm_install),
                     onConfirm = {
                         stagedLocalScriptZip = null
                         operate { manager.installLocalScriptZip(localScript) }
                     },
-                    dismissLabel = strings.get(R.string.cancel),
                     onDismiss = { localScript.file.delete(); stagedLocalScriptZip = null },
                 ) {
-                    Text(
-                        strings.get(
-                            R.string.import_smart_script_zip_metadata,
-                            m.name,
-                            m.id,
-                            m.version,
-                            m.versionCode,
-                            m.tools.size,
-                        ),
-                        modifier = Modifier.verticalScroll(rememberScrollState()),
-                    )
+                    InstallIdentity(m.id, MarketPluginType.SCRIPT, m.name,
+                        strings.get(R.string.plugin_install_version_code, m.version, m.versionCode))
+                    InstallFact(R.string.plugin_page_source, strings.get(R.string.plugin_page_local))
+                    InstallFact(R.string.plugin_page_id, m.id)
+                    InstallFact(R.string.plugin_page_tools, m.tools.size.toString())
+                    Text(strings.get(R.string.market_script_confirm_notice))
                 }
             }
             stagedLocalScriptFile?.let { localFile ->
-                io.github.bytejuno.thetacore.ui.theme.ThetaDialog(
+                PluginInstallSheet(
                     title = strings.get(R.string.import_smart_script_file_title),
-                    onDismissRequest = { stagedLocalScriptFile = null },
                     confirmLabel = strings.get(R.string.import_smart_confirm_install),
                     onConfirm = {
                         stagedLocalScriptFile = null
                         operate { manager.installLocalScriptFile(localFile) }
                     },
-                    dismissLabel = strings.get(R.string.cancel),
                     onDismiss = { stagedLocalScriptFile = null },
                 ) {
-                    Text(
-                        strings.get(
-                            R.string.import_smart_script_file_metadata,
-                            localFile.toolName,
-                            localFile.extension,
-                            localFile.content.length,
-                        ),
-                        modifier = Modifier.verticalScroll(rememberScrollState()),
-                    )
+                    InstallIdentity(localFile.toolName, MarketPluginType.SCRIPT, localFile.toolName)
+                    InstallFact(R.string.plugin_page_source, strings.get(R.string.plugin_page_local))
+                    InstallFact(R.string.plugin_page_language, localFile.extension)
+                    InstallFact(R.string.plugin_page_character_count, localFile.content.length.toString())
+                    Text(strings.get(R.string.plugin_page_script_access))
                 }
             }
             stagedScript?.let { scriptStage ->
@@ -680,9 +663,8 @@ private fun ThetaCoreApp(
             }
             stagedData?.let { plugin ->
                 val importSession = checkNotNull(requests.current).session
-                io.github.bytejuno.thetacore.ui.theme.ThetaDialog(
+                PluginInstallSheet(
                     title = strings.get(R.string.data_confirm_title),
-                    onDismissRequest = { stagedData = null; operate { manager.discardImport(importSession) } },
                     confirmLabel = strings.get(R.string.confirm_zip),
                     onConfirm = {
                         stagedData = null
@@ -697,11 +679,11 @@ private fun ThetaCoreApp(
                         }
                     },
                     confirmEnabled = !manager.dataRecoveryBlocked && !restorePolicy.skipData,
-                    dismissLabel = strings.get(R.string.cancel),
                     onDismiss = { stagedData = null; operate { manager.discardImport(importSession) } },
                 ) {
                     DataInstallDetails(
                         plugin = plugin,
+                        confirmation = importSession.marketConfirmation,
                         extraDetails = { MarketAuthorityNotice(importSession) },
                     )
                 }
@@ -746,7 +728,6 @@ private fun ThetaCoreApp(
                     },
                     previousVersion = installed?.manifest?.version,
                     marketLocales = market?.stats?.get(plugin.manifest.id)?.locales,
-                    isOfficialMarket = market?.isCustomSource == false,
                 )
             }
             removingRejected?.let { id ->

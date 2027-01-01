@@ -106,12 +106,6 @@ internal fun PluginDetailScreen(
             plugin.manifest.name, plugin.manifest.locales, marketLocales[plugin.manifest.id], strings.locale,
         )
     }
-    val displaySummary = remember(plugin.manifest, marketLocales, strings.locale) {
-        io.github.bytejuno.thetacore.plugin.resolvePluginDisplaySummary(
-            plugin.manifest.summary, plugin.manifest.locales, marketLocales[plugin.manifest.id], strings.locale,
-        )
-    }
-
     val capabilities = manager.capabilities
     capabilities.revision // Subscribe to preference updates so switches recompute immediately.
 
@@ -122,32 +116,13 @@ internal fun PluginDetailScreen(
                 .padding(start = sidePadding, end = sidePadding, top = 10.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(tokens.contentGap),
         ) {
-                // 1. Overview
-                SettingsSectionTitle(strings.get(R.string.plugin_detail_overview))
                 PluginCard {
-                    PluginPackageHeading(
-                        title = strings.get(R.string.package_name_version, displayName, plugin.manifest.version),
-                        subtitle = strings.get(
-                            R.string.plugin_detail_meta,
-                            plugin.manifest.version,
-                            plugin.manifest.versionCode,
-                            plugin.manifest.apiLevel,
-                        ),
+                    PluginEntryRow(
+                        name = strings.get(R.string.plugin_detail_meta, plugin.manifest.version,
+                            plugin.manifest.versionCode, plugin.manifest.apiLevel),
+                        subtitle = strings.get(plugin.status),
                         icon = PluginIconSpec.code(plugin, preview = marketIcons[plugin.manifest.id]),
-                        metadata = {
-                            SettingsStatusBadge(
-                                label = strings.get(plugin.status),
-                                positive = plugin.enabled && !plugin.pendingDelete,
-                            )
-                        },
                     )
-                    if (!displaySummary.isNullOrBlank()) {
-                        Text(
-                            displaySummary,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
                     plugin.updateObservation?.let { HostUpdateObservation(it) }
                     if (availableUpdate != null) {
                         ThetaPrimaryButton(
@@ -187,7 +162,18 @@ internal fun PluginDetailScreen(
                     }
                 }
 
-                // 1.5 Assistant routing note
+                // Open native plugin settings before advanced controls.
+                if (plugin.pages.isNotEmpty()) {
+                    SettingsSectionTitle(strings.get(R.string.plugin_detail_settings_pages))
+                    PluginCard {
+                        plugin.pages.forEachIndexed { idx, page ->
+                            if (idx > 0) SettingsCardDivider(insetStart = 0.dp)
+                            PluginLinkRow(page.title, R.drawable.ic_drawer_settings) { onOpenPage(page) }
+                        }
+                    }
+                }
+
+                // Assistant routing note
                 val assistantSettings = remember(context) { (context as? ThetaApplication)?.assistantSettings }
                 if (assistantSettings != null) {
                     val assistantConfig by assistantSettings.state.collectAsState()
@@ -280,17 +266,6 @@ internal fun PluginDetailScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error,
                             )
-                        }
-                    }
-                }
-
-                // 2. Settings pages
-                if (plugin.pages.isNotEmpty()) {
-                    SettingsSectionTitle(strings.get(R.string.plugin_detail_settings_pages))
-                    PluginCard {
-                        plugin.pages.forEachIndexed { idx, page ->
-                            if (idx > 0) SettingsCardDivider(insetStart = 0.dp)
-                            PluginLinkRow(page.title, R.drawable.ic_drawer_settings, page.summary) { onOpenPage(page) }
                         }
                     }
                 }

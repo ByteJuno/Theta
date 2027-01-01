@@ -81,6 +81,29 @@ class MarketDiscoverTest {
         }
     }
 
+    @Test fun introductionRechecksLiveOfferAndStagesOnlyOnce() {
+        val live = gatewayIndex()
+        var index by mutableStateOf<MarketIndex?>(live)
+        val requests = mutableListOf<Pair<String, Long>>()
+        render(content = {
+            MarketDiscoverContent(source, true, index, false, null, emptyList(), emptyList(), {},
+                false, false, null, { id, version -> requests += id to version }, {}, {}, {},
+                cachedIndex = live, focus = MarketFocus.MAGPIE)
+        }) { activity ->
+            val title = activity.getString(R.string.plugin_page_intro)
+            val install = activity.getString(R.string.install)
+            rule.onNodeWithText("Magpie AI Gateway").performScrollTo().performClick()
+            rule.onNodeWithText(title).assertIsDisplayed()
+            rule.runOnIdle { index = null }
+            rule.onAllNodesWithText(install).onLast().assertIsNotEnabled()
+            rule.runOnIdle { index = live }
+            rule.onAllNodesWithText(install).onLast().assertIsEnabled().performClick()
+            rule.onNodeWithText(title).assertDoesNotExist()
+            val entry = live.entries.first { MarketFocus.MAGPIE.matches(it) }
+            assertEquals(listOf(entry.id to entry.versions.maxOf { it.versionCode }), requests)
+        }
+    }
+
     @Test fun focusedCachedListingCannotStartAnInstall() {
         val cached = gatewayIndex()
         render(content = {
@@ -94,7 +117,8 @@ class MarketDiscoverTest {
     }
 
     @Test fun scriptFilterOffersInstallAndInstalledZipOffersUpdate() {
-        val index = fixture.verified(fixture.json(type = "script", expires = Long.MAX_VALUE)).index
+        val scripts = fixture.verified(fixture.json(type = "script", expires = Long.MAX_VALUE)).index
+        var index by mutableStateOf(scripts.copy(entries = scripts.entries + gatewayIndex().entries))
         var installed by mutableStateOf(false)
         var selection: Pair<String, Long>? = null
         render(content = {
@@ -103,24 +127,34 @@ class MarketDiscoverTest {
                 emptyList(), {}, false, false, null, { id, version -> selection = id to version }, {}, {}, {})
         }) { activity ->
             rule.onNodeWithText(activity.getString(R.string.plugins_filter_code)).performClick()
-            rule.onNodeWithText(activity.getString(R.string.market_no_matches)).assertExists()
+            rule.onNodeWithText("Magpie AI Gateway").assertExists()
+            rule.onNodeWithText("Test").assertDoesNotExist()
+            rule.onNodeWithText(activity.getString(R.string.market_hook)).assertDoesNotExist()
             rule.onNodeWithText(activity.getString(R.string.market_script)).performClick()
+            rule.onNodeWithText("Magpie AI Gateway").assertDoesNotExist()
             rule.onNodeWithText(activity.getString(R.string.install)).performScrollTo().assertIsEnabled().performClick()
             assertEquals("test.market" to 1L, selection)
             rule.runOnIdle { installed = true }
             rule.onNodeWithText(activity.getString(R.string.market_update)).performScrollTo().assertIsEnabled()
+            rule.onNodeWithText(activity.getString(R.string.plugins_filter_code)).performScrollTo().performClick()
+            rule.runOnIdle { index = scripts }
+            rule.onNodeWithText(activity.getString(R.string.plugins_filter_all)).assertDoesNotExist()
+            rule.onNodeWithText("Test").performScrollTo().assertIsDisplayed()
         }
     }
 
     @Test @Config(qualifiers = "zh-w360dp-h640dp-mdpi")
     fun scriptFilterUsesChineseResource() {
+        val data = fixtureIndex()
+        val index = data.copy(entries = data.entries + gatewayIndex("script").entries)
         render(content = {
-            MarketDiscoverContent(source, true, fixtureIndex(), false, null, emptyList(), emptyList(), {},
+            MarketDiscoverContent(source, true, index, false, null, emptyList(), emptyList(), {},
                 false, false, null, { _, _ -> }, {}, {}, {})
         }) { activity ->
             assertEquals("脚本", activity.getString(R.string.market_script))
             rule.onNodeWithText(activity.getString(R.string.market_script)).performClick()
-            rule.onNodeWithText(activity.getString(R.string.market_no_matches)).assertExists()
+            rule.onNodeWithText("Magpie AI Gateway").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText("Test").assertDoesNotExist()
         }
     }
 
@@ -203,12 +237,16 @@ class MarketDiscoverTest {
         render(content = { MarketDiscoverContent(source, true, index, false, null, emptyList(), emptyList(), {}, staging, false, null,
             { id, version -> selection = id to version; staging = true }, { staging = false }, {}, {}) }) { activity ->
             fun node(key: Int) = rule.onNodeWithText(activity.getString(key))
+            node(R.string.market_reviewed).assertDoesNotExist()
+            screenshot("en-discover.png")
+            rule.onNodeWithText("Test").performScrollTo().performClick()
+            assertNull(selection)
             node(R.string.market_reviewed).assertExists()
             node(R.string.market_single).assertExists()
-            screenshot("en-discover.png")
-            node(R.string.plugins_filter_code).performClick()
-            node(R.string.market_no_matches).assertExists()
-            node(R.string.plugins_filter_all).performClick()
+            rule.onNodeWithContentDescription(activity.getString(R.string.close)).performClick()
+            node(R.string.market_reviewed).assertDoesNotExist()
+            node(R.string.plugins_filter_code).assertDoesNotExist()
+            node(R.string.plugins_filter_all).assertDoesNotExist()
             val search = rule.onNode(hasSetTextAction())
             search.performTextInput("missing")
             node(R.string.market_no_matches).assertExists()
@@ -232,9 +270,11 @@ class MarketDiscoverTest {
             reenable.assertIsDisplayed()
             screenshot("zh-dark-withdrawal.png")
             reenable.performClick().assertDoesNotExist()
-            rule.onNodeWithText("已审查此版本的源码").performScrollTo().assertIsDisplayed()
             rule.onNodeWithText("已下架").performScrollTo().assertIsDisplayed().assertHasNoClickAction()
             rule.onNodeWithText(notice.reason).assertExists()
+            rule.onNodeWithText("Test").performScrollTo().performClick()
+            rule.onNodeWithText("已审查此版本的源码").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.install)).assertDoesNotExist()
         }
     }
 
@@ -265,7 +305,7 @@ class MarketDiscoverTest {
             rule.waitUntil(10_000) { node(R.string.market_network_failed).isDisplayed() }
             node(R.string.market_network_failed).assertIsDisplayed()
             screenshot("en-official.png")
-            node(R.string.market_configure).performClick()
+            rule.onNodeWithContentDescription(activity.getString(R.string.market_configure)).performClick()
             node(R.string.market_reset_official).assertDoesNotExist()
             val fields = rule.onAllNodes(hasSetTextAction())
             fields[0].performTextReplacement(source.url)
@@ -273,7 +313,7 @@ class MarketDiscoverTest {
             node(R.string.market_use).performClick()
             node(R.string.market_custom).assertIsDisplayed()
             node(R.string.market_official).assertDoesNotExist()
-            node(R.string.market_configure).performClick()
+            rule.onNodeWithContentDescription(activity.getString(R.string.market_configure)).performClick()
             node(R.string.market_reset_official).performScrollTo().performClick()
             node(R.string.market_official).assertIsDisplayed()
             node(R.string.market_custom).assertDoesNotExist()
@@ -311,7 +351,7 @@ class MarketDiscoverTest {
     }
 
     @Test @Config(qualifiers = "en-w400dp-h1200dp-mdpi")
-    fun statsRowAndSortChipsReorderListingsAndHideWhenEmpty() {
+    fun statsLiveInDetailsAndSortMenuReordersListings() {
         val raw = fixture.json(expires = Long.MAX_VALUE)
         val entryAlpha = fixture.verified(
             raw.replace("\"test.market\"", "\"io.alpha\"").replace("\"Test\"", "\"Alpha Pack\""),
@@ -347,17 +387,25 @@ class MarketDiscoverTest {
                 stats = if (showStats) statsMap else emptyMap(),
             )
         }) { activity ->
-            rule.onNodeWithText(activity.getString(R.string.market_sort_downloads)).assertDoesNotExist()
+            fun sort() = rule.onNodeWithContentDescription(activity.getString(R.string.plugin_page_sort))
+            fun close() = rule.onNodeWithContentDescription(activity.getString(R.string.close)).performClick()
+            sort().assertDoesNotExist()
             rule.runOnIdle { showStats = true }
+            rule.onNodeWithText(activity.getString(R.string.market_stats_downloads, "1.2k")).assertDoesNotExist()
+            rule.onNodeWithText("Alpha Pack").performScrollTo().performClick()
             rule.onNodeWithText(activity.getString(R.string.market_stats_downloads, "1.2k")).assertIsDisplayed()
             rule.onNodeWithText(activity.getString(R.string.market_stats_stars, "35")).assertExists()
+            close()
+            rule.onNodeWithText("Beta Pack").performScrollTo().performClick()
             rule.onNodeWithText(activity.getString(R.string.market_stats_updated, formatMarketDate(updatedBeta))).assertExists()
-
+            close()
+            sort().performScrollTo().performClick()
             rule.onNodeWithText(activity.getString(R.string.market_sort_updated)).performClick()
             val betaTopUpdated = rule.onNodeWithText("Beta Pack").fetchSemanticsNode().boundsInRoot.top
             val alphaTopUpdated = rule.onNodeWithText("Alpha Pack").fetchSemanticsNode().boundsInRoot.top
             assertTrue("Expected Beta Pack before Alpha Pack when sorted by updated: $betaTopUpdated vs $alphaTopUpdated", betaTopUpdated < alphaTopUpdated)
 
+            sort().performScrollTo().performClick()
             rule.onNodeWithText(activity.getString(R.string.market_sort_downloads)).performClick()
             val alphaTopDownloads = rule.onNodeWithText("Alpha Pack").fetchSemanticsNode().boundsInRoot.top
             val betaTopDownloads = rule.onNodeWithText("Beta Pack").fetchSemanticsNode().boundsInRoot.top
@@ -392,14 +440,14 @@ class MarketDiscoverTest {
         }) { activity ->
             rule.onNodeWithText("Test").assertExists()
             rule.onNodeWithText(activity.getString(R.string.install)).assertExists().assertIsNotEnabled()
-            rule.onNodeWithText(activity.getString(R.string.market_refresh)).assertIsNotEnabled()
+            rule.onNodeWithContentDescription(activity.getString(R.string.market_refresh)).assertIsNotEnabled()
 
             rule.runOnIdle {
                 refreshing = false
                 failure = R.string.market_signature_failed
             }
             rule.onNodeWithText("Test").assertDoesNotExist()
-            rule.onNodeWithText(activity.getString(R.string.market_refresh)).assertIsEnabled()
+            rule.onNodeWithContentDescription(activity.getString(R.string.market_refresh)).assertIsEnabled()
         }
     }
 }

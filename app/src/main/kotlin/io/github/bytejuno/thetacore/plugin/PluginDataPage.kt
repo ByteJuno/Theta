@@ -23,9 +23,7 @@ import io.github.bytejuno.thetacore.settings.SettingsHintText
 import io.github.bytejuno.thetacore.settings.SettingsPage
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.ui.plugins.PluginCard
-import io.github.bytejuno.thetacore.ui.plugins.PluginIconSpec
 import io.github.bytejuno.thetacore.ui.plugins.PluginLinkRow
-import io.github.bytejuno.thetacore.ui.plugins.PluginPackageHeading
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaMonospace
 import io.github.bytejuno.thetacore.ui.theme.thetaSelectionMotion
@@ -51,13 +49,9 @@ internal fun PluginDataPage(manager: PluginManager, page: ManagedPluginData, onB
         }
     }
     val dataId = page.selection.manifest.id
-    val dataIconPreview = activeMarket?.stats?.get(dataId)?.iconBase64 ?: cachedCompanion.icons[dataId]
     val dataLocales = activeMarket?.stats?.get(dataId)?.locales?.takeIf { it.isNotEmpty() } ?: cachedCompanion.locales[dataId]
     val displayName = resolvePluginDisplayName(
         page.selection.manifest.name, page.selection.manifest.locales, dataLocales, strings.locale,
-    )
-    val displaySummary = resolvePluginDisplaySummary(
-        page.selection.manifest.summary, page.selection.manifest.locales, dataLocales, strings.locale,
     )
     var path by remember(page) { mutableStateOf<String?>(null) }
     var content by remember(page, path) { mutableStateOf<PluginDataContent?>(null) }
@@ -79,20 +73,9 @@ internal fun PluginDataPage(manager: PluginManager, page: ManagedPluginData, onB
             }
         },
     ) {
-        PluginCard {
-            PluginPackageHeading(
-                strings.get(R.string.package_name_version, displayName, page.selection.manifest.version),
-                page.selection.manifest.id,
-                PluginIconSpec.data(page.selection.manifest.id, page.selection, preview = dataIconPreview),
-            )
-            if (!displaySummary.isNullOrBlank()) {
-                Text(
-                    displaySummary,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
-                )
-            }
-        }
+        if (currentPath == null) SettingsHintText(
+            strings.get(R.string.package_name_version, page.selection.manifest.id, page.selection.manifest.version),
+        )
         SettingsHintText(strings.get(R.string.data_plain_text_notice))
         Column(Modifier.thetaSelectionMotion(currentPath.orEmpty()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             error?.let {

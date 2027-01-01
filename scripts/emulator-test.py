@@ -217,6 +217,13 @@ def tap_card(text):
     tap_text(text, sweep=True)
 
 
+def plugin_switch(label, *, toggle=False):
+    node = wait_for(f"find switch {label!r}", lambda value: value == label,
+                    attribute="content-desc", unique=True, sweep=True, for_tap=toggle)
+    if toggle:
+        tap(node)
+
+
 def open_plugin_actions(name):
     label = f"More actions for {name}"
     tap(wait_for(f"find {label!r}", lambda value: value == label,
@@ -269,8 +276,8 @@ def plugin_entry_ready():
     nodes = screen()
     labels = {n.get("text") for n in nodes}
     # The current drawer entry and the destination title share the same label.
-    # Require the import action before treating the title as arrival.
-    if {"Extensions and plugins", "Import plugin"} <= labels:
+    # Require the management action before treating the title as arrival.
+    if {"Extensions and plugins", "Manage"} <= labels:
         return True
     entry = [n for n in nodes if n.get("text") in
              {"Extensions and plugins", "Plugins", "Plugins and diagnostics"}]
@@ -370,8 +377,8 @@ def run(host, probe, hello):
     step("disable Probe and verify registration removal")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     adb("logcat", "-c")
-    tap_card("Disable Probe")
-    wait_for("Probe disabled", lambda t: t == "Enable Probe", sweep=True)
+    plugin_switch("Disable Probe", toggle=True)
+    plugin_switch("Enable Probe")
     deadline = time.monotonic() + TIMEOUT
     expected = ["onDisable", "cleanup:second", "cleanup:first"]
     while time.monotonic() < deadline:
@@ -388,24 +395,24 @@ def run(host, probe, hello):
     adb("shell", "am", "force-stop", PACKAGE)
     adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
     open_plugins()
-    wait_for("disabled after restart", lambda t: t == "Enable Probe", sweep=True)
+    plugin_switch("Enable Probe")
     absent("disabled Probe loaded after restart", lambda t: t == "Probe")
 
     step("enable a not-yet-loaded plugin in the fresh process")
-    tap_card("Enable Probe")
+    plugin_switch("Enable Probe", toggle=True)
     tap_card("Probe")
     wait_for("re-enabled Probe", lambda t: PROBE_PASSED.match(t) is not None, fail=lambda t: t.startswith("FAIL "))
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
-    tap_card("Disable Probe")
+    plugin_switch("Disable Probe", toggle=True)
     wait_for("second disable finished", lambda t: t == "Disabled; restart required before loading again", sweep=True)
-    tap_card("Enable Probe")
+    plugin_switch("Enable Probe", toggle=True)
     wait_for("reenable deferred", lambda t: t == "Enabled for next start; restart required", sweep=True)
     absent("closed plugin reloaded in the same process", lambda t: t == "Probe")
 
     step("recovery cold-start skips enabled plugins")
     adb("shell", "am", "force-stop", PACKAGE)
     adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity", "--ez", "skip_plugins", "true")
-    wait_for("recovery controls", lambda t: t == "Disable Probe", sweep=True)
+    plugin_switch("Disable Probe")
     absent("recovery launched a plugin page", lambda t: t in ("Probe", "Hello"))
 
     step("normal restart restores enabled Probe")

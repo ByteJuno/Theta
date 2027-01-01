@@ -23,6 +23,7 @@ import java.util.zip.ZipFile
 internal class MarketEngine(
     private val manager: PluginManager, private val downloader: MarketDownloader,
     trustedKeys: List<ByteArray>, private val now: () -> Long = System::currentTimeMillis,
+    private val officialSource: Boolean = false,
     private val sourceAvailable: () -> Boolean = { true },
 ) {
     private val keys = trustedKeys.map { it.copyOf() }
@@ -43,7 +44,7 @@ internal class MarketEngine(
         val snapshot = current ?: throw PluginPackageException("No verified market index")
         val (entry, version) = snapshot.selection(id, versionCode, now())
         dataRequire(version.apiLevel <= THETA_API_LEVEL, "Unsupported market API level", PluginFailureReason.UNSUPPORTED_API)
-        val confirmation = MarketConfirmation(entry, version) {
+        val confirmation = MarketConfirmation(entry, version, officialSource) {
             dataRequire(sourceAvailable(), "Market source unavailable")
             val latest = current ?: throw PluginPackageException("No verified market index")
             val (newEntry, newVersion) = latest.selection(id, versionCode, now())
@@ -109,7 +110,10 @@ internal sealed interface MarketStage {
 }
 
 internal class MarketConfirmation(
-    val entry: MarketPluginEntry, val version: MarketVersionEntry, private val recheck: () -> Unit,
+    val entry: MarketPluginEntry, val version: MarketVersionEntry,
+    // The merged catalog can include third-party entries under an official primary index.
+    val officialSource: Boolean = false,
+    private val recheck: () -> Unit,
 ) {
     fun validate() = recheck()
     fun confirm(remoteDisableAuthorityAcknowledged: Boolean) {

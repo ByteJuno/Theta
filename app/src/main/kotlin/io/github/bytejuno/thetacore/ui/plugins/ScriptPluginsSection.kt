@@ -8,6 +8,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
@@ -20,6 +22,8 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaConfirmDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
+import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -150,55 +154,54 @@ private fun ScriptPluginCard(
             entry.name, entry.locales, marketLocales[entry.id], strings.locale,
         )
     } else entry.name
-    val displayDescription = if (entry.isZipPackage) {
-        io.github.bytejuno.thetacore.plugin.resolvePluginDisplaySummary(
-            entry.description, entry.locales, marketLocales[entry.id], strings.locale,
-        ).orEmpty()
-    } else entry.description
-    PluginCard {
-        PluginPackageHeading(displayName, entry.toolKey, PluginIconSpec.script(entry, preview = marketIcons[entry.id]))
-        PluginBadge(strings.get(if (entry.isZipPackage) R.string.script_plugins_kind_zip else R.string.script_plugins_kind_local))
-        entry.shadowedBy?.let { Text(strings.get(R.string.script_shadowed, it), color = colors.error) }
-        entry.versionCode?.let { Text(strings.get(R.string.script_current_version, it.toString())) }
-        if (displayDescription.isNotBlank()) {
-            Text(
-                text = displayDescription,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant,
+    var expanded by remember(entry.path) { mutableStateOf(false) }
+    val kind = strings.get(if (entry.isZipPackage) R.string.script_plugins_kind_zip else R.string.script_plugins_kind_local)
+    val toggle = strings.get(if (entry.enabled) R.string.script_plugins_disable else R.string.script_plugins_enable)
+    PluginEntryCard {
+        PluginEntryRow(
+            name = displayName,
+            icon = PluginIconSpec.script(entry, preview = marketIcons[entry.id]),
+            subtitle = listOfNotNull(kind, entry.versionCode?.toString() ?: entry.interpreter)
+                .joinToString(strings.get(R.string.remote_separator)),
+            actionLabel = strings.get(R.string.plugin_page_manage, displayName),
+            onOpen = { expanded = !expanded },
+        ) {
+            ThetaSwitch(
+                checked = entry.enabled, onCheckedChange = { onToggle(entry) },
+                modifier = Modifier.semantics { contentDescription = strings.get(R.string.toggle_plugin, toggle, displayName) },
             )
         }
-        Text(
-            text = strings.get(R.string.script_plugins_path_label, entry.path),
-            style = MaterialTheme.typography.labelSmall,
-            color = colors.onSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        SettingsCardDivider(insetStart = 0.dp)
-        ThetaActionGroup {
-            ThetaTextButton(onClick = { onToggle(entry) }) {
-                Text(
-                    strings.get(
-                        if (entry.enabled) R.string.script_plugins_disable
-                        else R.string.script_plugins_enable,
-                    ),
-                )
-            }
-            if (entry.rollbackCode != null && onRollback != null) {
-                ThetaTextButton(onClick = onRollback) { Text(strings.get(R.string.script_restore_version)) }
-            }
-            if (onRunScript != null && entry.enabled && entry.shadowedBy == null) {
-                ThetaTextButton(onClick = { onRunScript(entry) }) {
-                    Text(strings.get(R.string.script_workbench_run))
+        entry.shadowedBy?.let { Text(strings.get(R.string.script_shadowed, it), color = colors.error) }
+        if (!entry.isZipPackage && entry.description.isNotBlank()) {
+            Text(entry.description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        }
+        ThetaExpandable(expanded, spacing = 8.dp) {
+            Text(entry.toolKey, style = MaterialTheme.typography.bodySmall)
+            Text(
+                text = strings.get(R.string.script_plugins_path_label, entry.path),
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            SettingsCardDivider(insetStart = 0.dp)
+            ThetaActionGroup {
+                if (entry.rollbackCode != null && onRollback != null) {
+                    ThetaTextButton(onClick = onRollback) { Text(strings.get(R.string.script_restore_version)) }
                 }
-            }
-            if (!entry.isZipPackage && onEditScript != null) {
-                ThetaTextButton(onClick = { onEditScript(entry) }) {
-                    ThetaActionLabel(strings.get(R.string.script_workbench_edit), R.drawable.ic_chat_edit)
+                if (onRunScript != null && entry.enabled && entry.shadowedBy == null) {
+                    ThetaTextButton(onClick = { onRunScript(entry) }) {
+                        Text(strings.get(R.string.script_workbench_run))
+                    }
                 }
-            }
-            ThetaTextButton(onClick = onDelete, contentColor = colors.error) {
-                Text(strings.get(R.string.script_plugins_delete))
+                if (!entry.isZipPackage && onEditScript != null) {
+                    ThetaTextButton(onClick = { onEditScript(entry) }) {
+                        ThetaActionLabel(strings.get(R.string.script_workbench_edit), R.drawable.ic_chat_edit)
+                    }
+                }
+                ThetaTextButton(onClick = onDelete, contentColor = colors.error) {
+                    Text(strings.get(R.string.script_plugins_delete))
+                }
             }
         }
     }

@@ -129,7 +129,7 @@ def scroll(down, nodes=None, observation=None, *, fling=False):
     return True
 
 
-def matching(description, predicate, timeout=None, *, for_tap=False, start_at_bottom=False):
+def matching(description, predicate, timeout=None, *, for_tap=False, start_at_bottom=False, attribute="text"):
     # Revisit offscreen content: asynchronous results may appear above the final
     # viewport after a complete sweep. Pause between sweeps without resetting
     # wait()'s deadline. Each direction retains the hard cap for changing XML.
@@ -139,7 +139,7 @@ def matching(description, predicate, timeout=None, *, for_tap=False, start_at_bo
     def record(nodes, action):
         observations.append({"at": time.monotonic(), "action": action,
             "direction": "down" if sweep["down"] else "up", "steps": sweep["steps"],
-            "nodes": [{k: n.get(k, "") for k in ("text", "bounds", "scrollable", "package")}
+            "nodes": [{k: n.get(k, "") for k in ("text", "content-desc", "bounds", "scrollable", "package")}
                       for n in nodes]})
         del observations[:-40]  # Retain a bounded tail, only write it on failure.
 
@@ -147,7 +147,7 @@ def matching(description, predicate, timeout=None, *, for_tap=False, start_at_bo
         nonlocal start_at_bottom
         started = time.monotonic()
         nodes = em.screen()
-        matches = [n for n in nodes if predicate(n.get("text", ""))]
+        matches = [n for n in nodes if predicate(n.get(attribute, ""))]
         record(nodes, "observe")
         observations[-1]["screen_started_at"] = started
         require(len(matches) <= 1, f"Ambiguous match for {description}: {len(matches)} nodes")
@@ -203,6 +203,12 @@ def matching(description, predicate, timeout=None, *, for_tap=False, start_at_bo
 
 def text(value):
     return matching(repr(value), lambda t: t == value)
+
+
+def plugin_switch(label, *, toggle=False):
+    node = matching(repr(label), lambda value: value == label, attribute="content-desc", for_tap=toggle)
+    if toggle:
+        em.tap(node)
 
 
 def resource_text(key):
@@ -319,7 +325,7 @@ def increment(count):
 def responsive_while_blocked(flavor, end_marker):
     require(end_marker not in events(flavor), "Blocking callback finished before responsiveness check")
     # Picker is a real user action independent of the serialized plugin operations.
-    tap("Import plugin")
+    tap("Manage")
     tap("Import code APK")
     wait("system file picker opened", lambda: any("documentsui" in n.get("package", "").lower() for n in em.screen()))
     require(end_marker not in events(flavor), "Inconclusive: picker observation missed blocking window")
@@ -385,7 +391,7 @@ def upgrade_data(host, apks):
 
 def disabled_restart():
     restart()
-    text("Enable Fixture")
+    plugin_switch("Enable Fixture")
     absent("Fixture page")
 
 
@@ -395,7 +401,7 @@ def cleanup_fault(host, apks, flavor):
     page(flavor, 0)
     back()
     clear_logs()
-    tap("Disable Fixture")
+    plugin_switch("Disable Fixture", toggle=True)
     if flavor == "cleanupBlock":
         event(flavor, "cleanup:block:start")
         responsive_while_blocked(flavor, "cleanup:block:end")
@@ -443,7 +449,7 @@ def init_fault(host, apks, flavor):
     clear_logs()
     restart()
     text("Previous initialization interrupted; disabled")
-    text("Enable Fixture")
+    plugin_switch("Enable Fixture")
     absent("Fixture page")
     require(not events(flavor), "Failure marker did not prevent cold-start execution")
 
@@ -461,7 +467,7 @@ def interrupted_initialization(host, apks):
     clear_logs()
     start()
     text("Previous initialization interrupted; disabled")
-    text("Enable Fixture")
+    plugin_switch("Enable Fixture")
     absent("Fixture page")
     require(not events("initBlock"), "Interrupted plugin executed again")
     # A disabled plugin cannot prove recovery skips enabled plugins.
@@ -631,10 +637,10 @@ def managed_scope_fault(host, apks, hello, flavor):
     text("Hello from a plugin")
     back()
     require(events(flavor).count("enable:start") == 1, "Repeated instantiation after fault")
-    tap("Enable Fixture")
+    plugin_switch("Enable Fixture", toggle=True)
     text("Enabled for next start; restart required")
     require(events(flavor).count("enable:start") == 1, "Re-enable instantiated faulty ID")
-    tap("Disable Fixture")
+    plugin_switch("Disable Fixture", toggle=True)
     text("Disabled; restart required before loading again")
     # Keep gate assertions separate from automatic-fault persistence evidence.
     fresh(host)
@@ -647,7 +653,7 @@ def managed_scope_fault(host, apks, hello, flavor):
              start_at_bottom=True)
     clear_logs()
     restart()
-    text("Enable Fixture")
+    plugin_switch("Enable Fixture")
     absent("Fixture page")
     require(not events(flavor), "Disabled scope fixture executed on cold start")
     (OUTPUT / (CURRENT + "-pid.json")).write_text(json.dumps({"before": pid,
@@ -762,14 +768,15 @@ def data_zip(host, apks):
     restart()
     text("Fixture data · 2.0")
     data_content("Fixture skill two")
-    tap("Disable data")
-    text("Enable data")
+    plugin_switch("Disable data Fixture data", toggle=True)
+    plugin_switch("Enable data Fixture data")
     absent("View data content")
     restart()
-    text("Enable data")
+    plugin_switch("Enable data Fixture data")
     absent("View data content")
-    tap("Enable data")
+    plugin_switch("Enable data Fixture data", toggle=True)
     data_content("Fixture skill two")
+    em.open_plugin_actions("Fixture data")
     tap("Uninstall data")
     text(f"Uninstall data {DATA_ID}?")
     em.tap(wait("uninstall confirmation", lambda: ([n for n in em.screen() if n.get("text") == "Uninstall data"] or [None])[-1]))

@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -28,13 +29,19 @@ import io.github.bytejuno.thetacore.ui.theme.EditorialLineHeightStyle
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaActionGroup
 import io.github.bytejuno.thetacore.ui.theme.ThetaActionLabel
+import io.github.bytejuno.thetacore.ui.theme.ThetaBottomSheet
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
+import io.github.bytejuno.thetacore.ui.theme.ThetaDropdownMenu
+import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
+import io.github.bytejuno.thetacore.ui.theme.ThetaMenuItem
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSearchField
+import io.github.bytejuno.thetacore.ui.theme.ThetaSheetHeader
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
+import io.github.bytejuno.thetacore.ui.theme.thetaIconPainter
 import io.github.bytejuno.thetacore.ui.theme.thetaSelectionMotion
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.CoroutineStart
@@ -117,10 +124,18 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
     val tokens = LocalThetaThemeTokens.current
     val context = LocalContext.current
     val strings = uiStrings()
-    var query by remember { mutableStateOf("") }
-    var filter by remember { mutableStateOf<MarketPluginType?>(null) }
-    var sortOrder by remember { mutableStateOf(MarketSortOrder.DEFAULT) }
+    var query by rememberSaveable(source?.url) { mutableStateOf("") }
+    var sortOrder by rememberSaveable(source?.url) { mutableStateOf(MarketSortOrder.DEFAULT) }
     val displayIndex = index ?: cachedIndex?.takeIf { failure == null || failure == R.string.market_network_failed }
+    val categories = remember(displayIndex) {
+        val present = displayIndex?.entries.orEmpty().mapTo(mutableSetOf()) { it.type }
+        MarketPluginType.entries.filter { it in present }
+    }
+    var selectedType by rememberSaveable(source?.url) { mutableStateOf<MarketPluginType?>(null) }
+    val filter = selectedType?.takeIf { categories.size > 1 && it in categories }
+    LaunchedEffect(displayIndex, filter) {
+        if (displayIndex != null && filter == null) selectedType = null
+    }
     val expired by produceState(displayIndex != null && System.currentTimeMillis() > displayIndex.expiresAtEpochMs, displayIndex) {
         value = false
         if (displayIndex != null) {
@@ -129,6 +144,9 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
             value = true
         }
     }
+    // Hold only the selection. Always resolve the entry, compatibility and action from the live index.
+    var selectedId by remember(source, focus, query, filter) { mutableStateOf<String?>(null) }
+    val canStage = index != null && !blocked && !expired && !loading && !staging && failure == null
     val entries = remember(displayIndex, query, filter, stats, sortOrder, focus) {
         val needle = query.trim()
         val filtered = displayIndex?.entries.orEmpty().filter { item ->
@@ -171,27 +189,21 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
                 onAction = configure,
             )
         } else item {
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     stringResource(if (isCustomSource) R.string.market_custom else R.string.market_official),
-                    Modifier.padding(end = 8.dp),
+                    Modifier.weight(1f).padding(horizontal = 4.dp),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
-                ThetaActionGroup {
-                    ThetaTextButton(
-                        onClick = configure,
-                        enabled = !staging,
-                    ) { ThetaActionLabel(stringResource(R.string.market_configure), R.drawable.ic_drawer_settings) }
-                    ThetaTextButton(
-                        onClick = refresh,
-                        enabled = !loading && !refreshing && !staging,
-                    ) { ThetaActionLabel(stringResource(R.string.market_refresh), R.drawable.ic_chat_refresh) }
+                ThetaIconButton(onClick = configure, enabled = !staging) {
+                    Icon(thetaIconPainter(R.drawable.ic_drawer_settings), stringResource(R.string.market_configure))
+                }
+                ThetaIconButton(onClick = refresh, enabled = !loading && !refreshing && !staging) {
+                    Icon(thetaIconPainter(R.drawable.ic_chat_refresh), stringResource(R.string.market_refresh))
+                }
+                if (stats.isNotEmpty() && focus == null) {
+                    MarketSortMenu(sortOrder) { sortOrder = it }
                 }
             }
         }
@@ -249,22 +261,12 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
             } else item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ThetaSearchField(query, { query = it }, stringResource(R.string.market_search))
-                    FlowRow(
+                    if (categories.size > 1) FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(tokens.smallGap),
                         verticalArrangement = Arrangement.spacedBy(tokens.smallGap),
                     ) {
-                        (listOf(null) + MarketPluginType.entries).forEach { type ->
-                            PluginFilterItem(filter == type, stringResource(type.label())) { filter = type }
-                        }
-                    }
-                    if (stats.isNotEmpty()) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(tokens.smallGap),
-                            verticalArrangement = Arrangement.spacedBy(tokens.smallGap),
-                        ) {
-                            MarketSortOrder.entries.forEach { order ->
-                                PluginFilterItem(sortOrder == order, stringResource(order.label())) { sortOrder = order }
-                            }
+                        (listOf(null) + categories).forEach { type ->
+                            PluginFilterItem(filter == type, stringResource(type.label())) { selectedType = type }
                         }
                     }
                 }
@@ -273,10 +275,56 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
                 PluginEmptyState(R.drawable.ic_chat_search, stringResource(R.string.market_no_matches))
             }
             items(entries, key = { it.id }) { entry ->
-                val installed = inventory.find { it.id == entry.id }
-                MarketListing(entry, displayIndex.reviewModel, installed, index != null && !blocked && !expired && !loading && !staging && failure == null,
-                    stage, { openMarketLink(context, it) }, pluginStats = stats[entry.id],
-                    modifier = Modifier.thetaSelectionMotion(Triple(focus, filter, sortOrder)))
+                val offer = marketOffer(entry, inventory.find { it.id == entry.id })
+                val info = stats[entry.id]
+                val name = entry.localizedName(info, strings.locale)
+                PluginEntryCard(Modifier.thetaSelectionMotion(Triple(focus, filter, sortOrder))) {
+                    PluginEntryRow(
+                        name = name,
+                        icon = PluginIconSpec(entry.id, entry.type, preview = info?.iconBase64),
+                        subtitle = listOfNotNull(stringResource(entry.type.label()),
+                            offer.version?.version?.takeUnless { offer.action == R.string.market_update })
+                            .joinToString(stringResource(R.string.remote_separator)),
+                        actionLabel = stringResource(R.string.plugin_page_about, name),
+                        onOpen = { selectedId = entry.id },
+                    ) {
+                        MarketAction(offer, canStage) { stage(entry.id, it) }
+                    }
+                    MarketStatus(offer)
+                }
+            }
+        }
+    }
+    val selected = selectedId?.let { id -> entries.firstOrNull { it.id == id } }
+    if (selected != null && displayIndex != null) {
+        val dismiss = { selectedId = null }
+        MarketIntroduction(
+            selected, displayIndex.reviewModel, marketOffer(selected, inventory.find { it.id == selected.id }),
+            stats[selected.id], canStage, dismiss,
+            stage = { version -> dismiss(); stage(selected.id, version) },
+            open = { openMarketLink(context, it) },
+        )
+    } else if (selectedId != null) {
+        SideEffect { selectedId = null }
+    }
+}
+
+@Composable
+private fun MarketSortMenu(selected: MarketSortOrder, onSelect: (MarketSortOrder) -> Unit) {
+    var show by remember { mutableStateOf(false) }
+    Box {
+        ThetaIconButton(onClick = { show = true }) {
+            Icon(thetaIconPainter(R.drawable.ic_session_more), stringResource(R.string.plugin_page_sort))
+        }
+        ThetaDropdownMenu(expanded = show, onDismissRequest = { show = false }) {
+            MarketSortOrder.entries.forEach { order ->
+                ThetaMenuItem(
+                    text = { Text(stringResource(order.label())) },
+                    leadingIcon = if (selected == order) {
+                        { Icon(thetaIconPainter(R.drawable.ic_chat_check), null) }
+                    } else null,
+                    onClick = { show = false; onSelect(order) },
+                )
             }
         }
     }
@@ -296,16 +344,18 @@ private fun MarketSortOrder.label() = when (this) {
     MarketSortOrder.RECENTLY_UPDATED -> R.string.market_sort_updated
 }
 
-@Composable
-private fun MarketListing(entry: MarketPluginEntry, model: MarketReviewModel, installed: MarketInventoryItem?, available: Boolean,
-    stage: (String, Long) -> Unit, open: (String) -> Boolean, pluginStats: MarketPluginStats? = null,
-    modifier: Modifier = Modifier,
-) {
-    // Prefer the latest installable version. If every compatible version was withdrawn, explain why.
-    val version = remember(entry) {
-        val compatible = entry.versions.filter { it.apiLevel <= THETA_API_LEVEL }
-        compatible.filterNot { it.revocation.revoked }.maxByOrNull { it.versionCode } ?: compatible.maxByOrNull { it.versionCode }
-    }
+private data class MarketOffer(
+    val version: MarketVersionEntry?,
+    val action: Int,
+    val reason: String?,
+    val hybrid: Boolean,
+    val previous: Long?,
+)
+
+private fun marketOffer(entry: MarketPluginEntry, installed: MarketInventoryItem?): MarketOffer {
+    val compatible = entry.versions.filter { it.apiLevel <= THETA_API_LEVEL }
+    val version = compatible.filterNot { it.revocation.revoked }.maxByOrNull { it.versionCode }
+        ?: compatible.maxByOrNull { it.versionCode }
     val withdrawal = if (entry.revocation.revoked) entry.revocation else version?.revocation?.takeIf { it.revoked }
     val isHybridUpgrade = installed != null &&
         installed.type == MarketPluginType.HOOK &&
@@ -319,115 +369,92 @@ private fun MarketListing(entry: MarketPluginEntry, model: MarketReviewModel, in
         installed.version >= version.versionCode -> R.string.market_installed
         else -> R.string.market_update
     }
-    var linkFailed by remember(entry) { mutableStateOf(false) }
-    val strings = uiStrings()
-    val displayName = remember(entry, pluginStats, strings.locale) { entry.localizedName(pluginStats, strings.locale) }
-    val displaySummary = remember(entry, pluginStats, strings.locale) { entry.localizedSummary(pluginStats, strings.locale) }
-    val actionable = available && action in listOf(R.string.install, R.string.market_update)
-    PluginCard(modifier) {
-        PluginPackageHeading(
-            title = displayName,
-            subtitle = stringResource(R.string.market_by, entry.author),
-            icon = PluginIconSpec(entry.id, entry.type, preview = pluginStats?.iconBase64),
-        )
+    return MarketOffer(version, action, withdrawal?.reason, isHybridUpgrade, installed?.version)
+}
+
+@Composable
+private fun MarketAction(offer: MarketOffer, available: Boolean, primary: Boolean = false, stage: (Long) -> Unit) {
+    val version = offer.version
+    if (version != null && (offer.action == R.string.install || offer.action == R.string.market_update)) {
+        if (primary) ThetaPrimaryButton(onClick = { stage(version.versionCode) }, enabled = available,
+            modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(offer.action))
+        } else ThetaTonalButton(onClick = { stage(version.versionCode) }, enabled = available) {
+            Text(stringResource(offer.action))
+        }
+    } else {
+        SettingsStatusBadge(stringResource(offer.action), positive = offer.action == R.string.market_installed)
+    }
+}
+
+@Composable
+private fun MarketStatus(offer: MarketOffer) {
+    val colors = MaterialTheme.colorScheme
+    offer.reason?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.error) }
+    if (offer.action == R.string.market_update && offer.version != null && offer.previous != null) {
         Text(
-            displaySummary,
-            style = MaterialTheme.typography.bodySmall.copy(lineHeightStyle = EditorialLineHeightStyle),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
+            if (offer.hybrid) stringResource(R.string.market_version_hybrid_upgrade, offer.version.version)
+            else stringResource(R.string.market_version_upgrade, offer.previous, offer.version.version),
+            style = MaterialTheme.typography.labelMedium, color = colors.primary,
         )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
+    }
+}
+
+@Composable
+private fun MarketIntroduction(
+    entry: MarketPluginEntry, model: MarketReviewModel, offer: MarketOffer, stats: MarketPluginStats?,
+    available: Boolean, dismiss: () -> Unit, stage: (Long) -> Unit, open: (String) -> Boolean,
+) {
+    val strings = uiStrings()
+    val version = offer.version
+    val colors = MaterialTheme.colorScheme
+    var linkFailed by remember(entry) { mutableStateOf(false) }
+    ThetaBottomSheet(onDismissRequest = dismiss, skipPartiallyExpanded = true) {
+        ThetaSheetHeader(stringResource(R.string.plugin_page_intro), dismiss)
+        Column(
+            Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            PluginBadge(stringResource(entry.type.label()))
-            if (action !in listOf(R.string.install, R.string.market_update)) {
-                SettingsStatusBadge(stringResource(action), positive = action == R.string.market_installed)
+            InstallIdentity(
+                entry.id, entry.type, entry.localizedName(stats, strings.locale),
+                listOfNotNull(stringResource(R.string.market_by, entry.author), stringResource(entry.type.label()),
+                    version?.let { stringResource(R.string.market_version, it.version) }).joinToString(stringResource(R.string.remote_separator)),
+                preview = stats?.iconBase64,
+            )
+            Text(entry.localizedSummary(stats, strings.locale),
+                style = MaterialTheme.typography.bodyMedium.copy(lineHeightStyle = EditorialLineHeightStyle))
+            MarketStatus(offer)
+            if (stats != null) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val style = MaterialTheme.typography.labelMedium
+                    Text(stringResource(R.string.market_stats_downloads, formatCompactCount(stats.downloads)),
+                        style = style, color = colors.onSurfaceVariant)
+                    stats.stars?.let { Text(stringResource(R.string.market_stats_stars, formatCompactCount(it)),
+                        style = style, color = colors.onSurfaceVariant) }
+                    stats.latestPublishedAtEpochMs?.let { Text(stringResource(R.string.market_stats_updated, formatMarketDate(it)),
+                        style = style, color = colors.onSurfaceVariant) }
+                }
             }
+            SettingsCardDivider(insetStart = 0.dp)
             if (version != null) {
-                Text(
-                    stringResource(R.string.market_version, version.version),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (isHybridUpgrade) {
-                    Text(
-                        stringResource(R.string.market_version_hybrid_upgrade, version.version),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                } else if (installed != null && installed.type == entry.type && version.versionCode > installed.version) {
-                    Text(
-                        stringResource(R.string.market_version_upgrade, installed.version, version.version),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
-            if (pluginStats != null) {
-                Text(
-                    stringResource(R.string.market_stats_downloads, formatCompactCount(pluginStats.downloads)),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                pluginStats.stars?.let { stars ->
-                    Text(
-                        stringResource(R.string.market_stats_stars, formatCompactCount(stars)),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                pluginStats.latestPublishedAtEpochMs?.let { updatedMs ->
-                    Text(
-                        stringResource(R.string.market_stats_updated, formatMarketDate(updatedMs)),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-        withdrawal?.reason?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        }
-        SettingsCardDivider(insetStart = 0.dp)
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            FlowRow(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                if (version != null) {
-                    Text(
-                        stringResource(R.string.market_reviewed),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    val single = model == MarketReviewModel.SINGLE_MAINTAINER || entry.type == MarketPluginType.DATA
-                    Text(
-                        stringResource(if (single) R.string.market_single else R.string.market_dual),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            if (action == R.string.install || action == R.string.market_update) {
-                ThetaPrimaryButton(
-                    onClick = { version?.let { stage(entry.id, it.versionCode) } },
-                    enabled = actionable,
-                ) { ThetaActionLabel(stringResource(action), R.drawable.ic_chat_attach) }
+                val single = model == MarketReviewModel.SINGLE_MAINTAINER || entry.type == MarketPluginType.DATA
+                Text(stringResource(R.string.market_reviewed), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(if (single) R.string.market_single else R.string.market_dual),
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
             ThetaActionGroup {
-                ThetaTextButton(
-                    onClick = { linkFailed = !open(version?.repositoryUrl ?: entry.repositoryUrl) },
-                ) { ThetaActionLabel(stringResource(R.string.market_source), R.drawable.ic_theta_code) }
-                ThetaTextButton(
-                    onClick = { linkFailed = !open(entry.reportUrl) },
-                ) { ThetaActionLabel(stringResource(R.string.market_report), R.drawable.ic_settings_open_external) }
+                ThetaTextButton(onClick = { linkFailed = !open(version?.repositoryUrl ?: entry.repositoryUrl) }) {
+                    ThetaActionLabel(stringResource(R.string.market_source), R.drawable.ic_theta_code)
+                }
+                ThetaTextButton(onClick = { linkFailed = !open(entry.reportUrl) }) {
+                    ThetaActionLabel(stringResource(R.string.market_report), R.drawable.ic_settings_open_external)
+                }
             }
+            if (linkFailed) Text(stringResource(R.string.market_link_failed), color = colors.error)
         }
-        if (linkFailed) Text(stringResource(R.string.market_link_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.CenterEnd) {
+            MarketAction(offer, available, primary = true, stage = stage)
+        }
     }
 }
 

@@ -1276,8 +1276,11 @@ class QuickEntryActivityTest {
         try {
             compose.onNodeWithContentDescription(host.getString(R.string.chat_open_drawer)).performClick()
             compose.onNodeWithText(host.getString(R.string.chat_plugins)).performClick()
-            val label = if (data) host.getString(R.string.view_data_content) else "Open code page"
-            compose.onNodeWithText(label).performScrollTo().performClick()
+            val name = if (data) "Data page" else "Code page"
+            val action = if (data) host.getString(R.string.view_data_content) else "Open code page"
+            val entry = compose.onNodeWithText(name).performScrollTo().assertHasClickAction()
+            assertEquals(action, entry.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.OnClick].label)
+            entry.performClick()
             if (data) compose.onNodeWithText(host.getString(R.string.data_plain_text_notice)).assertExists()
             else compose.onNodeWithText("Code page visible").assertExists()
             if (revoke) {

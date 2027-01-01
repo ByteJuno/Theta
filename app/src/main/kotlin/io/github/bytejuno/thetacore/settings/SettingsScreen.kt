@@ -224,7 +224,8 @@ internal fun SettingsHome(navigate: (SettingsDestination) -> Unit, back: () -> U
                 val item = matchingPluginPages[index]
                 SettingsLink(
                     title = item.title,
-                    summary = item.summary ?: strings.get(R.string.plugin_settings_entry_fallback, item.pluginName),
+                    summary = item.pluginName.takeUnless { item.title.contains(it, ignoreCase = true) }
+                        ?.let { strings.get(R.string.plugin_settings_entry_fallback, it) },
                     icon = R.drawable.ic_drawer_plugins,
                     leadingContent = if (item.iconSpec != null) {
                         { PluginIcon(item.iconSpec) }

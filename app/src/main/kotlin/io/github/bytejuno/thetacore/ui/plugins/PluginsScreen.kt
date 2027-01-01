@@ -95,6 +95,7 @@ internal fun PluginsScreen(
     var discovering by rememberSaveable { mutableStateOf(initialFocus != null) }
     var focus by rememberSaveable { mutableStateOf(initialFocus) }
     var filter by rememberSaveable(initialFilter) { mutableStateOf(initialFilter) }
+    var showEnvironment by rememberSaveable { mutableStateOf(false) }
     var environmentExpanded by rememberSaveable { mutableStateOf(false) }
     var hookExpanded by rememberSaveable { mutableStateOf(false) }
     var importing by rememberSaveable { mutableStateOf(false) }
@@ -162,7 +163,11 @@ internal fun PluginsScreen(
     val detailPlugin = detailPluginId?.let { id -> plugins.firstOrNull { it.manifest.id == id } }
     var lastDetailPlugin by remember { mutableStateOf<ManagedPlugin?>(null) }
     SideEffect { if (detailPlugin != null) lastDetailPlugin = detailPlugin }
-    val detailRoute: PluginsRoute = detailPlugin?.let { PluginsRoute.Detail(it.manifest.id) } ?: PluginsRoute.List
+    val detailRoute = when {
+        showEnvironment -> PluginsRoute.Environment
+        detailPlugin != null -> PluginsRoute.Detail(detailPlugin.manifest.id)
+        else -> PluginsRoute.List
+    }
 
     val shellContent: @Composable ColumnScope.(Modifier) -> Unit = { scrollModifier ->
         val notices = marketNotices(manager, inventory)
@@ -269,43 +274,34 @@ internal fun PluginsScreen(
                                 PluginFilterItem(selected, strings.get(item.label)) { filter = item }
                             }
                         }
-                        val codeFirst = filter == PluginFilter.ALL && plugins.isNotEmpty()
-                        if (codeFirst) {
-                            if (filter.code) CodePackages(
-                                plugins, hostEnvironment, onOpenAccessibility, onToggle, onUninstall,
-                                onRollback, onTool, onOpen, hookStatuses, onPublishEmbeddedHook, onResetHookQuarantine,
-                                availableUpdates = availableUpdates,
-                                onUpdatePlugin = onMarketStage,
-                                onOpenDetail = { detailPluginId = it.manifest.id },
-                                marketIcons = marketIcons,
-                                marketLocales = marketLocales,
-                            )
-                            if (filter.data) DataPackages(
-                                dataInventory, dataRecoveryBlocked, onToggleData, onUninstallData, onOpenData,
-                                availableUpdates = availableUpdates,
-                                onUpdatePlugin = onMarketStage,
-                                marketIcons = marketIcons,
-                                marketLocales = marketLocales,
-                            )
-                        } else {
-                            if (filter.data) DataPackages(
-                                dataInventory, dataRecoveryBlocked, onToggleData, onUninstallData, onOpenData,
-                                availableUpdates = availableUpdates,
-                                onUpdatePlugin = onMarketStage,
-                                marketIcons = marketIcons,
-                                marketLocales = marketLocales,
-                            )
-                            if (filter.code) CodePackages(
-                                plugins, hostEnvironment, onOpenAccessibility, onToggle, onUninstall,
-                                onRollback, onTool, onOpen, hookStatuses, onPublishEmbeddedHook, onResetHookQuarantine,
-                                availableUpdates = availableUpdates,
-                                onUpdatePlugin = onMarketStage,
-                                onOpenDetail = { detailPluginId = it.manifest.id },
-                                marketIcons = marketIcons,
-                                marketLocales = marketLocales,
+                        val all = filter == PluginFilter.ALL
+                        if (all && plugins.isEmpty() && dataInventory.isEmpty() && scriptEntries.isEmpty()) {
+                            PluginEmptyState(
+                                icon = R.drawable.ic_drawer_plugins,
+                                title = strings.get(R.string.no_plugins),
+                                message = strings.get(R.string.plugin_empty_code_hint),
+                                actionLabel = strings.get(R.string.plugin_page_browse),
+                                actionEnabled = !staging,
+                                onAction = { importing = false; discovering = true },
                             )
                         }
-                        if (filter.scripts) {
+                        if (filter.code && (!all || plugins.isNotEmpty())) CodePackages(
+                            plugins, hostEnvironment, onOpenAccessibility, onToggle, onUninstall,
+                            onRollback, onOpen, hookStatuses, onPublishEmbeddedHook, onResetHookQuarantine,
+                            availableUpdates = availableUpdates,
+                            onUpdatePlugin = onMarketStage,
+                            onOpenDetail = { detailPluginId = it.manifest.id },
+                            marketIcons = marketIcons,
+                            marketLocales = marketLocales,
+                        )
+                        if (filter.data && (!all || dataInventory.isNotEmpty())) DataPackages(
+                            dataInventory, dataRecoveryBlocked, onToggleData, onUninstallData, onOpenData,
+                            availableUpdates = availableUpdates,
+                            onUpdatePlugin = onMarketStage,
+                            marketIcons = marketIcons,
+                            marketLocales = marketLocales,
+                        )
+                        if (filter.scripts && (!all || scriptEntries.isNotEmpty())) {
                             ScriptPluginsSection(
                                 entries = scriptEntries,
                                 onToggle = { entry ->
@@ -328,24 +324,6 @@ internal fun PluginsScreen(
                                 marketLocales = marketLocales,
                             )
                         }
-                        if (filter.environment) {
-                            EnvironmentCard(hostEnvironment, environmentExpanded, { environmentExpanded = !environmentExpanded },
-                                onRefreshEnvironment, onOpenAccessibility)
-                            PluginCard {
-                                PluginDisclosureRow(
-                                    title = strings.get(if (hookExpanded) R.string.plugins_hide_hook else R.string.plugins_show_hook),
-                                    icon = R.drawable.ic_theta_hook,
-                                    expanded = hookExpanded,
-                                    onClick = { hookExpanded = !hookExpanded },
-                                )
-                                ThetaExpandable(hookExpanded, spacing = tokens.smallGap) {
-                                    SettingsCardDivider(insetStart = 0.dp)
-                                    io.github.bytejuno.thetacore.hook.HookDiagnosticsPanel(marketIcons = marketIcons)
-                                }
-                            }
-                        }
-                        Text(strings.get(R.string.plugin_env_advisory_notice), Modifier.padding(horizontal = 4.dp),
-                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
                 }
             }
@@ -371,6 +349,10 @@ internal fun PluginsScreen(
                             showSkillImport = true
                         }
                         SettingsCardDivider(insetStart = 12.dp, insetEnd = 12.dp)
+                        PluginImportMenuItem(strings.get(R.string.plugins_filter_environment), R.drawable.ic_theta_hook, !staging) {
+                            importing = false
+                            showEnvironment = true
+                        }
                         if (staging) PluginImportMenuItem(strings.get(R.string.cancel_reading), R.drawable.ic_chat_stop, true, onCancelReading)
                         PluginImportMenuItem(strings.get(R.string.retry_import_cleanup), R.drawable.ic_chat_refresh, true, onRetryCleanup)
                     }
@@ -385,7 +367,7 @@ internal fun PluginsScreen(
                                 border = BorderStroke(0.5.dp, popupColors.border),
                                 shadowElevation = if (isDark) 10.dp else 8.dp,
                             ) {
-                                Column(Modifier.padding(vertical = 4.dp), content = menuItems)
+                                Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 4.dp), content = menuItems)
                             }
                         }
                     } else Surface(
@@ -394,7 +376,7 @@ internal fun PluginsScreen(
                         color = colors.surfaceContainerHigh,
                         shadowElevation = 6.dp,
                     ) {
-                        Column(Modifier.padding(vertical = 4.dp), content = menuItems)
+                        Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 4.dp), content = menuItems)
                     }
                 }
             }
@@ -436,6 +418,28 @@ internal fun PluginsScreen(
                     MiuixPluginsShell(onBack, headerAction, tabs, shellContent)
                 io.github.bytejuno.thetacore.ui.theme.UiStyle.MATERIAL3 ->
                     Md3PluginsShell(onBack, scrollState, headerAction, tabs, shellContent)
+            }
+        } else if (activeRoute is PluginsRoute.Environment) {
+            io.github.bytejuno.thetacore.settings.SettingsPage(
+                title = strings.get(R.string.plugins_filter_environment),
+                onBack = { showEnvironment = false },
+            ) {
+                EnvironmentCard(hostEnvironment, environmentExpanded, { environmentExpanded = !environmentExpanded },
+                    onRefreshEnvironment, onOpenAccessibility)
+                PluginCard {
+                    PluginDisclosureRow(
+                        title = strings.get(if (hookExpanded) R.string.plugins_hide_hook else R.string.plugins_show_hook),
+                        icon = R.drawable.ic_theta_hook,
+                        expanded = hookExpanded,
+                        onClick = { hookExpanded = !hookExpanded },
+                    )
+                    ThetaExpandable(hookExpanded, spacing = tokens.smallGap) {
+                        SettingsCardDivider(insetStart = 0.dp)
+                        io.github.bytejuno.thetacore.hook.HookDiagnosticsPanel(marketIcons = marketIcons)
+                    }
+                }
+                Text(strings.get(R.string.plugin_env_advisory_notice), Modifier.padding(horizontal = 4.dp),
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
         } else {
             val shownId = (activeRoute as PluginsRoute.Detail).id
@@ -546,6 +550,7 @@ private fun PluginImportMenuItem(label: String, icon: Int, enabled: Boolean, onC
 
 private sealed interface PluginsRoute {
     data object List : PluginsRoute
+    data object Environment : PluginsRoute
     data class Detail(val id: String) : PluginsRoute
 }
 
@@ -553,14 +558,12 @@ internal enum class PluginFilter(
     val label: Int,
     val code: Boolean,
     val data: Boolean,
-    val environment: Boolean,
-    val scripts: Boolean = code,
+    val scripts: Boolean,
 ) {
-    ALL(R.string.plugins_filter_all, true, true, true, true),
-    CODE(R.string.plugins_filter_code, true, false, false, true),
-    DATA(R.string.plugins_filter_data, false, true, false, false),
-    SCRIPTS(R.string.plugins_filter_scripts, false, false, false, true),
-    ENVIRONMENT(R.string.plugins_filter_environment, false, false, true, false),
+    ALL(R.string.plugins_filter_all, true, true, true),
+    CODE(R.string.plugins_filter_code, true, false, false),
+    DATA(R.string.plugins_filter_data, false, true, false),
+    SCRIPTS(R.string.plugins_filter_scripts, false, false, true),
 }
 
 @Composable
