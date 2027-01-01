@@ -17,6 +17,7 @@ import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsHintText
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
@@ -79,6 +80,19 @@ private data class MemoryPage(val enabled: Boolean, val usage: MemoryUsage, val 
     val categories: List<String>, val blocks: List<MemoryBlock>, val history: List<MemoryBlockHistory>,
     val autoExtract: Boolean, val sessionTitles: Map<String, String>)
 
+private const val CategoryLimit = 64
+
+private fun validMemoryDraft(content: String, category: String) =
+    content.length <= MemoryStore.MAX_CONTENT_CHARS && category.length <= CategoryLimit &&
+        content.isNotBlank() && category.isNotBlank()
+
+// Keep oversized edits correctable, but never put an unbounded paste into the activity Bundle.
+// Restore a blank (unsavable) field rather than an older value or a truncated prefix.
+internal val memoryFieldSaver = Saver<String, String>(
+    save = { if (it.length <= 32_768) it else String() },
+    restore = { it },
+)
+
 private sealed interface MemoryRoute {
     data object List : MemoryRoute
     data object Proposals : MemoryRoute
@@ -113,8 +127,8 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
     var feedback by remember { mutableStateOf<Int?>(null) }
     var editing by rememberSaveable { mutableStateOf(false) }
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
-    var content by rememberSaveable { mutableStateOf("") }
-    var editCategory by rememberSaveable { mutableStateOf(MemoryUiKeys.GENERAL) }
+    var content by rememberSaveable(stateSaver = memoryFieldSaver) { mutableStateOf("") }
+    var editCategory by rememberSaveable(stateSaver = memoryFieldSaver) { mutableStateOf(MemoryUiKeys.GENERAL) }
     var pinned by rememberSaveable { mutableStateOf(false) }
     var deleteId by remember { mutableStateOf<String?>(null) }
     var clear by remember { mutableStateOf(false) }
@@ -215,17 +229,20 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
             MemoryRoute.Preview ->
                 MemoryPreview(store, revision, page?.enabled, loadError, ::blockTitle, ::displayCategory) { preview = false }
             MemoryRoute.EditItem -> {
+                val contentLong = content.length > MemoryStore.MAX_CONTENT_CHARS
+                val categoryLong = editCategory.length > CategoryLimit
                 SettingsPage(strings.get(if (editingId == null) R.string.memory_add else R.string.memory_edit),
                     { editing = false; error = null }, canGoBack = !busy) {
                     SettingsCard {
                         Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            ThetaTextField(content, { if (it.length <= MemoryStore.MAX_CONTENT_CHARS) content = it },
+                            ThetaTextField(content, { content = it; error = null },
                                 Modifier.fillMaxWidth().testTag(MemoryUiKeys.CONTENT), enabled = !busy,
-                                label = { Text(strings.get(R.string.memory_content)) }, minLines = 3,
+                                label = { Text(strings.get(R.string.memory_content)) }, minLines = 3, maxLines = 8, isError = contentLong,
                                 supportingText = { Text(strings.get(R.string.memory_length, content.length, MemoryStore.MAX_CONTENT_CHARS)) })
-                            ThetaTextField(editCategory, { if (it.length <= 64) editCategory = it },
+                            ThetaTextField(editCategory, { editCategory = it; error = null },
                                 Modifier.fillMaxWidth().testTag(MemoryUiKeys.CATEGORY), enabled = !busy, singleLine = true,
-                                label = { Text(strings.get(R.string.memory_category)) })
+                                label = { Text(strings.get(R.string.memory_category)) }, isError = categoryLong,
+                                supportingText = if (categoryLong) ({ Text(strings.get(R.string.memory_length, editCategory.length, CategoryLimit)) }) else null)
                         }
                         SettingsCardDivider(insetStart = 0.dp)
                         SettingsSwitchRow(strings.get(R.string.memory_pinned), pinned, { pinned = it },
@@ -233,8 +250,15 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
                         SettingsCardDivider(insetStart = 0.dp)
                         Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             error?.let { Text(strings.get(it), color = colors.error, style = MaterialTheme.typography.bodySmall) }
-                            ThetaPrimaryButton(onClick = { mutate { store.save(content, storedCategory(editCategory), pinned, id = editingId) } },
-                                enabled = !busy && content.isNotBlank() && editCategory.isNotBlank(),
+                            ThetaPrimaryButton(onClick = {
+                                val draft = content
+                                val label = editCategory
+                                if (busy || !editing || !validMemoryDraft(draft, label)) return@ThetaPrimaryButton
+                                val id = editingId
+                                val pin = pinned
+                                val group = storedCategory(label)
+                                mutate { store.save(draft, group, pin, id = id) }
+                            }, enabled = !busy && validMemoryDraft(content, editCategory),
                                 cornerRadius = thetaCorner(Corner.TILE), modifier = Modifier.fillMaxWidth()) {
                                 Text(strings.get(R.string.memory_save))
                             }
