@@ -21,8 +21,8 @@
     <string name="web_headers">請求標頭</string>
     <string name="web_headers_hint">每行一個，如 X-API-Key: {{api_key}}。請用佔位符引用金鑰。</string>
     <string name="web_json_template">JSON 請求本文模板</string>
-    <string name="web_search_template_hint">預設 {\"query\":{{query_json}},\"count\":{{count}}}</string>
-    <string name="web_fetch_template_hint">預設 {\"url\":{{url_json}}}</string>
+    <string name="web_search_template_hint">預設 {\"query\":{{query_json}},\"count\":{{count}}}\n字串內用 {{query}}</string>
+    <string name="web_fetch_template_hint">預設 {\"url\":{{url_json}}}\n字串內用 {{url}}</string>
     <string name="web_get_query_hint">可在網址參數值中填寫 {{query}} 和 {{count}}，省略時自動新增 q 和 count。</string>
     <string name="web_get_url_hint">可在網址參數值中填寫 {{url}}，省略時自動新增 url。</string>
     <string name="web_field_hint">用點分隔欄位，如 data.items 或 data.0.text。用 $ 表示根節點。</string>

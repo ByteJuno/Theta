@@ -21,8 +21,8 @@
     <string name="web_headers">请求头</string>
     <string name="web_headers_hint">每行一个，如 X-API-Key: {{api_key}}。请用占位符引用密钥。</string>
     <string name="web_json_template">JSON 请求体模板</string>
-    <string name="web_search_template_hint">默认 {\"query\":{{query_json}},\"count\":{{count}}}</string>
-    <string name="web_fetch_template_hint">默认 {\"url\":{{url_json}}}</string>
+    <string name="web_search_template_hint">默认 {\"query\":{{query_json}},\"count\":{{count}}}\n字符串内用 {{query}}</string>
+    <string name="web_fetch_template_hint">默认 {\"url\":{{url_json}}}\n字符串内用 {{url}}</string>
     <string name="web_get_query_hint">可在地址参数值中填写 {{query}} 和 {{count}}，省略时自动添加 q 和 count。</string>
     <string name="web_get_url_hint">可在地址参数值中填写 {{url}}，省略时自动添加 url。</string>
     <string name="web_field_hint">用点分隔字段，如 data.items 或 data.0.text。用 $ 表示根节点。</string>
