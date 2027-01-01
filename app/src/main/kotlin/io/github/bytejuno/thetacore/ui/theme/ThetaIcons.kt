@@ -18,7 +18,6 @@ import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.DigitalStatistics
 import top.yukonga.miuix.kmp.icon.symbol.Document
 import top.yukonga.miuix.kmp.icon.symbol.Edit
-import top.yukonga.miuix.kmp.icon.symbol.ExpandMore1
 import top.yukonga.miuix.kmp.icon.symbol.File
 import top.yukonga.miuix.kmp.icon.symbol.Folder
 import top.yukonga.miuix.kmp.icon.symbol.FolderFill
@@ -57,7 +56,6 @@ internal fun thetaIconPainter(@DrawableRes id: Int): Painter {
         R.drawable.ic_chat_attach -> MiuixIcons.Symbol.Add
         R.drawable.ic_chat_camera -> MiuixIcons.Symbol.Camera1
         R.drawable.ic_chat_check -> MiuixIcons.Symbol.Ok
-        R.drawable.ic_chat_chevron_down -> MiuixIcons.Symbol.ExpandMore1
         R.drawable.ic_chat_copied -> MiuixIcons.Symbol.Ok
         R.drawable.ic_chat_copy -> MiuixIcons.Symbol.Copy
         R.drawable.ic_chat_delete -> MiuixIcons.Symbol.Delete
