@@ -409,6 +409,32 @@ class ChatDualShellTest {
     }
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "zh-w360dp-h780dp-mdpi")
+    fun normalChatKeepsRunningScreenCaptureOnOneCompactLine() = withActivity(UiStyle.MATERIAL3) { activity, view ->
+        val binding = callBinding("capture-live", "request", "response", 0, "wire-capture-live")
+        val finished = finishedCapture(binding)
+        val running = finished.copy(state = Status.RUNNING, result = null,
+            instance = requireNotNull(finished.instance).copy(state = InstanceState.UNCONFIRMED))
+        val note = "正在读取当前画面"
+        val state = ChatState(sessionId = "capture-live", active = true,
+            messages = listOf(message(Role.ASSISTANT, textPart(note),
+                toolCallPart(binding, finished.input.modelName, "{}"))),
+            records = mapOf(binding.callId to running),
+            toolProgress = mapOf(binding.callId to PluginToolProgress("正在截取屏幕", 0.5f)))
+        view.setContent { ThetaTheme { androidx.compose.material3.Surface { Column {
+            ChatReadingFlow(snapshot(state), actions())
+        } } } }
+        val row = rule.onNodeWithText(activity.getString(R.string.timeline_task_progress,
+            activity.getString(R.string.chat_builtin_screen_capture), 50)).assertIsDisplayed()
+        val bounds = row.getUnclippedBoundsInRoot()
+        assertTrue("live screenshot work should be one compact row: $bounds", bounds.bottom - bounds.top < 48.dp)
+        rule.onNodeWithText(note).assertDoesNotExist()
+        rule.onNodeWithText("正在截取屏幕").assertDoesNotExist()
+        row.performClick()
+        rule.onNodeWithText(note).assertIsDisplayed()
+        rule.onNodeWithText(activity.getString(R.string.chat_builtin_screen_capture), substring = true).assertIsDisplayed()
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "zh-w360dp-h780dp-mdpi")
     fun completedCaptureAndPluginStepsStayCollapsedWhileTheReplyIsPending() =
         withActivity(UiStyle.HYPER) { activity, view ->
             val captureBinding = callBinding("capture", "request-capture", "response-capture", 0, "wire-capture")

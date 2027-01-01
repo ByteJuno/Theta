@@ -111,6 +111,7 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
     val compactWork = calls.any { call ->
         val record = state.records[call.binding.callId]
         record?.input?.definition?.source in setOf(Source.THIRD_PARTY, Source.MCP) ||
+            isScreenFrameTool(record?.input?.definition?.builtinToolKey) ||
             record?.isObservationFrame(state) == true
     }
     val compactLive = working && !state.interruptedTurn && (assistantOverlay || compactWork)
