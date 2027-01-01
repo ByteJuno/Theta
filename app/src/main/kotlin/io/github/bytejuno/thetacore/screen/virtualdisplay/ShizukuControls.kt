@@ -9,6 +9,7 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.settings.PermissionStatusHeading
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsRadioRow
+import io.github.bytejuno.thetacore.settings.SettingsRadioGroup
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
@@ -34,18 +35,20 @@ internal fun ShizukuControls(status: ShizukuStatus, channel: VirtualDisplayChann
             if (status.failed) Text(strings.get(R.string.virtual_shizuku_failed), color = MaterialTheme.colorScheme.error)
             Text(strings.get(R.string.virtual_channel_title), style = MaterialTheme.typography.titleSmall)
         }
-        VirtualDisplayChannel.entries.forEach { value ->
-            SettingsCardDivider(insetStart = 0.dp)
-            SettingsRadioRow(
-                label = strings.get(when (value) {
-                    VirtualDisplayChannel.AUTO -> R.string.virtual_channel_auto
-                    VirtualDisplayChannel.ROOT -> R.string.virtual_channel_root
-                    VirtualDisplayChannel.SHIZUKU -> R.string.virtual_channel_shizuku
-                }),
-                selected = channel == value,
-                enabled = !saving,
-                onClick = { select(value) },
-            )
+        SettingsRadioGroup {
+            VirtualDisplayChannel.entries.forEach { value ->
+                SettingsCardDivider(insetStart = 0.dp)
+                SettingsRadioRow(
+                    label = strings.get(when (value) {
+                        VirtualDisplayChannel.AUTO -> R.string.virtual_channel_auto
+                        VirtualDisplayChannel.ROOT -> R.string.virtual_channel_root
+                        VirtualDisplayChannel.SHIZUKU -> R.string.virtual_channel_shizuku
+                    }),
+                    selected = channel == value,
+                    enabled = !saving,
+                    onClick = { select(value) },
+                )
+            }
         }
     }
 }

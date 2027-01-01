@@ -1,7 +1,9 @@
 package io.github.bytejuno.thetacore.ui.theme
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.ContextWrapper
+import android.os.Build
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,6 +15,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -159,7 +162,7 @@ internal fun ThetaTheme(systemDark: Boolean = isSystemInDarkTheme(), manager: io
             )
         }
         DisplayScaling(preference.sizes) {
-            ThetaAppearanceTheme(ThemeAppearance(colors, tokens), dark) {
+            ThetaAppearanceTheme(ThemeAppearance(colors, tokens), dark, updateTaskDescription = true) {
                 if (tokens.hyper && !LocalThetaGlassHostMounted.current) {
                     ThetaGlassRootHost(canvasColor = tokens.canvas, content = providedContent)
                 } else {
@@ -175,9 +178,26 @@ internal fun ThetaTheme(systemDark: Boolean = isSystemInDarkTheme(), manager: io
 internal fun ThetaAppearanceTheme(
     appearance: ThemeAppearance,
     dark: Boolean,
+    updateTaskDescription: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val (colors, tokens) = appearance
+    val view = LocalView.current
+    val surfaceColor = colors.surface.toArgb()
+    SideEffect {
+        if (updateTaskDescription && !view.isInEditMode && Build.VERSION.SDK_INT >= 33) {
+            val activity = generateSequence(view.context) { (it as? ContextWrapper)?.baseContext }
+                .filterIsInstance<Activity>().firstOrNull()
+            activity?.setTaskDescription(
+                ActivityManager.TaskDescription.Builder()
+                    .setPrimaryColor(surfaceColor)
+                    .setBackgroundColor(surfaceColor)
+                    .setStatusBarColor(surfaceColor)
+                    .setNavigationBarColor(surfaceColor)
+                    .build(),
+            )
+        }
+    }
     CompositionLocalProvider(LocalThetaThemeTokens provides tokens) {
         MaterialTheme(
             colorScheme = colors,

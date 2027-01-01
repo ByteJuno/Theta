@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -74,7 +75,8 @@ internal fun ProviderModelSheet(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             LazyColumn(
-                Modifier.weight(1f, fill = false).then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier),
+                Modifier.weight(1f, fill = false).selectableGroup()
+                    .then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier),
                 state = listState,
                 verticalArrangement = Arrangement.spacedBy(if (tokens.hyper) 12.dp else 8.dp),
                 contentPadding = PaddingValues(vertical = 2.dp),

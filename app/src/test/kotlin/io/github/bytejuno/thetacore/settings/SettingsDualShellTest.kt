@@ -15,6 +15,8 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.chat.ChatChoiceDirectory
+import io.github.bytejuno.thetacore.chat.ChatChoiceRow
 import io.github.bytejuno.thetacore.ui.theme.*
 import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -39,9 +41,12 @@ class SettingsDualShellTest {
                 setContent {
                     val colors = thetaBrandScheme(false)
                     MaterialTheme(colorScheme = colors) {
-                        CompositionLocalProvider(LocalThetaThemeTokens provides thetaTokens(colors).copy(uiStyle = style)) {
+                        val tokens = thetaTokens(colors).copy(uiStyle = style)
+                        CompositionLocalProvider(LocalThetaThemeTokens provides tokens) {
                             if (style == UiStyle.HYPER) {
-                                MiuixTheme(colors = miuixColorsFrom(colors, false), content = content)
+                                MiuixTheme(colors = miuixColorsFrom(colors, false)) {
+                                    ThetaGlassRootHost(canvasColor = tokens.canvas, content = content)
+                                }
                             } else content()
                         }
                     }
@@ -54,6 +59,60 @@ class SettingsDualShellTest {
 
     @Test fun miuixSettingsPreserveInteractionsAndDisabledSemantics() = interactions(UiStyle.HYPER)
     @Test fun md3SettingsPreserveInteractionsAndDisabledSemantics() = interactions(UiStyle.MATERIAL3)
+
+    @Test fun miuixRadioRowsExposeGroupSemanticsAndExclusiveSelection() = radioGroup(UiStyle.HYPER)
+    @Test fun md3RadioRowsExposeGroupSemanticsAndExclusiveSelection() = radioGroup(UiStyle.MATERIAL3)
+    @Test fun chatChoiceDirectoryExposesGroupSemanticsAndSelection() = chatChoiceGroup(UiStyle.HYPER)
+    @Test fun md3ChatChoiceDirectoryExposesGroupSemanticsAndSelection() = chatChoiceGroup(UiStyle.MATERIAL3)
+
+    private fun radioGroup(style: UiStyle) {
+        var selected by mutableIntStateOf(0)
+        screen(style, {
+            SettingsItemGroup(size = 2, radioGroup = true) { index ->
+                SettingsRadioRow(
+                    label = uiStrings().get(if (index == 0) R.string.providers_title else R.string.web_title),
+                    selected = selected == index,
+                    onClick = { selected = index },
+                )
+            }
+        }) { activity ->
+            rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup)).assertExists()
+            val first = rule.onNodeWithText(activity.getString(R.string.providers_title))
+            val second = rule.onNodeWithText(activity.getString(R.string.web_title))
+            first.assertIsSelected()
+            second.assertIsNotSelected().performClick()
+            first.assertIsNotSelected()
+            second.assertIsSelected()
+            rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+                .assertCountEquals(2)
+        }
+    }
+
+    private fun chatChoiceGroup(style: UiStyle) {
+        val choices = listOf("Quick chat", "Full chat")
+        var selected by mutableStateOf(choices.first())
+        screen(style, {
+            Column(Modifier.fillMaxSize()) {
+                ChatChoiceDirectory(
+                    choices = choices,
+                    id = { it },
+                    name = { it },
+                    searchLabel = R.string.chat_persona_search,
+                    noMatchLabel = R.string.chat_persona_no_match,
+                ) { choice ->
+                    ChatChoiceRow(choice, selected == choice, enabled = true) { selected = choice }
+                }
+            }
+        }) {
+            rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup)).assertExists()
+            val first = rule.onNodeWithText(choices[0])
+            val second = rule.onNodeWithText(choices[1])
+            first.assertIsSelected()
+            second.assertIsNotSelected().performClick()
+            first.assertIsNotSelected()
+            second.assertIsSelected()
+        }
+    }
 
     private fun interactions(style: UiStyle) {
         var back = 0
@@ -166,6 +225,7 @@ class SettingsDualShellTest {
 
     @Test fun miuixWindowsRenderAndDisposeWithTheirPage() = windows(UiStyle.HYPER)
     @Test fun md3WindowsRenderAndDisposeWithTheirPage() = windows(UiStyle.MATERIAL3)
+    @Test fun miuixDialogSystemBackUsesItsDismissCallback() = dialogBack(UiStyle.HYPER)
 
     private fun windows(style: UiStyle) {
         var active by mutableStateOf(true)
@@ -187,6 +247,25 @@ class SettingsDualShellTest {
             rule.onNodeWithText(activity.getString(R.string.web_save)).performClick()
             assertEquals(1, confirms)
             rule.runOnIdle { active = false }
+            rule.onNodeWithText(activity.getString(R.string.import_data)).assertDoesNotExist()
+        }
+    }
+
+    private fun dialogBack(style: UiStyle) {
+        var visible by mutableStateOf(true)
+        var dismissals = 0
+        screen(style, {
+            if (visible) ThetaDialog(
+                title = uiStrings().get(R.string.chat_settings),
+                onDismissRequest = { dismissals++; visible = false },
+            ) {
+                Text(uiStrings().get(R.string.import_data))
+            }
+        }) { activity ->
+            rule.onNodeWithText(activity.getString(R.string.import_data)).assertIsDisplayed()
+            rule.runOnIdle { activity.onBackPressedDispatcher.onBackPressed() }
+            rule.waitForIdle()
+            assertEquals(1, dismissals)
             rule.onNodeWithText(activity.getString(R.string.import_data)).assertDoesNotExist()
         }
     }

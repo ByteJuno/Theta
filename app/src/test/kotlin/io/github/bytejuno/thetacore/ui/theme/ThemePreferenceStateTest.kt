@@ -10,6 +10,35 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ThemePreferenceStateTest {
+    @Test fun committedThemeIsAvailableBeforeAsyncLoad() = runBlocking {
+        val directory = Files.createTempDirectory("theta-theme-initial-preference").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val store = ThemePreferenceStore(directory)
+            val expected = ThemePreference(
+                mode = ThemeMode.DARK,
+                dynamic = true,
+                uiStyle = UiStyle.MATERIAL3,
+                palette = BuiltInPalette(Accent.TEAL, NightSurface.BLACK),
+            )
+            store.setMode(expected.mode)
+            store.setDynamic(expected.dynamic)
+            store.setUiStyle(expected.uiStyle)
+            store.setPalette(expected.palette)
+
+            val state = ThemePreferenceState(ThemePreferenceStore(directory), scope)
+
+            assertTrue(state.loading)
+            assertEquals(expected, state.preference)
+            state.load()
+            withTimeout(5000) { while (state.loading) delay(1) }
+            assertEquals(expected, state.preference)
+        } finally {
+            scope.cancel()
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun fallbackFromOldCompositionCannotClearLaterIdenticalChoice() = runBlocking {
         val directory = Files.createTempDirectory("theta-theme-stale-composition").toFile()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)

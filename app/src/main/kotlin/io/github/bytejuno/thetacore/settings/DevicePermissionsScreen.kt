@@ -225,7 +225,7 @@ private fun DeviceSectionDirectory(current: DeviceSection, dismiss: () -> Unit, 
         Column(Modifier.fillMaxWidth().navigationBarsPadding()
             .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ThetaSheetHeader(strings.get(R.string.access_directory), dismiss)
-            SettingsItemGroup(DeviceSection.entries.size) { index ->
+            SettingsItemGroup(DeviceSection.entries.size, radioGroup = true) { index ->
                 val item = DeviceSection.entries[index]
                 SettingsRadioRow(strings.get(item.label), current == item) { choose(item) }
             }

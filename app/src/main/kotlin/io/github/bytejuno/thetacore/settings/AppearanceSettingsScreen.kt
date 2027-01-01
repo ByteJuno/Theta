@@ -39,16 +39,18 @@ internal fun AppearanceSettingsScreen(back: () -> Unit) {
         }
         SettingsSectionTitle(strings.get(R.string.ui_style_title))
         SettingsCard {
-            SettingsRadioRow(strings.get(R.string.ui_style_hyper), state.preference.uiStyle == UiStyle.HYPER, enabled) {
-                state.setUiStyle(UiStyle.HYPER)
-            }
-            SettingsCardDivider()
-            SettingsRadioRow(
-                label = strings.get(R.string.ui_style_material),
-                selected = state.preference.uiStyle == UiStyle.MATERIAL3,
-                enabled = enabled,
-            ) {
-                state.setUiStyle(UiStyle.MATERIAL3)
+            SettingsRadioGroup {
+                SettingsRadioRow(strings.get(R.string.ui_style_hyper), state.preference.uiStyle == UiStyle.HYPER, enabled) {
+                    state.setUiStyle(UiStyle.HYPER)
+                }
+                SettingsCardDivider()
+                SettingsRadioRow(
+                    label = strings.get(R.string.ui_style_material),
+                    selected = state.preference.uiStyle == UiStyle.MATERIAL3,
+                    enabled = enabled,
+                ) {
+                    state.setUiStyle(UiStyle.MATERIAL3)
+                }
             }
             SettingsCardDivider()
             SettingsDisclosure(strings.get(R.string.settings_preview_badge), enabled = enabled) { ThemeChatPreview() }
@@ -82,19 +84,21 @@ internal fun AppearanceSettingsScreen(back: () -> Unit) {
         SettingsSectionTitle(strings.get(R.string.settings_theme_palette))
         val selected = choices.themes.any { it.key == state.preference.themeKey }
         SettingsCard {
-            SettingsRadioRow(
-                strings.get(R.string.chat_dynamic_color),
-                state.preference.themeKey == null && state.preference.dynamic,
-                enabled,
-            ) { state.setDynamic(true) }
-            SettingsCardDivider()
-            SettingsRadioRow(
-                if (state.preference.palette.accent == Accent.COBALT && state.preference.palette.style == PaletteStyle.ORIGINAL)
-                    strings.get(R.string.settings_theme_brand)
-                    else strings.get(R.string.palette_built_in),
-                !selected && (state.preference.themeKey != null || !state.preference.dynamic),
-                enabled,
-            ) { state.setDynamic(false) }
+            SettingsRadioGroup {
+                SettingsRadioRow(
+                    strings.get(R.string.chat_dynamic_color),
+                    state.preference.themeKey == null && state.preference.dynamic,
+                    enabled,
+                ) { state.setDynamic(true) }
+                SettingsCardDivider()
+                SettingsRadioRow(
+                    if (state.preference.palette.accent == Accent.COBALT && state.preference.palette.style == PaletteStyle.ORIGINAL)
+                        strings.get(R.string.settings_theme_brand)
+                        else strings.get(R.string.palette_built_in),
+                    !selected && (state.preference.themeKey != null || !state.preference.dynamic),
+                    enabled,
+                ) { state.setDynamic(false) }
+            }
             if (state.preference.themeKey == null) {
                 SettingsCardDivider()
                 PaletteSettings(state, enabled)
@@ -112,14 +116,16 @@ internal fun AppearanceSettingsScreen(back: () -> Unit) {
         if (choices.themes.isNotEmpty()) {
             SettingsSectionTitle(strings.get(R.string.plugin_theme_heading))
             SettingsCard {
-                choices.themes.forEachIndexed { index, theme ->
-                    SettingsRadioRow(
-                        theme.displayName,
-                        state.preference.themeKey == theme.key,
-                        enabled && !choices.loading,
-                        subtitle = theme.selection.manifest.name.takeUnless { it == theme.displayName },
-                    ) { state.setTheme(theme.key) }
-                    if (index < choices.themes.lastIndex) SettingsCardDivider()
+                SettingsRadioGroup {
+                    choices.themes.forEachIndexed { index, theme ->
+                        SettingsRadioRow(
+                            theme.displayName,
+                            state.preference.themeKey == theme.key,
+                            enabled && !choices.loading,
+                            subtitle = theme.selection.manifest.name.takeUnless { it == theme.displayName },
+                        ) { state.setTheme(theme.key) }
+                        if (index < choices.themes.lastIndex) SettingsCardDivider()
+                    }
                 }
             }
             SettingsHintText(strings.get(R.string.plugin_theme_safety))

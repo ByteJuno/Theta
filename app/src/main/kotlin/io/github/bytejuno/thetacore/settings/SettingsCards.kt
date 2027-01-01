@@ -1,6 +1,7 @@
 package io.github.bytejuno.thetacore.settings
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextAlign
@@ -46,12 +47,24 @@ internal fun SettingsCard(modifier: Modifier = Modifier, content: @Composable Co
 }
 
 @Composable
-internal fun SettingsItemGroup(size: Int, item: @Composable (Int) -> Unit) {
+internal fun SettingsItemGroup(size: Int, radioGroup: Boolean = false, item: @Composable (Int) -> Unit) {
     if (size <= 0) return
-    when (LocalThetaThemeTokens.current.uiStyle) {
-        UiStyle.HYPER -> MiuixItemGroup(size, item)
-        UiStyle.MATERIAL3 -> Md3ItemGroup(size, item)
+    val group: @Composable () -> Unit = {
+        when (LocalThetaThemeTokens.current.uiStyle) {
+            UiStyle.HYPER -> MiuixItemGroup(size, item)
+            UiStyle.MATERIAL3 -> Md3ItemGroup(size, item)
+        }
     }
+    if (radioGroup) {
+        Box(Modifier.fillMaxWidth().selectableGroup()) { group() }
+    } else {
+        group()
+    }
+}
+
+@Composable
+internal fun SettingsRadioGroup(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().selectableGroup(), content = content)
 }
 
 /** A single independently keyed lazy row. Gutters belong to the list, never to the row. */

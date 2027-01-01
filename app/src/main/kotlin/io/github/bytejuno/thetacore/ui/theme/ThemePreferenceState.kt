@@ -7,7 +7,7 @@ import kotlinx.coroutines.*
 
 internal class ThemePreferenceState(private val store: ThemePreferenceStore, private val scope: CoroutineScope,
     private val manager: PluginManager? = null) {
-    var preference by mutableStateOf(ThemePreference()); private set
+    var preference by mutableStateOf(store.peekSync()); private set
     var loading by mutableStateOf(true); private set
     var saving by mutableStateOf(false); private set
     var failed by mutableStateOf(false); private set

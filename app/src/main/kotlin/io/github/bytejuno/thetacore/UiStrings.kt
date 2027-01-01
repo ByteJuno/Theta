@@ -15,6 +15,7 @@ import io.github.bytejuno.thetacore.plugin.compatibleTranslation
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsRadioRow
+import io.github.bytejuno.thetacore.settings.SettingsRadioGroup
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import java.util.Locale
 
@@ -79,20 +80,22 @@ internal fun AppLanguageSetting(showTitle: Boolean = true) {
     Column {
         if (showTitle) SettingsSectionTitle(uiStrings().get(R.string.language_title))
         SettingsCard {
-            builtins.forEachIndexed { index, (tag, label) ->
-                SettingsRadioRow(
-                    label = stringResource(label),
-                    selected = choices.selected == null && selected == tag,
-                    subtitle = if (tag.isEmpty() && choices.selected == null && selected.isEmpty())
-                        stringResource(R.string.system_settings_active_language, activeLanguage) else null,
-                    onClick = {
-                        choices.choose(null)
-                        manager.applicationLocales = LocaleList.forLanguageTags(tag)
-                    },
-                )
-                if (index < builtins.lastIndex || choices.packs.isNotEmpty()) SettingsCardDivider()
+            SettingsRadioGroup {
+                builtins.forEachIndexed { index, (tag, label) ->
+                    SettingsRadioRow(
+                        label = stringResource(label),
+                        selected = choices.selected == null && selected == tag,
+                        subtitle = if (tag.isEmpty() && choices.selected == null && selected.isEmpty())
+                            stringResource(R.string.system_settings_active_language, activeLanguage) else null,
+                        onClick = {
+                            choices.choose(null)
+                            manager.applicationLocales = LocaleList.forLanguageTags(tag)
+                        },
+                    )
+                    if (index < builtins.lastIndex || choices.packs.isNotEmpty()) SettingsCardDivider()
+                }
+                LocalePackOptions(choices)
             }
-            LocalePackOptions(choices)
         }
     }
 }

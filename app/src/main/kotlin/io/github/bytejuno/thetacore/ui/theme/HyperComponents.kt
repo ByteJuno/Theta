@@ -31,6 +31,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -44,6 +45,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -74,11 +76,14 @@ import top.yukonga.miuix.kmp.basic.SwitchDefaults as MiuixSwitchDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Hide
 import top.yukonga.miuix.kmp.icon.symbol.Show
+import top.yukonga.miuix.kmp.glass.GlassBottomSheet
+import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.squircle.LocalSquircleEnabled
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
-import top.yukonga.miuix.kmp.window.WindowDialog
 
 /** True inside Hyper dialogs and bottom sheets so nested cards and inputs lift cleanly above the modal plate. */
 internal val LocalThetaInGlassOverlay = compositionLocalOf { false }
@@ -1121,7 +1126,8 @@ private fun MiuixDialog(
             LocalContentColor provides colors.onSurface,
             LocalThetaInGlassOverlay provides true,
         ) {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.fillMaxWidth().semantics { this[SemanticsProperties.IsDialog] = Unit },
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 // Reserve the action row first. A long scrollable body can otherwise consume
                 // the entire window, leaving both Miuix buttons with zero height.
                 Column(Modifier.fillMaxWidth().weight(1f, fill = false),
@@ -1135,14 +1141,16 @@ private fun MiuixDialog(
         }
     }
     ThetaPageWindow {
+        ThetaGlassBackdropLease(active = true)
         WithSafeSquircle {
-            WindowDialog(
+            GlassDialog(
+                onDismissRequest = onDismissRequest,
                 show = true,
+                backdrop = currentGlassOverlayBackdrop(),
                 title = title,
                 titleColor = colors.onSurface,
-                backgroundColor = dialogBg,
                 maxWidth = if (wide) SettingsWideDialogMaxWidth else SettingsDialogMaxWidth,
-                onDismissRequest = onDismissRequest,
+                containerColor = dialogBg,
                 content = dialogBody,
             )
         }
@@ -1156,18 +1164,29 @@ private fun HyperDialogActions(
     dismissLabel: String?, onDismiss: (() -> Unit)?, dismissEnabled: Boolean,
     destructive: Boolean,
 ) {
-    val colors = MaterialTheme.colorScheme
     val buttonPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
     val labels = listOfNotNull(dismissLabel?.takeIf { onDismiss != null }, confirmLabel?.takeIf { onConfirm != null })
     ThetaPairedActions(labels, Modifier.padding(top = 4.dp), horizontalPadding = 12.dp) { button ->
-        if (dismissLabel != null && onDismiss != null) ThetaTonalButton(
-            onClick = onDismiss, modifier = button, enabled = dismissEnabled, contentPadding = buttonPadding,
-        ) { Text(dismissLabel, textAlign = TextAlign.Center) }
-        if (confirmLabel != null && onConfirm != null) ThetaPrimaryButton(
-            onClick = onConfirm, modifier = button, enabled = confirmEnabled, contentPadding = buttonPadding,
-            containerColor = if (destructive) colors.error else Color.Unspecified,
-            contentColor = if (destructive) colors.onError else Color.Unspecified,
-        ) { Text(confirmLabel, textAlign = TextAlign.Center) }
+        if (dismissLabel != null && onDismiss != null) GlassDialogButton(
+            onClick = onDismiss,
+            modifier = button,
+            enabled = dismissEnabled,
+            insideMargin = buttonPadding,
+        ) {
+            Text(dismissLabel, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+        }
+        if (confirmLabel != null && onConfirm != null) {
+            val role = if (destructive) GlassDialogButtonRole.Destructive else GlassDialogButtonRole.Primary
+            GlassDialogButton(
+                onClick = onConfirm,
+                modifier = button,
+                enabled = confirmEnabled,
+                role = role,
+                insideMargin = buttonPadding,
+            ) {
+                Text(confirmLabel, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+            }
+        }
     }
 }
 
@@ -1219,14 +1238,13 @@ internal fun ThetaConfirmDialog(
     }
 }
 
-/** A page-owned native window in each style; outgoing pages dispose it immediately. */
+/** A page-owned modal surface in each style; outgoing pages dispose it immediately. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ThetaBottomSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     skipPartiallyExpanded: Boolean = false,
-    // WindowBottomSheet already supplies a 24 dp gutter. Avoid adding a second inset.
     horizontalInset: Dp = if (LocalThetaThemeTokens.current.hyper) 0.dp else 20.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -1245,19 +1263,27 @@ private fun MiuixBottomSheet(
     val isDark = colors.surface.luminance() < 0.5f
     val bg = thetaPopupSurfaceColors(colors, isDark).container
     ThetaPageWindow {
+        ThetaGlassBackdropLease(active = true)
         WithSafeSquircle {
-            top.yukonga.miuix.kmp.window.WindowBottomSheet(
-                show = true,
-                modifier = modifier,
-                backgroundColor = bg,
-                sheetMaxWidth = SettingsBottomSheetMaxWidth,
+            GlassBottomSheet(
                 onDismissRequest = onDismissRequest,
+                show = true,
+                backdrop = currentGlassOverlayBackdrop(),
+                modifier = modifier,
+                sheetMaxWidth = SettingsBottomSheetMaxWidth,
+                insideMargin = DpSize(0.dp, 0.dp),
+                containerColor = bg,
             ) {
                 CompositionLocalProvider(
                     LocalContentColor provides colors.onSurface,
                     LocalThetaInGlassOverlay provides true,
                 ) {
-                    Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = horizontalInset, vertical = 12.dp), content = content)
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .semantics { this[SemanticsProperties.IsDialog] = Unit }
+                            .padding(horizontal = horizontalInset, vertical = 12.dp),
+                        content = content,
+                    )
                 }
             }
         }

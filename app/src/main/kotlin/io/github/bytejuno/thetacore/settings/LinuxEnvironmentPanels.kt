@@ -98,14 +98,16 @@ internal fun LinuxSelector(
     val strings = uiStrings()
     SettingsSectionTitle(strings.get(R.string.linux_terminal_selection))
     SettingsCard {
-        state.installations.forEachIndexed { index, item ->
-            if (index > 0) SettingsCardDivider()
-            SettingsRadioRow(
-                label = item.label(),
-                selected = item == state.active,
-                enabled = enabled,
-                onClick = { if (item != state.active) onSelect(item) },
-            )
+        SettingsRadioGroup {
+            state.installations.forEachIndexed { index, item ->
+                if (index > 0) SettingsCardDivider()
+                SettingsRadioRow(
+                    label = item.label(),
+                    selected = item == state.active,
+                    enabled = enabled,
+                    onClick = { if (item != state.active) onSelect(item) },
+                )
+            }
         }
         state.active?.let { current ->
             ThetaTextButton(enabled = enabled, onClick = onRemove) {

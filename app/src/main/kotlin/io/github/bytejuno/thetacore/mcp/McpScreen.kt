@@ -19,6 +19,7 @@ import io.github.bytejuno.thetacore.settings.ItemAction
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsEmptyStateCard
+import io.github.bytejuno.thetacore.settings.SettingsRadioGroup
 import io.github.bytejuno.thetacore.settings.SettingsRadioRow
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.settings.SettingsHintText
@@ -306,35 +307,37 @@ private fun McpEditor(host: ThetaApplication, selected: McpConnectionView?, pres
             }
             SettingsSectionTitle(strings.get(R.string.mcp_auth_section))
             SettingsCard {
-                if (!replacing) {
+                SettingsRadioGroup {
+                    if (!replacing) {
+                        SettingsRadioRow(
+                            label = strings.get(R.string.mcp_oauth_method),
+                            selected = oauth,
+                            enabled = !busy,
+                            onClick = { oauth = true; noAuth = false; apiKey = false; token = "" },
+                        )
+                        SettingsCardDivider()
+                    }
                     SettingsRadioRow(
-                        label = strings.get(R.string.mcp_oauth_method),
-                        selected = oauth,
+                        label = strings.get(R.string.mcp_no_auth),
+                        selected = !oauth && noAuth,
                         enabled = !busy,
-                        onClick = { oauth = true; noAuth = false; apiKey = false; token = "" },
+                        onClick = { oauth = false; noAuth = true; apiKey = false; token = "" },
                     )
                     SettingsCardDivider()
+                    SettingsRadioRow(
+                        label = strings.get(R.string.mcp_auth_bearer),
+                        selected = !oauth && !noAuth && !apiKey,
+                        enabled = !busy,
+                        onClick = { oauth = false; noAuth = false; apiKey = false },
+                    )
+                    SettingsCardDivider()
+                    SettingsRadioRow(
+                        label = strings.get(R.string.mcp_auth_api_key),
+                        selected = !oauth && !noAuth && apiKey,
+                        enabled = !busy,
+                        onClick = { oauth = false; noAuth = false; apiKey = true },
+                    )
                 }
-                SettingsRadioRow(
-                    label = strings.get(R.string.mcp_no_auth),
-                    selected = !oauth && noAuth,
-                    enabled = !busy,
-                    onClick = { oauth = false; noAuth = true; apiKey = false; token = "" },
-                )
-                SettingsCardDivider()
-                SettingsRadioRow(
-                    label = strings.get(R.string.mcp_auth_bearer),
-                    selected = !oauth && !noAuth && !apiKey,
-                    enabled = !busy,
-                    onClick = { oauth = false; noAuth = false; apiKey = false },
-                )
-                SettingsCardDivider()
-                SettingsRadioRow(
-                    label = strings.get(R.string.mcp_auth_api_key),
-                    selected = !oauth && !noAuth && apiKey,
-                    enabled = !busy,
-                    onClick = { oauth = false; noAuth = false; apiKey = true },
-                )
             }
             if (oauth || !noAuth) SettingsCard {
                 Column(Modifier.fillMaxWidth().padding(LocalThetaThemeTokens.current.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {

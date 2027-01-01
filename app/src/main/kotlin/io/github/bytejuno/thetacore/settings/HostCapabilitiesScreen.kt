@@ -187,30 +187,32 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
                             )
                         }
                         SettingsCardDivider(insetStart = 0.dp)
-                        SettingsRadioRow(
-                            label = strings.get(R.string.host_cap_runtime_root),
-                            selected = effectiveMode == LinuxRuntimeMode.ROOT_CHROOT,
-                            enabled = linuxControlsEnabled,
-                            subtitle = when {
-                                rootProbing -> strings.get(R.string.host_cap_runtime_root_probing)
-                                rootReady == true -> strings.get(R.string.host_cap_runtime_root_ready)
-                                else -> strings.get(R.string.host_cap_runtime_root_missing)
-                            },
-                            onClick = {
-                                runLinuxAction { terminalRuntime.linuxEnvironment.setRuntimeMode(LinuxRuntimeMode.ROOT_CHROOT) }
-                            },
-                        )
-                        SettingsCardDivider()
-                        SettingsRadioRow(
-                            label = strings.get(R.string.host_cap_runtime_proot),
-                            selected = effectiveMode == LinuxRuntimeMode.NO_ROOT_PROOT,
-                            enabled = linuxControlsEnabled,
-                            subtitle = linuxState.prootPath?.let { strings.get(R.string.host_cap_runtime_proot_ready, it) }
-                                ?: strings.get(R.string.host_cap_runtime_proot_missing),
-                            onClick = {
-                                runLinuxAction { terminalRuntime.linuxEnvironment.setRuntimeMode(LinuxRuntimeMode.NO_ROOT_PROOT) }
-                            },
-                        )
+                        SettingsRadioGroup {
+                            SettingsRadioRow(
+                                label = strings.get(R.string.host_cap_runtime_root),
+                                selected = effectiveMode == LinuxRuntimeMode.ROOT_CHROOT,
+                                enabled = linuxControlsEnabled,
+                                subtitle = when {
+                                    rootProbing -> strings.get(R.string.host_cap_runtime_root_probing)
+                                    rootReady == true -> strings.get(R.string.host_cap_runtime_root_ready)
+                                    else -> strings.get(R.string.host_cap_runtime_root_missing)
+                                },
+                                onClick = {
+                                    runLinuxAction { terminalRuntime.linuxEnvironment.setRuntimeMode(LinuxRuntimeMode.ROOT_CHROOT) }
+                                },
+                            )
+                            SettingsCardDivider()
+                            SettingsRadioRow(
+                                label = strings.get(R.string.host_cap_runtime_proot),
+                                selected = effectiveMode == LinuxRuntimeMode.NO_ROOT_PROOT,
+                                enabled = linuxControlsEnabled,
+                                subtitle = linuxState.prootPath?.let { strings.get(R.string.host_cap_runtime_proot_ready, it) }
+                                    ?: strings.get(R.string.host_cap_runtime_proot_missing),
+                                onClick = {
+                                    runLinuxAction { terminalRuntime.linuxEnvironment.setRuntimeMode(LinuxRuntimeMode.NO_ROOT_PROOT) }
+                                },
+                            )
+                        }
                         SettingsCardDivider(insetStart = 0.dp)
                         if (effectiveMode == LinuxRuntimeMode.ROOT_CHROOT) {
                             Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -302,16 +304,18 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
                     SettingsSectionTitle(strings.get(R.string.host_cap_distribution_install_title))
                     Text(strings.get(R.string.linux_install_hint), style = MaterialTheme.typography.bodySmall)
                     SettingsCard {
-                        DEFAULT_LINUX_PROFILES.forEachIndexed { index, profile ->
-                            if (index > 0) SettingsCardDivider()
-                            SettingsRadioRow(
-                                label = profile.displayName,
-                                selected = selectedProfile.id == profile.id,
-                                enabled = linuxControlsEnabled,
-                                subtitle = strings.get(if (index == 0)
-                                    R.string.host_cap_linux_alpine_license else R.string.host_cap_linux_ubuntu_license),
-                                onClick = { selectedProfile = profile },
-                            )
+                        SettingsRadioGroup {
+                            DEFAULT_LINUX_PROFILES.forEachIndexed { index, profile ->
+                                if (index > 0) SettingsCardDivider()
+                                SettingsRadioRow(
+                                    label = profile.displayName,
+                                    selected = selectedProfile.id == profile.id,
+                                    enabled = linuxControlsEnabled,
+                                    subtitle = strings.get(if (index == 0)
+                                        R.string.host_cap_linux_alpine_license else R.string.host_cap_linux_ubuntu_license),
+                                    onClick = { selectedProfile = profile },
+                                )
+                            }
                         }
                         SettingsCardDivider()
                         SettingsSwitchRow(
