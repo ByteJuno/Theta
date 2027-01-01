@@ -1,15 +1,15 @@
 <resources>
     <string name="titles_page">Chat titles</string>
     <string name="titles_enabled">Generate titles automatically</string>
-    <string name="titles_hint">Uses one extra request after the first reply to name new chats.</string>
+    <string name="titles_hint">After the first reply, one extra request sends the first question to the title model.</string>
     <string name="titles_model">Title model</string>
     <string name="titles_automatic">Auto (least reasoning)</string>
     <string name="titles_content">Title content</string>
-    <string name="titles_reply">Include first reply</string>
-    <string name="titles_reply_hint">Also send an excerpt of the first reply.</string>
+    <string name="titles_reply">Send an excerpt of the first reply</string>
+    <string name="titles_reply_hint">After the first reply, one extra request sends the first question and a reply excerpt to the title model.</string>
     <string name="titles_length">Character limit</string>
     <string name="titles_count">%1$d</string>
     <string name="titles_summary">%1$s · Character limit %2$d</string>
-    <string name="titles_note">Sends only the first question by default; skips attachments, characters, and scheduled tasks.</string>
+    <string name="titles_note">Excludes attachments, character chats, and scheduled tasks. Manual titles stay unchanged.</string>
     <string name="titles_manual">Chats you name yourself keep their titles.</string>
 </resources>

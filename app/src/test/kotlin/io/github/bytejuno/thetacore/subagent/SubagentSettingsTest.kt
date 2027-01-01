@@ -66,12 +66,17 @@ class SubagentSettingsTest {
     private fun text(label: String) = rule.onNodeWithText(label)
 
     @Test fun forkReviewIsOptInAndResetClearsIt() = show { activity ->
+        text("恢复默认").assertDoesNotExist()
+        text("运行中 0 · 等待中 0").assertDoesNotExist()
+        text("模型与推理").assertDoesNotExist()
+        text("任务限制").assertExists()
         assertFalse(SubagentPreferenceStore(activity).read().reviewFork)
         text("共享历史前逐轮确认").performScrollTo().performClick()
         saved { it.reviewFork }
         assertTrue(SubagentPreferenceStore(activity).read().reviewFork)
         text("恢复默认").performClick()
         saved { !it.reviewFork }
+        text("恢复默认").assertDoesNotExist()
         assertFalse(SubagentPreferenceStore(activity).read().reviewFork)
     }
 

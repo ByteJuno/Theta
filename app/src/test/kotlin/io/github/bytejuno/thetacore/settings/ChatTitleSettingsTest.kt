@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.Density
+import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.chat.*
 import io.github.bytejuno.thetacore.subagent.primary
 import io.github.bytejuno.thetacore.subagent.sampleCatalog
@@ -68,7 +69,11 @@ class ChatTitleSettingsTest {
 
     @Test fun titleOptionsPersistSeparatelyFromChatModelAndResetToOff() = show { activity ->
         rule.onNodeWithText("标题模型").assertDoesNotExist()
+        rule.onNodeWithText(activity.getString(R.string.titles_note)).assertDoesNotExist()
+        rule.onNodeWithText(activity.getString(R.string.titles_hint)).assertExists()
         click("自动生成标题") { it.enabled }
+        rule.onNodeWithText(activity.getString(R.string.titles_note)).assertExists()
+        rule.onNodeWithText(activity.getString(R.string.titles_content)).assertDoesNotExist()
         capture("dark")
         click("高", "推理强度") { it.reasoning == "high" }
         click("标题模型") { true }
@@ -81,7 +86,9 @@ class ChatTitleSettingsTest {
         assertEquals(TitlePreferences.AUTO_EFFORT, runtime.preferences.value.reasoning)
         click("中", "推理强度") { it.reasoning == "medium" }
         click("12 字", "标题长度上限") { it.length == 12 }
-        click("包含首条回复") { it.includeReply }
+        click(activity.getString(R.string.titles_reply)) { it.includeReply }
+        rule.onNodeWithText(activity.getString(R.string.titles_reply_hint)).assertExists()
+        rule.onNodeWithText(activity.getString(R.string.titles_hint)).assertDoesNotExist()
         assertEquals(TitlePreferences(true, secondary, "medium", true, 12), TitlePreferenceStore(activity).read())
         assertEquals(primary, sampleCatalog.bindings.activeChatModelRef)
         click("标题模型") { true }
@@ -100,10 +107,10 @@ class ChatTitleSettingsTest {
     fun longLabelsAndLastOptionsAreReachableWithLargeText() = show(1.55f) { activity ->
         click("Generate titles automatically") { it.enabled }
         click("40", "Character limit") { it.length == 40 }
-        click("Include first reply") { it.includeReply }
+        click(activity.getString(R.string.titles_reply)) { it.includeReply }
         capture("large")
         rule.onNodeWithText("Reset").assertIsDisplayed()
-        rule.onNodeWithText("Chats you name yourself keep their titles.").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(activity.getString(R.string.titles_note)).performScrollTo().assertIsDisplayed()
         capture("reset")
         assertEquals(TitlePreferences(enabled = true, length = 40, includeReply = true), TitlePreferenceStore(activity).read())
     }

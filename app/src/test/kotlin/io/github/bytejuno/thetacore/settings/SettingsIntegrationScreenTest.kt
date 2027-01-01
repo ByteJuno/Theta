@@ -14,6 +14,8 @@ import io.github.bytejuno.thetacore.ui.theme.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Density
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.plugin.DataSkill
+import io.github.bytejuno.thetacore.plugin.PluginPromptData
 import io.github.bytejuno.thetacore.chat.*
 import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.root.*
@@ -92,6 +94,46 @@ class SettingsIntegrationScreenTest {
                     check(rule.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
                 }
             }
+        }
+    }
+
+    @Test fun hyperSkillsSeparateEmptyAndFailedStates() = checkSkills(UiStyle.HYPER)
+    @Test fun materialSkillsSeparateEmptyAndFailedStates() = checkSkills(UiStyle.MATERIAL3)
+
+    private fun checkSkills(style: UiStyle) {
+        var data by mutableStateOf(PluginPromptData())
+        var open = false
+        screen(style = style, content = {
+            SkillsSettingsContent(data, false, false, {}, { open = true }) {}
+        }) { activity ->
+            fun node(id: Int) = rule.onNodeWithText(activity.getString(id))
+            node(R.string.settings_skills_empty).assertExists()
+            node(R.string.settings_skills).assertDoesNotExist()
+            node(R.string.settings_skills_detail).assertDoesNotExist()
+            rule.runOnIdle { data = PluginPromptData(errors = listOf("broken")) }
+            node(R.string.skills_failed).assertExists()
+            node(R.string.settings_skills_empty).assertDoesNotExist()
+            rule.runOnIdle { data = PluginPromptData(skills = listOf(
+                DataSkill("local.notes/write", "Write", "Write"), DataSkill("local.read/read", "Read", "Read notes"))) }
+            node(R.string.skills_failed).assertDoesNotExist()
+            rule.onAllNodesWithText("Write").assertCountEquals(1)
+            rule.onNodeWithText("local.notes").assertExists()
+            rule.onNodeWithText("Read notes").assertExists()
+            node(R.string.settings_open_extensions).performScrollTo().performClick()
+            assertTrue(open)
+        }
+    }
+
+    @Test fun modelFailureShowsRetryWithoutImplyingTheChatModelIsInUse() {
+        var retries = 0
+        screen(content = {
+            TaskModelCard("Model", null, true, false, null, null, {}, { retries++ },
+                onModel = { _, _ -> }, onReasoning = {})
+        }) { activity ->
+            rule.onNodeWithText(activity.getString(R.string.subagents_load_failed)).assertExists()
+            rule.onNodeWithText(activity.getString(R.string.subagents_follow)).assertDoesNotExist()
+            rule.onNodeWithText(activity.getString(R.string.subagents_retry)).performClick()
+            assertEquals(1, retries)
         }
     }
 

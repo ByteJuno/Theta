@@ -1,16 +1,13 @@
 package io.github.bytejuno.thetacore.settings
 
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
 import io.github.bytejuno.thetacore.chat.ChatTitles
 import io.github.bytejuno.thetacore.chat.TitlePreferences
 import io.github.bytejuno.thetacore.provider.ProviderCatalog
 import io.github.bytejuno.thetacore.provider.reasoningChoices
-import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.*
 
@@ -56,7 +53,7 @@ internal fun ChatTitleSettings(runtime: ChatTitles, models: ProviderCatalog?, ba
         if (error) Text(strings.get(R.string.subagents_failed), color = MaterialTheme.colorScheme.error)
         SettingsCard {
             SettingsSwitchRow(strings.get(R.string.titles_enabled), config.enabled, { change(config.copy(enabled = it)) },
-                subtitle = strings.get(R.string.titles_hint), enabled = !busy)
+                subtitle = strings.get(if (config.includeReply) R.string.titles_reply_hint else R.string.titles_hint), enabled = !busy)
         }
         if (config.enabled) {
             TaskModelCard(strings.get(R.string.titles_model), models, failed, busy, config.model, config.reasoning,
@@ -65,16 +62,14 @@ internal fun ChatTitleSettings(runtime: ChatTitles, models: ProviderCatalog?, ba
                     change(config.copy(model = ref, reasoning = if (level == null || level in catalog.reasoningChoices(ref))
                         level else TitlePreferences.AUTO_EFFORT))
                 }, onReasoning = { change(config.copy(reasoning = it)) })
-            SettingsSectionTitle(strings.get(R.string.titles_content))
             SettingsCard {
                 SettingsOptions(strings.get(R.string.titles_length), listOf(12, 24, 40), config.length, !busy,
                     { strings.get(R.string.titles_count, it) }) { change(config.copy(length = it)) }
                 SettingsCardDivider()
                 SettingsSwitchRow(strings.get(R.string.titles_reply), config.includeReply,
-                    { change(config.copy(includeReply = it)) }, subtitle = strings.get(R.string.titles_reply_hint), enabled = !busy)
+                    { change(config.copy(includeReply = it)) }, enabled = !busy)
             }
+            SettingsHintText(strings.get(R.string.titles_note))
         }
-        SettingsHintText(strings.get(R.string.titles_note))
-        SettingsHintText(strings.get(R.string.titles_manual))
     }
 }
