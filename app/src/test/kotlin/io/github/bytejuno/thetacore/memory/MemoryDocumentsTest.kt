@@ -59,6 +59,17 @@ class MemoryDocumentsTest {
     private fun waitFor(value: String) = rule.waitUntil(10000) { rule.onAllNodesWithText(value).fetchSemanticsNodes().isNotEmpty() }
     private fun field(tag: String) = rule.onNode(hasSetTextAction() and (hasTestTag(tag) or hasAnyAncestor(hasTestTag(tag))))
 
+    @Test fun emptyPreviewDoesNotShowUsageOrBudgetUntilThereIsContent() = screen(seed = {}) { store ->
+        text("聊天记忆预览").performScrollTo().performClick()
+        waitFor("当前没有会带入的记忆。")
+        rule.onNodeWithTag(MemoryUiKeys.PREVIEW_RESULT).assertDoesNotExist()
+        store.save("新偏好")
+        waitFor("新偏好")
+        rule.onNodeWithTag(MemoryUiKeys.PREVIEW_RESULT).assertExists()
+        text("当前没有会带入的记忆。").assertDoesNotExist()
+        assertEquals(0L, store.search().single().accessCount)
+    }
+
     @Test fun queryPreviewUsesLocalSelectionAndNeverRecordsAccess() = screen(seed = { store ->
         store.saveBlock("preferences", "优先使用中文，先给结论。")
         store.save("每周五整理本周工作", "计划", pinned = true)
@@ -196,8 +207,11 @@ class MemoryDocumentsTest {
     @Test fun draftSurvivesMarkdownPreviewBackAndConcurrentUpdate() = screen(dark = true, seed = {
         it.saveBlock("preferences", "原来的偏好")
     }) { store ->
-        text("清空全部记忆").assertExists()
+        text("清空全部记忆").assertDoesNotExist()
+        text("智能维护").performScrollTo().performClick()
+        text("清空全部记忆").performScrollTo().assertIsEnabled()
         text("核心画像").performScrollTo().performClick()
+        text("清空全部记忆").assertDoesNotExist()
         rule.onNodeWithTag(MemoryUiKeys.BLOCK_PREFIX + "preferences").performScrollTo().performClick()
         val value = "## 写作偏好\n\n- 使用中文\n- 先给结论，随后附上来源"
         field(MemoryUiKeys.BLOCK_CONTENT).performTextReplacement(value)
