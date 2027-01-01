@@ -8,6 +8,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
 import io.github.bytejuno.thetacore.agent.ledger.Status
 import io.github.bytejuno.thetacore.agent.ledger.InvocationRecord
+import io.github.bytejuno.thetacore.agent.ledger.Source
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -105,9 +106,15 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
     val strings = uiStrings()
     val rows = remember(parts, state.records, state.toolInputs, state.recoveries) { workRows(parts, state) }
     val repeated = rows.singleOrNull()?.takeIf { it.size > 1 }
-    // Keep the assistant dock short while it works. Interrupted turns and the only
-    // remaining narration after a stop must still open, even without an answer.
-    val compactLive = assistantOverlay && working && !state.interruptedTurn
+    // Keep plugin, screenshot-observation and narration-free work compact in every chat
+    // surface. Preserve ordinary host narration and interruptions for inspection.
+    val hasNarration = parts.any { it is ContentPart.Text && it.text.isNotBlank() }
+    val compactWork = calls.isNotEmpty() && (!hasNarration || calls.any { call ->
+        val record = state.records[call.binding.callId]
+        record?.input?.definition?.source in setOf(Source.THIRD_PARTY, Source.MCP) ||
+            record?.isObservationFrame(state) == true
+    })
+    val compactLive = working && !state.interruptedTurn && (assistantOverlay || compactWork)
     // Keep completed work compact while the assistant is still composing its answer.
     // The current tool and progress remain in the summary row, while approvals and
     // uncertain execution still open through needsReview/requiresAction.
@@ -159,7 +166,7 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
                 }
                 return@Column
             }
-            if (single is ContentPart.ToolCall && (!answered || current != null || needsReview || requiresAction)) {
+            if (single is ContentPart.ToolCall && (needsReview || requiresAction)) {
                 ChatStepTimeline(parts, snapshot, actions, rows = rows)
                 return@Column
             }

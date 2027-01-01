@@ -462,6 +462,39 @@ class ChatDualShellTest {
             saveTimeline("tool-unified-reply")
         }
 
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun singlePluginCallUsesCompactSummaryInMaterialChat() = checkSinglePluginCall(UiStyle.MATERIAL3)
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun singlePluginCallUsesCompactSummaryInMiuixChat() = checkSinglePluginCall(UiStyle.HYPER)
+
+    private fun checkSinglePluginCall(style: UiStyle) = withActivity(style) { activity, view ->
+        val binding = callBinding("plugin-single", "request", "response", 0, "plugin-single-wire")
+        val definition = FrozenDefinition("demo/lookup", "lookup", "Custom", "Plugin lookup", "{}",
+            Risk.READ, Source.THIRD_PARTY, "demo", "1", 1, true, null, true, null)
+        val base = record(binding)
+        val plugin = base.copy(input = base.input.copy(definition = definition, modelName = definition.modelName),
+            definitionDigest = definition.digest)
+        val state = ChatState(loading = false, active = true, sessionId = "plugin-single",
+            messages = listOf(message(Role.ASSISTANT, toolCallPart(binding, definition.modelName, "{}"))),
+            records = mapOf(binding.callId to plugin))
+        view.setContent { ThetaTheme { androidx.compose.material3.Surface { Column {
+            ChatReadingFlow(snapshot(state), actions())
+        } } } }
+
+        val summary = rule.onNodeWithText(activity.getString(R.string.timeline_finished_calls, 1)).assertIsDisplayed()
+        val bounds = summary.getUnclippedBoundsInRoot()
+        assertTrue("single plugin invocation should use one compact row: $bounds", bounds.bottom - bounds.top < 48.dp)
+        rule.onNodeWithText("Tool output").assertDoesNotExist()
+        summary.performClick()
+        saveTimeline("single-plugin-expanded")
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("lookup").fetchSemanticsNodes().isNotEmpty() }
+        val pluginRow = rule.onNodeWithText("lookup").assertIsDisplayed().assertHasClickAction()
+        rule.onNodeWithText("Tool output").assertDoesNotExist()
+        pluginRow.performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Tool output").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Tool output").assertIsDisplayed()
+    }
+
     @Test fun observationToolsUseOneCompactTimelineRowUntilExpanded() = checkObservationRows(UiStyle.MATERIAL3)
     @Test fun hyperObservationRowsKeepTheirHeaderWhileExpanded() = checkObservationRows(UiStyle.HYPER)
 
@@ -818,6 +851,8 @@ class ChatDualShellTest {
             instance = requireNotNull(last.instance).copy(state = InstanceState.UNCONFIRMED))
         val all = pair.copy(messages = calls, records = frames.associateBy { it.callId })
         rule.runOnIdle { current = snapshot(all.copy(records = pair.records + (last.callId to active))) }
+        steps.assertCountEquals(1)
+        rule.onNodeWithText(label, substring = true).performClick()
         steps.assertCountEquals(3)
         rule.runOnIdle { current = snapshot(all).copy(stream = "Done") }
         steps.assertCountEquals(0)
@@ -892,8 +927,8 @@ class ChatDualShellTest {
         var live by mutableStateOf(snapshot(state))
         view.setContent { ThetaTheme { Column { ChatReadingFlow(live, actions()) } } }
         val row = rule.onNodeWithText("Read")
-        row.assertIsDisplayed()
-        rule.onNodeWithText(activity.getString(R.string.timeline_finished_calls, 1)).assertDoesNotExist()
+        row.assertDoesNotExist()
+        rule.onNodeWithText(activity.getString(R.string.timeline_finished_calls, 1)).assertIsDisplayed()
         rule.runOnIdle { live = live.copy(stream = "Here is the result") }
         row.assertDoesNotExist()
         rule.runOnIdle { live = live.copy(stream = "") }
@@ -903,7 +938,8 @@ class ChatDualShellTest {
         rule.runOnIdle { live = snapshot(state).copy(stream = "Answer") }
         row.assertDoesNotExist()
         rule.runOnIdle { live = snapshot(state.copy(executionId = "next")) }
-        row.assertIsDisplayed()
+        rule.onNodeWithText(activity.getString(R.string.timeline_finished_calls, 1)).assertIsDisplayed()
+        row.assertDoesNotExist()
         rule.runOnIdle { live = snapshot(state).copy(stream = "Here is the result") }
         rule.onNodeWithText(activity.getString(R.string.timeline_tool, 1)).assertIsDisplayed()
         rule.runOnIdle { live = live.copy(chat = state.copy(records = mapOf(binding.callId to
