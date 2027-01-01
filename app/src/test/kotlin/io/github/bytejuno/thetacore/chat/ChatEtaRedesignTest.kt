@@ -5,11 +5,14 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -25,7 +28,9 @@ import io.github.bytejuno.thetacore.provider.*
 import io.github.bytejuno.thetacore.sdk.TerminalMode
 import io.github.bytejuno.thetacore.subagent.reasoningResource
 import io.github.bytejuno.thetacore.terminal.terminalModeLabel
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaTheme
+import io.github.bytejuno.thetacore.ui.theme.thetaIconPainter
 import io.github.bytejuno.thetacore.ui.theme.UiStyle
 import io.github.bytejuno.thetacore.ui.theme.themePreferenceStore
 import kotlinx.coroutines.runBlocking
@@ -581,6 +586,26 @@ class ChatEtaRedesignTest {
         rule.onAllNodesWithText("关闭").assertCountEquals(2)
         rule.onNodeWithText("超高").assertIsDisplayed().performClick()
         rule.runOnIdle { assertEquals("xhigh", selectedLevel) }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun dropdownKeepsItsDirectionalGlyphInBothStyles() = withActivity { _, view ->
+        val arrow = R.drawable.ic_chat_chevron_down
+        view.setContent {
+            Row {
+                Icon(painterResource(arrow), "reference")
+                val tokens = LocalThetaThemeTokens.current
+                for (style in UiStyle.entries) {
+                    CompositionLocalProvider(LocalThetaThemeTokens provides tokens.copy(uiStyle = style)) {
+                        Icon(thetaIconPainter(arrow), style.name)
+                    }
+                }
+            }
+        }
+        fun rendered(label: String) = rule.onNodeWithContentDescription(label)
+            .assertIsDisplayed().captureToImage().asAndroidBitmap()
+        val reference = rendered("reference")
+        for (style in UiStyle.entries) assertTrue(style.name, reference.sameAs(rendered(style.name)))
     }
 
     private fun menuSnapshot(): ChatUiSnapshot {
