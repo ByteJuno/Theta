@@ -568,6 +568,32 @@ class SubagentCardTest {
         } finally { controller.pause().stop().destroy() }
     }
 
+    @Test fun finishedBoardDropsIdleCountersButKeepsIssueFiltering() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val current = MutableStateFlow(mapOf("batch" to tasks.take(3)))
+            val reports = SubagentReports({ _, _ -> error("not a card") }, { _, _ -> null }, board = { current })
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                ThetaTheme { SubagentBoard("s", emptyMap(), reports, null) {} }
+            } })
+            settle()
+            text("运行中 1 · 等待中 0").assertIsDisplayed()
+            current.value = mapOf("batch" to tasks.slice(1..2))
+            settle()
+            text("运行中 0 · 等待中 0").assertDoesNotExist()
+            text("需关注 1").performClick()
+            settle()
+            text("整理时间线").assertDoesNotExist()
+            text("页面暂时无法打开").assertIsDisplayed()
+            current.value = mapOf("batch" to listOf(tasks[1]))
+            settle()
+            text("需关注 1").assertDoesNotExist()
+            text("运行中 0 · 等待中 0").assertDoesNotExist()
+            text("整理时间线").assertIsDisplayed()
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun boardIssuesKeepOriginalNumbersAndClearWhenNoIssuesRemain() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {

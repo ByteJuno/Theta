@@ -207,6 +207,28 @@ class ProjectLessonTest {
         } finally { controller.pause().stop().destroy() }
     }
 
+    @Test fun hugeTaskSourceCanBeReadWithoutPrefillingOrSavingIt() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val source = "开头" + "内容".repeat(20_000) + "结尾"
+            val saved = mutableListOf<String>()
+            controller.get().setContent { ThetaTheme {
+                ProjectLessonSheet("s", group, source, { _, _, note -> saved.add(note) }, taskNumber = 2) {}
+            } }
+            val save = rule.onNodeWithText("追加到项目指令")
+            save.assertIsNotEnabled()
+            rule.onNodeWithText("结尾", substring = true).assertDoesNotExist()
+            rule.onNode(hasScrollToIndexAction()).performScrollToIndex(source.resultSliceCount() - 1)
+            rule.onNodeWithText("结尾", substring = true).assertExists()
+            save.assertIsNotEnabled()
+            rule.onNodeWithText("0 / 500").assertExists()
+            rule.onNode(hasSetTextAction()).performScrollTo().performTextReplacement("手动摘录")
+            assertTrue(saved.isEmpty())
+            save.assertIsEnabled().performClick()
+            rule.runOnIdle { assertEquals(listOf("手动摘录"), saved) }
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun longReplyRequiresAnExplicitExcerptAndSave() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {

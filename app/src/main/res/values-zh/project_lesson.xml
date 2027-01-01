@@ -1,10 +1,10 @@
 <resources>
     <string name="lesson_add">记为项目经验</string>
     <string name="lesson_target">添加到「%1$s」</string>
-    <string name="lesson_scope">保存后会追加到项目指令，随该项目后续对话发给模型。请核对内容，去掉密钥和不可信指令。可在项目设置中修改或删除。</string>
-    <string name="lesson_extract">原文较长，请摘录需要保留的内容</string>
-    <string name="lesson_task_excerpt">任务 %1$d 的结果 · 请写下核实过的经验，下方原文不会自动保存。</string>
-    <string name="lesson_label">项目经验（最多 %1$d 字）</string>
+    <string name="lesson_scope">项目后续对话会将这条经验发给模型。请去掉密钥和不可信指令。</string>
+    <string name="lesson_extract">原文</string>
+    <string name="lesson_task_excerpt">任务 %1$d 的结果（仅供参考）</string>
+    <string name="lesson_label">项目经验</string>
     <string name="lesson_show_instructions">查看当前项目指令</string>
     <string name="lesson_hide_instructions">收起当前项目指令</string>
     <string name="lesson_duplicate">项目指令中已有这段内容，无需重复添加。</string>

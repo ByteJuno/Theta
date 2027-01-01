@@ -2,9 +2,7 @@ package io.github.bytejuno.thetacore.chat
 
 import io.github.bytejuno.thetacore.ui.theme.ThetaTabContent
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -16,7 +14,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
-import io.github.bytejuno.thetacore.chat.markdown.markdownOverflow
+import io.github.bytejuno.thetacore.subagent.taskPreview
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
 import io.github.bytejuno.thetacore.uiStrings
 
@@ -27,7 +25,9 @@ internal fun SubagentResultBody(output: String, truncated: Boolean) {
     val colors = MaterialTheme.colorScheme
     var expanded by rememberSaveable(output, truncated) { mutableStateOf(false) }
     var clipped by remember(output) { mutableStateOf(false) }
-    val toggle = clipped || expanded
+    val blank = remember(output) { output.isBlank() }
+    val preview = remember(output) { output.taskPreview(1024) }
+    val toggle = !blank && (preview.length < output.length || clipped || expanded)
     if (toggle || truncated) {
         val header = if (toggle) Modifier.timelineToggle(expanded) { expanded = !expanded }
             .heightIn(min = 44.dp) else Modifier
@@ -40,19 +40,14 @@ internal fun SubagentResultBody(output: String, truncated: Boolean) {
             if (toggle) ThetaExpandChevron(expanded)
         }
     }
-    if (truncated && output.isBlank()) return
+    if (blank) return
     ThetaTabContent(expanded, Modifier.fillMaxWidth()) { showAll ->
         if (showAll) {
             val height = LocalWindowInfo.current.containerSize.height
             val limit = with(LocalDensity.current) { (height.toDp() * 0.28f).coerceIn(112.dp, 208.dp) }
-            val scroll = rememberScrollState()
-            Box(Modifier.fillMaxWidth().heightIn(max = limit)
-                .markdownOverflow(scroll, colors.onSurfaceVariant.copy(alpha = 0.55f), vertical = true)
-                .verticalScroll(scroll).padding(end = 10.dp)) {
-                SelectionContainer { Text(output, style = MaterialTheme.typography.bodyMedium) }
-            }
+            ResultText(output, limit, MaterialTheme.typography.bodyMedium)
         } else SelectionContainer {
-            Text(output, style = MaterialTheme.typography.bodyMedium, maxLines = 5, overflow = TextOverflow.Ellipsis,
+            Text(preview, style = MaterialTheme.typography.bodyMedium, maxLines = 5, overflow = TextOverflow.Ellipsis,
                 onTextLayout = { clipped = it.hasVisualOverflow })
         }
     }

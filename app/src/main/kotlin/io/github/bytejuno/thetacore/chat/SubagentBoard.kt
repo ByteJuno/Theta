@@ -1,18 +1,13 @@
 package io.github.bytejuno.thetacore.chat
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.InvocationRecord
@@ -92,10 +87,10 @@ internal fun SubagentBoard(session: String, records: Map<String, InvocationRecor
             }
             ThetaSheetHeader(strings.get(if (child == null) R.string.subagents_board else R.string.subagents_child_tasks),
                 ::back, back = child != null)
-            ThetaExpandable(child == null && rows.isNotEmpty(), spacing = 6.dp) {
+            ThetaExpandable(child == null && (busy.isNotEmpty() || issues > 0), spacing = 6.dp) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(strings.get(R.string.subagents_activity, running, busy.size - running), Modifier.weight(1f),
+                    if (busy.isNotEmpty()) Text(strings.get(R.string.subagents_activity, running, busy.size - running), Modifier.weight(1f),
                         style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                     if (issues > 0) ThetaFilterChip(onlyIssues, {
                         onlyIssues = !onlyIssues
@@ -103,27 +98,21 @@ internal fun SubagentBoard(session: String, records: Map<String, InvocationRecor
                         boardList.requestScrollToItem(0)
                     }, strings.get(R.string.subagents_issues, issues))
                 }
-                ThetaLinearProgress(progress = { (rows.size - busy.size).toFloat() / rows.size.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth())
+                if (busy.isNotEmpty() && rows.size > 1) ThetaLinearProgress(
+                    progress = { (rows.size - busy.size).toFloat() / rows.size }, modifier = Modifier.fillMaxWidth())
             }
             LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), state = if (child == null) boardList else rememberLazyListState(),
                 verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
-                if (child == null && !enabled && (current.isNotEmpty() || older.isNotEmpty())) item {
+                if (child == null && !enabled) item {
                     Text(strings.get(R.string.subagents_off_hint), style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant)
                 }
                 if (child != null && (rows + history.orEmpty()).none { it.childId == child }) item {
                     Text(strings.get(R.string.subagents_unavailable))
                 }
-                if (child == null && current.isEmpty() && older.isEmpty()) item {
-                    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TaskBoardIllustration()
-                        Text(strings.get(when {
-                            !enabled -> R.string.subagents_off_hint
-                            receipts == null -> R.string.subagents_pending
-                            else -> R.string.subagents_board_empty
-                        }), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
-                    }
+                if (child == null && enabled && current.isEmpty() && older.isEmpty()) item {
+                    Text(strings.get(if (receipts == null) R.string.subagents_pending else R.string.subagents_board_empty),
+                        style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 }
                 current.entries.toList().asReversed().sortedByDescending { batch -> batch.value.any { it.active } }
                     .forEach { (call, tasks) ->
@@ -207,22 +196,6 @@ internal fun SubagentBoard(session: String, records: Map<String, InvocationRecor
                     }
                 }
             }
-        }
-    }
-}
-
-/** A small stack of task sheets. The palette follows the current accent and contrast. */
-@Composable
-private fun TaskBoardIllustration() {
-    val colors = MaterialTheme.colorScheme
-    val shape = thetaShape(Corner.TILE)
-    Box(Modifier.size(width = 104.dp, height = 68.dp), contentAlignment = Alignment.Center) {
-        for (side in listOf(-1, 1)) {
-            Box(Modifier.offset(x = (side * 18).dp, y = 3.dp).rotate(side * 15f)
-                .size(48.dp, 52.dp).background(colors.primary.copy(alpha = 0.12f), shape))
-        }
-        Box(Modifier.size(54.dp).background(colors.primary, shape), contentAlignment = Alignment.Center) {
-            Icon(painterResource(R.drawable.ic_theta_agent), null, Modifier.size(30.dp), tint = colors.onPrimary)
         }
     }
 }
