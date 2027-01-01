@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -29,6 +30,8 @@ import io.github.bytejuno.thetacore.chat.markdown.MarkdownText
 import io.github.bytejuno.thetacore.plugin.DataPersona
 import io.github.bytejuno.thetacore.plugin.PluginToolProgress
 import io.github.bytejuno.thetacore.provider.*
+import io.github.bytejuno.thetacore.sdk.ChatMessagePartView
+import io.github.bytejuno.thetacore.sdk.MessagePartRenderer
 import io.github.bytejuno.thetacore.sdk.SlashCommand
 import io.github.bytejuno.thetacore.sdk.SlashCommandContext
 import io.github.bytejuno.thetacore.sdk.SlashCommandResult
@@ -381,6 +384,8 @@ class ChatDualShellTest {
 
     private fun checkObservationRows(style: UiStyle) = withActivity(style) { activity, view ->
         val tools = listOf("screen_observe" to R.string.chat_builtin_screen_observe,
+            "screen_capture" to R.string.chat_builtin_screen_capture,
+            "screen_zoom" to R.string.chat_builtin_screen_zoom,
             "device_status" to R.string.chat_builtin_device_status)
         val observations = tools.map { (key, _) ->
             val binding = callBinding(key, "request-$key", "response-$key", 0, "wire-$key")
@@ -411,6 +416,245 @@ class ChatDualShellTest {
             assertEquals(bounds, row.getUnclippedBoundsInRoot())
             rule.onNodeWithText(activity.getString(R.string.chat_arguments)).assertDoesNotExist()
         }
+    }
+
+    private fun saveTimeline(name: String) {
+        val dir = System.getenv("THETA_UI_EVIDENCE") ?: return
+        java.io.File(dir, "$name.png").outputStream().use {
+            check(rule.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+        }
+    }
+
+    private fun finishedCapture(binding: CallBinding): InvocationRecord {
+        val def = FrozenDefinition("host/screen_capture", "screen_capture", "host_screen_capture", "Capture", "{}",
+            Risk.READ, Source.FIRST_PARTY, "host", "1", 1, true, null, true, null)
+        val base = record(binding)
+        val output = StoredToolOutput(BlobWrite(byteArrayOf(1), "application/json").ref,
+            listOf(BlobWrite(byteArrayOf(2), "image/jpeg").ref))
+        return base.copy(input = base.input.copy(definition = def, modelName = def.modelName),
+            definitionDigest = def.digest, result = requireNotNull(base.result).copy(output = output),
+            instance = ExecutionInstance(java.util.UUID.randomUUID().toString(), "epoch", InstanceState.EXIT_CONFIRMED))
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "zh-w360dp-h780dp-mdpi")
+    fun screenCaptureStaysOnOneLineAndFoldsWithTheReply() = withActivity(UiStyle.HYPER) { activity, view ->
+        val binding = callBinding("one", "capture", "res", 0, "wire")
+        val done = finishedCapture(binding)
+        val def = requireNotNull(done.input.definition)
+        val running = done.copy(state = Status.RUNNING, result = null,
+            instance = requireNotNull(done.instance).copy(state = InstanceState.UNCONFIRMED))
+        val messages = listOf(message(Role.USER, textPart("帮我看看当前页面")),
+            message(Role.ASSISTANT, textPart("正在查看当前页面"), toolCallPart(binding, def.modelName, "{}")))
+        val state = ChatState(sessionId = "s", loading = false, active = true, messages = messages,
+            records = mapOf(binding.callId to done))
+        var current by mutableStateOf(snapshot(state.copy(records = mapOf(binding.callId to running),
+            toolProgress = mapOf(binding.callId to PluginToolProgress("正在读取画面", 0.5f)))))
+        val reads = java.util.concurrent.atomic.AtomicInteger()
+        val jpeg = java.io.ByteArrayOutputStream().also {
+            android.graphics.Bitmap.createBitmap(120, 200, android.graphics.Bitmap.Config.ARGB_8888)
+                .compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, it)
+        }.toByteArray()
+        val ui = actions().copy(screenFrame = { reads.incrementAndGet(); jpeg })
+        view.setContent { ThetaTheme { androidx.compose.material3.Surface { Column { ChatReadingFlow(current, ui) } } } }
+        val label = activity.getString(R.string.chat_builtin_screen_capture)
+        val step = rule.onNodeWithText(label, substring = true)
+        val note = rule.onNodeWithText("正在查看当前页面")
+        val summary = rule.onNodeWithText(activity.getString(R.string.timeline_pair,
+            activity.getString(R.string.timeline_tool, 1), activity.getString(R.string.timeline_note, 1)))
+        val inline = activity.getString(R.string.timeline_task_progress, label, 50)
+        val inlineBounds = rule.onNodeWithText(inline).assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(inlineBounds.bottom - inlineBounds.top < 48.dp)
+        saveTimeline("capture-live")
+        val progressVisible = rule.onAllNodesWithText("正在读取画面").fetchSemanticsNodes().isNotEmpty()
+        rule.runOnIdle { current = snapshot(state) }
+        saveTimeline("capture-returned")
+        val text = "当前页面显示了今天的日程。"
+        rule.runOnIdle { current = current.copy(stream = text) }
+        saveTimeline("capture-stream")
+        val stillOpen = rule.onAllNodesWithText(label, substring = true).fetchSemanticsNodes().isNotEmpty()
+        rule.runOnIdle { current = snapshot(state.copy(active = false, messages = messages + message(Role.ASSISTANT, textPart(text)))) }
+        saveTimeline("capture-answer")
+        rule.onNodeWithText(text).assertIsDisplayed()
+        step.assertDoesNotExist()
+        note.assertDoesNotExist()
+        assertFalse("the first visible answer should fold the finished capture", stillOpen)
+        assertFalse("collapsed capture progress needs to fit on its own row", progressVisible)
+        summary.assertIsDisplayed().performClick()
+        note.assertIsDisplayed()
+        val bounds = step.assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(bounds.bottom - bounds.top < 48.dp)
+        saveTimeline("capture-reopen")
+        assertEquals(0, reads.get())
+        step.performClick()
+        rule.waitUntil(10000) { rule.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(1, reads.get())
+        saveTimeline("capture-detail")
+        rule.onNodeWithContentDescription(label).assertIsDisplayed().performClick()
+        rule.onNodeWithText(activity.getString(R.string.chat_image_attach_again)).assertDoesNotExist()
+        rule.onNodeWithText(activity.getString(R.string.chat_close)).performClick()
+        rule.onNodeWithText("Tool output").assertIsDisplayed()
+        step.performClick()
+        rule.onNodeWithText("Tool output").assertDoesNotExist()
+        summary.performClick()
+        step.assertDoesNotExist()
+    }
+
+    @Test fun continuedCaptureAfterTextReopensTheRunAndKeepsEveryFrameDistinct() = withActivity { activity, view ->
+        val bindings = (1..3).map { callBinding("p", "req$it", "res$it", 0, "wire$it") }
+        val frames = bindings.map(::finishedCapture)
+        val calls = bindings.map { message(Role.ASSISTANT, toolCallPart(it, "screen_capture", "{}")) }
+        val pair = ChatState(sessionId = "s", loading = false, active = true, messages = calls.take(2),
+            records = frames.take(2).associateBy { it.callId })
+        var current by mutableStateOf(snapshot(pair).copy(stream = "Checking another view"))
+        view.setContent { ThetaTheme { Column { ChatReadingFlow(current, actions()) } } }
+        val label = activity.getString(R.string.chat_builtin_screen_capture)
+        val steps = rule.onAllNodesWithText(label, substring = true)
+        steps.assertCountEquals(0)
+        rule.onNodeWithText(activity.getString(R.string.timeline_tools, 2)).performClick()
+        steps.assertCountEquals(2)
+        val last = frames.last()
+        val active = last.copy(state = Status.RUNNING, result = null,
+            instance = requireNotNull(last.instance).copy(state = InstanceState.UNCONFIRMED))
+        val all = pair.copy(messages = calls, records = frames.associateBy { it.callId })
+        rule.runOnIdle { current = snapshot(all.copy(records = pair.records + (last.callId to active))) }
+        steps.assertCountEquals(3)
+        rule.runOnIdle { current = snapshot(all).copy(stream = "Done") }
+        steps.assertCountEquals(0)
+        rule.runOnIdle { current = snapshot(all.copy(active = false, messages = calls + message(Role.ASSISTANT, textPart("Done")))) }
+        rule.onNodeWithText("Done").assertIsDisplayed()
+        steps.assertCountEquals(0)
+        rule.onNodeWithText(activity.getString(R.string.timeline_tools, 3)).performClick()
+        steps.assertCountEquals(3)
+    }
+
+    @Test fun loneThoughtFoldsAtFirstReplyAndCanBeReopenedWhileStreaming() = withActivity { activity, view ->
+        val state = ChatState(sessionId = "s", active = true, loading = false,
+            messages = listOf(message(Role.ASSISTANT, reasoningPart("Preview\nMore", null))))
+        var live by mutableStateOf(snapshot(state))
+        view.setContent { ThetaTheme { Column { ChatReadingFlow(live, actions()) } } }
+        rule.onNodeWithText("Preview").performClick()
+        val body = rule.onNodeWithText("Preview\nMore")
+        body.assertIsDisplayed()
+        rule.runOnIdle { live = live.copy(stream = "First") }
+        body.assertDoesNotExist()
+        rule.onNodeWithText("Preview").performClick()
+        rule.runOnIdle { live = live.copy(stream = "First reply") }
+        body.assertIsDisplayed()
+        rule.onNodeWithText(activity.getString(R.string.timeline_reasoning)).performClick()
+        body.assertDoesNotExist()
+    }
+
+    @Test fun openingDuringAStreamSurvivesMoreTextAndTheSavedReply() = withActivity { activity, view ->
+        val binding = callBinding("p", "req", "res", 0, "id")
+        val done = record(binding)
+        val state = ChatState(sessionId = "s", active = true, loading = false,
+            messages = listOf(message(Role.ASSISTANT, toolCallPart(binding, "Read", "{}"))),
+            records = mapOf(binding.callId to done))
+        var live by mutableStateOf(snapshot(state).copy(stream = "Here"))
+        view.setContent { ThetaTheme { Column { ChatReadingFlow(live, actions()) } } }
+        val step = rule.onNodeWithText("Read")
+        step.assertDoesNotExist()
+        rule.onNodeWithText(activity.getString(R.string.timeline_tool, 1)).performClick()
+        step.assertIsDisplayed()
+        rule.runOnIdle { live = live.copy(stream = "Here it is") }
+        step.assertIsDisplayed()
+        rule.runOnIdle { live = snapshot(state.copy(active = false,
+            messages = state.messages + message(Role.ASSISTANT, textPart("Here it is")))) }
+        step.assertIsDisplayed()
+    }
+
+    @Test fun loneCompletedToolYieldsToStreamButPendingAndWarningsRemainVisible() = withActivity { activity, view ->
+        val binding = callBinding("p", "req", "res", 0, "id")
+        val done = record(binding)
+        val state = ChatState(sessionId = "s", active = true, loading = false,
+            messages = listOf(message(Role.ASSISTANT, toolCallPart(binding, "Read", "{}"))),
+            records = mapOf(binding.callId to done))
+        var live by mutableStateOf(snapshot(state))
+        view.setContent { ThetaTheme { Column { ChatReadingFlow(live, actions()) } } }
+        val row = rule.onNodeWithText("Read")
+        row.assertIsDisplayed()
+        rule.onNodeWithText(activity.getString(R.string.timeline_finished_calls, 1)).assertDoesNotExist()
+        rule.runOnIdle { live = live.copy(stream = "Here is the result") }
+        row.assertDoesNotExist()
+        rule.onNodeWithText(activity.getString(R.string.timeline_tool, 1)).assertIsDisplayed()
+        rule.runOnIdle { live = live.copy(chat = state.copy(records = mapOf(binding.callId to
+            done.copy(result = requireNotNull(done.result).copy(inconsistentRead = true))))) }
+        row.assertIsDisplayed()
+        rule.runOnIdle { live = live.copy(chat = state.copy(records = mapOf(binding.callId to record(binding, Status.RUNNING)))) }
+        rule.onNodeWithText("Read", substring = true).assertIsDisplayed()
+    }
+
+    @Test fun customReplyRendererDoesNotDisableTheRestOfTheTimeline() = withActivity { activity, view ->
+        val binding = callBinding("p", "req", "res", 0, "id")
+        val renderer = object : MessagePartRenderer {
+            override val id = "card"
+            override val priority = 0
+            override fun matches(part: ChatMessagePartView) =
+                (part.part as? io.github.bytejuno.thetacore.sdk.protocol.ContentPart.Text)?.text == "Weather"
+            @Composable override fun Render(part: ChatMessagePartView) { androidx.compose.material3.Text("Weather card") }
+        }
+        val state = ChatState(loading = false, active = true, sessionId = "s", records = mapOf(binding.callId to record(binding)),
+            messages = listOf(message(Role.ASSISTANT, toolCallPart(binding, "Read", "{}")),
+                message(Role.ASSISTANT, textPart("Weather"))))
+        val current = snapshot(state).copy(messagePartRenderers = listOf(renderer))
+        view.setContent { ThetaTheme { Column { ChatReadingFlow(current, actions()) } } }
+        rule.onNodeWithText("Weather card").assertIsDisplayed()
+        rule.onNodeWithText("Read", substring = true).assertDoesNotExist()
+        rule.onNodeWithText(activity.getString(R.string.timeline_tool, 1)).assertIsDisplayed().performClick()
+        rule.onNodeWithText("Read").assertIsDisplayed()
+        rule.onNodeWithText("Weather card").assertIsDisplayed()
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun matchingToolKeepsItsRendererAndUnrelatedCallsStillFold() = withActivity { activity, view ->
+        val first = callBinding("first", "req1", "res1", 0, "first-wire")
+        val second = callBinding("second", "req2", "res2", 0, "second-wire")
+        val toolMatches = java.util.concurrent.atomic.AtomicInteger()
+        val renderer = object : MessagePartRenderer {
+            override val id = "custom-tool"
+            override val priority = 0
+            override fun matches(part: ChatMessagePartView): Boolean {
+                if (part.toolCallId != null) toolMatches.incrementAndGet()
+                return part.toolCallId == second.callId && part.toolStatus == "SUCCEEDED"
+            }
+            @Composable override fun Render(part: ChatMessagePartView) { androidx.compose.material3.Text("Plugin output") }
+        }
+        val def = FrozenDefinition("demo/lookup", "lookup", "Custom", "Plugin lookup", "{}",
+            Risk.READ, Source.THIRD_PARTY, "demo", "1", 1, true, null, true, null)
+        fun plugin(status: Status): InvocationRecord {
+            val base = record(second, status)
+            return base.copy(input = base.input.copy(definition = def, modelName = def.modelName), definitionDigest = def.digest)
+        }
+        val state = ChatState(loading = false, active = true, sessionId = "s", records = mapOf(first.callId to record(first),
+            second.callId to plugin(Status.RUNNING)), messages = listOf(
+                message(Role.ASSISTANT, toolCallPart(first, "Read", "{}")),
+                message(Role.ASSISTANT, textPart("Preview"), toolCallPart(second, "Custom", "{}"))),
+            toolProgress = mapOf(second.callId to PluginToolProgress("line one\nline two", .37f)))
+        var current by mutableStateOf(snapshot(state).copy(messagePartRenderers = listOf(renderer)))
+        view.setContent { ThetaTheme { Column { ChatReadingFlow(current, actions()) } } }
+        val progress = activity.getString(R.string.timeline_task_progress, "Custom", 37)
+        val bounds = rule.onNodeWithText(progress).assertIsDisplayed().getUnclippedBoundsInRoot()
+        saveTimeline("plugin-live")
+        assertTrue("plugin row: $bounds", bounds.bottom - bounds.top <= 36.dp)
+        rule.onNodeWithText("line one", substring = true).assertDoesNotExist()
+        rule.runOnIdle {
+            current = current.copy(chat = state.copy(active = false,
+                records = state.records + (second.callId to plugin(Status.SUCCEEDED)),
+                messages = state.messages + message(Role.ASSISTANT, textPart("Ready"))))
+        }
+        rule.onNodeWithText("Plugin output").assertDoesNotExist()
+        rule.onNodeWithText("Ready").assertIsDisplayed()
+        rule.onNodeWithText("Read").assertDoesNotExist()
+        rule.onNodeWithText(activity.getString(R.string.timeline_pair, activity.getString(R.string.timeline_tools, 2),
+            activity.getString(R.string.timeline_note, 1))).assertIsDisplayed().performClick()
+        rule.onNodeWithText("Read").assertIsDisplayed()
+        rule.onNodeWithText("Plugin output").assertDoesNotExist()
+        assertEquals(0, toolMatches.get())
+        rule.onNodeWithText("Custom").assertIsDisplayed().performClick()
+        rule.onNodeWithText("Plugin output").assertIsDisplayed()
+        assertEquals(1, toolMatches.get())
+        rule.onNodeWithText("Custom").performClick()
+        rule.onNodeWithText("Plugin output").assertDoesNotExist()
     }
 
     @Test fun runningGroupStartsOpenThenCollapsesOnCompletion() = withActivity { activity, view ->

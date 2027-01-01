@@ -1,6 +1,8 @@
 package io.github.bytejuno.thetacore.entry
 
 import io.github.bytejuno.thetacore.agent.ledger.*
+import io.github.bytejuno.thetacore.chat.ChatState
+import io.github.bytejuno.thetacore.chat.readChatScreenFrame
 import io.github.bytejuno.thetacore.chat.ValidatedUserImage
 import io.github.bytejuno.thetacore.plugin.*
 import io.github.bytejuno.thetacore.sdk.*
@@ -122,6 +124,24 @@ class QuickScreenAttachmentTest {
             }
             assertEquals(1, calls); assertEquals(1, validations); assertArrayEquals(bytes, image.bytes)
             assertTrue(service.ledger.pendingApprovals().isEmpty())
+        }
+    }
+
+    @Test fun timelinePreviewRequiresTheCurrentSessionAndTheSameLedgerRecord() = runBlocking {
+        val bytes = byteArrayOf(1, 2, 3)
+        val backend = object : ScreenControlBackend {
+            override val ready = true
+            override suspend fun execute(action: ScreenAction) = ScreenReply(ToolResult(effect = ToolEffect.NONE)
+                .withContent(listOf(ToolContent.Media(ToolMediaKind.IMAGE, "image/jpeg", bytes))))
+        }
+        fixture(backend) { service ->
+            captureQuickAttachment(service, "session") { ValidatedUserImage("image/jpeg", 1, 1, it) }
+            val record = requireNotNull(service.sessionStore).records().single()
+            val current = ChatState(sessionId = "session", records = mapOf(record.callId to record))
+            assertArrayEquals(bytes, readChatScreenFrame(service.ledger, current, record))
+            assertNull(readChatScreenFrame(service.ledger, current.copy(sessionId = "other"), record))
+            assertNull(readChatScreenFrame(service.ledger, current.copy(records = emptyMap()), record))
+            assertNull(readChatScreenFrame(service.ledger, current, record.copy(revision = record.revision + 1)))
         }
     }
 

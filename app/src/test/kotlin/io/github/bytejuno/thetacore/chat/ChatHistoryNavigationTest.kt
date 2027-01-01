@@ -235,8 +235,12 @@ class ChatHistoryNavigationTest {
     }
 
     @Test fun observationFrameKeepsItsParallelDeviceCheckOnTheRailWithoutSwallowingMedia() {
+        for (key in listOf("screen_observe", "screen_capture", "screen_zoom")) checkFrame(key)
+    }
+
+    private fun checkFrame(key: String) {
         val base = readAttempt("frame", Status.SUCCEEDED)
-        val def = requireNotNull(base.input.definition).copy(toolKey = "host/screen_observe", modelName = "host_screen_observe")
+        val def = requireNotNull(base.input.definition).copy(toolKey = "host/$key", modelName = "host_$key")
         val frame = BlobWrite(byteArrayOf(1, 2), "image/jpeg").ref
         val output = StoredToolOutput(BlobWrite(byteArrayOf(3), "application/json").ref, listOf(frame))
         val result = requireNotNull(base.result).copy(output = output)
@@ -264,6 +268,8 @@ class ChatHistoryNavigationTest {
         assertTrue(buildTimelineEntries(indices, state, compactThinking = false).first() is ReadingTimelineEntry.Single)
         for (other in listOf(observed.copy(effectiveRisk = Risk.WRITE), observed.copy(recoveryPending = true),
             observed.copy(restartRequired = true), observed.copy(instance = null),
+            observed.copy(input = observed.input.copy(sessionId = "elsewhere")),
+            observed.copy(input = observed.input.copy(definition = def.copy(toolKey = "host/other"))),
             observed.copy(input = observed.input.copy(definition = def.copy(owner = "plugin"))),
             observed.copy(input = observed.input.copy(definition = def.copy(toolKey = IMAGE_TOOL_KEY))),
             observed.copy(result = result.copy(effect = Effect.UNKNOWN)), observed.copy(result = result.copy(inconsistentRead = true)),

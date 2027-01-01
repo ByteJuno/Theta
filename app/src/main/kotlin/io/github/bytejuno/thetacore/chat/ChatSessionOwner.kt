@@ -545,6 +545,9 @@ internal class ChatSessionOwner(
                 ?: if (current == sessionId) imageAttachments?.read(sessionId, callId) else null
         }
     }
+    suspend fun screenFrame(record: InvocationRecord): ByteArray? = withContext(Dispatchers.IO) {
+        gate.withLock { readChatScreenFrame(tools?.ledger, mutable.value, record) }
+    }
     suspend fun userImage(sessionId: String, blobId: String): ByteArray? = withContext(Dispatchers.IO) {
         gate.withLock {
             check(sessionId == mutable.value.sessionId)

@@ -2,7 +2,7 @@ package io.github.bytejuno.thetacore.chat
 
 import io.github.bytejuno.thetacore.agent.ledger.InvocationRecord
 import io.github.bytejuno.thetacore.agent.protocol.ContentPart
-import io.github.bytejuno.thetacore.agent.protocol.Message
+import io.github.bytejuno.thetacore.agent.protocol.Role
 import io.github.bytejuno.thetacore.plugin.PluginRestorePolicy
 import io.github.bytejuno.thetacore.plugin.SdkProtocolBridge
 import io.github.bytejuno.thetacore.provider.ModelRef
@@ -86,7 +86,7 @@ internal fun createSlashCommandContext(
 
 internal fun buildChatMessagePartView(
     sessionId: String?,
-    message: Message,
+    author: Role,
     part: ContentPart,
     record: InvocationRecord?,
 ): ChatMessagePartView {
@@ -94,7 +94,7 @@ internal fun buildChatMessagePartView(
     val toolCall = part as? ContentPart.ToolCall
     return object : ChatMessagePartView {
         override val sessionId: String? = sessionId
-        override val role: SdkRole = SdkRole.valueOf(message.role.name)
+        override val role: SdkRole = SdkRole.valueOf(author.name)
         override val part = sdkPart
         override val toolCallId: String? = toolCall?.binding?.callId
         override val toolName: String? = toolCall?.name
@@ -103,6 +103,8 @@ internal fun buildChatMessagePartView(
         override val toolOutputText: String? = record?.result?.text
     }
 }
+
+internal data class MatchedChatPart(val renderer: MessagePartRenderer, val view: ChatMessagePartView)
 
 internal fun findMatchingPartRenderer(
     renderers: List<MessagePartRenderer>,

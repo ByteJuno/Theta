@@ -64,7 +64,7 @@ internal fun ChatThinkingTail(
 
 /** A single disclosure for live, saved, and inline thoughts. The timeline supplies its own icon. */
 @Composable
-internal fun ChatReasoning(summary: String, inline: Boolean = false, live: Boolean = false) {
+internal fun ChatReasoning(summary: String, inline: Boolean = false, live: Boolean = false, custom: MatchedChatPart? = null) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val tokens = LocalThetaThemeTokens.current
@@ -96,7 +96,9 @@ internal fun ChatReasoning(summary: String, inline: Boolean = false, live: Boole
         if (expanded || live) {
             val body = Modifier.fillMaxWidth().padding(start = if (inline) 0.dp else 26.dp, end = 8.dp, bottom = 6.dp)
             if (expanded) {
-                Box(body) { MarkdownText(summary, MarkdownTone.Thinking) }
+                Box(body) {
+                    if (custom != null) custom.renderer.Render(custom.view) else MarkdownText(summary, MarkdownTone.Thinking)
+                }
             } else MessageTextSize {
                 val style = rememberThetaMarkdownStyle(MarkdownTone.Thinking).body
                 val maxHeight = with(LocalDensity.current) { style.lineHeight.toDp() * THINKING_TAIL_LINES }
