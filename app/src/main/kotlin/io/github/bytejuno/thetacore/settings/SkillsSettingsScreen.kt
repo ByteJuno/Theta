@@ -12,13 +12,9 @@ import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 
 @Composable
 internal fun SkillsSettingsScreen(host: ThetaApplication, back: () -> Unit, onPlugins: (() -> Unit)?) {
-    val strings = uiStrings()
-    val tokens = LocalThetaThemeTokens.current
-    val colors = MaterialTheme.colorScheme
     var data by remember { mutableStateOf(PluginPromptData()) }
     var loading by remember { mutableStateOf(true) }
     var failed by remember { mutableStateOf(false) }
@@ -31,35 +27,34 @@ internal fun SkillsSettingsScreen(host: ThetaApplication, back: () -> Unit, onPl
         catch (_: Exception) { failed = true }
         finally { loading = false }
     }
+    SkillsSettingsContent(data, loading, failed, back, onPlugins) { refresh++ }
+}
+
+@Composable
+internal fun SkillsSettingsContent(data: PluginPromptData, loading: Boolean, failed: Boolean,
+    back: () -> Unit, onPlugins: (() -> Unit)?, refresh: () -> Unit) {
+    val strings = uiStrings()
+    val colors = MaterialTheme.colorScheme
     SettingsPage(strings.get(R.string.skills_title), back, headerAction = {
         SettingsRefreshAction(label = strings.get(R.string.settings_persona_refresh),
-            enabled = !loading, onClick = { refresh++ })
+            enabled = !loading, onClick = refresh)
     }) {
         if (loading) ThetaLinearProgress(Modifier.fillMaxWidth())
         if (failed || data.errors.isNotEmpty()) {
             SettingsHintText(strings.get(R.string.skills_failed))
+        } else if (!loading && data.skills.isEmpty()) {
+            SettingsHintText(strings.get(R.string.settings_skills_empty))
         }
-        if (data.skills.isNotEmpty()) SettingsSectionTitle(strings.get(R.string.settings_skills))
-        if (!loading && !failed && data.skills.isEmpty()) {
-            SettingsEmptyStateCard(
-                icon = R.drawable.ic_settings_skills,
-                title = strings.get(R.string.settings_skills),
-                message = strings.get(R.string.settings_skills_empty),
-            )
-        } else SettingsItemGroup(data.skills.size) { index ->
-            val skill = data.skills[index]
-            Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (skill in data.skills) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = LocalThetaThemeTokens.current.pageInset, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(skill.name, style = MaterialTheme.typography.titleSmall)
                 Text(skill.id.substringBefore('/'), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-                Text(skill.description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                if (skill.description.isNotBlank() && skill.description.trim() != skill.name.trim()) {
+                    Text(skill.description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
             }
         }
-        if (onPlugins == null) SettingsHintText(strings.get(R.string.settings_skills_detail))
-        if (onPlugins != null) {
-            SettingsCard {
-                SettingsLink(strings.get(R.string.settings_open_extensions),
-                    summary = strings.get(R.string.settings_skills_detail), onClick = onPlugins)
-            }
-        }
+        if (onPlugins != null) SettingsLink(strings.get(R.string.settings_open_extensions), summary = null, onClick = onPlugins)
     }
 }

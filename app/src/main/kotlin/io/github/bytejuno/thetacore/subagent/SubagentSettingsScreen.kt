@@ -39,28 +39,26 @@ internal fun SubagentSettings(runtime: BuiltinSubagents, models: ProviderCatalog
         }
     }
     SettingsPage(strings.get(R.string.subagents_title), back, canGoBack = !busy, headerAction = {
-        SettingsHeaderTextAction(
-            label = strings.get(R.string.subagents_reset),
-            enabled = !busy && config != SubagentPreferences(),
-        ) { change(SubagentPreferences()) }
+        if (config != SubagentPreferences()) {
+            SettingsHeaderTextAction(strings.get(R.string.subagents_reset), enabled = !busy) { change(SubagentPreferences()) }
+        }
     }) {
         if (error) Text(strings.get(R.string.subagents_failed), color = MaterialTheme.colorScheme.error)
         SettingsCard {
             SettingsSwitchRow(strings.get(R.string.subagents_enabled), config.enabled, { change(config.copy(enabled = it)) },
-                subtitle = strings.get(R.string.subagents_hint), enabled = !busy)
-        }
-        if (config.enabled || activity.running + activity.waiting > 0) {
-            SettingsHintText(strings.get(R.string.subagents_activity, activity.running, activity.waiting))
+                subtitle = if (activity.running + activity.waiting > 0)
+                    strings.get(R.string.subagents_activity, activity.running, activity.waiting) else null, enabled = !busy)
+            if (config.enabled) {
+                SettingsCardDivider()
+                SettingsSwitchRow(strings.get(R.string.fork_setting), config.reviewFork,
+                    { change(config.copy(reviewFork = it)) },
+                    subtitle = strings.get(R.string.fork_setting_hint), enabled = enabled)
+            }
         }
         if (config.enabled) {
             TaskModelCard(strings.get(R.string.subagents_model), models, failed, busy, config.model,
                 config.reasoning, manage, retry, onModel = { ref, catalog -> change(config.select(ref, catalog)) },
                 onReasoning = { change(config.copy(reasoning = it)) })
-            SettingsCard {
-                SettingsSwitchRow(strings.get(R.string.fork_setting), config.reviewFork,
-                    { change(config.copy(reviewFork = it)) },
-                    subtitle = strings.get(R.string.fork_setting_hint), enabled = enabled)
-            }
             SettingsSectionTitle(strings.get(R.string.subagents_limits))
             SettingsCard {
                 SettingsOptions(strings.get(R.string.subagents_parallel), (1..8).toList(), config.parallel, enabled, { it.toString() }) {

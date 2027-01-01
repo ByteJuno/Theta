@@ -88,7 +88,7 @@ class BriefCardTest {
                 start = (now.hour + 23) % 24, stop = (now.hour + 2) % 24))
             requireNotNull(store.generate(time, now.zone, { listOf(BriefSignal(BriefSource.CHAT, time, "Trip plans")) }, complete = { error("offline") }))
         }
-        val drafts = mutableListOf<String>()
+        val drafts = java.util.concurrent.ConcurrentLinkedQueue<String>()
         try {
             val activity = controller.get()
             val view = ComposeView(activity)
@@ -97,7 +97,10 @@ class BriefCardTest {
             rule.onNodeWithText("Trip plans").assertIsDisplayed()
             val label = activity.getString(if (open) R.string.focus_continue else R.string.focus_ignore)
             rule.onNodeWithText(label).performClick()
-            rule.waitUntil(10_000) { rule.onAllNodesWithText(label).fetchSemanticsNodes().isEmpty() }
+            // Store publication can remove the card before respond() resumes on the UI thread.
+            rule.waitUntil(10_000) {
+                rule.onAllNodesWithText(label).fetchSemanticsNodes().isEmpty() && (!open || drafts.isNotEmpty())
+            }
             rule.runOnIdle {
                 if (open) assertTrue(drafts.single().endsWith(note.reference())) else assertTrue(drafts.isEmpty())
             }
