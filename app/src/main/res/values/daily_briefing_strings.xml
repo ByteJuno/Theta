@@ -29,6 +29,12 @@
     <string name="focus_memory_hint">Only when personal memory is enabled.</string>
     <string name="focus_model">Summarize with the current model</string>
     <string name="focus_model_hint">Sends up to six matching excerpts, topic and reply preferences to the configured model. May incur charges. Leave off for local excerpts only.</string>
+    <string name="focus_input_title">Model input · last 24 hours</string>
+    <string name="focus_input_used">Input tokens · %1$d / %2$d</string>
+    <string name="focus_input_estimated">Input tokens · %1$d / %2$d · includes estimates</string>
+    <string name="focus_input_label">Input token budget</string>
+    <string name="focus_input_invalid">Enter 1,000 to 1,000,000 tokens.</string>
+    <string name="focus_input_help">If the estimate exceeds the remaining budget, only excerpts are saved. Reported usage replaces the estimate when available. Web search is separate.</string>
     <string name="focus_topics">Topics, one per line (optional)</string>
     <string name="focus_topic_help">Up to 12 topics, 60 characters each. Leave blank to include all updates.</string>
     <string name="focus_preference">Reply preferences for summaries</string>
@@ -45,7 +51,7 @@
     <string name="focus_export">Export JSON</string>
     <string name="focus_exported">Briefings exported</string>
     <string name="focus_forget">Forget all and turn off</string>
-    <string name="focus_forget_help">Permanently remove briefings, research notes, sources, preferences and topics from this device. Chat messages and exported copies will remain.</string>
+    <string name="focus_forget_help">Permanently remove briefings, research notes, sources, preferences and topics from this device. Chat messages and exported copies will remain. Check times and usage counts remain to enforce limits.</string>
     <string name="focus_delete">Delete briefing</string>
     <string name="focus_delete_help">Remove this saved briefing and its excerpts?</string>
     <string name="focus_archive">Archive</string>

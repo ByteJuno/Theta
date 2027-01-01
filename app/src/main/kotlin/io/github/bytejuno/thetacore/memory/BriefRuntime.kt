@@ -98,7 +98,9 @@ internal suspend fun ThetaApplication.checkBriefings(manual: Boolean = false): B
             BriefSource.NOTIFICATION -> NotificationRuntime.history(this@checkBriefings).recent(1) != null
             else -> true
         }
-    }, suppresses = memories::suppresses, complete = { input -> completeMemory(this@checkBriefings, input, 640) })
+    }, suppresses = memories::suppresses, complete = { input ->
+        completeMemory(this@checkBriefings, input, 640, ::reportInputTokens)
+    })
 }
 
 internal suspend fun researchBriefTopic(http: WebHttp, config: WebSearchSettings, topic: String, now: Long): List<BriefSignal> =

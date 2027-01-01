@@ -4,12 +4,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
@@ -191,6 +193,25 @@ internal fun BriefExclusionsEditor(
     }
 }
 
+internal fun String.briefInputLimit() = toIntOrNull()?.takeIf { it in briefInputLimits }
+
+@Composable
+internal fun BriefInputEditor(book: BriefBook, value: String, enabled: Boolean, change: (String) -> Unit) {
+    val strings = uiStrings()
+    val recent = book.recentInputs(System.currentTimeMillis())
+    val limit = value.briefInputLimit()
+    val usage = if (recent.any { it.estimated }) R.string.focus_input_estimated else R.string.focus_input_used
+    SettingsDisclosure(strings.get(R.string.focus_input_title),
+        if (limit == null) strings.get(R.string.focus_input_invalid)
+        else strings.get(usage, recent.sumOf { it.tokens.toLong() }, limit), enabled = enabled) {
+        ThetaTextField(value, { if (it.length <= 7 && it.all { c -> c in '0'..'9' }) change(it) },
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp), enabled = enabled, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), isError = limit == null,
+            label = { Text(strings.get(R.string.focus_input_label)) },
+            supportingText = { Text(strings.get(if (limit == null) R.string.focus_input_invalid else R.string.focus_input_help)) })
+    }
+}
+
 @Composable
 internal fun BriefSettings(host: ThetaApplication, back: () -> Unit) {
     val store = host.briefings
@@ -247,9 +268,11 @@ internal fun BriefSettings(host: ThetaApplication, back: () -> Unit) {
         var start by remember(policy) { mutableStateOf(policy.start.toString()) }
         var stop by remember(policy) { mutableStateOf(policy.stop.toString()) }
         var budget by remember(policy) { mutableStateOf(policy.budget.toString()) }
+        var inputLimit by remember(policy) { mutableStateOf(policy.inputLimit.toString()) }
         val candidate = runCatching {
             BriefPolicy(enabled, sources, topics.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
                 preference, model, budget.toInt(), start.toInt(), stop.toInt(), showOnHome = showOnHome,
+                inputLimit = if (model) requireNotNull(inputLimit.briefInputLimit()) else policy.inputLimit,
                 compareTimes = compareTimes && sources.canCompareTimes(),
                 excludedNotificationPackages = if (BriefSource.NOTIFICATION in sources) requireNotNull(excludedPackages)
                     else policy.excludedNotificationPackages)
@@ -259,6 +282,10 @@ internal fun BriefSettings(host: ThetaApplication, back: () -> Unit) {
             SettingsCardDivider()
             SettingsSwitchRow(strings.get(R.string.focus_model), model, { model = it }, strings.get(R.string.focus_model_hint), !busy)
             SettingsCardDivider()
+            if (model) {
+                BriefInputEditor(book, inputLimit, !busy) { inputLimit = it }
+                SettingsCardDivider()
+            }
             SettingsSwitchRow(strings.get(R.string.focus_show_on_home), showOnHome, { showOnHome = it },
                 strings.get(R.string.focus_show_on_home_hint), !busy)
         }
@@ -301,6 +328,7 @@ internal fun BriefSettings(host: ThetaApplication, back: () -> Unit) {
                 val error = when {
                     invalidExclusions && exclusions.tooLong -> R.string.focus_exclusions_too_long
                     invalidExclusions -> R.string.focus_exclusions_invalid
+                    model && inputLimit.briefInputLimit() == null -> R.string.focus_input_invalid
                     candidate == null -> R.string.focus_invalid
                     enabled && BriefSource.WEB in sources && candidate.topics.isEmpty() -> R.string.focus_public_required
                     enabled && sources.isEmpty() -> R.string.focus_sources_required
