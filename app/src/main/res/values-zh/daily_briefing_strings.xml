@@ -29,6 +29,12 @@
     <string name="focus_memory_hint">仅在个人记忆开启时读取。</string>
     <string name="focus_model">用当前模型整理简报</string>
     <string name="focus_model_hint">会把最多 6 条匹配片段、主题和互动偏好发送给当前模型，可能产生费用。关闭时仅在本地整理摘录。</string>
+    <string name="focus_input_title">近 24 小时模型输入</string>
+    <string name="focus_input_used">已用 %1$d / %2$d Token</string>
+    <string name="focus_input_estimated">已用 %1$d / %2$d Token，含估算</string>
+    <string name="focus_input_label">输入 Token 预算</string>
+    <string name="focus_input_invalid">请输入 1000 到 1000000 之间的整数。</string>
+    <string name="focus_input_help">预计超出余额时只保留摘录。收到模型用量回执后会校正估算值。联网搜索另计。</string>
     <string name="focus_topics">关注主题，每行一个，可留空</string>
     <string name="focus_topic_help">最多 12 个主题，每个限 60 字。留空时汇总所有更新。</string>
     <string name="focus_preference">简报互动偏好</string>
@@ -45,7 +51,7 @@
     <string name="focus_export">导出 JSON</string>
     <string name="focus_exported">已导出简报</string>
     <string name="focus_forget">全部遗忘并关闭</string>
-    <string name="focus_forget_help">将永久删除本机简报、研究笔记、来源设置、偏好和主题。聊天记录和导出副本会保留。</string>
+    <string name="focus_forget_help">将永久删除本机简报、研究笔记、来源设置、偏好和主题。聊天记录和导出副本会保留。为避免重复检查，保留检查时间和用量计数。</string>
     <string name="focus_delete">删除简报</string>
     <string name="focus_delete_help">删除这份简报及其摘录？</string>
     <string name="focus_archive">归档</string>

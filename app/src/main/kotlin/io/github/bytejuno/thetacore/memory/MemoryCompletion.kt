@@ -6,7 +6,9 @@ import io.github.bytejuno.thetacore.plugin.resolveModelSnapshot
 import kotlinx.coroutines.withTimeout
 
 /** Reuses configured model credentials and transport. No tools or passthrough server actions. */
-internal suspend fun completeMemory(host: ThetaApplication, input: String, outputLimit: Int = 4096): String = withTimeout(60_000) {
+internal suspend fun completeMemory(
+    host: ThetaApplication, input: String, outputLimit: Int = 4096, onInputTokens: (Long) -> Unit = {},
+): String = withTimeout(60_000) {
     val config = resolveModelSnapshot(null, null, host.plugins.modelProviders, host.providerSettings)
     val target = config.target(host.modelTransport)
     val request = chatRequest(config.settings.model) {
@@ -18,7 +20,10 @@ internal suspend fun completeMemory(host: ThetaApplication, input: String, outpu
     try {
         target.provider.chat(request, target.credentials).collect { event ->
             when (event) {
-                is ModelEvent.Usage -> latestUsage = event.usage
+                is ModelEvent.Usage -> {
+                    latestUsage = event.usage
+                    event.usage.inputTokens?.let(onInputTokens)
+                }
                 is ModelEvent.TextDelta -> { require(text.length + event.text.length <= 32_000); text.append(event.text) }
                 is ModelEvent.Finished -> { check(event.reason == FinishReason.STOP); completed = true }
                 is ModelEvent.Failed -> error("Memory completion failed")

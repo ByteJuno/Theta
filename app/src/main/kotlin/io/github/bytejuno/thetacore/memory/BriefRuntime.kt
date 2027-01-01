@@ -104,7 +104,9 @@ internal suspend fun ThetaApplication.checkBriefings(manual: Boolean = false): B
             BriefSource.NOTIFICATION -> NotificationRuntime.history(this@checkBriefings).recent(1) != null
             else -> true
         }
-    }, suppresses = memories::suppresses, complete = { input -> completeMemory(this@checkBriefings, input, 640) })
+    }, suppresses = memories::suppresses, complete = { input ->
+        completeMemory(this@checkBriefings, input, 640, ::reportInputTokens)
+    })
 }
 
 internal const val BRIEF_MIME = "application/json"
