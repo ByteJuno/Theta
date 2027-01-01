@@ -219,6 +219,29 @@ class SettingsIntegrationScreenTest {
         }
     }
 
+    @Test fun hyperSearchKeepsOneClearActionAndNoRedundantTitles() = compactSearch(UiStyle.HYPER)
+    @Test fun materialSearchKeepsOneClearActionAndNoRedundantTitles() = compactSearch(UiStyle.MATERIAL3)
+
+    private fun compactSearch(style: UiStyle) {
+        screen(style = style, content = { SettingsHome({}, {}, summaries = mapOf(SettingsDestination.MEMORY to "12 entries")) }) { activity ->
+            fun node(id: Int) = rule.onNodeWithText(activity.getString(id))
+            node(R.string.theta_about_section).assertDoesNotExist()
+            node(R.string.theta_about).assertHasClickAction()
+            node(R.string.device_permissions_title).assertHasClickAction()
+            node(R.string.hub_conversations).assertExists()
+            val input = rule.onNode(hasSetTextAction())
+            input.performTextReplacement("memories")
+            node(R.string.hub_conversations).assertDoesNotExist()
+            rule.onNodeWithText("12 entries").assertHasClickAction()
+            input.performTextReplacement("no-match-zzzz")
+            node(R.string.hub_empty).assertIsDisplayed()
+            node(R.string.chat_search_clear).assertDoesNotExist()
+            rule.onNodeWithContentDescription(activity.getString(R.string.chat_search_clear)).performClick()
+            node(R.string.hub_empty).assertDoesNotExist()
+            node(R.string.providers_title).assertExists()
+        }
+    }
+
     @Test fun searchAliasOpensTheActualPageAndClearingRestoresOtherRows() {
         var selected: SettingsDestination? = null
         screen(content = { SettingsHome({ selected = it }, {}) }) { activity ->

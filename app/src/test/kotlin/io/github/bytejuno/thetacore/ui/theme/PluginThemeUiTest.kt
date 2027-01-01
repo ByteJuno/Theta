@@ -682,6 +682,19 @@ class PluginThemeUiTest {
         }
     }
 
+    @Test fun noPluginThemesLeaveNoPlaceholderOrRoadmap() = screen(skipPlugins = true) {
+        for (id in listOf(R.string.plugin_theme_heading, R.string.plugin_theme_empty, R.string.plugin_theme_safety,
+            R.string.settings_future_chat, R.string.settings_future_chat_detail, R.string.appearance_effects_title,
+            R.string.ui_style_hyper_detail, R.string.ui_style_material_detail)) {
+            rule.onNodeWithText(context.getString(id)).assertDoesNotExist()
+        }
+        val blur = rule.onNodeWithText(context.getString(R.string.appearance_blur_title))
+        val previous = state.preference.enableBlur
+        blur.performScrollTo().assertIsEnabled().performClick()
+        await { state.preference.enableBlur != previous && !state.saving }
+        rule.onNodeWithText(context.getString(R.string.display_size_title)).performScrollTo().assertHasClickAction()
+    }
+
     private fun hyperAppearance(dark: Boolean, scale: Float) = screen(dark = dark, fontScale = scale) {
         fun node(id: Int) = rule.onNodeWithText(context.getString(id))
         val title = context.getString(R.string.settings_appearance)
@@ -704,7 +717,9 @@ class PluginThemeUiTest {
             }
         }
         capture("expanded")
-        node(R.string.settings_future_chat_detail).performScrollTo().assertIsDisplayed()
+        node(R.string.plugin_theme_heading).assertExists()
+        node(R.string.plugin_theme_safety).assertExists()
+        node(R.string.navigation_gestures).performScrollTo().assertIsDisplayed()
         rule.onAllNodesWithText(title).assertCountEquals(1)
         rule.onNodeWithText(title).assertIsDisplayed()
         capture("collapsed")

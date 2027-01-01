@@ -25,11 +25,9 @@ internal fun DisplaySizeSettings(state: ThemePreferenceState, enabled: Boolean) 
     val strings = uiStrings()
     val sizes = state.preference.sizes
     var open by rememberSaveable { mutableStateOf(false) }
-    SettingsCard {
-        SettingsLink(strings.get(R.string.display_size_title),
-            strings.get(R.string.display_size_summary, sizes.interfacePercent, sizes.messagePercent),
-            enabled = enabled) { open = true }
-    }
+    SettingsLink(strings.get(R.string.display_size_title),
+        strings.get(R.string.display_size_summary, sizes.interfacePercent, sizes.messagePercent),
+        enabled = enabled) { open = true }
     if (open && !state.loading) {
         DisplaySizeDialog(sizes, enabled, dismiss = { open = false }) {
             state.setSizes(it)
