@@ -19,5 +19,6 @@
     <string name="file_voice_restore">Restore original</string>
     <string name="dictation_proofread">Proofread dictation automatically</string>
     <string name="dictation_proofread_hint">Send the final text to the default chat model. This may incur charges. After 8 seconds or on failure, keep the original. Pause-to-send uses the result. Turn on preview to check it first.</string>
+    <string name="dictation_proofread_done">Dictation corrected</string>
     <string name="dictation_proofreading">Proofreading…</string>
 </resources>

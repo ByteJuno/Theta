@@ -20,12 +20,18 @@ import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.*
 
 
-internal data class DictatedText(val original: String, val edited: String = original)
+internal data class DictatedText(val original: String, val edited: String = original) {
+    val corrected get() = original.trim() != edited.trim()
+    fun needsSpaceReview(draft: String) = corrected && appendDictation(draft,
+        if (original.trim().length > edited.trim().length) original else edited).length > 32_000
+}
 
 internal class SpeechReviewActions(val enabled: Boolean, val pick: () -> Unit, val recognized: (DictatedText) -> Unit)
 
 @Composable
-internal fun rememberSpeechReview(enabled: Boolean, draft: String, append: (String) -> Unit): SpeechReviewActions {
+internal fun rememberSpeechReview(
+    enabled: Boolean, draft: String, append: (DictatedText) -> Unit, reviewCorrections: Boolean = false,
+): SpeechReviewActions {
     val config = remoteVoiceState()
     var file by remember { mutableStateOf<Uri?>(null) }
     var transcript by remember { mutableStateOf<DictatedText?>(null) }
@@ -35,18 +41,20 @@ internal fun rememberSpeechReview(enabled: Boolean, draft: String, append: (Stri
     }
     if (enabled && (file != null || transcript != null || failed)) {
         key(file, transcript, config.input.revision) {
-            SpeechReviewDialog(file, transcript?.original, config.fileInputs(), draft, append, close = {
+            SpeechReviewDialog(file, transcript?.original, config.fileInputs(), draft, { append(DictatedText(it)) }, close = {
                 file = null
                 transcript = null
                 failed = false
             }, initialEdit = transcript?.edited)
         }
     }
-    return SpeechReviewActions(enabled && file == null && transcript == null, {
+    return SpeechReviewActions(enabled && file == null && transcript == null && !failed, {
         try { picker.launch(arrayOf(AUDIO_MIME)) } catch (_: Exception) { failed = true }
     }) { words ->
-        if (enabled) {
-            if (config.input.config.reviewTranscript && file == null) transcript = words else append(words.edited)
+        if (enabled && file == null && transcript == null && !failed) {
+            if (config.input.config.reviewTranscript || (reviewCorrections && words.corrected) || words.needsSpaceReview(draft)) {
+                transcript = words
+            } else append(words)
         }
     }
 }

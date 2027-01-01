@@ -200,7 +200,7 @@ private fun NativeConversation(
         newSession = remote.create ?: {}, selectSession = {}, deleteSession = {}, moreSessions = {},
         older = {}, latest = {}, olderReplies = {}, continueSavedStep = {},
         edit = { if (writable()) callbacks.edit(it) },
-        appendSpeech = { if (writable()) callbacks.edit(latest.draft + it) },
+        speechEdits = SpeechEdits(append = { if (writable()) callbacks.edit(latest.draft + it.edited) }),
         removeImage = {}, gallery = {}, camera = {},
         send = {
             val text = state.draft
