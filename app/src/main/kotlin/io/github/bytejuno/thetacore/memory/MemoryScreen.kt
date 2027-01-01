@@ -76,7 +76,9 @@ internal fun memoryBlockLabel(key: String) = when (key) {
     else -> R.string.memory_active_context
 }
 
-private data class MemoryPage(val enabled: Boolean, val usage: MemoryUsage, val items: List<MemoryEntry>, val more: Boolean,
+private data class MemoryFilter(val query: String?, val category: String, val offset: Int)
+
+private data class MemoryPage(val filter: MemoryFilter, val enabled: Boolean, val usage: MemoryUsage, val items: List<MemoryEntry>, val more: Boolean,
     val categories: List<String>, val blocks: List<MemoryBlock>, val history: List<MemoryBlockHistory>,
     val autoExtract: Boolean, val sessionTitles: Map<String, String>)
 
@@ -116,7 +118,7 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
     val strings = uiStrings()
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableStateOf(MemoryTab.RECORDS) }
-    var query by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable(stateSaver = memoryFieldSaver) { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf("") }
     var offset by rememberSaveable { mutableIntStateOf(0) }
     var page by remember { mutableStateOf<MemoryPage?>(null) }
@@ -143,22 +145,29 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
     var maintenance by remember { mutableStateOf<MemoryMaintenanceResult?>(null) }
     val revision by store.changes.collectAsState()
 
-    LaunchedEffect(store, query, category, offset, revision, reload, blockKey) {
+    // Null means over limit, not an empty query. Keep the other tabs current without
+    // fetching entries or resolving source sessions for an invalid search.
+    val filter = MemoryFilter(query.takeIf { it.length <= MemoryStore.MAX_QUERY_CHARS }, category, offset)
+    LaunchedEffect(store, filter, revision, reload, blockKey) {
         val selectedKey = blockKey
         loading = true
         loadError = null
         try {
+            if (!filter.query.isNullOrBlank() && page?.filter?.query != filter.query) delay(180)
             val result = withContext(Dispatchers.IO) {
-                val entries = store.search(query, category.ifBlank { null }, 21, offset)
+                val entries = filter.query?.let { store.search(it, filter.category.ifBlank { null }, 21, filter.offset) }.orEmpty()
                 val visible = entries.take(20)
                 val titles = visible.mapNotNull { it.sourceSessionId }.distinct().mapNotNull { id ->
+                    ensureActive()
                     try { resolveSessionTitle(id)?.takeIf { it.isNotBlank() }?.let { id to it } }
                     catch (cancelled: CancellationException) { throw cancelled }
                     catch (_: Exception) { null }
                 }.toMap()
-                MemoryPage(store.enabled(), store.usage(), visible, entries.size > 20, store.categories(),
+                MemoryPage(filter, store.enabled(), store.usage(), visible, entries.size > 20, store.categories(),
                     store.blocks(), selectedKey?.let { store.blockHistory(it) }.orEmpty(), store.autoExtractEnabled(), titles)
             }
+            if (query.takeIf { it.length <= MemoryStore.MAX_QUERY_CHARS } != filter.query ||
+                category != filter.category || offset != filter.offset) return@LaunchedEffect
             if (category.isNotEmpty() && category !in result.categories) {
                 category = ""
                 offset = 0
@@ -423,25 +432,30 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
                         }
                     }
                     MemoryTab.RECORDS -> {
-                        if (hasAnyMemories || query.isNotBlank() || category.isNotBlank()) {
+                        if (hasAnyMemories || query.isNotEmpty() || category.isNotBlank()) {
                             ThetaSearchField(
                                 query,
-                                { if (it.length <= MemoryStore.MAX_QUERY_CHARS) { query = it; offset = 0 } },
+                                { query = it; offset = 0 },
                                 strings.get(R.string.memory_search),
                                 Modifier.testTag(MemoryUiKeys.SEARCH),
                             )
                         }
+                        if (filter.query == null) {
+                            Text(strings.get(R.string.memory_length, query.length, MemoryStore.MAX_QUERY_CHARS),
+                                style = MaterialTheme.typography.bodySmall, color = colors.error)
+                        }
                         page?.categories?.takeIf { it.size > 1 || category.isNotBlank() }?.let { categories ->
                             MemoryCategories(categories, category, ::displayCategory) { category = it; offset = 0 }
                         }
-                        if (!loading && page?.items?.isEmpty() == true) {
+                        if (filter.query == null || page?.filter != filter || loading) return@SettingsTabBody
+                        if (page?.items?.isEmpty() == true) {
                             SettingsHintText(strings.get(when {
                                 query.isNotBlank() -> R.string.settings_memory_no_matches
                                 category.isNotBlank() -> R.string.settings_memory_empty_category
                                 else -> R.string.settings_memory_empty_title
                             }))
                         }
-                        if (!loading && page?.items?.isNotEmpty() == true) {
+                        if (page?.items?.isNotEmpty() == true) {
                             SettingsCard {
                                 page?.items?.forEachIndexed { index, item ->
                                     key(item.id) {

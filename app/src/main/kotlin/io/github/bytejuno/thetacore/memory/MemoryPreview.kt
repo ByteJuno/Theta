@@ -22,14 +22,15 @@ internal fun MemoryPreview(store: MemoryStore, revision: Long, enabled: Boolean?
     category: (String) -> String, back: () -> Unit) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
-    var query by rememberSaveable { mutableStateOf(String()) }
+    var query by rememberSaveable(stateSaver = memoryFieldSaver) { mutableStateOf(String()) }
+    val term = query.takeIf { it.length <= MemoryStore.MAX_QUERY_CHARS }
     var retry by remember { mutableIntStateOf(0) }
-    var result by remember(store, query, enabled, revision, retry) { mutableStateOf<MemoryPrompt.TieredSnapshot?>(null) }
-    var failed by remember(store, query, enabled, revision, retry) { mutableStateOf(false) }
-    LaunchedEffect(store, query, enabled, revision, retry) {
-        if (enabled != true) return@LaunchedEffect
-        if (query.isNotBlank()) delay(180)
-        try { result = withContext(Dispatchers.IO) { store.promptSnapshot(query) } }
+    var result by remember(store, term, enabled, revision, retry) { mutableStateOf<MemoryPrompt.TieredSnapshot?>(null) }
+    var failed by remember(store, term, enabled, revision, retry) { mutableStateOf(false) }
+    LaunchedEffect(store, term, enabled, revision, retry) {
+        if (enabled != true || term == null) return@LaunchedEffect
+        if (term.isNotBlank()) delay(180)
+        try { result = withContext(Dispatchers.IO) { store.promptSnapshot(term) } }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { failed = true }
     }
@@ -37,9 +38,9 @@ internal fun MemoryPreview(store: MemoryStore, revision: Long, enabled: Boolean?
         SettingsCard {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(strings.get(R.string.memory_preview_help), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                ThetaTextField(query, { query = it.take(MemoryStore.MAX_QUERY_CHARS).dropLastWhile(Char::isHighSurrogate) },
+                ThetaTextField(query, { query = it },
                     Modifier.fillMaxWidth().testTag(MemoryUiKeys.PREVIEW_QUERY), enabled = enabled == true,
-                    label = { Text(strings.get(R.string.memory_preview_question)) }, maxLines = 3)
+                    label = { Text(strings.get(R.string.memory_preview_question)) }, maxLines = 3, isError = term == null)
                 val snapshot = result
                 when {
                     enabled == false -> SettingsHintText(strings.get(R.string.memory_preview_disabled))
@@ -47,6 +48,8 @@ internal fun MemoryPreview(store: MemoryStore, revision: Long, enabled: Boolean?
                         Text(strings.get(loadError ?: R.string.memory_storage_error), color = colors.error)
                         if (enabled != null) ThetaTextButton({ retry++ }) { Text(strings.get(R.string.memory_retry)) }
                     }
+                    term == null -> Text(strings.get(R.string.memory_length, query.length, MemoryStore.MAX_QUERY_CHARS),
+                        style = MaterialTheme.typography.bodySmall, color = colors.error)
                     snapshot == null -> ThetaLinearProgress(Modifier.fillMaxWidth())
                     else -> {
                         val size = snapshot.section.length
