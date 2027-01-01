@@ -13,6 +13,13 @@ internal data class WorkRow(val first: Int, val size: Int = 1)
 internal fun InvocationRecord.isTimelineSuccess(): Boolean = state == Status.SUCCEEDED &&
     result?.effect != Effect.UNKNOWN && !recoveryPending && pending == null
 
+/** Both automatic folding and the standalone failure row must keep uncertain outcomes prominent. */
+internal fun InvocationRecord.needsTimelineReview(): Boolean =
+    restartRequired || (state.terminal && instance?.state == InstanceState.UNCONFIRMED) ||
+        result?.inconsistentRead == true || result?.output?.warning != null ||
+        result?.effect == Effect.UNKNOWN || evidence.any { it.outcome?.effect == Effect.UNKNOWN } ||
+        (state.terminal && state != Status.SUCCEEDED && result?.effect != Effect.NONE)
+
 /** Presentation only. There is no retry-parent ID. Match consecutive identical reads
  * across distinct steps, never parallel siblings, writes or uncertain outcomes. */
 internal fun recoveredReads(calls: List<ContentPart.ToolCall>, state: ChatState): Set<String> {

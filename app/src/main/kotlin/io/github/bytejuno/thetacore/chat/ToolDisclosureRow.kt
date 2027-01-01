@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
@@ -35,15 +36,19 @@ internal fun ToolDisclosureRow(
     elapsed: String? = null,
     fraction: Float? = null,
     succeeded: Boolean = state == R.string.chat_tool_complete,
+    quiet: Boolean = false,
+    reason: String? = null,
     onToggle: () -> Unit,
 ) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val running = state == R.string.chat_tool_running
+    val issue = state == R.string.chat_tool_failed || state == R.string.chat_tool_rejected ||
+        state == R.string.chat_tool_unknown
     val status = strings.get(state)
-    val tint = when (state) {
-        R.string.chat_tool_failed -> colors.error
-        R.string.chat_tool_running -> colors.primary
+    val tint = when {
+        issue && !quiet -> colors.error
+        running -> colors.primary
         else -> colors.onSurfaceVariant
     }
     val source = remember { MutableInteractionSource() }
@@ -52,7 +57,7 @@ internal fun ToolDisclosureRow(
     val label = when {
         fraction != null -> strings.get(R.string.timeline_task_progress, title, (fraction * 100).toInt())
         argPreview != null -> formatTimelineToolTitle(title, argPreview)
-        succeeded || state == R.string.chat_tool_failed -> title
+        succeeded || issue -> title
         else -> strings.get(R.string.chat_tool_capsule, title, status)
     }
     Row(
@@ -72,13 +77,21 @@ internal fun ToolDisclosureRow(
             val start = label.indexOf(title)
             if (start >= 0) addStyle(SpanStyle(color = if (running) colors.primary else colors.onSurface,
                 fontWeight = FontWeight.SemiBold), start, start + title.length)
-        }, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium.chatStepStyle(),
+        }, Modifier.weight(if (reason == null) 1f else .8f), style = MaterialTheme.typography.bodyMedium.chatStepStyle(),
             color = colors.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-        if (state == R.string.chat_tool_failed || (argPreview != null && fraction == null && !succeeded)) {
-            Text(status, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (reason != null) Text(reason, Modifier.weight(1.65f), style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        if (issue || (argPreview != null && fraction == null && !succeeded)) {
+            // Give both the name and the status room even at large font scales.
+            val space = if (issue) Modifier.weight(if (reason == null) 1.2f else 1.55f) else Modifier.widthIn(max = 128.dp)
+            Text(status, space, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End,
+                color = tint, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
-        if (elapsed != null) Text(elapsed, style = MaterialTheme.typography.labelSmall,
+        if (elapsed != null && !issue) Text(elapsed, style = MaterialTheme.typography.labelSmall,
             color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (issue && !expanded) Text(strings.get(R.string.chat_tool_details), Modifier.widthIn(max = 68.dp),
+            style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, maxLines = 1,
+            softWrap = false, overflow = TextOverflow.Ellipsis)
         ThetaExpandChevron(expanded, Modifier.padding(end = 4.dp).size(13.dp))
     }
 }

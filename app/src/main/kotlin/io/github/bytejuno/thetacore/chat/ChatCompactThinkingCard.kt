@@ -6,8 +6,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
-import io.github.bytejuno.thetacore.agent.ledger.Effect
-import io.github.bytejuno.thetacore.agent.ledger.InstanceState
 import io.github.bytejuno.thetacore.agent.ledger.Status
 import io.github.bytejuno.thetacore.agent.ledger.InvocationRecord
 import androidx.compose.animation.core.*
@@ -101,13 +99,8 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
     val unresolved = current != null && !state.active
     // A settled failure belongs in the count once there's a reply. Don't fold uncertain
     // execution, a partially applied change or a warning into an ordinary history row.
-    val needsReview = unresolved || (failures > 0 && (!answered || holdOpen)) || records.any { record ->
-        val result = record.result
-        record.restartRequired || (record.state.terminal && record.instance?.state == InstanceState.UNCONFIRMED) ||
-            result?.inconsistentRead == true || result?.output?.warning != null ||
-            result?.effect == Effect.UNKNOWN || record.evidence.any { it.outcome?.effect == Effect.UNKNOWN } ||
-            (record.state.terminal && record.state != Status.SUCCEEDED && result?.effect != Effect.NONE)
-    }
+    val needsReview = unresolved || (failures > 0 && (!answered || holdOpen)) ||
+        records.any(InvocationRecord::needsTimelineReview)
     val strings = uiStrings()
     val rows = remember(parts, state.records, state.toolInputs, state.recoveries) { workRows(parts, state) }
     val repeated = rows.singleOrNull()?.takeIf { it.size > 1 }
