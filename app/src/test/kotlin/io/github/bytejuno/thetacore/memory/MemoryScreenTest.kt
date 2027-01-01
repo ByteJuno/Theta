@@ -52,8 +52,8 @@ class MemoryScreenTest {
     }
 
     @Test fun addEditPinSearchDisableAndConfirmedClearUsePersistentStore() = screen { activity, store ->
-        rule.onNodeWithContentDescription(activity.getString(R.string.memory_add)).assertDoesNotExist()
-        click(activity, R.string.memory_add)
+        rule.onNodeWithText(activity.getString(R.string.settings_memory_empty_hint)).assertDoesNotExist()
+        rule.onNodeWithContentDescription(activity.getString(R.string.memory_add)).assertIsEnabled().performClick()
         rule.onNodeWithTag(MemoryUiKeys.CONTENT).performTextInput("Prefers tea")
         click(activity, R.string.memory_save); saved()
         assertEquals("Prefers tea", store.search().single().content)
@@ -64,9 +64,13 @@ class MemoryScreenTest {
         rule.onNodeWithTag(MemoryUiKeys.SEARCH).performScrollTo().performTextInput("missing")
         rule.waitUntil(10_000) { rule.onAllNodesWithText(activity.getString(R.string.settings_memory_no_matches)).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText(activity.getString(R.string.settings_memory_empty_title)).assertDoesNotExist()
+        rule.onNodeWithText(activity.getString(R.string.settings_memory_filter_hint)).assertDoesNotExist()
+        rule.onNodeWithText(activity.getString(R.string.memory_clear)).assertDoesNotExist()
         rule.onNodeWithTag(MemoryUiKeys.ENABLED).performScrollTo().performClick(); saved()
         assertFalse(store.enabled()); assertEquals(1, store.usage().count)
+        click(activity, R.string.memory_tab_manage)
         click(activity, R.string.memory_clear)
+        rule.onNodeWithText(activity.getString(R.string.memory_clear_confirm)).assertExists()
         rule.onNodeWithText(activity.getString(R.string.memory_cancel)).performClick()
         assertEquals(1, store.usage().count)
         click(activity, R.string.memory_clear)
@@ -76,7 +80,7 @@ class MemoryScreenTest {
 
     @Test @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
     fun chineseSmallScreenLargeTextHasReachableEditorAndActions() = screen(2f, true) { activity, store ->
-        click(activity, R.string.memory_add)
+        rule.onNodeWithContentDescription(activity.getString(R.string.memory_add)).assertIsDisplayed().performClick()
         rule.onNodeWithTag(MemoryUiKeys.CONTENT).performTextInput("偏好中文与大字体")
         rule.onNodeWithTag(MemoryUiKeys.CATEGORY).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(activity.getString(R.string.memory_save)).performScrollTo().assertIsDisplayed().performClick()
@@ -107,6 +111,7 @@ class MemoryScreenTest {
 
     @Test fun coreBlockEditingAndAutoExtractionToggle() = screen { activity, store ->
         click(activity, R.string.memory_tab_profile)
+        rule.onNodeWithText(activity.getString(R.string.memory_block_empty)).assertDoesNotExist()
         rule.onNodeWithTag(MemoryUiKeys.BLOCK_PREFIX + "user_profile").performScrollTo().performClick()
         rule.onNodeWithTag(MemoryUiKeys.BLOCK_CONTENT).performTextInput("Prefers concise explanations")
         click(activity, R.string.memory_save); saved()
@@ -125,16 +130,20 @@ class MemoryScreenTest {
         val store = openTestStore(Files.createTempDirectory("memory-ui-v2").toFile())
         try {
             store.memories.save("User likes tea", sourceSessionId = "raw-session-id")
+            store.memories.save("User likes coffee", sourceSessionId = "missing-id")
             var extracted = false; var consolidated = false
             val activity = controller.get(); val view = ComposeView(activity); activity.setContentView(view)
             view.setContent { MaterialTheme {
-                MemoryContent(store.memories, {}, resolveSessionTitle = { "Tea discussion" },
+                MemoryContent(store.memories, {}, resolveSessionTitle = { if (it == "raw-session-id") "Tea discussion" else null },
                     extractRecent = { extracted = true; MemoryMaintenanceResult(1) },
                     consolidate = { consolidated = true; MemoryMaintenanceResult(2) })
             } }
             rule.waitUntil(10_000) { rule.onAllNodesWithTag(MemoryUiKeys.ENTRY).fetchSemanticsNodes().isNotEmpty() }
             rule.onNodeWithText(activity.getString(R.string.memory_source, "Tea discussion")).performScrollTo().assertIsDisplayed()
             rule.onNodeWithText("raw-session-id", substring = true).assertDoesNotExist()
+            rule.onNodeWithText("missing-id", substring = true).assertDoesNotExist()
+            rule.onNodeWithText(activity.getString(R.string.memory_source, activity.getString(R.string.memory_manual))).assertDoesNotExist()
+            rule.onNode(hasText(activity.getString(R.string.memory_category_general)) and isSelectable()).assertDoesNotExist()
             click(activity, R.string.memory_tab_manage)
             click(activity, R.string.memory_extract_recent)
             rule.waitUntil(10_000) { extracted }

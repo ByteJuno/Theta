@@ -50,9 +50,10 @@ internal fun MemoryPreview(store: MemoryStore, revision: Long, enabled: Boolean?
                     snapshot == null -> ThetaLinearProgress(Modifier.fillMaxWidth())
                     else -> {
                         val size = snapshot.section.length
-                        Text(strings.get(R.string.memory_preview_count, size, MemoryPrompt.MAX_CHARS),
-                            Modifier.testTag(MemoryUiKeys.PREVIEW_RESULT), color = colors.primary, style = MaterialTheme.typography.titleSmall)
-                        ThetaLinearProgress(Modifier.fillMaxWidth()) { size.toFloat() / MemoryPrompt.MAX_CHARS }
+                        if (size > 0) Text(strings.get(R.string.memory_preview_count, size, MemoryPrompt.MAX_CHARS),
+                            Modifier.testTag(MemoryUiKeys.PREVIEW_RESULT), color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
+                        if (snapshot.shortenedBlockKeys.isNotEmpty()) SettingsHintText(
+                            strings.get(R.string.memory_preview_budget, MemoryPrompt.CORE_CHARS, MemoryPrompt.MAX_CHARS))
                         if (snapshot.skippedEntryCount > 0) SettingsHintText(
                             strings.get(R.string.memory_preview_skipped, snapshot.skippedEntryCount))
                         if (size == 0) SettingsHintText(strings.get(R.string.memory_preview_empty))
