@@ -136,16 +136,7 @@ internal data class WebProfile(
                 fetch -> FETCH_BODY
                 else -> SEARCH_BODY
             }
-            val placeholder = if (fetch) "url_json" else "query_json"
-            require("{{$placeholder}}" in template)
-            val rendered = slots.replace(template) {
-                when (it.groupValues[1]) {
-                    placeholder -> JsonPrimitive(term).toString()
-                    "count" -> requireNotNull(count).toString()
-                    else -> error("Unsupported placeholder")
-                }
-            }
-            require(Json.parseToJsonElement(rendered) is JsonObject)
+            val rendered = renderWebBody(template, term, count)
             builder.post(rendered.toRequestBody("application/json; charset=utf-8".toMediaType()))
         }
         return builder.build()
@@ -189,6 +180,44 @@ internal data class WebProfile(
         if (!post && count != null && !usedCount) builder.setQueryParameter("count", count.toString())
         return builder.build()
     }
+}
+
+// Match whole JSON strings before looking for unquoted slots. Inserted data is never scanned again.
+private val bodyToken = Regex(""""(?:[^"\\]++|\\.)*+"|""" + slots.pattern)
+
+private fun renderWebBody(template: String, term: String, count: Int?): String {
+    val argument = if (count == null) "url" else "query"
+    var used = false
+    val rendered = bodyToken.replace(template) { match ->
+        val token = match.value
+        if ("{{" !in token) return@replace token
+        // A slot belongs to a value, never to a key or part of a number.
+        var before = match.range.first - 1
+        var after = match.range.last + 1
+        while (before >= 0 && template[before].isWhitespace()) before--
+        while (after < template.length && template[after].isWhitespace()) after++
+        require(before >= 0 && template[before] in ":[,")
+        require(after < template.length && template[after] in ",]}")
+        if (token.startsWith('"')) {
+            val literal = Json.parseToJsonElement(token).jsonPrimitive.content
+            val value = slots.replace(literal) { slot ->
+                when (slot.groupValues[1]) {
+                    argument -> { used = true; term }
+                    "count" -> requireNotNull(count).toString()
+                    else -> error("Unsupported string placeholder")
+                }
+            }
+            JsonPrimitive(value).toString()
+        } else {
+            when (match.groupValues[1]) {
+                "${argument}_json" -> { used = true; JsonPrimitive(term).toString() }
+                "count" -> requireNotNull(count).toString()
+                else -> error("Unsupported value placeholder")
+            }
+        }
+    }
+    require(used && Json.parseToJsonElement(rendered) is JsonObject)
+    return rendered
 }
 
 private fun checkedEndpoint(raw: String): HttpUrl = webUrl(raw).also {

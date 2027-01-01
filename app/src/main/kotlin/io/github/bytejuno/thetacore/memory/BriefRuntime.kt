@@ -89,13 +89,7 @@ internal suspend fun ThetaApplication.checkBriefings(manual: Boolean = false): B
         val saved = WebRuntime.settings(this@checkBriefings).read()
         check(!saved.unreadable)
         val config = saved.value ?: WebSearchSettings.default()
-        val response = WebHttp().request(searchRequest(config, topic, 3), redirects = false)
-        searchResults(config.backend, response, 3).getValue("results").jsonArray.map { item ->
-            val row = item.jsonObject
-            fun field(name: String) = row[name]?.jsonPrimitive?.contentOrNull.orEmpty()
-            BriefSignal(BriefSource.WEB, now, listOf(field("title"), field("snippet"))
-                .filter { it.isNotBlank() }.joinToString(" · "), field("url"))
-        }
+        researchBriefTopic(WebHttp(), config, topic, now)
     }, allowed = { source ->
         when (source) {
             BriefSource.COLOROS -> colorMemory.available()
@@ -106,6 +100,14 @@ internal suspend fun ThetaApplication.checkBriefings(manual: Boolean = false): B
         }
     }, suppresses = memories::suppresses, complete = { input -> completeMemory(this@checkBriefings, input, 640) })
 }
+
+internal suspend fun researchBriefTopic(http: WebHttp, config: WebSearchSettings, topic: String, now: Long): List<BriefSignal> =
+    http.search(config, topic, 3).getValue("results").jsonArray.map { item ->
+        val row = item.jsonObject
+        fun field(name: String) = row[name]?.jsonPrimitive?.contentOrNull.orEmpty()
+        BriefSignal(BriefSource.WEB, now, listOf(field("title"), field("snippet"))
+            .filter { it.isNotBlank() }.joinToString(" · "), field("url"))
+    }
 
 internal const val BRIEF_MIME = "application/json"
 internal const val BRIEF_MODE = "wt"
