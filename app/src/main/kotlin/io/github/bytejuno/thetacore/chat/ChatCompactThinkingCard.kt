@@ -106,14 +106,13 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
     val strings = uiStrings()
     val rows = remember(parts, state.records, state.toolInputs, state.recoveries) { workRows(parts, state) }
     val repeated = rows.singleOrNull()?.takeIf { it.size > 1 }
-    // Keep plugin, screenshot-observation and narration-free work compact in every chat
-    // surface. Preserve ordinary host narration and interruptions for inspection.
-    val hasNarration = parts.any { it is ContentPart.Text && it.text.isNotBlank() }
-    val compactWork = calls.isNotEmpty() && (!hasNarration || calls.any { call ->
+    // Keep plugin and screenshot-observation work compact in every chat surface.
+    // Ordinary host work and narration retain their existing reading behavior.
+    val compactWork = calls.any { call ->
         val record = state.records[call.binding.callId]
         record?.input?.definition?.source in setOf(Source.THIRD_PARTY, Source.MCP) ||
             record?.isObservationFrame(state) == true
-    })
+    }
     val compactLive = working && !state.interruptedTurn && (assistantOverlay || compactWork)
     // Keep completed work compact while the assistant is still composing its answer.
     // The current tool and progress remain in the summary row, while approvals and
@@ -166,7 +165,8 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
                 }
                 return@Column
             }
-            if (single is ContentPart.ToolCall && (needsReview || requiresAction)) {
+            if (single is ContentPart.ToolCall && !compactWork &&
+                (!answered || current != null || needsReview || requiresAction)) {
                 ChatStepTimeline(parts, snapshot, actions, rows = rows)
                 return@Column
             }
