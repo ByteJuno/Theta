@@ -408,6 +408,60 @@ class ChatDualShellTest {
         rule.onNodeWithText("Tool output").assertDoesNotExist()
     }
 
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "zh-w360dp-h780dp-mdpi")
+    fun completedCaptureAndPluginStepsStayCollapsedWhileTheReplyIsPending() =
+        withActivity(UiStyle.HYPER) { activity, view ->
+            val captureBinding = callBinding("capture", "request-capture", "response-capture", 0, "wire-capture")
+            val pluginBinding = callBinding("plugin", "request-plugin", "response-plugin", 0, "wire-plugin")
+            val capture = finishedCapture(captureBinding)
+            val plugin = pluginPreview(pluginBinding)
+            val pluginDefinition = requireNotNull(plugin.input.definition)
+            val note = "I checked the screen and plugin result."
+            val messages = listOf(message(Role.ASSISTANT, textPart(note),
+                toolCallPart(captureBinding, requireNotNull(capture.input.definition).modelName, "{}"),
+                toolCallPart(pluginBinding, pluginDefinition.modelName, "{}")))
+            val state = ChatState(loading = false, active = true, sessionId = "tool-collapse",
+                messages = messages, records = mapOf(capture.callId to capture, plugin.callId to plugin))
+            var current by mutableStateOf(snapshot(state))
+            view.setContent { ThetaTheme { ChatCompactThinkingCard(listOf(0), current, actions()) } }
+
+            val summaryText = activity.getString(R.string.timeline_finished_calls, 2)
+            val summary = rule.onNodeWithText(summaryText).assertIsDisplayed()
+            val bounds = summary.getUnclippedBoundsInRoot()
+            assertTrue("completed capture and plugin work should use one summary row: $bounds",
+                bounds.bottom - bounds.top < 48.dp)
+            saveTimeline("tool-unified-collapsed")
+            rule.onNodeWithText(note).assertDoesNotExist()
+            rule.onNodeWithText("Tool output").assertDoesNotExist()
+            rule.onNodeWithText(activity.getString(R.string.chat_builtin_screen_capture), substring = true)
+                .assertDoesNotExist()
+            rule.onNodeWithText(pluginDefinition.modelName, substring = true).assertDoesNotExist()
+
+            summary.performClick()
+            rule.onNodeWithText(note).assertIsDisplayed()
+            saveTimeline("tool-unified-expanded")
+            val captureRow = rule.onNodeWithText(activity.getString(R.string.chat_builtin_screen_capture), substring = true)
+                .assertIsDisplayed().assertHasClickAction()
+            rule.onNodeWithText(pluginDefinition.modelName, substring = true).assertIsDisplayed().assertHasClickAction()
+            rule.onNodeWithText("Tool output").assertDoesNotExist()
+            captureRow.performClick()
+            rule.onNodeWithText("Tool output").assertIsDisplayed()
+            captureRow.performClick()
+            rule.onNodeWithText("Tool output").assertDoesNotExist()
+
+            rule.runOnIdle { current = current.copy(stream = "The screen and plugin result are available.") }
+            rule.onNodeWithText(activity.getString(R.string.chat_builtin_screen_capture), substring = true)
+                .assertDoesNotExist()
+            rule.onNodeWithText(pluginDefinition.modelName, substring = true).assertDoesNotExist()
+            rule.onNodeWithText(note).assertDoesNotExist()
+            rule.onNodeWithText("Tool output").assertDoesNotExist()
+            val answeredSummary = activity.getString(R.string.timeline_pair,
+                activity.getString(R.string.timeline_tools, 2),
+                activity.getString(R.string.timeline_note, 1))
+            rule.onNodeWithText(answeredSummary).assertIsDisplayed()
+            saveTimeline("tool-unified-reply")
+        }
+
     @Test fun observationToolsUseOneCompactTimelineRowUntilExpanded() = checkObservationRows(UiStyle.MATERIAL3)
     @Test fun hyperObservationRowsKeepTheirHeaderWhileExpanded() = checkObservationRows(UiStyle.HYPER)
 
@@ -932,14 +986,15 @@ class ChatDualShellTest {
         rule.onNodeWithText("Plugin output").assertDoesNotExist()
     }
 
-    @Test fun runningGroupStartsOpenThenCollapsesOnCompletion() = withActivity { activity, view ->
+    @Test fun runningGroupStartsCompactAndCollapsesOnCompletion() = withActivity { activity, view ->
         val binding = callBinding("one", "request", "response", 0, "wire")
         var current by mutableStateOf(snapshot(ChatState(loading = false, active = true, sessionId = "s", messages = listOf(
             message(Role.ASSISTANT, reasoningPart("Working thought", null), toolCallPart(binding, "Read", "{}"))),
             records = mapOf(binding.callId to record(binding, Status.RUNNING)))))
         view.setContent { ThetaTheme { ChatCompactThinkingCard(listOf(0), current, actions()) } }
-        rule.onNodeWithText(activity.getString(R.string.chat_shell_working, 2)).assertIsDisplayed()
-        rule.onNodeWithText("Working thought").assertIsDisplayed().performClick()
+        val live = rule.onNodeWithText("Read").assertIsDisplayed()
+        rule.onNodeWithText("Working thought").assertDoesNotExist()
+        live.performClick()
         rule.onNodeWithText("Working thought").assertIsDisplayed()
         rule.runOnIdle { current = current.copy(chat = current.chat.copy(active = false, records = mapOf(binding.callId to record(binding)))) }
         val completed = rule.onNodeWithText(activity.getString(R.string.timeline_tool, 1) + " · " + activity.getString(R.string.timeline_thought, 1))
@@ -967,16 +1022,18 @@ class ChatDualShellTest {
         val summary = rule.onNodeWithText(activity.getString(R.string.timeline_finished_calls, 4))
         val earlier = rule.onNodeWithText(activity.getString(R.string.timeline_earlier, 2))
         val first = rule.onNodeWithText("Step0")
-        summary.assertIsDisplayed()
+        val currentStep = rule.onNodeWithText(activity.getString(R.string.timeline_task_progress, "Step4", 25))
+        currentStep.assertIsDisplayed()
+        summary.assertDoesNotExist()
         first.assertDoesNotExist()
+        currentStep.performClick()
         earlier.performClick()
         first.assertIsDisplayed()
         earlier.performClick()
-        summary.performClick()
-        val title = rule.onNodeWithText(activity.getString(R.string.timeline_task_progress, "Step4", 25))
-        title.assertIsDisplayed()
+        summary.assertIsDisplayed().performClick()
+        currentStep.assertIsDisplayed()
         rule.runOnIdle { current = snapshot(state.copy(toolProgress = emptyMap())) }
-        title.assertDoesNotExist()
+        currentStep.assertDoesNotExist()
         rule.onNodeWithText("Step4").assertIsDisplayed().performClick()
         summary.assertIsDisplayed()
         rule.runOnIdle { current = snapshot(state.copy(active = false, records = bindings.associate { it.callId to record(it) })) }
@@ -1442,7 +1499,7 @@ class ChatDualShellTest {
             message(Role.ASSISTANT, reasoningPart("Checking", null), toolCallPart(binding, "Read", "{}"))),
             records = mapOf(binding.callId to record(binding, Status.RUNNING)))))
         view.setContent { ThetaTheme { ChatCompactThinkingCard(listOf(0), current, actions()) } }
-        rule.onNodeWithText(activity.getString(R.string.chat_shell_working, 2)).performClick()
+        rule.onNodeWithText("Read").assertIsDisplayed()
         rule.onNodeWithText("Checking").assertDoesNotExist()
         rule.runOnIdle { current = current.copy(chat = current.chat.copy(active = false,
             records = mapOf(binding.callId to record(binding, Status.FAILED)))) }
@@ -1517,7 +1574,8 @@ class ChatDualShellTest {
             messages = listOf(message(Role.ASSISTANT, reasoningPart("Previous step", null),
                 toolCallPart(binding, "Read", "{}"))))))
         view.setContent { ThetaTheme { ChatCompactThinkingCard(listOf(0), current, actions()) } }
-        rule.onNodeWithText("Previous step").assertIsDisplayed()
+        rule.onNodeWithText(activity.getString(R.string.timeline_finished_calls, 1)).assertIsDisplayed()
+        rule.onNodeWithText("Previous step").assertDoesNotExist()
         rule.runOnIdle { current = current.copy(stream = "Answer") }
         rule.onNodeWithText("Previous step").assertDoesNotExist()
         rule.onNodeWithText(activity.getString(R.string.timeline_tool, 1) + " · " + activity.getString(R.string.timeline_thought, 1)).performClick()

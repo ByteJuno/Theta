@@ -108,7 +108,10 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
     // Keep the assistant dock short while it works. Interrupted turns and the only
     // remaining narration after a stop must still open, even without an answer.
     val compactLive = assistantOverlay && working && !state.interruptedTurn
-    val openByDefault = needsReview || (!compactLive && (working || holdOpen))
+    // Keep completed work compact while the assistant is still composing its answer.
+    // The current tool and progress remain in the summary row, while approvals and
+    // uncertain execution still open through needsReview/requiresAction.
+    val openByDefault = needsReview || (!compactLive && holdOpen)
     // Live and settled rows must not restore each other's expansion. A drained stream
     // and the persisted reply are the same settled row, even if saved on different frames.
     var manual by key(openByDefault, working) {
