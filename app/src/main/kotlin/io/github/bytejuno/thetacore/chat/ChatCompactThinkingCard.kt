@@ -167,6 +167,19 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
 }
 
 @Composable
+internal fun MixedWorkSummary(parts: List<ContentPart>, snapshot: ChatUiSnapshot, actions: ChatUiActions) {
+    val calls = parts.filterIsInstance<ContentPart.ToolCall>()
+    val failures = calls.count { snapshot.chat.records[it.binding.callId]?.isTimelineSuccess() != true }
+    val summary = if (failures > 0) uiStrings().get(R.string.timeline_issues, failures, calls.size)
+        else workSummary(calls.size, parts.count { it is ContentPart.Reasoning },
+            notes = if (parts.any { it is ContentPart.Text }) 1 else 0)
+    var expanded by rememberSaveable(snapshot.chat.sessionId, calls.first().binding.callId) { mutableStateOf(false) }
+    val icon = if (failures > 0) R.drawable.ic_chat_task else R.drawable.ic_chat_check
+    WorkSummaryRow(summary, icon, expanded) { expanded = !expanded }
+    ThetaExpandable(expanded) { ChatStepTimeline(parts, snapshot, actions, settled = true) }
+}
+
+@Composable
 internal fun workSummary(toolCount: Int, thoughts: Int, notes: Int = 0): String {
     val strings = uiStrings()
     val tools = if (toolCount == 0) null else strings.get(

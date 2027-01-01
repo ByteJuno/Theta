@@ -65,6 +65,7 @@ internal fun ChatMessage(
     actions: ChatUiActions,
     showAssistantLabel: Boolean = true,
     hideIntermediateReasoning: Boolean = false,
+    mixedWork: List<IntRange> = emptyList(),
     isLatestAssistant: Boolean = false,
     showReplyActions: Boolean = true,
     messageIndex: Int = -1,
@@ -98,28 +99,42 @@ internal fun ChatMessage(
     val showActions = showReplyActions && message.hasAnswerBody()
     val renderParts: @Composable (List<ContentPart>, Modifier) -> Unit = { parts, modifier ->
         Column(modifier, verticalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
+            fun visible(part: ContentPart) = part.isTimelineContent() &&
+                !(hideIntermediateReasoning && part is ContentPart.Reasoning)
+            var group = 0
             parts.forEachIndexed { index, part ->
-                if (!part.isTimelineContent() || (hideIntermediateReasoning && part is ContentPart.Reasoning)) return@forEachIndexed
-                val custom = if (part is ContentPart.ToolCall) null else snapshot.matchPart(part, message.role)
-                if (custom != null && part !is ContentPart.Reasoning) {
-                    custom.renderer.Render(custom.view)
-                } else when (part) {
-                    is ContentPart.Text -> if (message.role == Role.USER) {
-                        SentDocumentText(prompts.getValue(part), collapsed = !userExpanded)
-                    } else if (isAnswer) MarkdownText(part.text, selectable = !showActions) { parsedParts[index] = it }
-                    else MarkdownText(part.text)
-                    is ContentPart.Media -> UserChatImage(part.blob, state.sessionId, actions.attachFromHistory, actions.userImage)
-                    is ContentPart.Reasoning -> part.summary?.let { ChatReasoning(it, custom = custom) }
-                    is ContentPart.ToolCall -> ToolCard(
-                        part,
-                        state.records[part.binding.callId],
-                        state.toolProgress[part.binding.callId],
-                        state.toolInputs[part.binding.callId],
-                        state.recoveries[part.binding.callId],
-                        snapshot.approval.allowRootLongTerm,
-                        actions, renderCustom = { snapshot.CustomToolContent(part) },
-                    )
-                    is ContentPart.ToolResult, is ContentPart.Opaque -> Unit
+                // Collapsing neighboring steps must not reset an open preview or its controls.
+                key(index) {
+                    val range = mixedWork.getOrNull(group)
+                    if (range != null && index in range) {
+                        if (index == range.first) {
+                            val steps = parts.subList(index, range.last + 1).filter(::visible)
+                            MixedWorkSummary(steps, snapshot, actions)
+                        }
+                        if (index == range.last) group++
+                    } else if (visible(part)) {
+                        val custom = if (part is ContentPart.ToolCall) null else snapshot.matchPart(part, message.role)
+                        if (custom != null && part !is ContentPart.Reasoning) {
+                            custom.renderer.Render(custom.view)
+                        } else when (part) {
+                            is ContentPart.Text -> if (message.role == Role.USER) {
+                                SentDocumentText(prompts.getValue(part), collapsed = !userExpanded)
+                            } else if (isAnswer) MarkdownText(part.text, selectable = !showActions) { parsedParts[index] = it }
+                            else MarkdownText(part.text)
+                            is ContentPart.Media -> UserChatImage(part.blob, state.sessionId, actions.attachFromHistory, actions.userImage)
+                            is ContentPart.Reasoning -> part.summary?.let { ChatReasoning(it, custom = custom) }
+                            is ContentPart.ToolCall -> ToolCard(
+                                part,
+                                state.records[part.binding.callId],
+                                state.toolProgress[part.binding.callId],
+                                state.toolInputs[part.binding.callId],
+                                state.recoveries[part.binding.callId],
+                                snapshot.approval.allowRootLongTerm,
+                                actions, renderCustom = { snapshot.CustomToolContent(part) },
+                            )
+                            is ContentPart.ToolResult, is ContentPart.Opaque -> Unit
+                        }
+                    }
                 }
             }
             if (isLongUserText && message.role == Role.USER) {

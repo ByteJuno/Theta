@@ -548,6 +548,91 @@ class ChatDualShellTest {
         saveTimeline("viewer-reopen")
     }
 
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "zh-w360dp-h780dp-mdpi")
+    fun mixedCaptureAndPluginPreviewFoldInPlaceAtFirstReply() = withActivity(UiStyle.HYPER) { activity, view ->
+        val capture = callBinding("p", "req", "res", 0, "wire")
+        val preview = callBinding("p", "req", "res", 1, "wire2")
+        val tool = FrozenDefinition("demo/preview", "preview", "插件预览", "Preview", "{}",
+            Risk.READ, Source.THIRD_PARTY, "demo", "1", 1, true, null, true, null)
+        val media = finishedCapture(preview).let {
+            it.copy(input = it.input.copy(definition = tool, modelName = tool.modelName), definitionDigest = tool.digest)
+        }
+        val note = "我会先截取当前页面，再与插件返回的日程预览核对。"
+        val reply = "今天有两项日程。"
+        val messages = listOf(message(Role.USER, textPart("帮我核对今天的日程")),
+            message(Role.ASSISTANT, textPart(note), toolCallPart(capture, "screen_capture", "{}"),
+                toolCallPart(preview, tool.modelName, "{}")))
+        val state = ChatState(sessionId = "s", active = true, loading = false, messages = messages,
+            timelineTiming = TimelineTiming("run", 0), records = listOf(finishedCapture(capture), media).associateBy { it.callId })
+        var live by mutableStateOf(snapshot(state))
+        view.setContent { ThetaTheme { androidx.compose.material3.Surface { Column { ChatReadingFlow(live, actions()) } } } }
+        val shot = rule.onNodeWithText(activity.getString(R.string.chat_builtin_screen_capture), substring = true)
+        val viewer = rule.onNodeWithText(tool.modelName, substring = true)
+        val explanation = rule.onNodeWithText(note)
+        val summary = rule.onNodeWithText(activity.getString(R.string.timeline_pair,
+            activity.getString(R.string.timeline_tool, 1), activity.getString(R.string.timeline_note, 1)))
+        explanation.assertIsDisplayed()
+        shot.assertIsDisplayed()
+        viewer.assertIsDisplayed()
+        saveTimeline("mixed-before")
+        viewer.performClick()
+        val detail = rule.onNodeWithText(activity.getString(R.string.chat_result))
+        detail.assertIsDisplayed()
+        rule.runOnIdle { live = live.copy(stream = reply) }
+        detail.assertIsDisplayed()
+        summary.assertIsDisplayed()
+        shot.assertDoesNotExist()
+        saveTimeline("mixed-preview")
+        viewer.performClick()
+        detail.assertDoesNotExist()
+        rule.onNodeWithText(reply).assertIsDisplayed()
+        saveTimeline("mixed-answer")
+        explanation.assertDoesNotExist()
+        shot.assertDoesNotExist()
+        viewer.assertIsDisplayed()
+        summary.assertIsDisplayed().performClick()
+        explanation.assertIsDisplayed()
+        val row = shot.assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(row.bottom - row.top < 48.dp && row.bottom <= viewer.getUnclippedBoundsInRoot().top)
+        rule.runOnIdle { live = live.copy(stream = "") }
+        shot.assertIsDisplayed()
+        val saved = state.copy(active = false, messages = messages + message(Role.ASSISTANT, textPart(reply)))
+        rule.runOnIdle { live = snapshot(saved) }
+        shot.assertIsDisplayed()
+        saveTimeline("mixed-reopen")
+        summary.performClick()
+        explanation.assertDoesNotExist()
+        shot.assertDoesNotExist()
+        viewer.assertIsDisplayed()
+    }
+
+    @Test fun mixedFailureCountsOnlySettledCallsAndNeverHidesAnUncertainWrite() = withActivity { activity, view ->
+        val failed = record(callBinding("p", "req", "res", 0, "wire"), Status.FAILED)
+        val preview = finishedCapture(callBinding("p", "req", "res", 1, "wire2")).let {
+            val tool = FrozenDefinition("demo/preview", "preview", "preview", "Preview", "{}",
+                Risk.READ, Source.THIRD_PARTY, "demo", "1", 1, true, null, true, null)
+            it.copy(input = it.input.copy(definition = tool, modelName = tool.modelName), definitionDigest = tool.digest)
+        }
+        val mixed = message(Role.ASSISTANT, toolCallPart(failed.input.binding, "Read", "{}"),
+            toolCallPart(preview.input.binding, "preview", "{}"))
+        val state = ChatState(sessionId = "s", loading = false,
+            messages = listOf(mixed, message(Role.ASSISTANT, textPart("Answer"))))
+        var row by mutableStateOf(failed)
+        view.setContent { ThetaTheme { Column {
+            ChatReadingFlow(snapshot(state.copy(records = listOf(row, preview).associateBy { it.callId })), actions())
+        } } }
+        val issues = rule.onNodeWithText(activity.getString(R.string.timeline_issues, 1, 1))
+        val detail = rule.onNodeWithText(activity.getString(R.string.chat_tool_failed))
+        detail.assertDoesNotExist()
+        issues.assertIsDisplayed().performClick()
+        detail.assertIsDisplayed()
+        issues.performClick()
+        rule.runOnIdle { row = failed.copy(effectiveRisk = Risk.WRITE,
+            result = requireNotNull(failed.result).copy(effect = Effect.UNKNOWN)) }
+        issues.assertDoesNotExist()
+        rule.onNodeWithText(activity.getString(R.string.chat_tool_unknown)).assertIsDisplayed()
+    }
+
     @Test fun continuedCaptureAfterTextReopensTheRunAndKeepsEveryFrameDistinct() = withActivity { activity, view ->
         val bindings = (1..3).map { callBinding("p", "req$it", "res$it", 0, "wire$it") }
         val frames = bindings.map(::finishedCapture)

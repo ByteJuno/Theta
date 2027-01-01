@@ -475,6 +475,7 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                             actions,
                             showAssistantLabel = previousRole != Role.ASSISTANT,
                             hideIntermediateReasoning = qaOnly || entry.reasoningInProcess,
+                            mixedWork = entry.mixedWork,
                             showReplyActions = position in answerPositions,
                             isLatestAssistant = !state.showingOlder && position == timelineEntries.lastIndex &&
                                 !state.interruptedTurn,
