@@ -59,6 +59,40 @@ class MemoryDocumentsTest {
     private fun waitFor(value: String) = rule.waitUntil(10000) { rule.onAllNodesWithText(value).fetchSemanticsNodes().isNotEmpty() }
     private fun field(tag: String) = rule.onNode(hasSetTextAction() and (hasTestTag(tag) or hasAnyAncestor(hasTestTag(tag))))
 
+    @Test fun hyperOversizedPasteCannotSavePreviousMemory() = checkOversizedEdit(UiStyle.HYPER)
+    @Test fun materialOversizedPasteCannotSavePreviousMemory() = checkOversizedEdit(UiStyle.MATERIAL3)
+
+    private fun checkOversizedEdit(style: UiStyle) = screen(style = style, seed = {
+        it.save("原始内容", "原分类", pinned = true, sourceSessionId = "source")
+    }) { store ->
+        val before = store.search().single()
+        text("原始内容").performScrollTo().performClick()
+        val body = field(MemoryUiKeys.CONTENT)
+        val category = field(MemoryUiKeys.CATEGORY)
+        val exact = "🍵".repeat(MemoryStore.MAX_CONTENT_CHARS / 2)
+        body.performTextReplacement(exact + "超")
+        body.assertTextContains(exact + "超")
+        text("2001 / 2000").assertExists()
+        text("保存").assertIsNotEnabled()
+        val label = "分".repeat(64)
+        category.performScrollTo().performTextReplacement(label + "超")
+        category.assertTextContains(label + "超")
+        text("65 / 64").assertExists()
+        body.performScrollTo().performTextReplacement(exact)
+        text("保存").assertIsNotEnabled()
+        assertEquals(before, store.search().single())
+        category.performScrollTo().performTextReplacement(label)
+        text("65 / 64").assertDoesNotExist()
+        text("保存").performScrollTo().assertIsEnabled().performClick()
+        waitFor("已保存")
+        val after = store.search().single()
+        assertEquals(before.id, after.id)
+        assertEquals(before.sourceSessionId, after.sourceSessionId)
+        assertTrue(after.pinned)
+        assertEquals(exact, after.content)
+        assertEquals(label, after.category)
+    }
+
     @Test fun emptyPreviewDoesNotShowUsageOrBudgetUntilThereIsContent() = screen(seed = {}) { store ->
         text("聊天记忆预览").performScrollTo().performClick()
         waitFor("当前没有会带入的记忆。")

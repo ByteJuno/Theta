@@ -51,6 +51,33 @@ class MemoryScreenTest {
         rule.waitUntil(10_000) { rule.onAllNodesWithTag(MemoryUiKeys.FEEDBACK).fetchSemanticsNodes().isNotEmpty() }
     }
 
+    @Test fun restoredFieldsNeverSubstituteAnOlderDraftOrSaveAnOversizedPrefix() {
+        val scope = androidx.compose.runtime.saveable.SaverScope { true }
+        fun roundTrip(value: String) = with(memoryFieldSaver) { restore(requireNotNull(scope.save(value))) }
+        for (size in listOf(64, 65, 2000, 2001, 32_768)) {
+            val draft = "字".repeat(size)
+            assertEquals(draft, roundTrip(draft))
+        }
+        assertEquals("", roundTrip("字".repeat(32_769)))
+    }
+
+    @Test fun addRejectsOversizedCategoryWithoutSavingTheDefault() = screen { activity, store ->
+        rule.onNodeWithContentDescription(activity.getString(R.string.memory_add)).performClick()
+        rule.onNodeWithTag(MemoryUiKeys.CONTENT).performTextReplacement("New fact")
+        val category = rule.onNodeWithTag(MemoryUiKeys.CATEGORY)
+        val save = rule.onNodeWithText(activity.getString(R.string.memory_save))
+        save.assertIsEnabled()
+        category.performTextReplacement("x".repeat(65))
+        save.assertIsNotEnabled()
+        category.performTextReplacement(" ")
+        save.assertIsNotEnabled()
+        assertTrue(store.search().isEmpty())
+        category.performTextReplacement("Travel")
+        save.performScrollTo().performClick()
+        saved()
+        assertEquals("Travel", store.search().single().category)
+    }
+
     @Test fun addEditPinSearchDisableAndConfirmedClearUsePersistentStore() = screen { activity, store ->
         rule.onNodeWithText(activity.getString(R.string.settings_memory_empty_hint)).assertDoesNotExist()
         rule.onNodeWithContentDescription(activity.getString(R.string.memory_add)).assertIsEnabled().performClick()
