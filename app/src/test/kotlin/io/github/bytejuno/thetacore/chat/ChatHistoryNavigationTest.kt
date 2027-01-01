@@ -132,6 +132,54 @@ class ChatHistoryNavigationTest {
         }
     }
 
+    @Test fun savedTextCanArriveBeforeIdleOnlyForTheCurrentSettledRun() {
+        val step = readAttempt("step", Status.SUCCEEDED)
+        val preview = viewer("preview", IMAGE_TOOL_KEY)
+        val messages = listOf(step, preview).map {
+            message(Role.ASSISTANT, toolCallPart(it.input.binding, it.input.modelName, "{}"))
+        } + message(Role.ASSISTANT, textPart("Result"))
+        val state = ChatState(sessionId = "s", active = true, timelineTiming = TimelineTiming("run", 0),
+            messages = messages, records = listOf(step, preview).associateBy { it.callId })
+        fun answered(page: ChatState) = (buildTimelineEntries(page.messages.indices.toList(), page).first()
+            as ReadingTimelineEntry.WorkGroup).hasAnswer
+        assertTrue(answered(state))
+        for (page in listOf(state.copy(timelineTiming = null), state.copy(timelineTiming = TimelineTiming("other", 0)),
+            state.copy(pending = true), state.copy(notice = io.github.bytejuno.thetacore.R.string.chat_paused),
+            state.copy(messages = messages.dropLast(1) + message(Role.ASSISTANT, textPart("  "))),
+            state.copy(records = state.records + (preview.callId to preview.copy(state = Status.RUNNING, result = null))))) {
+            assertFalse(answered(page))
+        }
+    }
+
+    @Test fun mixedStepsRespectCardOrderAndNeverFoldAnActionOrSearchResult() {
+        val before = readAttempt("before", Status.SUCCEEDED)
+        val photo = viewer("photo", IMAGE_TOOL_KEY)
+        val child = viewer("child", io.github.bytejuno.thetacore.subagent.BUILTIN_SUBAGENT_KEY)
+        val after = readAttempt("after", Status.SUCCEEDED)
+        fun call(row: InvocationRecord) = toolCallPart(row.input.binding, row.input.modelName, "{}")
+        val mixed = message(Role.ASSISTANT, textPart("Before"), call(before), call(photo), textPart("Caption"),
+            call(child), call(after), textPart("After"))
+        val messages = listOf(mixed, message(Role.ASSISTANT, textPart("Done")))
+        val state = ChatState(sessionId = "s", messages = messages,
+            records = listOf(before, photo, child, after).associateBy { it.callId })
+        fun ranges(page: ChatState = state, reveal: Int? = null, qa: Boolean = false, compact: Boolean = true) =
+            (buildTimelineEntries(page.messages.indices.toList(), page, qa, compact, reveal).first()
+                as ReadingTimelineEntry.Single).mixedWork
+        for (qa in listOf(false, true)) assertEquals(listOf(0..1, 5..6), ranges(qa = qa))
+        assertTrue(ranges(reveal = 0).isEmpty())
+        assertTrue(ranges(compact = false).isEmpty())
+        assertTrue(ranges(state.copy(messages = listOf(mixed))).isEmpty())
+        assertTrue(ranges(state.copy(messages = listOf(mixed, message(Role.USER, textPart("Next")), messages.last()))).isEmpty())
+        val result = requireNotNull(before.result)
+        for (row in listOf(before.copy(input = before.input.copy(runId = "other")),
+            before.copy(input = before.input.copy(sessionId = "other")), before.copy(recoveryPending = true),
+            before.copy(restartRequired = true), before.copy(state = Status.WAITING_APPROVAL, result = null),
+            before.copy(result = result.copy(effect = Effect.UNKNOWN)), before.copy(result = result.copy(inconsistentRead = true)),
+            child.copy(recoveryPending = true), photo.copy(state = Status.RUNNING, result = null))) {
+            assertTrue(ranges(state.copy(records = state.records + (row.callId to row))).isEmpty())
+        }
+    }
+
     @Test fun monitorCountsTrackLiveWorkIndependentlyOfExecutionAndDelivery() {
         val watch = SessionWakeupSummary("ci", SessionWakeupKind.CONDITION_WATCH, "CI", null, null, 1)
         val state = ChatState(sessionId = "a", activeSessionIds = setOf("b")).withSessionWatches(mapOf(

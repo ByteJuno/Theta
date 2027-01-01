@@ -468,13 +468,15 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                             atLiveEdge = position == timelineEntries.lastIndex && !state.showingOlder,
                             activeAssistant = position == activeAssistantTurnStart,
                             answerReasoningIndex = entry.answerReasoningIndex, keepOpen = entry.keepOpen,
-                            hasAnswer = entry.hasAnswer, recovered = entry.recovered, replyStarted = streamingReply)
+                            hasAnswer = entry.hasAnswer, recovered = entry.recovered, replyStarted = streamingReply,
+                            assistantOverlay = assistant)
                         is ReadingTimelineEntry.Single -> ChatMessage(
                             state.messages[entry.messageIndex],
                             snapshot,
                             actions,
                             showAssistantLabel = previousRole != Role.ASSISTANT,
                             hideIntermediateReasoning = qaOnly || entry.reasoningInProcess,
+                            mixedWork = entry.mixedWork,
                             showReplyActions = position in answerPositions,
                             isLatestAssistant = !state.showingOlder && position == timelineEntries.lastIndex &&
                                 !state.interruptedTurn,
@@ -520,6 +522,7 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
             ) {
                 ChatThinkingTail(
                     reasoningText = liveReasoning,
+                    showPreview = !assistant,
                     modelLabel = state.streamingModel,
                     showAssistantLabel = timelineEntries.lastOrNull()?.role != Role.ASSISTANT,
                 )

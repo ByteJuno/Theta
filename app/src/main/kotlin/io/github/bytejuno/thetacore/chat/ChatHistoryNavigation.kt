@@ -33,6 +33,7 @@ internal sealed interface ReadingTimelineEntry {
         val messageIndex: Int,
         override val role: Role,
         val reasoningInProcess: Boolean = false,
+        val mixedWork: List<IntRange> = emptyList(),
     ) : ReadingTimelineEntry {
         override fun stableKey(messageOffset: Long): Long = (messageOffset + messageIndex) * 2L
         override fun containsMessageIndex(index: Int): Boolean = messageIndex == index
@@ -109,17 +110,44 @@ internal fun InvocationRecord.hasScreenFrame(): Boolean {
 }
 
 // Deliverables have their own viewers or actions. Keep those cards at their original positions.
-private fun Message.standalone(state: ChatState): Boolean = role != Role.ASSISTANT || parts.any { part ->
-    when (part) {
+private fun Message.standalone(state: ChatState): Boolean = role != Role.ASSISTANT || parts.any { it.isViewer(state) }
+
+private fun ContentPart.isViewer(state: ChatState): Boolean =
+    when (this) {
         is ContentPart.Media -> true
         is ContentPart.ToolCall -> {
-            val record = state.records[part.binding.callId]
+            val record = state.records[binding.callId]
             record?.input?.definition?.toolKey == IMAGE_TOOL_KEY ||
                 record?.input?.definition?.builtinToolKey == BUILTIN_SUBAGENT_KEY ||
                 (record != null && !record.result?.output?.media.isNullOrEmpty() && !record.isObservationFrame(state))
         }
         else -> false
     }
+
+// Parallel calls can put a preview and ordinary work in the same message. Only fold
+// contiguous runs containing completed calls. Leave viewers and their captions in place.
+private fun Message.mixedWork(state: ChatState): List<IntRange> = buildList {
+    var start = 0
+    var hasCall = false
+    for ((index, part) in parts.withIndex()) {
+        val viewer = part.isViewer(state)
+        if (part is ContentPart.ToolCall) {
+            val id = part.binding.callId
+            val row = state.records[id] ?: return emptyList()
+            if (!row.state.terminal || row.pending != null || row.recoveryPending || row.needsTimelineReview() ||
+                id in state.toolInputs || id in state.recoveries) return emptyList()
+            // Match ordinary timelines. Count a settled failure, never present it as a success.
+            if (!viewer && row.isTimelineSuccess() && !part.canFoldInHistory(state) && !row.isObservationFrame(state)) {
+                return emptyList()
+            }
+        }
+        if (viewer) {
+            if (hasCall) add(start until index)
+            start = index + 1
+            hasCall = false
+        } else if (part is ContentPart.ToolCall) hasCall = true
+    }
+    if (hasCall) add(start until parts.size)
 }
 
 // A standalone viewer splits the layout, not necessarily the run. Walk backwards once
@@ -143,8 +171,12 @@ private fun answeredBeforeCards(
             atEnd = false
             // The visible stream has no stored message index yet. It can only answer the
             // last turn, and must not reach past a different run or an unsettled viewer.
-            live = position == indices.lastIndex && streamingReply && state.active && !state.showingOlder &&
-                !state.interruptedTurn
+            // A non-streaming reply can also reach disk before the run becomes idle.
+            // Require a matching run for this path. A media preview alone is not a reply.
+            val storedText = state.timelineTiming != null && message.hasAnswerBody() &&
+                message.parts.any { it is ContentPart.Text && it.text.isNotBlank() }
+            live = position == indices.lastIndex && (streamingReply || storedText) && state.active &&
+                !state.showingOlder && !state.interruptedTurn
             run = if (live) state.timelineTiming?.runId else null
             answered = live || (message.hasAnswerBody() && (position != indices.lastIndex || state.showingOlder ||
                 (!state.active && !state.interruptedTurn)))
@@ -190,7 +222,11 @@ internal fun buildTimelineEntries(
         if (standalone(first)) {
             if (!qaOnly || head.standalone(state) || head.hasAnswerBody() ||
                 head.parts.any { it is ContentPart.ToolCall && !it.canFoldInHistory(state) }) {
-                add(ReadingTimelineEntry.Single(first, head.role))
+                val mixed = if (compactThinking && head.role == Role.ASSISTANT &&
+                    head.parts.any { it is ContentPart.ToolCall } && answeredAcrossCards[cursor]) {
+                    head.mixedWork(state)
+                } else emptyList()
+                add(ReadingTimelineEntry.Single(first, head.role, mixedWork = mixed))
             }
             cursor++
             continue

@@ -51,7 +51,7 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
     showAssistantLabel: Boolean = true, qaOnly: Boolean = false, atLiveEdge: Boolean = true,
     activeAssistant: Boolean = false, answerReasoningIndex: Int? = null, keepOpen: Boolean = false,
     hasAnswer: Boolean = false, recovered: Set<String> = emptySet(),
-    replyStarted: Boolean = snapshot.stream.isNotBlank()) {
+    replyStarted: Boolean = snapshot.stream.isNotBlank(), assistantOverlay: Boolean = false) {
     val state = snapshot.chat
     val parts = remember(indices, state.messages, answerReasoningIndex, qaOnly, recovered, state.records, state.toolInputs, state.recoveries) {
         buildList {
@@ -105,10 +105,13 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
     val strings = uiStrings()
     val rows = remember(parts, state.records, state.toolInputs, state.recoveries) { workRows(parts, state) }
     val repeated = rows.singleOrNull()?.takeIf { it.size > 1 }
-    val openByDefault = working || needsReview || holdOpen
+    // Keep the assistant dock short while it works. Interrupted turns and the only
+    // remaining narration after a stop must still open, even without an answer.
+    val compactLive = assistantOverlay && working && !state.interruptedTurn
+    val openByDefault = needsReview || (!compactLive && (working || holdOpen))
     // Live and settled rows must not restore each other's expansion. A drained stream
     // and the persisted reply are the same settled row, even if saved on different frames.
-    var manual by key(openByDefault) {
+    var manual by key(openByDefault, working) {
         rememberSaveable(state.sessionId, state.messageOffset + indices.first(),
             working, needsReview, requiresAction, failures) { mutableStateOf<Boolean?>(null) }
     }
@@ -148,7 +151,7 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
             if (showAssistantLabel) ChatAssistantLabel(snapshot.historicalModel(indices.first()), active = activeAssistant)
             val single = parts.singleOrNull()
             if (single is ContentPart.Reasoning) {
-                key(openByDefault) {
+                key(openByDefault, working) {
                     ChatReasoning(single.summary.orEmpty(), custom = snapshot.matchPart(single))
                 }
                 return@Column
@@ -164,6 +167,19 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
             }
         }
     }
+}
+
+@Composable
+internal fun MixedWorkSummary(parts: List<ContentPart>, snapshot: ChatUiSnapshot, actions: ChatUiActions) {
+    val calls = parts.filterIsInstance<ContentPart.ToolCall>()
+    val failures = calls.count { snapshot.chat.records[it.binding.callId]?.isTimelineSuccess() != true }
+    val summary = if (failures > 0) uiStrings().get(R.string.timeline_issues, failures, calls.size)
+        else workSummary(calls.size, parts.count { it is ContentPart.Reasoning },
+            notes = if (parts.any { it is ContentPart.Text }) 1 else 0)
+    var expanded by rememberSaveable(snapshot.chat.sessionId, calls.first().binding.callId) { mutableStateOf(false) }
+    val icon = if (failures > 0) R.drawable.ic_chat_task else R.drawable.ic_chat_check
+    WorkSummaryRow(summary, icon, expanded) { expanded = !expanded }
+    ThetaExpandable(expanded) { ChatStepTimeline(parts, snapshot, actions, settled = true) }
 }
 
 @Composable

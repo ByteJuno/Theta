@@ -52,19 +52,21 @@ internal fun ChatThinkingTail(
     modelLabel: String?,
     showAssistantLabel: Boolean,
     modifier: Modifier = Modifier,
+    showPreview: Boolean = true,
 ) {
     if (reasoningText.isBlank()) return
     ChatAssistantBody {
         Column(modifier) {
             if (showAssistantLabel) ChatAssistantLabel(modelLabel, active = true)
-            ChatReasoning(reasoningText, live = true)
+            ChatReasoning(reasoningText, live = true, showLivePreview = showPreview)
         }
     }
 }
 
 /** A single disclosure for live, saved, and inline thoughts. The timeline supplies its own icon. */
 @Composable
-internal fun ChatReasoning(summary: String, inline: Boolean = false, live: Boolean = false, custom: MatchedChatPart? = null) {
+internal fun ChatReasoning(summary: String, inline: Boolean = false, live: Boolean = false,
+    custom: MatchedChatPart? = null, showLivePreview: Boolean = true) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val tokens = LocalThetaThemeTokens.current
@@ -93,7 +95,7 @@ internal fun ChatReasoning(summary: String, inline: Boolean = false, live: Boole
                 color = tint, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             ThetaExpandChevron(expanded, Modifier.padding(end = 4.dp).size(13.dp))
         }
-        if (expanded || live) {
+        if (expanded || (live && showLivePreview)) {
             val body = Modifier.fillMaxWidth().padding(start = if (inline) 0.dp else 26.dp, end = 8.dp, bottom = 6.dp)
             if (expanded) {
                 Box(body) {
