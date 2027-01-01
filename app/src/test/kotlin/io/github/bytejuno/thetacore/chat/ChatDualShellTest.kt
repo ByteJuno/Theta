@@ -772,6 +772,88 @@ class ChatDualShellTest {
         assertNull(toolFailureSummary("[structured JSON]\n{\n}\n[\n]"))
     }
 
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun failedStepsShareOneLineEvenOutsideTheTimeline() = withActivity(UiStyle.HYPER) { activity, view ->
+        val binding = callBinding("one", "request", "response", 0, "wire")
+        val call = toolCallPart(binding, "Read", "{}")
+        val failure = record(binding, Status.FAILED)
+        val plugin = FrozenDefinition("demo/read", "read", "Read", "Plugin read", "{}",
+            Risk.READ, Source.THIRD_PARTY, "demo", "1", 1, true, null, true, null)
+        val base = failure.copy(result = failure.result!!.copy(text = "Permission denied\nInternal diagnostics"))
+        var current by mutableStateOf(base)
+        var large by mutableStateOf(false)
+        view.setContent { ThetaTheme {
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides
+                androidx.compose.ui.unit.Density(1f, if (large) 1.7f else 1f)) {
+                Column(Modifier.width(if (large) 260.dp else 360.dp)) {
+                    ToolCard(call, current, null, null, null, false, actions(), durationMillis = 1200L,
+                        renderCustom = { androidx.compose.material3.Text("Custom details") })
+                }
+            }
+        } }
+        val row = rule.onNodeWithText("Read")
+        val reason = rule.onNodeWithText("Permission denied", useUnmergedTree = true)
+        val status = rule.onNodeWithText(activity.getString(R.string.chat_tool_failed), useUnmergedTree = true)
+        val bounds = row.assertIsDisplayed().assertHasClickAction().getUnclippedBoundsInRoot()
+        assertTrue("failure row: $bounds", bounds.bottom - bounds.top <= 36.dp)
+        assertTrue(reason.assertIsDisplayed().getUnclippedBoundsInRoot().bottom <= bounds.bottom)
+        val reasonLayouts = mutableListOf<TextLayoutResult>()
+        reason.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(reasonLayouts)) }
+        assertFalse("Short reason should fit", reasonLayouts.single().isLineEllipsized(0))
+        saveTimeline("failure-host")
+        rule.runOnIdle {
+            current = base.copy(input = base.input.copy(definition = plugin, modelName = plugin.modelName), definitionDigest = plugin.digest)
+            large = true
+        }
+        val narrow = row.assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("large font: $narrow", narrow.bottom - narrow.top <= 48.dp)
+        assertTrue(status.assertIsDisplayed().getUnclippedBoundsInRoot().bottom <= narrow.bottom)
+        val layouts = mutableListOf<TextLayoutResult>()
+        rule.onNodeWithText("Read", useUnmergedTree = true).assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
+        assertFalse("Short tool name should fit", layouts.single().isLineEllipsized(0))
+        val duration = rule.onNodeWithText(activity.getString(R.string.timeline_duration, 1.2))
+        duration.assertDoesNotExist()
+        reason.assertDoesNotExist()
+        rule.onNodeWithText("Custom details").assertDoesNotExist()
+        saveTimeline("failure-plugin")
+        row.performClick()
+        duration.assertIsDisplayed()
+        rule.onNodeWithText("Custom details").assertIsDisplayed()
+        rule.onNodeWithText("Internal diagnostics", substring = true).assertIsDisplayed()
+        row.performClick()
+        rule.onNodeWithText("Custom details").assertDoesNotExist()
+        assertEquals(narrow, row.getUnclippedBoundsInRoot())
+        for (state in listOf(Status.TIMED_OUT, Status.LOST, Status.REJECTED)) {
+            rule.runOnIdle {
+                val failed = record(binding, state)
+                current = failed.copy(input = current.input, definitionDigest = plugin.digest)
+            }
+            assertEquals(narrow, row.getUnclippedBoundsInRoot())
+            val label = if (state == Status.REJECTED) R.string.chat_tool_rejected else R.string.chat_tool_failed
+            rule.onNodeWithText(activity.getString(label)).assertIsDisplayed()
+            rule.onNodeWithText("Tool output").assertDoesNotExist()
+        }
+    }
+
+    @Test fun uncertainStandaloneResultRetainsItsWarning() = withActivity { activity, view ->
+        val binding = callBinding("one", "request", "response", 0, "wire")
+        val call = toolCallPart(binding, "Read", "{}")
+        val base = record(binding, Status.FAILED)
+        val uncertain = base.copy(effectiveRisk = Risk.WRITE, result = base.result!!.copy(effect = Effect.UNKNOWN))
+        var current by mutableStateOf(uncertain)
+        view.setContent { ThetaTheme { ToolCard(call, current, null, null, null, false, actions()) } }
+        rule.onNodeWithText(activity.getString(R.string.chat_tool_unknown)).assertIsDisplayed()
+        for (record in listOf(uncertain, base.copy(restartRequired = true),
+            base.copy(result = base.result!!.copy(inconsistentRead = true)))) {
+            rule.runOnIdle { current = record }
+            assertTrue(record.needsTimelineReview())
+            val bounds = rule.onNodeWithText("Read").assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue("Warning should stay prominent: $bounds", bounds.bottom - bounds.top >= 48.dp)
+            rule.onNodeWithText("Tool output").assertIsDisplayed()
+        }
+    }
+
     private fun exerciseFailureDetails(style: UiStyle) = withActivity(style) { activity, view ->
         val binding = callBinding("one", "request", "response", 0, "wire")
         val call = toolCallPart(binding, "Read", "{\"path\":\"/example\"}")

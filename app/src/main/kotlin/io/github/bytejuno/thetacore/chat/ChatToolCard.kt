@@ -24,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
-import io.github.bytejuno.thetacore.chat.markdown.chatStepStyle
 import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.agent.protocol.*
@@ -99,13 +98,28 @@ internal fun ToolCard(
         }
         return
     }
+    val actionRequired = record?.pending != null || record?.recoveryPending == true ||
+        inputRequest != null || recovery != null
+    val imageCall = toolKey == IMAGE_TOOL_KEY
+    val attention = actionRequired || record?.result?.effect == Effect.UNKNOWN ||
+        record?.state in setOf(Status.FAILED, Status.TIMED_OUT, Status.LOST, Status.REJECTED)
+    // A failed command with no side effects needs a visible status, not a second card.
+    // Never demote a standalone warning about a possible change to an ordinary failure.
+    val ordinaryFailure = attention && record?.result?.effect == Effect.NONE && !record.needsTimelineReview()
+    val issueRow = attention && !actionRequired && !imageCall && (compactObservation || ordinaryFailure)
+    val summary = remember(record?.result?.text, attention, compactObservation) {
+        if (attention && !compactObservation) record?.result?.text?.let(::toolFailureSummary) else null
+    }?.let { text -> toolFailureMessageRes(text)?.let { strings.get(it) } ?: text }
     // Keep the same disclosure row mounted. Only its body grows; duration, title and the
     // timeline node never move into a second card when the user inspects an operation.
-    if (!forced) {
+    if (!forced || issueRow) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            ToolDisclosureRow(title, toolState(record), expanded, argPreview, elapsed,
+            ToolDisclosureRow(title, toolState(record), expanded,
+                argPreview = argPreview.takeUnless { issueRow && !compactObservation }, elapsed = elapsed,
                 fraction = progress?.fraction?.takeIf { record?.state == Status.RUNNING && !expanded && it in 0f..1f },
-                succeeded = record?.isTimelineSuccess() == true) {
+                succeeded = record?.isTimelineSuccess() == true,
+                quiet = inTimeline && settledIssue && ordinaryFailure,
+                reason = summary.takeUnless { expanded }) {
                 expanded = !expanded
                 onDisclosure?.invoke(expanded)
             }
@@ -124,6 +138,8 @@ internal fun ToolCard(
             }
             ScreenPermissionReminder(record, actions.devicePermissions)
             if (expanded) {
+                if (issueRow && elapsed != null) Text(elapsed, style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                 renderCustom()
                 if (record?.state == Status.SUCCEEDED) {
                     if (actions.screenFrame != null && record.hasScreenFrame()) {
@@ -136,48 +152,30 @@ internal fun ToolCard(
         }
         return
     }
-    val attention = record?.let { it.pending != null || it.result?.effect == Effect.UNKNOWN || it.recoveryPending ||
-        it.state in setOf(Status.FAILED, Status.TIMED_OUT, Status.LOST, Status.REJECTED) } == true ||
-        inputRequest != null || recovery != null
-    val actionRequired = record?.pending != null ||
-        record?.recoveryPending == true || inputRequest != null || recovery != null
     var rawExpanded by rememberSaveable(call.binding.callId) { mutableStateOf(false) }
-    val imageCall = record?.input?.definition?.toolKey == IMAGE_TOOL_KEY
     val showRaw = rawExpanded || actionRequired
-    val summary = remember(record?.result?.text, attention, compactObservation) {
-        if (attention && !compactObservation) record?.result?.text?.let(::toolFailureSummary) else null
-    }
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
-    val compactIssue = compactObservation && attention && !actionRequired && !imageCall
-    // Keep the original failure label and disclosure. Only the visual emphasis changes.
-    val quiet = inTimeline && settledIssue && !actionRequired && record?.result?.effect == Effect.NONE
-    val alert = attention && !quiet
     val details: @Composable () -> Unit = {
-        Column(if (compactIssue) Modifier.fillMaxWidth() else Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(if (compactIssue) 2.dp else 8.dp)) {
-            if (!compactIssue && elapsed != null) Text(elapsed, style = MaterialTheme.typography.labelSmall,
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (elapsed != null) Text(elapsed, style = MaterialTheme.typography.labelSmall,
                 color = colors.onSurfaceVariant)
             if (attention) {
                 val toggle = if (actionRequired) Modifier else Modifier.timelineToggle(showRaw) { rawExpanded = !showRaw }
-                Row(Modifier.fillMaxWidth().then(toggle).heightIn(min = if (compactIssue) TimelineRowHeight else 48.dp),
+                Row(Modifier.fillMaxWidth().then(toggle).heightIn(min = 48.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (!compactIssue && alert) Box(Modifier.size(6.dp).background(colors.error, CircleShape))
+                    Box(Modifier.size(6.dp).background(colors.error, CircleShape))
                     Text(
-                        if (compactIssue && argPreview != null) formatTimelineToolTitle(title, argPreview) else title,
+                        title,
                         Modifier.weight(1f),
-                        style = if (compactIssue) MaterialTheme.typography.bodyMedium.chatStepStyle() else MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.titleSmall,
                         color = colors.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (compactIssue && elapsed != null) Text(elapsed, style = MaterialTheme.typography.labelSmall,
-                        color = colors.onSurfaceVariant)
-                    if (compactIssue || quiet) Text(strings.get(toolState(record)), style = MaterialTheme.typography.labelSmall,
-                        color = if (quiet) colors.onSurfaceVariant else colors.error)
-                    else Surface(color = colors.errorContainer, shape = CircleShape) {
+                    Surface(color = colors.errorContainer, shape = CircleShape) {
                         Text(strings.get(toolState(record)), Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             style = MaterialTheme.typography.labelSmall, color = colors.onErrorContainer)
                     }
@@ -187,9 +185,8 @@ internal fun ToolCard(
                         ThetaExpandChevron(showRaw, Modifier.size(14.dp))
                     }
                 }
-                if (!compactIssue && !actionRequired && !showRaw && summary != null) {
-                    val message = toolFailureMessageRes(summary)?.let { strings.get(it) } ?: summary
-                    Text(message, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                if (!actionRequired && !showRaw && summary != null) {
+                    Text(summary, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             } else {
@@ -206,7 +203,7 @@ internal fun ToolCard(
             if (record?.state == Status.SUCCEEDED) {
                 SkillDiscoveryResults(record.input.definition?.builtinToolKey, record.result?.text)
             }
-            if (showRaw && !compactIssue && toolName != call.name) SelectionContainer {
+            if (showRaw && toolName != call.name) SelectionContainer {
                 Text(call.name, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -327,9 +324,7 @@ internal fun ToolCard(
                 }
             }
             if (showRaw && !actionRequired) renderCustom()
-            if (showRaw && compactIssue) {
-                TimelineToolDetails(call.name.takeUnless { it == toolName }, effectiveArgsJson, record?.result?.text)
-            } else if (showRaw) {
+            if (showRaw) {
                 ToolDetailSection(effectiveArgsJson, arguments = true)
                 record?.result?.let {
                     ToolDetailSection(if (imageCall) strings.get(imageResultLabel(record) ?: R.string.chat_image_failed) else it.text)
@@ -337,13 +332,13 @@ internal fun ToolCard(
             }
         }
     }
-    if (compactIssue) details() else if (alert && tokens.hyper) {
+    if (attention && tokens.hyper) {
         WithSafeSquircle {
             Box(Modifier.fillMaxWidth().squircleSurface(
                 color = colors.errorContainer.copy(alpha = if (isDark) 0.45f else 0.38f),
                 cornerRadius = tokens.cardCorner)) { details() }
         }
-    } else if (alert) {
+    } else if (attention) {
         Surface(modifier = Modifier.fillMaxWidth(), shape = thetaShape(Corner.TILE),
             color = colors.errorContainer.copy(alpha = 0.28f), contentColor = colors.onSurface,
             border = BorderStroke(0.8.dp, colors.error.copy(alpha = 0.36f))) { details() }
