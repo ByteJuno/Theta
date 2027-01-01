@@ -39,11 +39,10 @@ internal fun ProjectWelcome(group: SessionGroup, compact: Boolean,
     files: ((SessionGroup) -> Unit)? = null, terminal: ((SessionGroup) -> Unit)? = null, save: SaveProject) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
-    var entry by rememberSaveable(group.id) { mutableStateOf<ProjectEntry?>(null) }
+    var entry by rememberSaveable(group.id, group.createdAt) { mutableStateOf<ProjectEntry?>(null) }
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { entry = ProjectEntry.SETTINGS }
         .padding(horizontal = 10.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Icon(thetaIconPainter(R.drawable.ic_session_groups), null, Modifier.size(28.dp), tint = colors.primary)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(group.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -54,14 +53,14 @@ internal fun ProjectWelcome(group: SessionGroup, compact: Boolean,
                 Text(folder, style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.StartEllipsis)
             }
-            if (!compact && (group.instructions.isNotBlank() || group.workingDirectory.isEmpty())) {
-                Text(group.instructions.ifBlank { strings.get(R.string.project_hint) },
+            if (!compact && group.instructions.isNotBlank()) {
+                Text(group.instructions,
                     style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
                     maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
         Icon(thetaIconPainter(R.drawable.ic_chat_edit), strings.get(R.string.project_settings),
-            Modifier.size(20.dp), tint = colors.primary)
+            Modifier.size(20.dp), tint = colors.onSurfaceVariant)
     }
     if (!compact && group.workingDirectory.isNotEmpty()) {
         ProjectGuideShortcut(group, entry == null) { entry = ProjectEntry.GUIDES }
@@ -97,7 +96,7 @@ private fun ProjectGuideShortcut(group: SessionGroup, available: Boolean, open: 
     val strings = uiStrings()
     val description = if (names.size == 1) strings.get(R.string.project_guide_view, names.first())
         else strings.get(R.string.project_guide_pair, names.first(), names.last())
-    ThetaTonalButton(onClick = open, enabled = active) {
+    ThetaTextButton(onClick = open, enabled = active) {
         Icon(thetaIconPainter(R.drawable.ic_chat_file), null, Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Text(description, style = MaterialTheme.typography.labelLarge)
@@ -109,6 +108,13 @@ internal fun ProjectEditor(group: SessionGroup, save: SaveProject, startWithGuid
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
+    // A restored draft belongs to the original project, not a replacement with the same ID.
+    val openedId = rememberSaveable { group.id }
+    val openedAt = rememberSaveable { group.createdAt }
+    if (openedId != group.id || openedAt != group.createdAt) {
+        LaunchedEffect(Unit) { dismiss() }
+        return
+    }
     var original by rememberSaveable(group.id) { mutableStateOf(group.instructions) }
     var originalDirectory by rememberSaveable(group.id) { mutableStateOf(group.workingDirectory) }
     var directory by rememberSaveable(group.id) { mutableStateOf(group.workingDirectory) }
@@ -158,29 +164,28 @@ internal fun ProjectEditor(group: SessionGroup, save: SaveProject, startWithGuid
             ThetaSheetHeader(strings.get(R.string.project_settings), dismiss, enabled = !saving)
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(group.name, color = colors.primary, style = MaterialTheme.typography.titleMedium,
+                Text(group.name, style = MaterialTheme.typography.titleMedium,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(strings.get(R.string.project_scope), color = colors.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium)
+                    style = MaterialTheme.typography.bodySmall)
                 ThetaTextField(input, { input = it; failed = false }, Modifier.fillMaxWidth(),
                     label = { Text(strings.get(R.string.project_instructions)) },
-                    enabled = !saving, minLines = 4, maxLines = 8, isError = invalid,
-                    placeholder = { Text(strings.get(R.string.project_placeholder)) })
+                    enabled = !saving, minLines = 4, maxLines = 8, isError = invalid)
                 Text(strings.get(R.string.project_count, count, PROJECT_INSTRUCTIONS_LIMIT), Modifier.align(Alignment.End),
                     color = if (invalid) colors.error else colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
-                Row(Modifier.fillMaxWidth().clickable(enabled = !saving, role = Role.Button) { choosing = true }
+                Row(Modifier.fillMaxWidth().clickable(enabled = !saving, role = Role.Button,
+                    onClickLabel = strings.get(R.string.project_choose)) { choosing = true }
                     .padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Icon(thetaIconPainter(R.drawable.ic_session_groups), null, tint = colors.primary)
                     Column(Modifier.weight(1f)) {
                         Text(strings.get(R.string.project_folder), style = MaterialTheme.typography.titleMedium)
                         Text(directory.ifEmpty { strings.get(R.string.project_default) }, color = colors.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    Icon(thetaIconPainter(R.drawable.ic_chat_edit), strings.get(R.string.project_choose), tint = colors.primary)
+                    ThetaRowArrow(enabled = !saving)
                 }
-                if (directory.isNotEmpty()) {
-                    ThetaTextButton(onClick = { importing = true }, enabled = !saving && !stale && !invalid) {
+                if (directory.isNotEmpty() && !stale) {
+                    ThetaTextButton(onClick = { importing = true }, enabled = !saving && !invalid) {
                         Icon(thetaIconPainter(R.drawable.ic_chat_file), null)
                         Spacer(Modifier.width(8.dp))
                         Text(strings.get(R.string.project_guide_import))
@@ -197,7 +202,7 @@ internal fun ProjectEditor(group: SessionGroup, save: SaveProject, startWithGuid
             }
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                ThetaTextButton(onClick = { input = ""; failed = false }, enabled = !saving && input.isNotEmpty()) {
+                if (input.isNotEmpty()) ThetaTextButton(onClick = { input = ""; failed = false }, enabled = !saving) {
                     Text(strings.get(R.string.project_clear))
                 }
                 ThetaPrimaryButton(modifier = Modifier.weight(1f),
