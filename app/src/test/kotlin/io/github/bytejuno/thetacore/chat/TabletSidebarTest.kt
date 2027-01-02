@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -185,7 +186,8 @@ class TabletSidebarTest {
             rule.onAllNodesWithText("Alpha Session").fetchSemanticsNodes().isNotEmpty()
         }
         // Docked sidebar and composer are simultaneously visible and interactive (no scrim).
-        rule.onNodeWithText("Alpha Session").assertIsDisplayed()
+        rule.onAllNodesWithText("Alpha Session").assertCountEquals(2)
+        rule.onNode(hasText("Alpha Session") and hasText(activity.getString(R.string.app_name))).assertIsDisplayed()
         rule.onNode(hasSetTextAction()).assertIsDisplayed().assertIsEnabled()
         rule.onNodeWithContentDescription(collapseCd).assertIsDisplayed()
 
@@ -236,7 +238,8 @@ class TabletSidebarTest {
         view.setContent { ThetaTheme { DefaultChatSurface(sampleSnapshot(), actions()) } }
         rule.waitForIdle()
         rule.onNodeWithContentDescription(activity.getString(R.string.chat_open_drawer)).assertIsDisplayed()
-        assertTrue(rule.onAllNodesWithText("Alpha Session").fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithText("Alpha Session").assertIsDisplayed()
+        rule.onNodeWithText("Beta Session").assertDoesNotExist()
     }
 
     @Test @Config(qualifiers = "en-w400dp-h800dp-mdpi")
@@ -275,7 +278,8 @@ class TabletSidebarTest {
         rule.mainClock.autoAdvance = true
         rule.runOnIdle { dismissToken++ }
         rule.waitForIdle()
-        assertTrue(rule.onAllNodesWithText("Alpha Session").fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithText("Alpha Session").assertIsDisplayed()
+        rule.onNodeWithText("Beta Session").assertDoesNotExist()
 
         // Changing sessionId while drawer is open snaps it closed too.
         rule.onNodeWithContentDescription(activity.getString(R.string.chat_open_drawer)).performClick()

@@ -90,7 +90,11 @@ internal class ChatSessionManagement(
         }
         val page = metadata.page(query = query, groupFilter = selectedGroup)
         cursor = page.cursor
-        state.update { it.copy(sessions = visible(page.sessions), moreSessionsAvailable = page.hasMore,
+        val rows = visible(page.sessions)
+        val selected = state.value.sessionId?.let { id ->
+            rows.firstOrNull { it.sessionId == id } ?: metadata.sessionPreviewIfVisible(id)
+        }
+        state.update { it.copy(sessions = rows, selectedPreview = selected, moreSessionsAvailable = page.hasMore,
             groups = groups, currentGroup = currentGroup, selectedGroup = selectedGroup,
             taskChannels = channels, archivedTask = archivedTask) }
     }
@@ -140,7 +144,8 @@ internal class ChatSessionManagement(
     fun refreshTitle(id: String) {
         if (query.isNotBlank()) return reload()
         val updated = store().sessionPreview(id)
-        state.update { s -> s.copy(sessions = s.sessions.map { if (it.sessionId == id) updated else it }) }
+        state.update { s -> s.copy(sessions = s.sessions.map { if (it.sessionId == id) updated else it },
+            selectedPreview = if (s.sessionId == id) updated else s.selectedPreview) }
     }
     fun pinSessions(ids: Set<String>, pinned: Boolean) = operation {
         ready()

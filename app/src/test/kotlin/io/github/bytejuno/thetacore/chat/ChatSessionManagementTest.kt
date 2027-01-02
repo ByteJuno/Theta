@@ -18,6 +18,21 @@ import java.io.IOException
 import java.nio.file.Files
 
 class ChatSessionManagementTest {
+    @Test fun drawerSearchDoesNotReplaceOrFreezeTheOpenConversationTitle() = runBlocking {
+        AndroidAgentStore.open(Files.createTempDirectory("title-scope").toFile(), BundledSQLiteDriver()).use { store ->
+            store.createHistory("s").use { it.append(0, listOf(message(Role.USER, textPart("Original question")))) }
+            val state = MutableStateFlow(ChatState(loading = false, sessionId = "s"))
+            val manager = ChatSessionManagement(state, { action -> launch { action() } }, { store }, { null })
+            manager.search("does-not-match").join()
+            assertTrue(state.value.sessions.isEmpty())
+            assertEquals("Original question", state.value.conversationTitle)
+            manager.rename("s", "New title").join()
+            assertEquals("New title", state.value.conversationTitle)
+            assertNull(state.value.copy(sessionId = "another").conversationTitle)
+            assertTrue(state.value.sessions.isEmpty())
+        }
+    }
+
     @Test fun olderSearchTakingTheGateLastCannotReplaceTheLatestPage() = runBlocking {
         val directory = Files.createTempDirectory("search-order").toFile()
         AndroidAgentStore.open(directory, BundledSQLiteDriver()).use { store ->
