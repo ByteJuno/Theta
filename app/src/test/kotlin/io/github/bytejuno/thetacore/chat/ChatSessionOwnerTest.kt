@@ -2892,6 +2892,7 @@ class ChatSessionOwnerTest {
             // follow the exact accepted receipt the user saw in front of their draft.
             assertFalse(owner.transferDraft(snapshot, draft, interrupt = true))
             assertEquals("third", draft.input)
+            assertEquals(R.string.queue_steer_changed, draft.error)
             assertTrue(owner.transferDraft(snapshot, draft))
             second.complete(Unit)
             await { !owner.state.value.active && count.get() == 3 }
@@ -2949,6 +2950,7 @@ class ChatSessionOwnerTest {
             owner.controls.pause(session, first.id).join()
             assertFalse(owner.transferDraft(beforePause, draft, interrupt = true))
             assertEquals("third", draft.input)
+            assertEquals(R.string.queue_steer_changed, draft.error)
             assertTrue(owner.transferDraft(beforePause, draft))
             assertEquals("", draft.input)
             assertNull(draft.error)
@@ -2957,11 +2959,47 @@ class ChatSessionOwnerTest {
             draft.edit("fourth")
             assertFalse(owner.transferDraft(beforePause, draft))
             assertEquals("fourth", draft.input)
+            assertEquals(R.string.queue_conflict, draft.error)
             release.complete(Unit)
             await { !owner.state.value.active }
             assertEquals(1, model.requests)
             assertTrue(requireNotNull(owner.state.value.queued).held)
             assertEquals(listOf("second", "third"), f.store.composerDrafts.followUps(session).map { it.text })
+            assertTrue(f.failures.toString(), f.failures.isEmpty())
+        } finally { release.complete(Unit); f.close(); root.deleteRecursively() }
+    }
+
+    @Test fun pausedQueueAcceptsALateAppendAfterTheSameTurnFinishesWithoutRestarting() = runBlocking {
+        val root = Files.createTempDirectory("chat-queue-late-pause").toFile()
+        val release = CompletableDeferred<Unit>()
+        val model = provider(false, release)
+        val f = fixture(root, AtomicInteger(), model)
+        try {
+            val owner = f.owner
+            owner.open().join()
+            owner.send("first").join()
+            await { owner.state.value.draft == "hello" }
+            val session = requireNotNull(owner.state.value.sessionId)
+            val draft = owner.composerDrafts[session]
+            draft.edit("second")
+            assertTrue(owner.transferDraft(owner.state.value, draft))
+            val before = owner.state.value
+            draft.edit("third")
+            owner.controls.pause(session, requireNotNull(before.queued).id).join()
+            release.complete(Unit)
+            await { !owner.state.value.active && owner.state.value.completedSpeechExecution == before.executionId }
+            val paused = requireNotNull(owner.state.value.queued)
+            assertTrue(paused.held)
+            assertFalse(owner.transferDraft(before, draft, interrupt = true))
+            assertEquals("third", draft.input)
+            assertEquals(R.string.queue_steer_changed, draft.error)
+            assertTrue(owner.transferDraft(before, draft))
+            assertNull(draft.error)
+            assertEquals("", draft.input)
+            assertEquals(paused, owner.state.value.queued)
+            assertEquals(listOf("second", "third"), f.store.composerDrafts.followUps(session).map { it.text })
+            assertEquals(1, model.requests)
+            assertFalse(owner.state.value.active)
             assertTrue(f.failures.toString(), f.failures.isEmpty())
         } finally { release.complete(Unit); f.close(); root.deleteRecursively() }
     }

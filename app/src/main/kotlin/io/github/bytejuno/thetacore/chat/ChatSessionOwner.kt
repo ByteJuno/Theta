@@ -145,7 +145,16 @@ internal class ChatSessionOwner(
                 }
             }
             if (result == null) {
-                draft.error = if (recall == null) R.string.queue_move_failed else R.string.queue_recall_failed
+                val current = state.value
+                draft.error = when {
+                    recall != null -> R.string.queue_recall_failed
+                    current.sessionId != id -> R.string.queue_move_failed
+                    interrupt && (current.executionId != expected.executionId ||
+                        current.queued?.held == true && expected.queued?.held != true) -> R.string.queue_steer_changed
+                    current.pendingMessages().size >= MAX_COMPOSER_FOLLOW_UPS -> R.string.queue_full
+                    current.pendingMessages() != expected.pendingMessages() -> R.string.queue_conflict
+                    else -> R.string.queue_move_failed
+                }
                 return false
             }
             composerDrafts.applyQueueTransfer(id, draft, source, result)

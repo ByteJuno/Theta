@@ -98,7 +98,9 @@ internal class ChatControls(
         val execution = executionOf(session)
         // The preceding turn may have settled while the draft checkpoint was on IO.
         // This token is cleared on admission and only published on clean foreground completion.
-        val justCompleted = recall == null && head == null && execution == null && expected.active &&
+        // An unchanged, paused queue can also outlive this exact turn. Appending to
+        // it never dispatches the head, and a late steer cannot take this path.
+        val justCompleted = recall == null && (head == null || appendToHeld) && execution == null && expected.active &&
             expected.executionId != null && current.completedSpeechExecution == expected.executionId &&
             !current.active && !current.pending && current.error == null && current.result?.state == RunState.COMPLETED
         if (!advanced && !justCompleted && (execution != expected.executionId || interrupt && execution == null)) return false
