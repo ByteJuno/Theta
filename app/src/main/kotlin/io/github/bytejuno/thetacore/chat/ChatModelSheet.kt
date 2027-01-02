@@ -3,6 +3,7 @@ package io.github.bytejuno.thetacore.chat
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import io.github.bytejuno.thetacore.ui.theme.ThetaBottomSheet
 import io.github.bytejuno.thetacore.ui.theme.ThetaSearchField
@@ -62,7 +63,7 @@ internal fun ChatModelSheet(snapshot: ChatUiSnapshot, actions: ChatUiActions, cl
     }
     ThetaBottomSheet(onDismissRequest = close, skipPartiallyExpanded = true, horizontalInset = 20.dp) {
         val focus = LocalFocusManager.current
-        LazyColumn(Modifier.fillMaxWidth().navigationBarsPadding(), state = listState,
+        LazyColumn(Modifier.fillMaxWidth().selectableGroup().navigationBarsPadding(), state = listState,
             contentPadding = PaddingValues(bottom = 12.dp)) {
             item(key = -1) {
                 ThetaSheetHeader(strings.get(if (snapshot.quickChoice == null) R.string.chat_session_model_title
@@ -171,7 +172,8 @@ private fun ChatPersonaChoices(persona: ChatPersonaState, actions: ChatUiActions
                 Icon(thetaIconPainter(R.drawable.ic_chat_chevron_down), null, Modifier.size(16.dp))
             }
         } else {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 ThetaFilterChip(persona.selection.id == null, { actions.selectPersona(null) }, strings.get(R.string.chat_persona_none), enabled = enabled)
                 persona.personas.forEach { p ->
                     key(p.id) { ThetaFilterChip(persona.selection.id == p.id, { actions.selectPersona(p.id) }, p.name, enabled = enabled) }

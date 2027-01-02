@@ -20,15 +20,17 @@
 - [G · 弹层窗口对照](evidence/miuix-audit/fixtures-modals.png)：第一行是 Miuix 深色待发列表、Material 3 大字待发编辑与上下文摘要，第二行是来源检索、任务时间线和多智能体工作台。由 `ChatFollowUpsTest`、`ChatContextSheetTest`、`ChatSourcesSheetTest`、`TaskCenterTest`、`SubagentCardTest` 渲染。
 - [H · 跟随系统时保留草稿](evidence/miuix-audit/fixtures-night.png)：`DisplaySizeTest` 在两种风格下打开「显示与字号」，将界面调至 101%，保持弹层打开，用 Compose 的 `LocalConfiguration` 切换 Android 夜间配置（浅→深→浅）。检查宿主表面亮度、插件 SDK 的深色标记和未提交的编辑值，取消后仍为 100%。图中浅色取自切回后的帧；不等同于切换模拟器全局设置或重建 Activity。
 
+- [I · 顶栏身份与输入区模型](evidence/miuix-audit/fixtures-picker.png)：集成 [#614](https://github.com/ByteJuno/Theta/pull/614) 后，按会话、顶栏身份、输入区模型排列。上排 Miuix 英文浅色，下排 Material 3 中文深色、320 dp、1.6 倍字。图 1、图 7 及首轮存档仍为各自构建时的入口，不代表新版两张 Sheet 的内容。
+
 ## 逐页核对
 
 | 目的地 | 源码入口和子表面 | 图.行 | 运行路径和处理结果 |
 | --- | --- | --- | --- |
-| CHAT | `ChatScreen`、`ChatRoute`、`DefaultChatSurface`、会话抽屉、模型/Persona 选择器、消息与工具详情 | [1.1](evidence/miuix-audit/routes-1.png) | 会话抽屉、模型和人格入口见图 7。`ChatDualShellTest` 验证双风格多轮消息、长工具输出内滚、键盘抬起后加号菜单与模型切换；`ChatSessionDrawerTest` 验证搜索、分组重建。工具详情、来源、批量删除和审批见 C。 |
+| CHAT | `ChatScreen`、`ChatRoute`、`DefaultChatSurface`、会话抽屉、模型/Persona 选择器、消息与工具详情 | [1.1](evidence/miuix-audit/routes-1.png) | 会话抽屉见图 7。新版 `ChatIdentitySheet` 与 `ChatModelSheet` 分开，模型、少量人格和窄屏推理强度各自成组。`ChatReadingDesignTest` 验证身份与模型单选分组、入口隔离及选择回调（I）；`ChatDualShellTest` 验证双风格多轮消息、长工具输出内滚、键盘抬起后加号菜单与模型切换；`ChatSessionDrawerTest` 验证搜索、分组重建。工具详情、来源、批量删除和审批见 C、G。 |
 | HOME | `SettingsHome`、索引分组/搜索、快捷路由与动态插件设置项 | [1.2](evidence/miuix-audit/routes-1.png) | 设置首页搜索→外观切换→返回仍显示原词（图 7）。`SettingsIntegrationScreenTest` 验证双风格清除按钮只有一个、跨语言别名定位，`SettingsNavigationTest` 验证直接入口不生成多余父页。 |
 | PROVIDERS | `ProviderConnectionsScreen`、服务商表单、`ProviderModelSheet`、模型编辑/目录/删除和替换确认 | [1.3](evidence/miuix-audit/routes-1.png) | 新建→自定义连接→Back 后没有新增条目（A）。`ModelDirectoryTest` 验证目录筛选、协议切换、模型编辑、批量导入预览和取消默认模型移除（C）。密钥重新输入失败不覆盖记录由 `ProviderSettingsEditorTest` 验证。 |
 | USAGE | `UsageSettingsScreen`、时间范围/账本/趋势、价格编辑与清空确认 | [1.4](evidence/miuix-audit/routes-1.png) | `UsageSettingsUiTest` 实测双风格区间、价格覆盖、清空和 Activity 重建；按 provider/model 定位草稿，不在重建时提交。参考价改为单选，验证倍率与币种换算。 |
-| PERSONAS | `IdentitiesScreen` 人格模式、默认提示词及相关 Persona 选择器 | [1.5](evidence/miuix-audit/routes-1.png) | 聊天模型 Sheet → Assistant personas，核对默认提示词、无插件空态、插件回链；`CharacterLibraryTest` 验证切换角色/人格保留选页，`SettingsIntegrationScreenTest` 验证独立运行提示。未改变离页保存策略。 |
+| PERSONAS | `IdentitiesScreen` 人格模式、默认提示词及相关 Persona 选择器 | [1.5](evidence/miuix-audit/routes-1.png) | 采集时经聊天模型 Sheet，新版经聊天顶栏 → Assistant personas（I）。核对默认提示词、无插件空态、插件回链；`ChatDualShellTest` 验证大目录搜索与管理回调，`CharacterLibraryTest` 验证切换角色/人格保留选页，`SettingsIntegrationScreenTest` 验证独立运行提示。未改变离页保存策略。 |
 | MEMORY | `MemoryScreen`、详情/编辑/预览、简报、研究笔记和学习提案 | [2.1](evidence/miuix-audit/routes-2.png) | `MemoryScreenTest` 验证增改、置顶、过滤与清空确认；`MemoryDocumentsTest`、`BriefInputEditorTest`、`BriefExclusionsEditorTest` 覆盖预览/冲突与简报字段（D）；`ResearchNoteUiTest`、`LearningProposalsUiTest` 覆盖笔记导出前确认及提案审批。 |
 | AUTOMATION | `AutomationScreen`、任务详情/编辑、笔记本、归档、工具与日期/时间选择 | [2.2](evidence/miuix-audit/routes-2.png) | `TaskCenterTest` 验证目录→详情返回、笔记本重建、归档筛选分页、工具取消/保存和调度时间校验（D）；`AutomationEditorTest` 验证窄屏大字、模型和事件表单。归档 Sheet 与其余弹层一并恢复内边距。 |
 | MCP | `McpScreen`、连接详情/认证编辑、预设与调用记录 | [2.3](evidence/miuix-audit/routes-2.png) | 添加连接→选 Bearer→只输入名称 Draft，第一次 Back 收键盘且保留名称，第二次回空列表；调用记录默认 All（A）。`McpCallsScreenTest` 验证搜索和清除确认。保留历史页，不将令牌写入 Bundle。 |

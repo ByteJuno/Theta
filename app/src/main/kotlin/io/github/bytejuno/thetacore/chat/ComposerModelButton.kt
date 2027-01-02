@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -97,7 +98,7 @@ internal fun ModelEffortOptions(
             if (selected >= 0 && maxWidth >= minimum * choices.size) {
                 ThetaSegmentedTabs(labels, selected, { select(choices[it]) }, enabled = enabled,
                     compact = true, contentPadding = PaddingValues(0.dp))
-            } else FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            } else FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 choices.forEachIndexed { index, level ->
                     ThetaFilterChip(index == selected, { select(level) }, labels[index], enabled = enabled)
                 }

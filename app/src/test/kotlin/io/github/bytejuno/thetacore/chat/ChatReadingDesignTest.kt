@@ -690,13 +690,15 @@ class ChatReadingDesignTest {
             rule.runOnIdle { assertEquals(1, stopped); state = state.copy(active = false) }
             rule.onNode(hasText(activity.getString(R.string.app_name)) and hasClickAction()).performClick()
             rule.onNodeWithText(if (zh) "写作助手" else "Writer").assertIsDisplayed().performClick()
-            rule.onNode(isSelected() and hasText(if (zh) "写作助手" else "Writer")).assertIsDisplayed()
+            val inChoiceGroup = hasAnyAncestor(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
+            rule.onNode(isSelected() and hasText(if (zh) "写作助手" else "Writer")).assertIsDisplayed().assert(inChoiceGroup)
             rule.onNodeWithText("Nova").assertDoesNotExist()
+            capture("identity", rule.modalCaptureTarget())
             rule.onNode(hasContentDescription(activity.getString(R.string.close)) and hasAnyAncestor(isDialog())).performClick()
             rule.waitUntil(5000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
             rule.onNodeWithContentDescription(activity.getString(R.string.chat_composer_model, "Atlas")).performClick()
             capture("picker", rule.modalCaptureTarget())
-            rule.onNodeWithText("Nova").performScrollTo().assertIsDisplayed().performClick()
+            rule.onNodeWithText("Nova").assert(inChoiceGroup).performScrollTo().assertIsDisplayed().performClick()
             rule.runOnIdle { assertEquals(ModelRef("local", "Nova"), model) }
             // The header keeps the identity; the composer reflects the selected model.
             rule.waitUntil(5000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
