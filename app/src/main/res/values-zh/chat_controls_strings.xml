@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="chat_controls_queue">排队发送</string>
-    <string name="chat_controls_interrupt">停止并发送</string>
+    <string name="chat_controls_interrupt">插话</string>
     <string name="chat_controls_queued">已排队 · 安全结束后发送</string>
     <string name="chat_controls_queue_held">已排队 · 等待你决定</string>
     <string name="chat_controls_queue_help">请先处理审批或恢复核对。发送前会保留草稿；重新打开应用只恢复草稿，不会自动发送。</string>

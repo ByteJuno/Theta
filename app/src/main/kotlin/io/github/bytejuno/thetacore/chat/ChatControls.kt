@@ -14,7 +14,11 @@ internal data class QueuedChatMessage(val id: String, val sessionId: String, val
     val images: List<PendingUserImage>, val documents: List<ComposerDocument>, val receipt: ChatDraftReceipt?,
     val executionId: String?, val interrupt: Boolean, val held: Boolean = false,
     val external: QueuedSessionSubmission? = null, val entry: ComposerFollowUp? = null,
-    val blockedReason: Int? = null) {
+    val blockedReason: Int? = null,
+    // A priority item retains its place across turns, but may only steer its original run.
+    val priorityRuns: Map<String, String> = emptyMap(), val pauseRest: Boolean = false) {
+    val priority get() = id in priorityRuns
+    val steering get() = executionId != null && priorityRuns[id] == executionId && attachmentCount == 0
     val attachmentCount get() = entry?.attachments ?: (images.size + documents.size)
 }
 
@@ -24,7 +28,7 @@ internal interface QueuedSessionSubmission {
     fun cancelled()
 }
 
-/** Owner operations are serialized by the session gate. Only the head can interrupt a run.
+/** Owner operations are serialized by the session gate. Only the head may steer a run.
  * User-managed queues persist metadata here. Only dispatch loads attachment contents. */
 internal class ChatControls(
     private val state: MutableStateFlow<ChatState>,
@@ -58,8 +62,16 @@ internal class ChatControls(
             tails.remove(session)
             return
         }
+        val prior = queued[session]
+        // Explicitly pausing, restoring, or moving an ordinary message in front clears
+        // priority. Successors can drain the prefix but may not inject it into their run.
+        val priority = if (execution != null && !held && prior != null) {
+            pending.takeWhile { it.id in prior.priorityRuns }.associate { it.id to prior.priorityRuns.getValue(it.id) }
+        } else emptyMap()
         queued[session] = QueuedChatMessage(first.id, session, first.text, emptyList(), emptyList(),
-            ChatDraftReceipt(session, first.id, emptySet()), execution, false, held = held || execution == null, entry = first)
+            ChatDraftReceipt(session, first.id, emptySet()), execution, false, entry = first,
+            held = held || execution == null || prior?.pauseRest == true && priority.isEmpty(),
+            priorityRuns = priority, pauseRest = priority.isNotEmpty() && prior?.pauseRest == true)
         tails[session] = pending.drop(1)
     }
 
@@ -70,22 +82,38 @@ internal class ChatControls(
         val current = state.value
         val head = queued[session]
         if (current.loading || current.sessionId != session || expected.sessionId != session ||
-            (current.active && current.executionId != expected.executionId) ||
-            head != expected.queued || current.followUps != expected.followUps || head?.interrupt == true ||
-            head != null && head.entry == null) return false
+            head?.interrupt == true || head != null && head.entry == null) return false
         val pending = current.pendingMessages()
+        // A previous queued send can win the gate during autosave. Only append behind
+        // that exact receipt, never reinterpret an edit, removal or a different run.
+        val advanced = recall == null && expected.queued?.entry != null &&
+            (!interrupt || current.executionId != null && current.executionId == expected.executionId) &&
+            current.active && current.acceptedMessages == expected.acceptedMessages + 1 &&
+            current.acceptedDraft?.textVersion == expected.queued.id && pending == expected.followUps
+        if (!advanced && (head != expected.queued || current.followUps != expected.followUps)) return false
         val execution = executionOf(session)
-        if (interrupt && (execution == null || execution != expected.executionId)) return false
+        // The preceding turn may have settled while the draft checkpoint was on IO.
+        // This token is cleared on admission and only published on clean foreground completion.
+        val justCompleted = recall == null && head == null && execution == null && expected.active &&
+            expected.executionId != null && current.completedSpeechExecution == expected.executionId &&
+            !current.active && !current.pending && current.error == null && current.result?.state == RunState.COMPLETED
+        if (!advanced && !justCompleted && (execution != expected.executionId || interrupt && execution == null)) return false
+        val priority = head?.priorityRuns.orEmpty()
         val next = if (recall == null) {
-            store.queue.moveDraft(session, pending, draft.textVersion, text, draft.imageIds, draft.documentIds, interrupt, modelRoute)
+            store.queue.moveDraft(session, pending, draft.textVersion, text, draft.imageIds, draft.documentIds, interrupt, modelRoute, priority.size)
                 ?: return false
         } else {
             if (!store.queue.recall(session, pending, recall, draft.textVersion, text, draft.imageIds, draft.documentIds)) return false
             pending - recall
         }
         promote(session, next, execution, held = head?.held == true && !interrupt)
-        selected()
-        if (interrupt) interruptHead(session, requireNotNull(execution)) else observed()
+        if (interrupt && !justCompleted) {
+            steerHead(session, requireNotNull(execution), head?.held == true || head?.pauseRest == true,
+                next[priority.size].id)
+        } else {
+            selected()
+            observed()
+        }
         return true
     }
 
@@ -105,7 +133,12 @@ internal class ChatControls(
             if (!store.replaceFollowUps(session, pending, request.after)) return@operation
             if (head.entry != null) promote(session, request.after, head.executionId, head.held)
             else tails[session] = request.after
-            if (request.interrupt && execution != null) interruptHead(session, execution) else selected()
+            if (request.interrupt && execution != null) {
+                val promoted = request.after.first().id
+                val prefix = request.after.drop(1).takeWhile { it.id in head.priorityRuns }
+                steerHead(session, execution, head.held || head.pauseRest, promoted,
+                    prefix.associate { it.id to head.priorityRuns.getValue(it.id) })
+            } else selected()
             success = true
         } finally { done(success) }
     }
@@ -120,13 +153,26 @@ internal class ChatControls(
         receipt: ChatDraftReceipt?, interrupt: Boolean, expectedExecution: String? = null) = operation {
         val current = state.value
         if (expectedExecution != null && (!current.acceptsTaskSupplement(expectedExecution) ||
-                current.sessionId != session || queued.containsKey(session))) return@operation
-        check(current.sessionId == session && !current.loading && !queued.containsKey(session))
+                current.sessionId != session || current.queued != queued[session])) return@operation
+        check(current.sessionId == session && !current.loading && (expectedExecution != null || !queued.containsKey(session)))
         require(text.length <= 32_000 && (text.isNotBlank() || images.isNotEmpty() || documents.isNotEmpty()))
         require(images.size <= MAX_USER_IMAGES_PER_MESSAGE && documents.size <= DocumentLimits.PER_MESSAGE)
         require(receipt == null || receipt.sessionId == session)
         val runningExecution = executionOf(session)
         if (expectedExecution != null && runningExecution != expectedExecution) return@operation
+        // Notification and overlay supplements are bound to the displayed execution.
+        // Persist them without taking ownership of the editor's unrelated draft.
+        if (expectedExecution != null) {
+            if (!interrupt || images.isNotEmpty() || documents.isNotEmpty() || receipt != null || text.isBlank()) return@operation
+            val prior = current.pendingMessages()
+            val priority = current.queued?.priorityRuns.orEmpty()
+            val added = ComposerFollowUp(UUID.randomUUID().toString(), text)
+            val pending = prior.toMutableList().apply { add(priority.size, added) }
+            if (!store.replaceFollowUps(session, prior, pending)) return@operation
+            promote(session, pending, expectedExecution, held = false)
+            steerHead(session, expectedExecution, current.queued?.pauseRest == true, added.id)
+            return@operation
+        }
         val item = QueuedChatMessage(UUID.randomUUID().toString(), session, text,
             images.map { PendingUserImage(it.localId, it.mimeType, it.bytes) }, documents.toList(), receipt,
             runningExecution, interrupt)
@@ -202,24 +248,53 @@ internal class ChatControls(
         dispatch(disk, item.copy(held = resume == null, blockedReason = null))
     }
 
-    private fun interruptHead(session: String, execution: String) {
-        val item = requireNotNull(queued[session])
-        queued[session] = item.copy(interrupt = true, held = false, executionId = execution)
+    private fun steerHead(session: String, execution: String, pauseRest: Boolean, id: String,
+        retained: Map<String, String> = queued[session]?.priorityRuns.orEmpty()) {
+        val head = requireNotNull(queued[session])
+        queued[session] = head.copy(priorityRuns = retained + (id to execution), held = false,
+            pauseRest = pauseRest, executionId = execution, blockedReason = null)
         selected()
-        stopSession(session)
+        observed()
     }
 
-    /** Promote a queued message to interrupt the running turn and send immediately (or dispatch now if idle). */
+    suspend fun dispatchCompleted(session: String, expectedExecution: String?) {
+        if (expectedExecution == null || state.value.completedSpeechExecution != expectedExecution) return
+        val item = queued[session] ?: return
+        if (!item.held || item.pauseRest || item.executionId != null) return
+        val disk = history()
+        if (session != disk.sessionId || executionOf(session) != null) return
+        val reason = chatBlockReason(disk, host())
+        if (reason != null) hold(item, reason) else dispatch(disk, item.copy(held = false))
+    }
+
     fun steer(session: String, id: String, expectedExecution: String? = null) = operation {
-        val item = queued[session]?.takeIf { it.id == id } ?: return@operation
+        val item = queued[session]?.takeIf { it.id == id && it.entry != null && !it.interrupt } ?: return@operation
         if (state.value.sessionId != session) return@operation
-        val runningExecution = executionOf(session)
-        if (expectedExecution != null && expectedExecution != runningExecution) return@operation
-        if (runningExecution != null) {
-            interruptHead(session, runningExecution)
-        } else {
-            if (chatControlsBlocked(history(), host(), allowInterrupted = true)) hold(item) else dispatch(history(), item)
+        val running = executionOf(session)
+        if (running != null && expectedExecution == running && !item.priority)
+            steerHead(session, running, item.held || item.pauseRest, item.id)
+    }
+
+    /** Invoked only by the run loop, with the owner gate held, after all tool results commit. */
+    fun deliverSteering(run: ChatSessionRun, append: (ComposerFollowUp) -> Boolean): Boolean {
+        val session = run.sessionId
+        val head = queued[session] ?: return false
+        val entry = head.entry ?: return false
+        if (!head.steering || head.held || head.executionId != run.executionId || run.stoppedByUser ||
+            entry.attachments != 0 || run.scheduled != null || run.fromWakeup || run.character != null ||
+            run.goalLoop != null || run.history.chatContext()?.modelRoute != entry.modelRoute) return false
+        val host = host()
+        if (host.submissionsClosed || host.ledger.sessionDeletionBlocked(session) ||
+            requireNotNull(host.sessionStore).records().any { it.input.sessionId == session &&
+                (it.restartRequired || it.hasUnverifiedEffect()) }) return false
+        if (!append(entry)) return false
+        promote(session, tails[session].orEmpty(), run.executionId, held = false)
+        selected()
+        state.update { current ->
+            if (current.sessionId != session) current
+            else current.copy(acceptedMessages = current.acceptedMessages + 1, acceptedDraft = head.receipt)
         }
+        return true
     }
 
     suspend fun finished(session: String, execution: String, notice: Int, result: RunResult?, disk: SqliteRunHistory) {
@@ -235,7 +310,7 @@ internal class ChatControls(
     }
 
     private fun hold(item: QueuedChatMessage, reason: Int? = null) {
-        queued[item.sessionId] = item.copy(held = true, interrupt = false, blockedReason = reason)
+        queued[item.sessionId] = item.copy(held = true, interrupt = false, priorityRuns = emptyMap(), pauseRest = false, blockedReason = reason)
         item.external?.held()
         selected()
     }
@@ -263,7 +338,7 @@ internal class ChatControls(
             }
         } finally { reservation?.close() }
         if (admitted) promote(item.sessionId, tails[item.sessionId].orEmpty(), executionOf(item.sessionId), held = item.held)
-        else queued[item.sessionId] = item.copy(held = true, interrupt = false)
+        else hold(item)
         selected()
     }
 
@@ -324,6 +399,10 @@ internal fun ChatState.queueHoldLabel(): Int = queued?.blockedReason ?: when {
 internal fun chatControlsBlocked(disk: SqliteRunHistory, host: HostToolExecutionService,
     allowInterrupted: Boolean = false): Boolean = chatBlockReason(disk, host, allowInterrupted) != null
 
+private fun InvocationRecord.hasUnverifiedEffect() =
+    (result?.effect == Effect.UNKNOWN || evidence.any { it.outcome?.effect == Effect.UNKNOWN }) &&
+        isolation?.resolution != RecoveryResolution.VERIFIED_CLEAR
+
 internal fun chatBlockReason(
     disk: SqliteRunHistory,
     host: HostToolExecutionService,
@@ -357,9 +436,7 @@ internal fun chatBlockReason(
         } else null
     } else null
     if (unknownScope.any { record ->
-            val hasUnknown = (record.result?.effect == Effect.UNKNOWN || record.evidence.any { it.outcome?.effect == Effect.UNKNOWN }) &&
-                record.isolation?.resolution != RecoveryResolution.VERIFIED_CLEAR
-            if (!hasUnknown) {
+            if (!record.hasUnverifiedEffect()) {
                 false
             } else if (supersededOrigin != null) {
                 val (originRecord, originRevision) = supersededOrigin

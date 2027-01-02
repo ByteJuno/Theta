@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.agent.run
 
+import io.github.bytejuno.thetacore.agent.ledger.ComposerFollowUp
 import io.github.bytejuno.thetacore.agent.ledger.InvocationRecord
 import io.github.bytejuno.thetacore.agent.ledger.NonExecutionReason
 import io.github.bytejuno.thetacore.agent.ledger.canonical
@@ -42,8 +43,8 @@ fun interface RequestBudget {
     fun limit(model: String): Long? = null
 }
 
-/** One-shot, single-owner run. User input belongs in the initial RunHistory; enqueue new input only
- * after this run stops. A fresh loop is not a recovery API and must not reset task-chain limits.
+/** One-shot, single-owner run. Only the loop may admit a queued correction at a complete
+ * tool boundary. A fresh loop is not a recovery API and must not reset task-chain limits.
  * Explicit persisted context continuations restore task counters before any model submission.
  */
 class AgentRunLoop(
@@ -67,6 +68,7 @@ class AgentRunLoop(
     private val hooks: AgentRunHooks = AgentRunHooks.NONE,
     private val refreshToolsAtStepBoundary: (suspend () -> List<io.github.bytejuno.thetacore.agent.ledger.FrozenDefinition>?)? = null,
     private val onCompactionStatus: ((CompactionStatusRecord) -> Unit)? = null,
+    private val steerAtToolBoundary: (suspend ((ComposerFollowUp) -> Boolean) -> Unit)? = null,
 ) {
     private var target = target.copy()
     private var config = copyRequest(request, emptyList())
@@ -1075,6 +1077,23 @@ class AgentRunLoop(
             } else {
                 if (calls.isEmpty()) return result(RunState.COMPLETED, finish.rawReason ?: finish.reason.name)
                 paused = 0 // The server loop ended; maxPaused bounds one continuation chain, maxSteps the run.
+            }
+            // Never splice input into streaming output, an unfinished call/result pair, a
+            // server continuation or a retry. The owner serializes selection with queue edits.
+            if (steerAtToolBoundary != null && chatDisk != null && !identity.unattended &&
+                finish.reason == FinishReason.TOOL_CALLS && calls.isNotEmpty() && !serverUnknown &&
+                disposition != HistoryDisposition.DISCARD && !limits.stepLimitReached(steps) &&
+                !tools.continuationBlocked(identity)) {
+                currentCoroutineContext().ensureActive()
+                val revision = view.revision
+                var appended = false
+                steerAtToolBoundary.invoke { item ->
+                    chatDisk.appendSteering(revision, identity, item).also { if (it) appended = true }
+                }
+                if (appended) {
+                    view = history.runSnapshot()
+                    activeInputCount = view.messages.size
+                }
             }
             causes.clear()
             if (toolTrimLevel > 1) toolTrimLevel = 1

@@ -2633,6 +2633,274 @@ class ChatSessionOwnerTest {
         } finally { release.complete(Unit); f.close(); root.deleteRecursively() }
     }
 
+    @Test fun steerAtToolBoundaryKeepsTheRunAndDequeuesOnlyTheSupplement() = runBlocking {
+        val root = Files.createTempDirectory("chat-boundary-steer").toFile()
+        val entered = CompletableDeferred<String>()
+        val release = CompletableDeferred<Unit>()
+        val reply = CompletableDeferred<Unit>()
+        val count = AtomicInteger()
+        val controlled = object : Tool {
+            override val id = "read"
+            override val spec = ToolSpec(id, "controlled", schema, risk = ToolRisk.READ, timeoutMs = 30_000)
+            override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult {
+                count.incrementAndGet()
+                entered.complete(env.callId)
+                release.await()
+                return ToolResult("done", effect = ToolEffect.NONE)
+            }
+        }
+        val model = provider(streaming = reply)
+        val f = fixture(root, count, model, controlled)
+        val owner = f.owner
+        try {
+            owner.open().join()
+            owner.send("first").join()
+            val call = withTimeout(10_000) { entered.await() }
+            val session = requireNotNull(owner.state.value.sessionId)
+            val execution = requireNotNull(owner.state.value.executionId)
+            val draft = owner.composerDrafts[session]
+            draft.edit("after")
+            assertTrue(owner.transferDraft(owner.state.value, draft))
+            draft.edit("clarify")
+            assertTrue(owner.transferDraft(owner.state.value, draft, interrupt = true))
+            assertEquals(listOf("clarify", "after"), f.store.composerDrafts.followUps(session).map { it.text })
+            val whileToolRunning = owner.state.value
+            draft.edit("keep draft")
+            owner.composerDrafts.checkpoint()
+            release.complete(Unit)
+            await("second model request") { owner.state.value.draft == "hello" && model.requests == 2 }
+            assertEquals(Status.SUCCEEDED, f.host.ledger.get(call)!!.state)
+            assertEquals(execution, owner.state.value.executionId)
+            assertEquals(listOf(Role.USER, Role.ASSISTANT, Role.TOOL, Role.USER), model.inputs[1].map { it.role })
+            assertEquals("clarify", messageCopyText(model.inputs[1].last()))
+            assertEquals(listOf("after"), f.store.composerDrafts.followUps(session).map { it.text })
+            // The first supplement crossed a tool boundary while the next draft was saving.
+            // The execution has not changed, so the second correction is still addressed to it.
+            assertTrue(owner.transferDraft(whileToolRunning, draft, interrupt = true))
+            val extra = requireNotNull(owner.state.value.queued)
+            assertTrue(extra.steering)
+            assertEquals("keep draft", extra.text)
+            assertTrue(owner.transferDraft(owner.state.value, draft, recall = extra.entry))
+            reply.complete(Unit)
+            await { !owner.state.value.active && model.requests == 3 && owner.state.value.queued == null }
+            assertEquals(1, count.get())
+            assertEquals(listOf("first", "clarify", "after"), owner.state.value.messages.filter { it.role == Role.USER }.map(::messageCopyText))
+            assertEquals(3L, owner.state.value.acceptedMessages)
+            assertEquals("keep draft", f.store.composerDrafts.read(session).text)
+            validateHistory(owner.state.value.messages)
+            assertTrue(f.failures.toString(), f.failures.isEmpty())
+        } finally { release.complete(Unit); reply.complete(Unit); f.close(); root.deleteRecursively() }
+    }
+
+    @Test fun lateFollowUpFromJustCompletedExecutionDispatchesExactlyOnce() = runBlocking {
+        for (steer in listOf(false, true)) {
+            val root = Files.createTempDirectory("chat-late-followup").toFile()
+            val release = CompletableDeferred<Unit>()
+            val model = provider(false, release)
+            val f = fixture(root, AtomicInteger(), model)
+            val owner = f.owner
+            try {
+                owner.open().join()
+                owner.send("first").join()
+                await { owner.state.value.draft == "hello" }
+                val initial = owner.state.value
+                val session = requireNotNull(initial.sessionId)
+                val draft = owner.composerDrafts[session]
+                draft.edit("second")
+                release.complete(Unit)
+                await { !owner.state.value.active }
+                assertTrue(owner.transferDraft(initial, draft, interrupt = steer))
+                await { !owner.state.value.active && owner.state.value.queued == null }
+                assertEquals(2, model.requests)
+                assertTrue(f.store.composerDrafts.followUps(session).isEmpty())
+                draft.edit("third")
+                assertFalse(owner.transferDraft(initial, draft, interrupt = steer))
+                assertEquals("third", draft.input)
+                assertEquals(2, model.requests)
+                assertTrue(f.failures.toString(), f.failures.isEmpty())
+            } finally { release.complete(Unit); f.close(); root.deleteRecursively() }
+        }
+    }
+
+    @Test fun repeatedSteeringStaysFifoBeforeOrdinaryMessagesAndPreservesDraft() = runBlocking {
+        val root = Files.createTempDirectory("chat-steer-fifo").toFile()
+        val release = CompletableDeferred<Unit>()
+        val model = provider(false, release)
+        val f = fixture(root, AtomicInteger(), model)
+        val owner = f.owner
+        try {
+            owner.open().join()
+            owner.send("first").join()
+            await { owner.state.value.draft == "hello" }
+            val session = requireNotNull(owner.state.value.sessionId)
+            val execution = requireNotNull(owner.state.value.executionId)
+            val draft = owner.composerDrafts[session]
+            for (text in listOf("later", "a", "b")) {
+                draft.edit(text)
+                assertTrue(owner.transferDraft(owner.state.value, draft, interrupt = text != "later"))
+            }
+            draft.edit("unrelated")
+            owner.composerDrafts.checkpoint()
+            owner.controls.enqueue(session, "c", emptyList(), emptyList(), null, true, execution).join()
+            assertEquals(listOf("a", "b", "c", "later"), owner.state.value.pendingMessages().map { it.text })
+            assertEquals(owner.state.value.pendingMessages(), f.store.composerDrafts.followUps(session))
+            assertEquals(execution, owner.state.value.executionId)
+            release.complete(Unit)
+            await { model.requests == 5 && !owner.state.value.active && owner.state.value.queued == null }
+            assertEquals(listOf("first", "a", "b", "c", "later"),
+                owner.state.value.messages.filter { it.role == Role.USER }.map(::messageCopyText))
+            assertEquals("unrelated", f.store.composerDrafts.read(session).text)
+            assertTrue(f.failures.toString(), f.failures.isEmpty())
+        } finally { release.complete(Unit); f.close(); root.deleteRecursively() }
+    }
+
+    @Test fun steeringAnAttachmentDoesNotStopOrResumeThePausedTail() = runBlocking {
+        val root = Files.createTempDirectory("chat-steer-attachment").toFile()
+        val release = CompletableDeferred<Unit>()
+        val model = provider(false, release)
+        val f = fixture(root, AtomicInteger(), model)
+        val owner = f.owner
+        try {
+            owner.open().join()
+            owner.send("first").join()
+            await { owner.state.value.draft == "hello" }
+            val session = requireNotNull(owner.state.value.sessionId)
+            val execution = requireNotNull(owner.state.value.executionId)
+            val draft = owner.composerDrafts[session]
+            draft.edit("paused")
+            assertTrue(owner.transferDraft(owner.state.value, draft))
+            owner.controls.pause(session, requireNotNull(owner.state.value.queued).id).join()
+            draft.edit("attachment")
+            draft.documents = listOf(ComposerDocument("d", "note.txt", "text/plain", 4, "body"))
+            assertTrue(owner.transferDraft(owner.state.value, draft, interrupt = true))
+            val head = requireNotNull(owner.state.value.queued)
+            assertTrue(head.priority)
+            assertFalse(head.steering)
+            assertEquals(execution, owner.state.value.executionId)
+            release.complete(Unit)
+            await { model.requests == 2 && !owner.state.value.active && owner.state.value.queued?.held == true }
+            assertEquals("paused", f.store.composerDrafts.followUps(session).single().text)
+            val content = model.inputs[1].last().parts.single() as ContentPart.Text
+            assertEquals("note.txt", documentMessagePresentation(content.text).documents.single().name)
+            assertTrue(f.failures.toString(), f.failures.isEmpty())
+        } finally { release.complete(Unit); f.close(); root.deleteRecursively() }
+    }
+
+    @Test fun steeringDuringApprovalCannotRejectOrBypassIt() = runBlocking {
+        val root = Files.createTempDirectory("chat-steer-permission").toFile()
+        val count = AtomicInteger()
+        val model = provider()
+        val f = fixture(root, count, model)
+        val owner = f.owner
+        try {
+            owner.open().join()
+            owner.send("first").join()
+            await { owner.state.value.records.values.any { it.pending != null } }
+            val state = owner.state.value
+            val call = state.records.values.single()
+            val draft = owner.composerDrafts[requireNotNull(state.sessionId)]
+            draft.edit("review me")
+            assertTrue(owner.transferDraft(state, draft, interrupt = true))
+            assertTrue(requireNotNull(owner.state.value.queued).held)
+            assertEquals(call.pending, f.host.ledger.get(call.callId)!!.pending)
+            assertEquals(0, count.get())
+            owner.decide(call.callId, call.pending!!.id, Decision.ALLOW_ONCE).join()
+            await { !owner.state.value.active }
+            assertEquals(1, count.get())
+            assertEquals(1L, owner.state.value.acceptedMessages)
+            assertEquals("review me", requireNotNull(owner.state.value.queued).text)
+            assertTrue(f.failures.toString(), f.failures.isEmpty())
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
+    @Test fun multipleSupplementsRespectThePausedTailEvenWhenTheFirstStartsANewRun() = runBlocking {
+        val root = Files.createTempDirectory("chat-steer-paused-tail").toFile()
+        val first = CompletableDeferred<Unit>()
+        val second = CompletableDeferred<Unit>()
+        val count = AtomicInteger()
+        val model = object : ModelProvider {
+            override fun executionMode(request: ChatRequest) = ModelExecutionMode.GENERATION_ONLY
+            override fun chat(request: ChatRequest, auth: Credentials): Flow<ModelEvent> = flow {
+                val n = count.incrementAndGet()
+                emit(Events.started("reply-$n", "model"))
+                emit(Events.text(0, "answer-$n"))
+                if (n == 1) first.await() else second.await()
+                emit(Events.end(0))
+                emit(Events.finished(FinishReason.STOP))
+            }
+        }
+        val f = fixture(root, AtomicInteger(), model)
+        val owner = f.owner
+        try {
+            owner.open().join()
+            owner.send("start").join()
+            await { owner.state.value.draft == "answer-1" }
+            val sid = requireNotNull(owner.state.value.sessionId)
+            val draft = owner.composerDrafts[sid]
+            draft.edit("paused")
+            assertTrue(owner.transferDraft(owner.state.value, draft))
+            owner.controls.pause(sid, requireNotNull(owner.state.value.queued).id).join()
+            for (text in listOf("a", "b")) {
+                draft.edit(text)
+                assertTrue(owner.transferDraft(owner.state.value, draft, interrupt = true))
+            }
+            first.complete(Unit)
+            await { owner.state.value.draft == "answer-2" }
+            val next = requireNotNull(owner.state.value.queued)
+            assertEquals("b", next.text)
+            assertFalse(next.held)
+            assertFalse("Old supplements must not enter a new run", next.steering)
+            second.complete(Unit)
+            await { count.get() == 3 && !owner.state.value.active }
+            assertEquals(listOf("start", "a", "b"), owner.state.value.messages.filter { it.role == Role.USER }.map(::messageCopyText))
+            assertTrue(requireNotNull(owner.state.value.queued).held)
+            assertEquals("paused", f.store.composerDrafts.followUps(sid).single().text)
+            assertTrue(f.failures.toString(), f.failures.isEmpty())
+        } finally { first.complete(Unit); second.complete(Unit); f.close(); root.deleteRecursively() }
+    }
+
+    @Test fun queuedHeadCanAdvanceDuringDraftSaveButUnrelatedSendsCannotTakeItsPlace() = runBlocking {
+        val root = Files.createTempDirectory("chat-queue-advancing").toFile()
+        val first = CompletableDeferred<Unit>()
+        val second = CompletableDeferred<Unit>()
+        val count = AtomicInteger()
+        val model = object : ModelProvider {
+            override fun executionMode(request: ChatRequest) = ModelExecutionMode.GENERATION_ONLY
+            override fun chat(request: ChatRequest, auth: Credentials): Flow<ModelEvent> = flow {
+                val index = count.incrementAndGet()
+                emit(Events.started("reply-$index", "model"))
+                emit(Events.text(0, "answer-$index"))
+                if (index == 1) first.await() else second.await()
+                emit(Events.end(0))
+                emit(Events.finished(FinishReason.STOP))
+            }
+        }
+        val f = fixture(root, AtomicInteger(), model)
+        val owner = f.owner
+        try {
+            owner.open().join()
+            owner.send("first").join()
+            await { owner.state.value.draft == "answer-1" }
+            val draft = owner.composerDrafts[requireNotNull(owner.state.value.sessionId)]
+            draft.edit("second")
+            assertTrue(owner.transferDraft(owner.state.value, draft))
+            val snapshot = owner.state.value
+            draft.edit("third")
+            first.complete(Unit)
+            await { owner.state.value.draft == "answer-2" && owner.state.value.queued == null }
+            // A delayed steer cannot inject into the successor. An ordinary append can
+            // follow the exact accepted receipt the user saw in front of their draft.
+            assertFalse(owner.transferDraft(snapshot, draft, interrupt = true))
+            assertEquals("third", draft.input)
+            assertTrue(owner.transferDraft(snapshot, draft))
+            second.complete(Unit)
+            await { !owner.state.value.active && count.get() == 3 }
+            assertEquals(listOf("first", "second", "third"),
+                owner.state.value.messages.filter { it.role == Role.USER }.map(::messageCopyText))
+            assertTrue(f.failures.toString(), f.failures.isEmpty())
+        } finally { first.complete(Unit); second.complete(Unit); f.close(); root.deleteRecursively() }
+    }
+
     @Test fun userStopPausesManagedQueueAndLateSteerCannotRestartIt() = runBlocking {
         val root = Files.createTempDirectory("chat-queue-stop").toFile()
         val release = CompletableDeferred<Unit>()
@@ -3590,8 +3858,10 @@ class ChatSessionOwnerTest {
     }
     private fun provider(tool: Boolean = true, streaming: CompletableDeferred<Unit>? = null, calls: Int = 1) = object : ModelProvider {
         var requests = 0
+        val inputs = java.util.concurrent.CopyOnWriteArrayList<List<Message>>()
         override fun executionMode(request: ChatRequest) = ModelExecutionMode.GENERATION_ONLY
         override fun chat(request: ChatRequest, auth: Credentials): Flow<ModelEvent> = flow {
+            inputs.add(request.messages.toList())
             emit(Events.started("response-${requests++}", "model"))
             if (tool && requests == 1) {
                 repeat(calls) { index ->

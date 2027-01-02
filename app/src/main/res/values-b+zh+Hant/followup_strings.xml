@@ -17,7 +17,9 @@
     <string name="queue_files">%1$d 張圖片 · %2$d 份文件</string>
     <string name="queue_stale">當前訊息已發出或移除，編輯內容仍保留在這裡。</string>
     <string name="queue_front">排在最前</string>
-    <string name="queue_steer">停止並先發這條</string>
+    <string name="queue_steer">插話優先傳送</string>
+    <string name="queue_steering">等候插話</string>
+    <string name="queue_steering_help">能加入目前任務時，會在工具執行完後補充給模型。否則等本輪回覆結束後優先傳送。</string>
     <string name="queue_save_draft">儲存為新草稿</string>
     <string name="queue_empty">列表已空</string>
     <string name="queue_conflict">列表有變化，請核對後再試。</string>
@@ -34,4 +36,6 @@
     <string name="queue_block_restart">工具服務需要重啟，請重新開啟 Theta。待發訊息已保留。</string>
     <string name="queue_block_tool">工具尚未退出或仍在等待確認，請稍後重試。</string>
     <string name="queue_wait">本輪結束後可繼續傳送，待發訊息會保留。</string>
+    <string name="queue_priority">優先待傳</string>
+    <string name="queue_priority_help">本輪回覆結束後，優先傳送這則訊息。</string>
 </resources>

@@ -122,7 +122,7 @@ class ChatFollowUpsTest {
 
     @Test fun menuCanPromoteASelectedMessageToInterruptAndRetainTheRest() = show {
         rule.onAllNodesWithContentDescription("消息操作")[1].performClick()
-        text("停止并先发这条").performClick()
+        text("插话优先发送").performClick()
         rule.runOnIdle { assertEquals(listOf(second, first), rows); assertTrue(interrupted); assertTrue(closed) }
     }
 

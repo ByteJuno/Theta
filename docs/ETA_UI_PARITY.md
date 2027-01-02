@@ -1,12 +1,12 @@
 # Theta 与 Mangi-11/Eta 页面对应表
 
-对照 [Mangi-11/Eta 的 AppRoute.kt](https://github.com/Mangi-11/Eta/blob/114ef8bd37534a30023d1cf698df48eb69abbb5a/app/src/main/kotlin/io/github/mangi/eta/ui/navigation/AppRoute.kt) 中的 44 个路由。表中列出 Theta 的实际入口、共享布局和功能差异。单独的路由可以对应 Theta 的页签、面板或设置项。此表记录设计对应关系，截图与功能测试需要分别验证。
+对照 [Mangi-11/Eta v4.0.7 的 AppRoute.kt](https://github.com/Mangi-11/Eta/blob/596ac1f29ce6769d47717903fa95215dadd94333/app/src/main/kotlin/io/github/mangi/eta/ui/navigation/AppRoute.kt) 中的 44 个路由。表中列出 Theta 的实际入口、共享布局和功能差异。单独的路由可以对应 Theta 的页签、面板或设置项。此表记录设计对应关系，截图与功能测试需要分别验证。
 
 默认 Miuix 使用可折叠玻璃顶栏、连续偏好列表和自适应分段选择。Material 3 沿用自己的分组形状和图标。两者共用导航、表单状态、授权与数据存储。视觉规范见 [UI 设计](UI_DESIGN.md)。
 
 | Eta 路由 | Theta 入口或能力 | 实现与差异 |
 | --- | --- | --- |
-| Home | 聊天首页 | 分时问候、居中团子、折叠快捷提问和限宽输入栏。空白普通聊天首页可显示[关注主题简报](FOCUS_BRIEFINGS.md)，由用户选择是否加入草稿。 |
+| Home | 聊天首页 | 分时问候、居中团子、折叠快捷提问和限宽输入栏。输入框可选择插话或排队。点击待发预览可撤回编辑，附带文件的插话在本轮正常结束后优先发送。具体接入条件见[聊天协议](PROTOCOL.md)。空白普通聊天首页可显示[关注主题简报](FOCUS_BRIEFINGS.md)，由用户选择是否加入草稿。 |
 | Browser | 内置浏览器 | 聊天内浏览器保留接管确认，支持[等待、选择与勾选等操作](BROWSER_CONTROLS.md)。 |
 | Terminal | 终端 | 启动表单、共享文件夹和会话列表。会话目录使用分段筛选和连续列表，输出区域保持等宽字体。 |
 | Tools | 工具权限 | 从权限页进入授权和规则管理，按全部、已有授权和自定义规则筛选。展开后修改风险和询问选项。 |

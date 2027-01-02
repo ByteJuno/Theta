@@ -17,7 +17,9 @@
     <string name="queue_files">Images %1$d · Documents %2$d</string>
     <string name="queue_stale">The message was sent or removed. Your edit is still here.</string>
     <string name="queue_front">Move to front</string>
-    <string name="queue_steer">Stop and send first</string>
+    <string name="queue_steer">Steer with this message</string>
+    <string name="queue_steering">Steering</string>
+    <string name="queue_steering_help">Added before the next model request when supported. Otherwise sent first when the reply finishes.</string>
     <string name="queue_save_draft">Save as a new draft</string>
     <string name="queue_empty">Queue empty</string>
     <string name="queue_conflict">The queue changed. Review it and try again.</string>
@@ -34,4 +36,6 @@
     <string name="queue_block_restart">Restart Theta to reconnect the tool service. Queued messages are saved.</string>
     <string name="queue_block_tool">A tool is still exiting or awaiting confirmation. Try again shortly.</string>
     <string name="queue_wait">The queue will stay paused when this reply finishes.</string>
+    <string name="queue_priority">Up next</string>
+    <string name="queue_priority_help">This message will be sent first when the current reply finishes.</string>
 </resources>

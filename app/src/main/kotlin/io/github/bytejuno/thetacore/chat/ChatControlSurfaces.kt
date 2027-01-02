@@ -66,7 +66,9 @@ internal fun ChatQueueStatus(snapshot: ChatUiSnapshot, actions: ChatUiActions, m
     val tokens = LocalThetaThemeTokens.current
     val managed = item.entry != null
     val blocked = item.held && (item.blockedReason != null || managed && snapshot.chat.queueNeedsRecovery())
-    val onRecall = if (item.entry != null) manage else actions.recallQueue ?: actions.cancelQueue
+    val onRecall: () -> Unit = if (item.entry != null && actions.recallEntry != null) {
+        { actions.recallEntry(item.entry) { ok -> if (!ok) manage() } }
+    } else if (item.entry != null) manage else actions.recallQueue ?: actions.cancelQueue
     val attachmentCount = item.attachmentCount
     val preview = remember(item.text) { singleLineQueuePreview(item.text) }
     val previewLabel = when {
@@ -94,6 +96,8 @@ internal fun ChatQueueStatus(snapshot: ChatUiSnapshot, actions: ChatUiActions, m
                 )
                 Text(
                     text = strings.get(when {
+                        item.steering -> R.string.queue_steering
+                        item.priority -> R.string.queue_priority
                         managed && item.held -> R.string.queue_paused_short
                         managed -> R.string.queue_active
                         item.held -> R.string.chat_controls_queue_held
@@ -133,7 +137,7 @@ internal fun ChatQueueStatus(snapshot: ChatUiSnapshot, actions: ChatUiActions, m
                 } else {
                     Spacer(Modifier.weight(1f))
                 }
-                if (snapshot.chat.active && !item.interrupt) {
+                if (snapshot.chat.active && managed && !item.priority && !item.interrupt) {
                     val steerDesc = strings.get(R.string.chat_queue_steer_cd)
                     ThetaIconButton(
                         onClick = actions.steerQueue,

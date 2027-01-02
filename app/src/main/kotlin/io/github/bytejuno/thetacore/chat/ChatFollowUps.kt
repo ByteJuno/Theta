@@ -63,7 +63,8 @@ internal fun FollowUpSheet(chat: ChatState, actions: ChatUiActions, route: ChatM
     }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(items.firstOrNull()?.id) { if (items.isNotEmpty()) listState.scrollToItem(0) }
-    ThetaBottomSheet(onDismissRequest = { if (!busy) close() }, skipPartiallyExpanded = true) {
+    ThetaBottomSheet(onDismissRequest = { if (!busy) close() }, skipPartiallyExpanded = true,
+        horizontalInset = if (LocalThetaThemeTokens.current.hyper) 16.dp else 20.dp) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ThetaSheetHeader(strings.get(R.string.queue_title, count, MAX_COMPOSER_FOLLOW_UPS), close, enabled = !busy)
@@ -75,6 +76,8 @@ internal fun FollowUpSheet(chat: ChatState, actions: ChatUiActions, route: ChatM
                         head.held && chat.active -> R.string.queue_wait
                         head.held && (chat.queueNeedsRecovery() || head.blockedReason != null) -> chat.queueHoldLabel()
                         head.held -> R.string.queue_paused
+                        head.steering -> R.string.queue_steering_help
+                        head.priority -> R.string.queue_priority_help
                         else -> R.string.queue_order
                     }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -131,7 +134,7 @@ internal fun FollowUpSheet(chat: ChatState, actions: ChatUiActions, route: ChatM
                                     ThetaDropdownMenu(menu, { menu = false }) {
                                         if (index > 1) ThetaMenuItem(text = { Text(strings.get(R.string.queue_front)) },
                                             onClick = { menu = false; submit(toFront()) })
-                                        if (chat.active && fixed == null) ThetaMenuItem(text = { Text(strings.get(R.string.queue_steer)) },
+                                        if (chat.active && fixed == null && !(index == 0 && head?.priority == true)) ThetaMenuItem(text = { Text(strings.get(R.string.queue_steer)) },
                                             onClick = { menu = false; submit(toFront(), interrupt = true) })
                                         ThetaMenuItem(text = { Text(strings.get(R.string.queue_remove), color = MaterialTheme.colorScheme.error) },
                                             onClick = { menu = false; submit(items - entry) })
