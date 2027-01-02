@@ -12,6 +12,14 @@ import java.util.Locale
 import javax.xml.parsers.DocumentBuilderFactory
 
 class ChatDiagnosticsTest {
+    @Test fun copyIncludesTheClassifiedTailButNotTheExceptionOrRawFrame() {
+        val detail = ChatFailureDetail.fromModelError(io.github.bytejuno.thetacore.agent.protocol.modelError(
+            ModelErrorCode.PROTOCOL, "private exception", detail = "Choice after finish_reason: tool call"))
+        val report = formatCopyableErrorReport("Protocol", "PROTOCOL", detail.detail, null)
+        assertTrue(report.contains("Choice after finish_reason: tool call"))
+        assertFalse(report.contains("private exception"))
+    }
+
     @Test fun protocolStagesAreAllowlistedAndNeverHideUncertainExecution() {
         val failed = RunResult(RunState.FAILED, "Model error: PROTOCOL", 0, 1)
         assertEquals(R.string.chat_protocol_generic, chatOutcome(failed))

@@ -56,8 +56,10 @@ internal class OpenAiChatStream(private val config: OpenAiChatConfig, private va
         }
         val choices = root["choices"] as? JsonArray ?: throw ProtocolException("Missing choices")
         protocol(choices.size <= 1, "Multiple choices unsupported")
-        if (choices.isNotEmpty() && !isTrailingUsageChoice(root, choices)) {
-            protocol(reason == null, "Choice after finish_reason")
+        val finished = reason
+        if (choices.isNotEmpty() && finished != null) {
+            checkTrailingChoice(choices.single(), finished, root["usage"] is JsonObject)
+        } else if (choices.isNotEmpty()) {
             val choice = choices.single().jsonObject
             protocol(choice["index"]?.jsonPrimitive?.intOrNull == 0, "Choice index must be zero")
             // Some compatible servers send an explicit null delta on the finish frame.
@@ -131,14 +133,39 @@ internal class OpenAiChatStream(private val config: OpenAiChatConfig, private va
             )))
         }
     }
-    // Some compatible gateways attach an empty-delta placeholder choice to the trailing usage chunk.
-    private fun isTrailingUsageChoice(root: JsonObject, choices: JsonArray): Boolean {
-        if (reason == null || root["usage"] !is JsonObject) return false
-        val choice = choices.single() as? JsonObject ?: return false
-        if ((choice["index"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull != 0) return false
-        if (choice.string("finish_reason") != null) return false
+    // Some gateways repeat the finish marker or send empty placeholders independently of usage.
+    // Never forward a second delta. Only fixed classifications may reach the copyable error detail.
+    private fun checkTrailingChoice(raw: JsonElement, finished: String, usage: Boolean) {
+        fun reject(kind: String): Nothing = throw ProtocolException("Choice after finish_reason: $kind")
+        val choice = raw as? JsonObject ?: reject("invalid choice")
+        if (choice["index"] != JsonPrimitive(0)) reject("invalid index")
+        val repeated = choice["finish_reason"]?.takeUnless { it == JsonNull }
+        if (repeated != null && repeated != JsonPrimitive(finished)) reject("conflicting finish_reason")
+        for ((field, value) in choice) when (field) {
+            "index", "finish_reason", "delta" -> Unit
+            else -> if (value != JsonNull) reject("unexpected choice field")
+        }
         val delta = choice["delta"]
-        return delta == null || delta == JsonNull || (delta is JsonObject && delta.values.all { it == JsonNull })
+        if (delta == null || delta == JsonNull) {
+            if (!usage && repeated == null) reject("missing delta")
+            return
+        }
+        if (delta !is JsonObject) reject("invalid delta")
+        for ((field, value) in delta) {
+            if (value == JsonNull) continue
+            when (field) {
+                "tool_calls", "function_call" -> reject("tool call")
+                "content" -> if (value != JsonPrimitive("")) reject("content")
+                "refusal" -> if (value != JsonPrimitive("")) reject("refusal")
+                "role" -> reject("role")
+                else -> {
+                    if (field != "reasoning" && field != "reasoning_content" && field != config.compat.reasoningField) {
+                        reject("unexpected delta field")
+                    }
+                    if (value != JsonPrimitive("")) reject("reasoning")
+                }
+            }
+        }
     }
     private fun reasoningPartFor(fragment: String): Int {
         // Only the newest part can continue, so reasoning split by text or tools keeps its order.
