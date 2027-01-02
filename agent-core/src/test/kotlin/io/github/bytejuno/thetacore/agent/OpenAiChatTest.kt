@@ -233,12 +233,59 @@ class OpenAiChatTest {
             assertEquals(18L, state.usage!!.outputTokens)
             assertEquals(9L, state.usage!!.reasoningTokens)
         }
-        assertFailure(collect(sse(callChunk, finishChunk, chunk(delta = buildJsonObject {}, finish = null))))
+        val repeated = reducer(collect(sse(callChunk, finishChunk, chunk(), chunk(finish = "tool_calls"),
+            chunk(text(""), finish = "tool_calls", usage = tailUsage)), 3))
+        assertEquals(1, repeated.toolCandidates().size)
+        assertEquals("wire", repeated.calls().single().binding.wireId)
+        assertEquals(18L, repeated.usage!!.outputTokens)
         assertFailure(collect(sse(callChunk, finishChunk, chunk(delta = text("late"), finish = null, usage = tailUsage))))
         assertFailure(collect(sse(callChunk, finishChunk, chunk(delta = buildJsonObject { put("role", "assistant") }, finish = null, usage = tailUsage))))
         assertFailure(collect(sse(callChunk, finishChunk, chunk(delta = buildJsonObject {}, finish = "stop", usage = tailUsage))))
         assertFailure(collect(sse(callChunk, finishChunk, chunk(delta = buildJsonObject {}, finish = null, usage = tailUsage).replace("\"index\":0", "\"index\":1"))))
     }
+    @Test fun `redundant tails do not require usage or replay any tokens`() = runTest {
+        val cfg = OpenAiChatConfig("test", "https://example.invalid/v1", compat = OpenAiChatConfig.Compat(streamUsage = false))
+        val empty = buildJsonObject { put("content", ""); put("reasoning_content", ""); put("tool_calls", JsonNull) }
+        val wire = sse(chunk(text("hello")), chunk(finish = "stop"), chunk(empty), chunk(finish = "stop"),
+            chunk(finish = "stop").replace("\"delta\":{}", "\"delta\":null"))
+        for (segment in listOf(1, 7, 8192)) {
+            val events = collect(wire, segment, cfg)
+            assertEquals("hello", events.filterIsInstance<ModelEvent.TextDelta>().single().text)
+            assertEquals(FinishReason.STOP, assertIs<ModelEvent.Finished>(events.last()).reason)
+            assertEquals(1, events.count { it is ModelEvent.Finished })
+            assertTrue(events.none { it is ModelEvent.Usage || it is ModelEvent.ReasoningDelta })
+        }
+    }
+
+    @Test fun `late payloads fail closed with fixed diagnostics and no raw values`() = runTest {
+        val secret = "private-frame-value"
+        val end = chunk(finish = "stop")
+        val cases = listOf(
+            chunk(text(secret), finish = "stop") to "content",
+            chunk(text(" ")) to "content",
+            chunk(buildJsonObject { put("reasoning_content", secret) }) to "reasoning",
+            chunk(buildJsonObject { put("refusal", secret) }) to "refusal",
+            chunk(tool(0, secret, "read", secret)) to "tool call",
+            chunk(buildJsonObject { put("function_call", secret) }) to "tool call",
+            chunk(buildJsonObject { put(secret, "") }) to "unexpected delta field",
+            chunk(finish = secret) to "conflicting finish_reason",
+            chunk().replace("\"index\":0", "\"index\":\"0\"") to "invalid index",
+            chunk().replace("\"delta\":{}", "\"message\":{\"content\":\"$secret\"}") to "unexpected choice field",
+            chunk().replace("\"delta\":{}", "\"delta\":null") to "missing delta",
+        )
+        for ((tail, kind) in cases) {
+            val events = collect(sse(chunk(text("hello")), end, tail), 7)
+            assertFailure(events)
+            val error = assertIs<ModelEvent.Failed>(events.last()).error
+            assertEquals("Choice after finish_reason: $kind", error.detail)
+            assertFalse(error.message.contains(secret))
+            assertTrue(events.none { it is ModelEvent.ToolCallStart })
+        }
+        assertFailure(collect(sse(end, end.replace("response_1", "other"))))
+        assertFailure(collect(sse(end, end.replace("\"model\":\"model\"", "\"model\":\"other\""))))
+        assertFailure(collect(sse(end, end, done = false)))
+    }
+
     @Test fun `reasoning replay is bound to provider endpoint model and config`() = runTest {
         val cfg = OpenAiChatConfig("test", "https://example.invalid/v1", compat = OpenAiChatConfig.Compat(reasoningField = "reasoning_content", replayReasoning = true))
         val events = collect(sse(chunk(buildJsonObject { put("reasoning_content", "raw\n思考") }), chunk(text("ok")), chunk(finish = "stop")), cfg = cfg)
@@ -316,7 +363,7 @@ class OpenAiChatTest {
         assertFailure(collect(sse(chunk(finish = "stop"), done = false)))
         assertFailure(collect("data: [DONE]\n\n"))
         assertFailure(collect(sse(chunk(finish = "stop")) + "data: [DONE]\n\n"))
-        assertFailure(collect(sse(chunk(finish = "stop"), chunk(finish = "stop"))))
+        assertFailure(collect(sse(chunk(finish = "stop"), chunk(finish = "length"))))
     }
     @Test fun `malformed UTF8 and incomplete SSE are protocol failures`() = runTest {
         val fake = Fake("data: ".toByteArray() + byteArrayOf(0xc3.toByte(), 0x28) + "\n\n".toByteArray())
