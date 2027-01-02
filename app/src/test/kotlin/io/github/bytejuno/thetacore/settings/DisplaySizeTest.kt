@@ -64,6 +64,44 @@ class DisplaySizeTest {
         settle()
     }
 
+    @Test @Config(qualifiers = "en-w360dp-h800dp-mdpi")
+    fun switchingShellKeepsTheSettingsStackAndSearch() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            lateinit var navigator: SettingsNavigator
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                ThetaTheme {
+                    state = LocalThemePreferenceState.current
+                    navigator = rememberSettingsNavigator()
+                    SettingsRouteMotion(navigator.navigation) { destination ->
+                        when (destination) {
+                            SettingsDestination.HOME -> SettingsHome(navigator::open, navigator::back)
+                            SettingsDestination.APPEARANCE -> AppearanceSettingsScreen(navigator::back)
+                            else -> Unit
+                        }
+                    }
+                }
+            } })
+            rule.waitUntil(8000) { ::state.isInitialized && !state.loading }
+            rule.runOnIdle { navigator.open(SettingsDestination.HOME) }
+            settle()
+            rule.onNode(hasSetTextAction()).performTextInput("miuix")
+            open("Appearance & theme")
+            for (style in listOf(UiStyle.MATERIAL3, UiStyle.HYPER)) {
+                val label = if (style == UiStyle.HYPER) "Miuix (Default)" else "Material 3"
+                open(label)
+                rule.waitUntil(8000) { !state.saving && state.preference.uiStyle == style }
+                settle()
+                assertEquals(SettingsDestination.APPEARANCE, navigator.navigation.current)
+                text(label).assertIsSelected()
+            }
+            rule.runOnIdle { navigator.back() }
+            settle()
+            text("miuix").assertIsDisplayed()
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun previewCancelCommitAndResetStayIndependentOfPalette() = show(UiStyle.HYPER, 1f) { store ->
         open("显示与字号")
         text("保存").assertIsNotEnabled()

@@ -1,9 +1,16 @@
 package io.github.bytejuno.thetacore.usage
 
 import android.app.Application
+import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
@@ -24,6 +31,7 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -159,6 +167,45 @@ class UsageSettingsUiTest {
 
     @Test fun materialUsageScreenSupportsRangesPriceOverrideAndClear() = verifyUsageScreen(UiStyle.MATERIAL3)
 
+    @Test fun hyperRestoresThePriceDraftWithoutWritingIt() = restorePriceDraft(UiStyle.HYPER)
+    @Test fun materialRestoresThePriceDraftWithoutWritingIt() = restorePriceDraft(UiStyle.MATERIAL3)
+
+    private fun restorePriceDraft(style: UiStyle) {
+        val directory = Files.createTempDirectory("usage-draft").toFile()
+        val pricing = UsagePricingCatalog(directory)
+        val ledger = UsageLedger(directory)
+        ledger.record("relay", "draft-model", "chat", UsageSource.CHAT, "session", tokenUsage(inputTokens = 12))
+        fun launch(saved: Bundle? = null) = Robolectric.buildActivity(ComponentActivity::class.java).apply {
+            if (saved == null) setup() else setup(saved)
+            visible()
+            val activity = get()
+            runBlocking { themePreferenceStore(activity).setUiStyle(style) }
+            activity.setContentView(ComposeView(activity).apply {
+                id = android.R.id.custom
+                setContent {
+                    ThetaTheme {
+                        UsageSettingsContent(ledger, pricing, back = {}, autoSyncPricing = false)
+                    }
+                }
+            })
+        }
+        var controller = launch()
+        try {
+            rule.onNodeWithText("draft-model").performScrollTo().performClick()
+            rule.onAllNodes(hasSetTextAction())[0].performTextReplacement("13.25")
+            rule.waitForIdle()
+            val saved = Bundle()
+            controller.pause().saveInstanceState(saved).stop().destroy()
+            controller = launch(saved)
+            rule.onNodeWithTag(UsageUiKeys.PRICE_SHEET).assertIsDisplayed()
+            rule.onNodeWithText("13.25").performScrollTo().assertIsDisplayed()
+            assertFalse(pricing.hasCustomOverride("relay", "draft-model"))
+        } finally {
+            controller.pause().stop().destroy()
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun priceSheetAppliesReferenceModelWithMultiplierAndCnyConversion() {
         val dir = Files.createTempDirectory("usage-ref-ui-test").toFile()
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
@@ -211,8 +258,12 @@ class UsageSettingsUiTest {
             ).performTextReplacement("deepseek-chat")
             rule.waitForIdle()
             rule.onNodeWithTag(UsageUiKeys.priceReferenceRow("deepseek-chat"))
+                .assert(hasAnyAncestor(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup)))
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+                .assertIsNotSelected()
                 .performScrollTo()
                 .performClick()
+                .assertIsSelected()
             rule.waitForIdle()
             rule.onNodeWithText("0.5×").performScrollTo().performClick()
             rule.onNodeWithText("CNY (¥)").performScrollTo().performClick()

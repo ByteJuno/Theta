@@ -45,7 +45,7 @@ class SettingsDualShellTest {
                         CompositionLocalProvider(LocalThetaThemeTokens provides tokens) {
                             if (style == UiStyle.HYPER) {
                                 MiuixTheme(colors = miuixColorsFrom(colors, false)) {
-                                    ThetaGlassRootHost(canvasColor = tokens.canvas, content = content)
+                                    ThetaGlassRootHost(content = content)
                                 }
                             } else content()
                         }

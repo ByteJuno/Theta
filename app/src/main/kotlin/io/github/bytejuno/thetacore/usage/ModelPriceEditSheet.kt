@@ -1,7 +1,8 @@
 package io.github.bytejuno.thetacore.usage
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -20,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,13 +67,13 @@ internal fun ModelPriceEditSheet(
     val strings = uiStrings()
     val hyper = LocalThetaThemeTokens.current.hyper
     val initial = resolved?.price
-    var currency by remember(modelId) { mutableStateOf(initial?.currency ?: PriceCurrency.USD) }
-    var inputText by remember(modelId) { mutableStateOf(formatPriceDraft(initial?.inputPerMillion)) }
-    var outputText by remember(modelId) { mutableStateOf(formatPriceDraft(initial?.outputPerMillion)) }
-    var cacheReadText by remember(modelId) { mutableStateOf(formatPriceDraft(initial?.cacheReadPerMillion)) }
-    var cacheWriteText by remember(modelId) { mutableStateOf(formatPriceDraft(initial?.cacheWritePerMillion)) }
-    var pickingReference by remember(modelId) { mutableStateOf(false) }
-    var appliedReferenceLabel by remember(modelId) { mutableStateOf<String?>(null) }
+    var currency by rememberSaveable(modelId) { mutableStateOf(initial?.currency ?: PriceCurrency.USD) }
+    var inputText by rememberSaveable(modelId) { mutableStateOf(formatPriceDraft(initial?.inputPerMillion)) }
+    var outputText by rememberSaveable(modelId) { mutableStateOf(formatPriceDraft(initial?.outputPerMillion)) }
+    var cacheReadText by rememberSaveable(modelId) { mutableStateOf(formatPriceDraft(initial?.cacheReadPerMillion)) }
+    var cacheWriteText by rememberSaveable(modelId) { mutableStateOf(formatPriceDraft(initial?.cacheWritePerMillion)) }
+    var pickingReference by rememberSaveable(modelId) { mutableStateOf(false) }
+    var appliedReferenceLabel by rememberSaveable(modelId) { mutableStateOf<String?>(null) }
 
     val inputVal = parseOptionalPriceInput(inputText)
     val outputVal = parseOptionalPriceInput(outputText)
@@ -244,11 +246,12 @@ private fun ReferencePricePickerContent(
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val tokens = LocalThetaThemeTokens.current
-    var query by remember(targetModelId) { mutableStateOf(String()) }
-    var selected by remember(targetModelId) { mutableStateOf<ReferencePriceCandidate?>(null) }
-    var multiplierText by remember(targetModelId) { mutableStateOf(formatPriceDraft(1.0)) }
-    var targetCurrency by remember(targetModelId) { mutableStateOf(initialCurrency) }
-    var fxText by remember(targetModelId) { mutableStateOf(formatPriceDraft(DEFAULT_USD_TO_CNY_RATE)) }
+    var query by rememberSaveable(targetModelId) { mutableStateOf(String()) }
+    var selectedId by rememberSaveable(targetModelId) { mutableStateOf<String?>(null) }
+    val selected = remember(referenceCatalog, selectedId) { referenceCatalog.firstOrNull { it.modelId == selectedId } }
+    var multiplierText by rememberSaveable(targetModelId) { mutableStateOf(formatPriceDraft(1.0)) }
+    var targetCurrency by rememberSaveable(targetModelId) { mutableStateOf(initialCurrency) }
+    var fxText by rememberSaveable(targetModelId) { mutableStateOf(formatPriceDraft(DEFAULT_USD_TO_CNY_RATE)) }
 
     val matches = remember(referenceCatalog, query, targetModelId) {
         UsagePricingCatalog.searchReferencePrices(
@@ -292,7 +295,7 @@ private fun ReferencePricePickerContent(
                 modifier = Modifier.fillMaxWidth().testTag(UsageUiKeys.PRICE_REFERENCE_SEARCH),
                 onClear = { query = String() },
             )
-            SettingsCard {
+            SettingsCard(modifier = Modifier.selectableGroup()) {
                 if (matches.isEmpty()) {
                     Text(
                         strings.get(R.string.usage_price_ref_empty),
@@ -309,7 +312,7 @@ private fun ReferencePricePickerContent(
                                 .fillMaxWidth()
                                 .clip(thetaShape(Corner.TILE))
                                 .background(if (isSelected) colors.primaryContainer.copy(alpha = 0.45f) else Color.Transparent)
-                                .clickable(role = Role.Button) { selected = item }
+                                .selectable(isSelected, role = Role.RadioButton) { selectedId = item.modelId }
                                 .testTag(UsageUiKeys.priceReferenceRow(item.modelId))
                                 .padding(horizontal = tokens.pageInset, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,

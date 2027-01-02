@@ -89,7 +89,7 @@ internal fun UsageSettingsContent(
     val pricingState by pricing.state.collectAsState()
     val syncing by pricing.syncing.collectAsState()
     var range by rememberSaveable { mutableStateOf(UsageRange.DAYS_7) }
-    var editingModel by remember { mutableStateOf<ModelUsageRow?>(null) }
+    var editingModel by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
 
     LaunchedEffect(pricing, autoSyncPricing) {
@@ -217,7 +217,7 @@ internal fun UsageSettingsContent(
                     SettingsCard {
                         report.byModel.forEachIndexed { index, row ->
                             if (index > 0) SettingsCardDivider()
-                            ModelUsageRowItem(row) { editingModel = row }
+                            ModelUsageRowItem(row) { editingModel = row.providerId to row.modelId }
                         }
                     }
                     SettingsHintText(strings.get(R.string.usage_model_tap_hint))
@@ -281,7 +281,9 @@ internal fun UsageSettingsContent(
         }
     }
 
-    editingModel?.let { row ->
+    editingModel?.let { (provider, model) ->
+        report.byModel.firstOrNull { it.providerId == provider && it.modelId == model }
+    }?.let { row ->
         val referenceCatalog = remember(pricingState) { pricing.referenceCatalog(pricingState) }
         ModelPriceEditSheet(
             modelId = row.modelId,

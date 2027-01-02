@@ -1141,12 +1141,11 @@ private fun MiuixDialog(
         }
     }
     ThetaPageWindow {
-        ThetaGlassBackdropLease(active = true)
         WithSafeSquircle {
             GlassDialog(
                 onDismissRequest = onDismissRequest,
                 show = true,
-                backdrop = currentGlassOverlayBackdrop(),
+                backdrop = null,
                 title = title,
                 titleColor = colors.onSurface,
                 maxWidth = if (wide) SettingsWideDialogMaxWidth else SettingsDialogMaxWidth,
@@ -1263,12 +1262,11 @@ private fun MiuixBottomSheet(
     val isDark = colors.surface.luminance() < 0.5f
     val bg = thetaPopupSurfaceColors(colors, isDark).container
     ThetaPageWindow {
-        ThetaGlassBackdropLease(active = true)
         WithSafeSquircle {
             GlassBottomSheet(
                 onDismissRequest = onDismissRequest,
                 show = true,
-                backdrop = currentGlassOverlayBackdrop(),
+                backdrop = null,
                 modifier = modifier,
                 sheetMaxWidth = SettingsBottomSheetMaxWidth,
                 insideMargin = DpSize(0.dp, 0.dp),

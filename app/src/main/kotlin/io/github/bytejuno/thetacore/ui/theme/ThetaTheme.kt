@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -149,6 +150,7 @@ internal fun ThetaTheme(systemDark: Boolean = isSystemInDarkTheme(), manager: io
             state.clearUnavailableTheme(key, preferenceRevision)
     }
     val sdkTokens = remember(colors, tokens, dark) { hostThetaUiTokens(colors, tokens, dark) }
+    val page = remember { movableContentOf<@Composable () -> Unit> { body -> body() } }
     CompositionLocalProvider(LocalBackGestures provides preference.gestures,
         LocalEnableBlur provides (preference.enableBlur && backdropShaderSupported),
         LocalThemePreferenceState provides state, LocalThemeChoices provides choices.copy(themes = available)) {
@@ -158,13 +160,12 @@ internal fun ThetaTheme(systemDark: Boolean = isSystemInDarkTheme(), manager: io
                 io.github.bytejuno.thetacore.sdk.ui.LocalThetaUiTokens provides sdkTokens,
                 io.github.bytejuno.thetacore.sdk.ui.LocalThetaUiKit provides HostThetaUiKit,
                 io.github.bytejuno.thetacore.sdk.ui.LocalThetaPairing provides HostPairing,
-                content = content,
-            )
+            ) { page(content) }
         }
         DisplayScaling(preference.sizes) {
             ThetaAppearanceTheme(ThemeAppearance(colors, tokens), dark, updateTaskDescription = true) {
                 if (tokens.hyper && !LocalThetaGlassHostMounted.current) {
-                    ThetaGlassRootHost(canvasColor = tokens.canvas, content = providedContent)
+                    ThetaGlassRootHost(content = providedContent)
                 } else {
                     providedContent()
                 }
