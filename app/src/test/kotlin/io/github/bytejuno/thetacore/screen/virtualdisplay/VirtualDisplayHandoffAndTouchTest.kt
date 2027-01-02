@@ -322,7 +322,12 @@ class VirtualDisplayHandoffAndTouchTest {
         // 1. Unattended forbidden
         val emptyTransport = RecordingTransport()
         val emptySession = VirtualDisplaySession(emptyTransport, scope = backgroundScope)
-        val emptyTool = PresentToUserTool(emptySession, { marked += it }, { launched += it; true })
+        val routes = ScreenControlRoutes()
+        routes.bind("run-a", "main-owner")
+        routes.routed("run-a", RequestedDisplay.MAIN)
+        val tap = checkNotNull(routes.beginAction("run-a", true))
+        routes.endAction(tap, appliedMainInput = true)
+        val emptyTool = PresentToUserTool(emptySession, { marked += it }, { launched += it; true }, routes)
         val unattended = emptyTool.call(buildJsonObject {}, env(unattended = true))
         assertTrue(unattended.isError)
         assertEquals("UNATTENDED_FORBIDDEN", (unattended.structured as JsonObject).getValue("code").jsonPrimitive.content)
@@ -334,6 +339,8 @@ class VirtualDisplayHandoffAndTouchTest {
         assertEquals(ToolEffect.NONE, already.effect)
         assertEquals("already_on_main", (already.structured as JsonObject).getValue("method").jsonPrimitive.content)
         assertTrue(marked.isEmpty())
+
+        assertFalse(requireNotNull(routes.release("run-a", "main-owner")).returnToChat)
 
         // 3. Lossless move_root_task
         val moveTransport = RecordingTransport(moveOk = true, moveTaskId = 99)

@@ -29,6 +29,47 @@ class MainScreenPauseTest {
     }
     private val controller = ScreenController(backend, backend, { "missing" }, controlRoutes = routes)
 
+    @Test fun onlyAnAppliedPhysicalWriteRequestsAOneTimeReturnEvenAfterObservation() = runBlocking {
+        controller.execute(tap, env)
+        controller.execute(tree, env)
+        assertNull(routes.release("run", "stale"))
+        assertTrue(requireNotNull(routes.release("run", "owner")).returnToChat)
+        assertNull(routes.release("run", "owner"))
+    }
+
+    @Test fun captureReadAndRefusedInputDoNotReturnToChat() = runBlocking {
+        controller.execute(ScreenAction("screen_capture", buildJsonObject {}), env)
+        controller.execute(tree, env)
+        reply = { ToolResult("refused", isError = true, effect = ToolEffect.NONE) }
+        controller.execute(tap, env)
+        assertFalse(requireNotNull(routes.release("run", "owner")).returnToChat)
+    }
+
+    @Test fun userTakeoverAndExplicitPresentationCancelReturnUntilAnotherRealInput() = runBlocking {
+        controller.execute(tap, env)
+        assertTrue(routes.pause("owner"))
+        assertTrue(routes.resume("owner"))
+        assertFalse(requireNotNull(routes.release("run", "owner")).returnToChat)
+        routes.bind("run", "second")
+        routes.routed("run", RequestedDisplay.MAIN)
+        controller.execute(tap, env)
+        routes.handOffToUser("run")
+        assertFalse(requireNotNull(routes.release("run", "second")).returnToChat)
+    }
+
+    @Test fun virtualSwitchOrOtherPhysicalOwnerPreventsFocusStealing() = runBlocking {
+        controller.execute(tap, env)
+        routes.routed("run", RequestedDisplay.VIRTUAL)
+        routes.routed("run", RequestedDisplay.MAIN)
+        assertFalse(requireNotNull(routes.release("run", "owner")).returnToChat)
+        routes.bind("run", "next")
+        routes.routed("run", RequestedDisplay.MAIN)
+        controller.execute(tap, env)
+        routes.bind("other", "busy")
+        routes.routed("other", RequestedDisplay.MAIN)
+        assertFalse(requireNotNull(routes.release("run", "next")).returnToChat)
+    }
+
     @Test fun onlyPhysicalOwnerPausesAndWaitingIsCancellable() = runBlocking {
         routes.bind("other", "virtual")
         routes.routed("other", RequestedDisplay.VIRTUAL)

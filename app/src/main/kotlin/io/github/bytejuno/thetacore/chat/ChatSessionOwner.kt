@@ -1796,8 +1796,8 @@ internal class ChatSessionOwner(
             runError = reportRunError(run.sessionId, error)
         }
         try {
-            try { VirtualDisplayRuntime.finish(run.runId, run.executionId) }
-            catch (error: Exception) { failed(error) }
+            val controlledPhone = try { VirtualDisplayRuntime.finish(run.runId, run.executionId) }
+            catch (error: Exception) { failed(error); false }
             val host = tools
             try {
                 if (!run.history.hasPendingIntent()) {
@@ -1904,8 +1904,18 @@ internal class ChatSessionOwner(
             if (run.sessionId !in activeRuns) {
                 sessionWakeups?.onSessionIdle(run.sessionId)
             }
+            val returnToChat = controlledPhone && isDisplayed && completed && !run.fromWakeup &&
+                !run.stoppedByUser && waiting == null && !waitingWakeup && finalSnapshot.recoveries.isEmpty() &&
+                finalSnapshot.reconciliation == null && finalSnapshot.result?.serverExecutionUnknown != true &&
+                finalSnapshot.records.values.none { it.input.runId == run.runId && (it.restartRequired || it.hasUnverifiedEffect()) }
+            val successor = activeRuns[run.sessionId]
+            if (returnToChat && successor != null) {
+                VirtualDisplayRuntime.controlRoutes.deferReturn(successor.executionId)
+            }
+            val presentation = if (returnToChat && successor == null) finalSnapshot.copy(returnFromMainScreen = true)
+                else finalSnapshot
             return ChatRunPublication(run.presence(presence), run.sessionId, run.executionId,
-                finalSnapshot, notice, waiting != null, suppressResult = continued || (completed && waitingWakeup))
+                presentation, notice, waiting != null, suppressResult = continued || (completed && waitingWakeup))
         } finally {
             // Queue dispatch can transfer this very handle to the successor. Never close
             // that handle, or the selected session's handle, when retiring the old run.

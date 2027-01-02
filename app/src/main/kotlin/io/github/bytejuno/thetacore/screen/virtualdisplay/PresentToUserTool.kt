@@ -19,7 +19,7 @@ internal class PresentToUserTool(
     override val id = "present_to_user"
     override val spec = ToolSpec(
         name = id,
-        description = "Seamlessly move the active app task from the background virtual display onto the physical main screen (Display 0), preserving its current page state, and switch this run's active canvas to main. Call this when reaching a checkout, QR code, login, OTP/captcha, FLAG_SECURE screen, or page that requires the user's direct viewing or takeover. Do not call for pure background queries.",
+        description = "Seamlessly move the active app task from the background virtual display onto the physical main screen (Display 0), preserving its current page state, and switch this run's active canvas to main. Call this when reaching a checkout, QR code, login, OTP/captcha, FLAG_SECURE screen, or page that requires the user's direct viewing or takeover. Also call when the page is already on the main display and should remain open for the user instead of returning to chat. Do not call for pure background queries.",
         inputSchema = buildJsonObject {
             put("type", "object")
             put("additionalProperties", false)
@@ -59,6 +59,9 @@ internal class PresentToUserTool(
             )
         }
 
+        // A request to leave the UI with the user also applies if it is already
+        // on the physical display, or the transport cannot confirm the move.
+        routes.handOffToUser(env.runId)
         if (session.state.value.displayId == null) {
             return ToolResult(
                 text = "Already on the main screen (Display 0).",

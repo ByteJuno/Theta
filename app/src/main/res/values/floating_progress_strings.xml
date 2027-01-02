@@ -2,8 +2,8 @@
 <resources>
     <string name="floating_progress_title">Floating assistant</string>
     <string name="floating_progress_description">Ordinary background tasks prefer Live Updates. Expand the capsule to pause main-screen control or preview a virtual display.</string>
-    <string name="floating_progress_fallback">Without overlay permission, screen control is shown in Theta. In the background, Theta uses Live Updates or notifications.</string>
-    <string name="floating_progress_granted">Permission granted. Turn on the floating bar for main screen, virtual display and Theta control. When off, Theta shows control in the app and uses Live Updates or notifications in the background.</string>
+    <string name="floating_progress_fallback">Theta shows progress in the app and uses Live Updates or notifications in the background. Without overlay permission, Android may block the return to chat after main screen control. Tap the result notification to return.</string>
+    <string name="floating_progress_granted">With permission, Theta can try to return to the original chat after main screen control, even with the floating bar off. If Android blocks the return, tap the result notification or floating card.</string>
     <string name="control_main">Controlling main screen</string>
     <string name="control_self">Controlling Theta</string>
     <string name="control_virtual">Controlling virtual display</string>

@@ -1,6 +1,10 @@
 package io.github.bytejuno.thetacore.overlay
 
 import android.app.Application
+import android.app.KeyguardManager
+import android.os.PowerManager
+import io.github.bytejuno.thetacore.automation.AUTOMATION_SESSION
+import io.github.bytejuno.thetacore.entry.QuickEntryContract
 import android.app.Activity
 import io.github.bytejuno.thetacore.screen.virtualdisplay.ScreenPause
 import io.github.bytejuno.thetacore.screen.virtualdisplay.RequestedDisplay
@@ -199,6 +203,95 @@ class FloatingProgressRuntimeTest {
             release.complete(Unit)
             withContext(Dispatchers.Main) { activity.destroy() }
             f.close(); root.deleteRecursively()
+        }
+    }
+
+    @Test fun finishedPhysicalControlOpensOriginalChatWithoutOverlayPermission() = controlReturn()
+
+    @Test fun queuedFollowUpDefersReturnToTheLastTurn() = controlReturn(queue = true)
+
+    @Test fun visibleChatDoesNotOpenAnotherActivity() = controlReturn(visible = true)
+
+    @Test fun sleepingPhoneDoesNotWakeToShowAResult() = controlReturn(asleep = true)
+
+    @Test fun lockedPhoneNeverOpensTheChat() = controlReturn(locked = true)
+
+    @Test fun differentSelectedConversationDoesNotGetReplaced() = controlReturn(switch = true)
+
+    @Test fun unverifiedToolOutcomeLeavesThePageOpenForInspection() = controlReturn(unknown = true)
+
+    @Test fun readOnlyMainRoutingDoesNotBringTheAppBack() = controlReturn(write = false)
+
+    private fun controlReturn(queue: Boolean = false, locked: Boolean = false, switch: Boolean = false,
+        write: Boolean = true, visible: Boolean = false, asleep: Boolean = false, unknown: Boolean = false) = scenario {
+        val root = Files.createTempDirectory("control-return").toFile()
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val tool = object : Tool {
+            override val id = "write"
+            override val spec = ToolSpec(id, "test write", schema, risk = ToolRisk.WRITE)
+            override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult {
+                val routes = VirtualDisplayRuntime.controlRoutes
+                check(routes.routed(env.runId, RequestedDisplay.MAIN))
+                val action = checkNotNull(routes.beginAction(env.runId, write))
+                routes.endAction(action, observed = !write, appliedMainInput = write)
+                entered.complete(Unit)
+                release.await()
+                if (unknown) return ToolResult("verify", effect = ToolEffect.UNKNOWN)
+                return ToolResult("done", effect = if (write) ToolEffect.APPLIED else ToolEffect.NONE)
+            }
+        }
+        val f = fixture(root, tool)
+        val activity = if (visible) withContext(Dispatchers.Main) {
+            Robolectric.buildActivity(Activity::class.java).setup().visible()
+        } else null
+        try {
+            withContext(Dispatchers.Main) {
+                f.deliverResult = true
+                ShadowSettings.setCanDrawOverlays(false)
+                f.runtime.setEnabled(false)
+                shadowOf(app.getSystemService(PowerManager::class.java)).setIsInteractive(!asleep)
+                shadowOf(app.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(locked)
+            }
+            val owner = f.owner
+            owner.open().join()
+            owner.send("control").join()
+            await { owner.state.value.records.values.any { it.pending != null } }
+            val session = requireNotNull(owner.state.value.sessionId)
+            val record = owner.state.value.records.values.single()
+            owner.decide(record.callId, record.pending!!.id, Decision.ALLOW_ONCE).join()
+            withTimeout(10_000) { entered.await() }
+            if (queue) {
+                val draft = owner.composerDrafts[session]
+                draft.edit("follow up")
+                assertTrue(owner.transferDraft(owner.state.value, draft))
+            }
+            if (switch) {
+                owner.newSession().join()
+                assertNotEquals(session, owner.state.value.sessionId)
+            }
+            release.complete(Unit)
+            await { f.results.size == if (queue) 2 else 1 }
+            if (queue) {
+                assertEquals(3, f.models.get())
+                assertEquals(listOf(false, true), f.results.sortedBy { it.messages.size }.map { it.returnFromMainScreen })
+            }
+            assertFalse(owner.state.value.returnFromMainScreen)
+            assertTrue(f.failures.toString(), f.failures.isEmpty())
+            withContext(Dispatchers.Main) {
+                if (!locked && !switch && write && !visible && !asleep && !unknown) {
+                    val launch = requireNotNull(shadowOf(app).nextStartedActivity)
+                    assertEquals(QuickEntryContract.ACTION_FULL_CHAT, launch.action)
+                    assertEquals(session, launch.getStringExtra(AUTOMATION_SESSION))
+                    assertFalse(launch.hasExtra(QuickEntryContract.START_NEW))
+                }
+                assertNull(shadowOf(app).nextStartedActivity)
+            }
+        } finally {
+            release.complete(Unit)
+            withContext(Dispatchers.Main) { activity?.destroy() }
+            f.close()
+            root.deleteRecursively()
         }
     }
 
@@ -458,6 +551,8 @@ class FloatingProgressRuntimeTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val failures = CopyOnWriteArrayList<Throwable>()
         val models = AtomicInteger()
+        val results = CopyOnWriteArrayList<ChatState>()
+        var deliverResult = false
         val events = AtomicInteger()
         val runtime = FloatingProgressRuntime(app) { owner }
         val owner: ChatSessionOwner = ChatSessionOwner(scope, { host }, {
@@ -479,6 +574,13 @@ class FloatingProgressRuntimeTest {
         }, presence = object : ChatTaskPresence {
             override suspend fun update(executionId: String, progress: ChatTaskProgress) = publish(executionId, progress)
             override suspend fun finish(executionId: String, waiting: ChatTaskProgress?) = publish(executionId, waiting)
+
+            override suspend fun result(sessionId: String, executionId: String, state: ChatState, notice: Int, attention: Boolean) {
+                withContext(Dispatchers.Main) {
+                    if (deliverResult) runtime.presentResult(sessionId, executionId, state, notice, attention)
+                    results += state
+                }
+            }
 
             private suspend fun publish(executionId: String, progress: ChatTaskProgress?) {
                 if (progress == ChatTaskProgress.Approval) approvalGate?.await()

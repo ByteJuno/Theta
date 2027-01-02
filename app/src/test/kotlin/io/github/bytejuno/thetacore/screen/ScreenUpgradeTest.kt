@@ -540,6 +540,7 @@ class ScreenUpgradeTest {
         )
         assertEquals("Base", ScreenPrompt.appendIfScreenToolsPresent("Base", listOf(clockDef, screenInfoDef)))
         val withScreen = ScreenPrompt.appendIfScreenToolsPresent("Base", listOf(clockDef, observeDef))!!
+        assertTrue(withScreen.contains("call present_to_user even when already on the main display"))
         assertTrue(withScreen.startsWith("Base\n\n<screen_control_guidance>"))
         assertTrue(withScreen.contains("coordinateSpace=\"normalized\""))
     }

@@ -49,6 +49,8 @@ internal data class ChatState(
     val summaryWindowTokens: Long? = null,
     val executionId: String? = null,
     val completedSpeechExecution: String? = null,
+    // Set only on the final presentation snapshot. Never persisted or replayed on restore.
+    val returnFromMainScreen: Boolean = false,
     val contextWindowTokens: Long? = null,
     val recovery: ChatRecoveryToken? = null,
     val personaUnavailable: Boolean = false,

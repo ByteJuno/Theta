@@ -29,6 +29,7 @@ internal class ScreenControlRoutes {
     private class Control {
         var needsObservation = false
         var observed = false
+        var returnToChat = false
     }
     // Each admission is tied to the execution that actually began the action, even if
     // the same run is rebound during an approval or after cancellation.
@@ -56,6 +57,7 @@ internal class ScreenControlRoutes {
         if (display == RequestedDisplay.MAIN && current.pauses.isNotEmpty()) return false
         val execution = executions[runId] ?: return true
         if (execution in current.pauses) return false
+        if (display == RequestedDisplay.VIRTUAL) controls[execution]?.returnToChat = false
         mutable.value = when (display) {
             RequestedDisplay.MAIN -> current.copy(main = (current.main - execution) + execution, virtual = current.virtual - execution)
             RequestedDisplay.VIRTUAL -> current.excluding(execution).copy(virtual = current.virtual + execution)
@@ -71,6 +73,7 @@ internal class ScreenControlRoutes {
         // Taking over the physical display invalidates every prior view of that display.
         current.main.forEach { id ->
             controls[id]?.apply {
+                returnToChat = false
                 needsObservation = true
                 observed = false
             }
@@ -113,11 +116,12 @@ internal class ScreenControlRoutes {
         return Action(runId, execution).also { inFlight.add(it) }
     }
 
-    @Synchronized fun endAction(action: Action, observed: Boolean = false) {
+    @Synchronized fun endAction(action: Action, observed: Boolean = false, appliedMainInput: Boolean = false) {
         if (!inFlight.remove(action)) return
         val current = mutable.value
-        if (observed && current.pauses.isEmpty() && executions[action.runId] == action.execution) {
-            controls[action.execution]?.observed = true
+        if (current.pauses.isEmpty() && executions[action.runId] == action.execution) {
+            if (observed) controls[action.execution]?.observed = true
+            if (appliedMainInput && action.execution in current.main) controls[action.execution]?.returnToChat = true
         }
         val owner = current.pauses.keys.singleOrNull() ?: return
         if (inFlight.isEmpty() && current.pauses[owner] == ScreenPause.PAUSING) {
@@ -125,13 +129,30 @@ internal class ScreenControlRoutes {
         }
     }
 
-    @Synchronized fun finish(runId: String, expected: String? = null): Boolean {
-        val execution = executions[runId] ?: return false
-        if (expected != null && expected != execution) return false
+    /** Present-to-user deliberately leaves the app on the physical display. */
+    @Synchronized fun handOffToUser(runId: String) {
+        controls[executions[runId]]?.returnToChat = false
+    }
+
+    // The owner gate still blocks the next queued turn from running at this point.
+    @Synchronized fun deferReturn(execution: String) {
+        controls[execution]?.returnToChat = true
+    }
+
+    class Released(val returnToChat: Boolean)
+
+    fun finish(runId: String, expected: String? = null) = release(runId, expected) != null
+
+    @Synchronized fun release(runId: String, expected: String?): Released? {
+        val execution = executions[runId] ?: return null
+        if (expected != null && expected != execution) return null
         executions.remove(runId)
-        controls.remove(execution)
-        mutable.value = mutable.value.excluding(execution)
-        return true
+        val control = controls.remove(execution)
+        val current = mutable.value
+        val returnToChat = control?.returnToChat == true && current.main.all { it == execution } &&
+            execution !in current.virtual && current.pauses.isEmpty() && inFlight.isEmpty()
+        mutable.value = current.excluding(execution)
+        return Released(returnToChat)
     }
 }
 
