@@ -12,6 +12,7 @@
     <string name="queue_add">加入待發列表</string>
     <string name="queue_full">待發列表已滿</string>
     <string name="queue_recall">撤回到草稿</string>
+    <string name="queue_steer_changed">本輪已結束或佇列已暫停。插話內容仍在輸入框中，請確認後再傳送。</string>
     <string name="queue_move_failed">未能加入待發列表，請核對當前會話和剩餘名額。</string>
     <string name="queue_recall_failed">請檢查草稿長度、附件數量和待發列表後重試。</string>
     <string name="queue_files">%1$d 張圖片 · %2$d 份文件</string>

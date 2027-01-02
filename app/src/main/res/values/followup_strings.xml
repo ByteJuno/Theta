@@ -12,6 +12,7 @@
     <string name="queue_add">Add to queue</string>
     <string name="queue_full">Queue full</string>
     <string name="queue_recall">Move to draft</string>
+    <string name="queue_steer_changed">The turn ended or the queue paused. Your message is still in the editor. Review it before sending.</string>
     <string name="queue_move_failed">Could not queue this message. Check the conversation and available slots.</string>
     <string name="queue_recall_failed">Check the draft length, attachment count and queue before trying again.</string>
     <string name="queue_files">Images %1$d · Documents %2$d</string>

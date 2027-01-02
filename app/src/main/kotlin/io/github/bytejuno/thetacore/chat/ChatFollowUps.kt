@@ -125,7 +125,9 @@ internal fun FollowUpSheet(chat: ChatState, actions: ChatUiActions, route: ChatM
                                     if (entry.attachments > 0) Text(strings.get(R.string.queue_files, entry.images, entry.documents),
                                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                var menu by remember { mutableStateOf(false) }
+                                var menu by remember(chat.sessionId, chat.executionId, chat.active, head?.held, entry, enabled) {
+                                    mutableStateOf(false)
+                                }
                                 Box {
                                     ThetaIconButton({ menu = true }, enabled = enabled) {
                                         Icon(thetaIconPainter(R.drawable.ic_session_more), strings.get(R.string.chat_message_actions),

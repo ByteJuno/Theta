@@ -194,7 +194,10 @@ replay clears all saved flows. Tool calls and results remain in chat history.
   capsule before taking over. Wait for **Screen control paused** while any in-flight
   action finishes. **Resume** keeps the same run and leaves unsent drafts untouched.
   Tap the status and chevron to open **Stop task**. With a draft, the send arrow
-  offers queuing or stopping and sending. Choosing neither leaves the task unchanged.
+  offers **Queue message** or **Steer**. Queuing adds the message to the end of
+  the list. Steering delivers compatible text after the current tool batch or
+  gives the message priority after this turn finishes. Neither choice stops
+  the current tool. A change of conversation or turn closes the menu.
   Without the overlay, the status at the top of Theta is also available.
   The agent must obtain a new screen observation before sending further input. A batch
   reports any steps already applied and does not automatically replay them. **Stop**
