@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicLong
 internal data class McpConnectionView(val id: String, val name: String, val url: String,
     val enabled: Boolean, val hasToken: Boolean, val header: String, val state: String = "disabled", val tools: Int = 0,
     val oauthClient: String? = null, val authorized: Boolean = false) {
-    val ready: Boolean get() = state == "ready"
+    val ready: Boolean get() = state == "ready" || state == "on_demand"
 }
 
 private val hintSpaces = Regex("\\s+")
@@ -67,7 +67,7 @@ internal class McpManager(private val store: McpConnectionStore, private val sco
         val target = catalog ?: return@withLock emptyList()
         if (!dataAdmissionAllowed() || errors.value || blocked.value) return@withLock emptyList()
         states.value.mapNotNull { view ->
-            if (!view.enabled || !view.ready) return@mapNotNull null
+            if (!view.enabled || view.state != "ready") return@mapNotNull null
             val binding = bindings[view.id] ?: return@mapNotNull null
             val entries = target.gate.freshDefinitions("mcp/${view.id}") ?: return@mapNotNull null
             McpReferenceServer(view.id, view.name, binding.version, entries.map { tool ->
@@ -291,6 +291,7 @@ internal class McpManager(private val store: McpConnectionStore, private val sco
         val stop = {
             catalog?.revokeMcp(id)
             bindings.remove(id)?.let {
+                it.invalidations.incrementAndGet()
                 it.clientGeneration.incrementAndGet()
                 it.requests.close()
                 it.refresh?.cancel(); it.listener?.cancel(); it.timer?.cancel()
@@ -335,25 +336,7 @@ internal class McpManager(private val store: McpConnectionStore, private val sco
                 mutex.withLock {
                     currentCoroutineContext().ensureActive()
                     if (!admissionAllowedLocked() || bindings[b.connection.id] !== b || b.client !== refreshClient) return@withLock
-                    val installed = target.gate.withGate {
-                        if (b.invalidations.get() != epoch) return@withGate false
-                        target.replaceMcp(b.connection.id, b.version, directory.tools.map { McpTool(refreshClient, it, b.source) })
-                        target.gate.setFreshness("mcp/${b.connection.id}", target.mcpKeys(b.connection.id), directory.ttlMs) {
-                            scope.launch { mutex.withLock { if (bindings[b.connection.id] === b) requestRefreshLocked(b) } }
-                        }
-                        true
-                    }
-                    if (!installed) return@withLock
-                    if (directory.ttlMs == 0L) {
-                        target.beginMcpRefresh(b.connection.id)
-                        target.gate.clearFreshness("mcp/${b.connection.id}")
-                        update(b.connection.id, "failed", 0)
-                        return@withLock // Immediately stale: do not spin or permit stale calls.
-                    }
-                    update(b.connection.id, "ready", directory.tools.size)
-                    b.timer = scope.launch { delay(directory.ttlMs); mutex.withLock {
-                        if (bindings[b.connection.id] === b) requestRefreshLocked(b)
-                    } }
+                    if (!publishLocked(target, b, refreshClient, directory, epoch)) return@withLock
                     if (b.listener?.isActive != true) b.listener = scope.launch {
                         try { refreshClient.listen() } catch (c: CancellationException) { throw c }
                         catch (_: Exception) { /* TTL still guards admission; no reconnect/replay loop. */ }
@@ -382,6 +365,72 @@ internal class McpManager(private val store: McpConnectionStore, private val sco
             }
         }
     }
+    private fun publishLocked(target: FrozenToolCatalog, b: Binding, client: McpClient,
+        directory: McpDirectory, epoch: Long): Boolean = target.gate.withGate {
+        if (b.invalidations.get() != epoch) return@withGate false
+        val id = b.connection.id
+        val onDemand = directory.ttlMs == 0L
+        target.replaceMcp(id, b.version, directory.tools.map { definition ->
+            val registration = object : McpCallAdmission {
+                override suspend fun validate() {
+                    if (onDemand) revalidate(target, b, client, directory, epoch)
+                }
+
+                override fun submit(enqueue: () -> Unit) = target.gate.withGate {
+                    // OAuth lookup may have suspended since validation. Never submit a superseded call.
+                    if (!scope.isActive || !dataAdmissionAllowed() || b.invalidations.get() != epoch ||
+                        (!onDemand && target.gate.freshDefinitions("mcp/$id") == null) ||
+                        target.toolForKey("mcp/$id/${definition.name}") !== tool) throw McpUnknownToolException()
+                    enqueue()
+                }
+                lateinit var tool: McpTool
+            }
+            McpTool(client, definition, b.source, registration).also { registration.tool = it }
+        })
+        if (onDemand) {
+            // Discovery snapshot only: no freshness grant, timer, or picker exposure.
+            update(id, "on_demand", directory.tools.size)
+        } else {
+            suspend fun expire() = mutex.withLock {
+                if (bindings[id] === b && b.invalidations.get() == epoch) requestRefreshLocked(b)
+            }
+            target.gate.setFreshness("mcp/$id", target.mcpKeys(id), directory.ttlMs) { scope.launch { expire() } }
+            update(id, "ready", directory.tools.size)
+            b.timer = scope.launch { delay(directory.ttlMs); expire() }
+        }
+        true
+    }
+
+    /** One complete list per submission, including explicit input continuations. Never share a
+     * success between callers. A changed snapshot is for future runs, not the approved call. */
+    private suspend fun revalidate(target: FrozenToolCatalog, b: Binding, client: McpClient,
+        snapshot: McpDirectory, epoch: Long) {
+        val id = b.connection.id
+        fun current() = admissionAllowedLocked() && bindings[id] === b && b.client === client &&
+            b.invalidations.get() == epoch
+        mutex.withLock { if (!current()) throw McpUnknownToolException() }
+        val result = try {
+            withTimeoutOrNull(30_000) { client.listTools() }
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { null }
+        mutex.withLock {
+            currentCoroutineContext().ensureActive()
+            if (!current()) throw McpUnknownToolException()
+            if (result == snapshot) return
+            target.gate.withGate {
+                if (!b.invalidations.compareAndSet(epoch, epoch + 1)) throw McpUnknownToolException()
+                target.beginMcpRefresh(id)
+                try {
+                    if (result == null) throw McpException()
+                    publishLocked(target, b, client, result, epoch + 1)
+                } catch (_: Exception) {
+                    update(id, "failed", 0)
+                }
+            }
+        }
+        throw McpUnknownToolException()
+    }
+
     private fun update(id: String, state: String, count: Int) {
         states.value = states.value.map { if (it.id == id) it.copy(state = state, tools = count) else it }
     }

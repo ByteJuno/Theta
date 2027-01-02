@@ -468,6 +468,7 @@
     <string name="mcp_retry">Retry</string>
     <string name="mcp_empty">No MCP connections yet. Add one or import a data package preset.</string>
     <string name="mcp_ready">Ready · %1$d tools</string>
+    <string name="mcp_on_demand">Connected · %1$d tools · Rechecked before each call</string>
     <string name="mcp_refreshing">Refreshing · new calls paused</string>
     <string name="mcp_refresh_failed">Refresh failed · calls remain paused; tap Refresh to retry</string>
     <string name="mcp_disabled">Disabled</string>

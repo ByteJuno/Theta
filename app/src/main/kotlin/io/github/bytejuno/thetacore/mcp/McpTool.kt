@@ -7,7 +7,7 @@ import java.util.Base64
 
 /** Host adapter: remote annotations never lower risk or assert idempotence. */
 internal class McpTool(private val client: McpClient, definition: McpToolDefinition,
-    private val source: McpCallSource? = null) : Tool {
+    private val source: McpCallSource? = null, private val admission: McpCallAdmission? = null) : Tool {
     private val parameters = definition.headers
     override val id = definition.name
     override val spec = ToolSpec(definition.name, definition.description, definition.inputSchema,
@@ -19,7 +19,7 @@ internal class McpTool(private val client: McpClient, definition: McpToolDefinit
 
     private suspend fun invokeRemote(args: JsonObject, env: ToolEnv): ToolResult {
         val result = client.call(id, args, env.callId, mcpParameterHeaders(parameters, args),
-            env::requestInput, env::progress)
+            env::requestInput, admission, env::progress)
         val content = result["content"]?.jsonArray.orEmpty().map { item ->
             val obj = item.jsonObject
             when (obj.getValue("type").jsonPrimitive.content) {

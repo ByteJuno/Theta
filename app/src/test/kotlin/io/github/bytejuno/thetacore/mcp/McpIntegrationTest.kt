@@ -35,13 +35,13 @@ class McpIntegrationTest {
         }
         override fun close() {}
     }
-    private inner class Fixture : AutoCloseable {
+    private inner class Fixture(policy: ApprovalPolicy = ApprovalPolicy()) : AutoCloseable {
         val owner = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val budget = PluginExecutionBudget(4, 4)
         val gate = DefinitionGate()
         val store = MemoryStore()
         val validator = Schema202012Validator()
-        val ledger = InvocationLedger(store, gate, validator)
+        val ledger = InvocationLedger(store, gate, validator, policy)
         val catalog = FrozenToolCatalog(gate, budget, owner, validator)
         val service = HostToolExecutionService(budget, owner, catalog, ledger, validator)
         init { ledger.recoverColdStart(UUID.randomUUID().toString()) }
@@ -598,18 +598,94 @@ class McpIntegrationTest {
         } }
     }
 
-    private fun directoryResponse(request: JsonObject, inputSchema: JsonObject = schema): JsonObject? =
+    private fun directoryResponse(request: JsonObject, inputSchema: JsonObject = schema, ttl: Long = 60_000): JsonObject? =
         when (request["method"]?.jsonPrimitive?.content) {
             "server/discover" -> buildJsonObject { putJsonObject("result") {
                 putJsonArray("supportedVersions") { add("2026-07-28") }
             } }
             "tools/list" -> buildJsonObject { putJsonObject("result") {
-                put("ttlMs", 60_000); putJsonArray("tools") { add(buildJsonObject {
+                put("ttlMs", ttl); putJsonArray("tools") { add(buildJsonObject {
                     put("name", "remote"); put("description", "Original"); put("inputSchema", inputSchema)
                 }) }
             } }
             else -> null
         }
+
+    @Test fun zeroTtlRechecksEveryCallAndNeverReusesAnApprovalForChangedTools() = runBlocking {
+        val methods = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val changed = java.util.concurrent.atomic.AtomicBoolean()
+        val replacement = Json.parseToJsonElement("""{"type":"object","additionalProperties":false}""").jsonObject
+        Server { request ->
+            methods += request.getValue("method").jsonPrimitive.content
+            directoryResponse(request, if (changed.get()) replacement else schema, 0)
+                ?: buildJsonObject { putJsonObject("result") { putJsonArray("content") {} } }
+        }.use { server -> Fixture(ApprovalPolicy(mode = { ApprovalMode.STRICT })).use { f ->
+            val dir = Files.createTempDirectory("theta-mcp-on-demand").toFile()
+            try {
+                val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+                val store = McpConnectionStore(dir, AesGcmSecretCipher("mcp") { key })
+                store.save(McpConnection("connection", "Local", server.url, true))
+                val manager = McpManager(store, f.owner); manager.attach(f.catalog)
+                await { manager.connections.value.single().state == "on_demand" }
+                assertEquals(1, manager.connections.value.single().tools)
+                assertTrue(manager.referenceServers().isEmpty())
+                val d = f.catalog.freeze("run").values.single()
+                val records = List(4) {
+                    val pending = f.prepare(d, it, """{"n":$it}""")
+                    assertNotNull(pending.pending)
+                    f.approve(pending)
+                }
+                assertEquals(1, methods.count { it == "tools/list" })
+                records.forEachIndexed { index, record ->
+                    if (index == 2) changed.set(true)
+                    f.service.dispatch(record.callId)
+                    f.service.runBridge().awaitTerminal(record.callId)
+                    val done = f.ledger.get(record.callId)!!
+                    assertEquals(if (index < 2) Status.SUCCEEDED else Status.REJECTED, done.state)
+                    if (index >= 2) assertEquals(Effect.NONE, done.result!!.effect)
+                }
+                assertEquals(listOf("tools/list", "tools/list", "tools/call", "tools/list", "tools/call", "tools/list"),
+                    methods.filter { it.startsWith("tools/") })
+                assertTrue(f.catalog.freeze("new").values.single().generation > d.generation)
+            } finally { dir.deleteRecursively() }
+        } }
+    }
+
+    @Test fun zeroTtlFailureOrInvalidationDuringListCannotSubmit() = runBlocking {
+        for (disable in listOf(false, true)) {
+            val lists = java.util.concurrent.atomic.AtomicInteger()
+            val calls = java.util.concurrent.atomic.AtomicInteger()
+            val release = java.util.concurrent.CountDownLatch(1)
+            Server { request ->
+                when (request["method"]?.jsonPrimitive?.content) {
+                    "tools/list" -> if (lists.incrementAndGet() > 1) {
+                        release.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                        if (!disable) return@Server buildJsonObject { putJsonObject("error") { put("code", -32603) } }
+                    }
+                    "tools/call" -> calls.incrementAndGet()
+                }
+                directoryResponse(request, ttl = 0)
+            }.use { server -> Fixture().use { f ->
+                val dir = Files.createTempDirectory("theta-mcp-stale").toFile()
+                try {
+                    val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+                    val store = McpConnectionStore(dir, AesGcmSecretCipher("mcp") { key })
+                    store.save(McpConnection("connection", "Local", server.url, true))
+                    val manager = McpManager(store, f.owner); manager.attach(f.catalog)
+                    await { manager.connections.value.single().ready }
+                    val record = f.approve(f.prepare(f.catalog.freeze("run").values.single()))
+                    f.service.dispatch(record.callId)
+                    await { lists.get() == 2 }
+                    if (disable) withTimeout(2000) { manager.enable("connection", false) }
+                    release.countDown()
+                    f.service.runBridge().awaitTerminal(record.callId)
+                    assertEquals(if (disable) "disabled" else "failed", manager.connections.value.single().state)
+                    assertEquals(0, calls.get())
+                    assertEquals(2, lists.get())
+                } finally { release.countDown(); dir.deleteRecursively() }
+            } }
+        }
+    }
 
     @Test fun pickerHintsRespectUtf16BoundariesAndFlattenLineBreaks() {
         assertEquals("a b", mcpReferenceHint("  a\r\n  b\t"))

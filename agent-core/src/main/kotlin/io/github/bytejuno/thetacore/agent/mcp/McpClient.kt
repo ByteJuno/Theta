@@ -44,6 +44,12 @@ data class McpToolDefinition(val name: String, val description: String,
     val inputSchema: JsonObject, val outputSchema: JsonObject?, val headers: List<McpHeaderParameter> = emptyList())
 data class McpDirectory(val tools: List<McpToolDefinition>, val ttlMs: Long)
 
+/** Revalidate outside the scheduling gate; guard only the final asynchronous enqueue. */
+interface McpCallAdmission {
+    suspend fun validate()
+    fun submit(enqueue: () -> Unit)
+}
+
 /** Shared by every session generation of one enabled connection. Closing is irreversible. */
 class McpRequestScope {
     private val lock = Any()
@@ -130,6 +136,7 @@ class McpClient internal constructor(private val endpoint: McpEndpoint, private 
 
     suspend fun call(name: String, arguments: JsonObject, callId: String, headers: Map<String, String> = emptyMap(),
         input: suspend (String, JsonObject) -> JsonObject? = { _, _ -> null },
+        admission: McpCallAdmission? = null,
         progress: (String, Float?) -> Unit): JsonObject {
         var id = UUID.randomUUID().toString()
         var inputRequested = false
@@ -137,11 +144,12 @@ class McpClient internal constructor(private val endpoint: McpEndpoint, private 
             var continuation: JsonObject? = null
             repeat(8) {
                 currentCoroutineContext().ensureActive()
+                admission?.validate()
                 val result = rpc("tools/call", buildJsonObject {
                     put("name", name); put("arguments", arguments)
                     put("_meta", buildJsonObject { put("progressToken", callId) })
                     continuation?.forEach { (key, value) -> put(key, value) }
-                }, id, callId, progress, headers)
+                }, id, callId, progress, headers, admission)
                 when (result["resultType"]?.jsonPrimitive?.content ?: "complete") {
                     "complete" -> return result
                     "input_required" -> {
@@ -220,9 +228,10 @@ class McpClient internal constructor(private val endpoint: McpEndpoint, private 
     }
 
     private suspend fun rpc(method: String, params: JsonObject, id: String = UUID.randomUUID().toString(),
-        progressToken: String? = null, progress: (String, Float?) -> Unit = { _, _ -> }, headers: Map<String, String> = emptyMap()): JsonObject {
+        progressToken: String? = null, progress: (String, Float?) -> Unit = { _, _ -> }, headers: Map<String, String> = emptyMap(),
+        admission: McpCallAdmission? = null): JsonObject {
         val body = buildJsonObject { put("jsonrpc", "2.0"); put("id", id); put("method", method); put("params", requestParams(params)) }
-        val envelope = exchange(body.toString(), headers).onEach { consumeNotification(it.value, progressToken, progress) }
+        val envelope = exchange(body.toString(), headers, admission, method == "tools/call").onEach { consumeNotification(it.value, progressToken, progress) }
             .firstOrNull { it.value["id"] == JsonPrimitive(id) ||
                 (it.status !in 200..299 && "error" in it.value && it.value["id"] in listOf(null, JsonNull)) }
             ?: throw McpException()
@@ -270,19 +279,23 @@ class McpClient internal constructor(private val endpoint: McpEndpoint, private 
 
     private fun capabilities() = buildJsonObject { putJsonObject("elicitation") { putJsonObject("form") {} } }
     private data class Envelope(val value: JsonObject, val status: Int)
-    private fun exchange(body: String?, parameters: Map<String, String> = emptyMap()): Flow<Envelope> = flow {
+    private fun exchange(body: String?, parameters: Map<String, String> = emptyMap(),
+        admission: McpCallAdmission? = null, toolCall: Boolean = false): Flow<Envelope> = flow {
         val oauth = endpoint.oauth
         val token = oauth?.access() ?: endpoint.token
-        emitAll(attempt(body, parameters, token).catch { error ->
+        emitAll(attempt(body, parameters, token, admission).catch { error ->
             if (oauth == null || (error as? McpException)?.httpStatus != 401) throw error
             val fresh = oauth.access(rejected = token)
+            // Rotate for future requests, but never resubmit a potentially effectful call.
+            if (toolCall) throw error
             emitAll(attempt(body, parameters, fresh).catch { retry ->
                 if ((retry as? McpException)?.httpStatus == 401) oauth.invalidate(fresh)
                 throw retry
             })
         })
     }
-    private fun attempt(body: String?, parameters: Map<String, String>, token: String): Flow<Envelope> = callbackFlow {
+    private fun attempt(body: String?, parameters: Map<String, String>, token: String,
+        admission: McpCallAdmission? = null): Flow<Envelope> = callbackFlow {
         val request = Request.Builder().url(endpoint.url)
             .header("Accept", "application/json, text/event-stream")
             .header("MCP-Protocol-Version", version)
@@ -310,8 +323,7 @@ class McpClient internal constructor(private val endpoint: McpEndpoint, private 
                 }
             }.build()
         val call = transport.newCall(request)
-        requests.start(call, { close(CancellationException("MCP connection disabled")) }) {
-        call.enqueue(object : Callback {
+        val callback = object : Callback {
             override fun onFailure(call: Call, e: IOException) { if (!call.isCanceled()) close(McpException()) }
             override fun onResponse(call: Call, response: Response) {
                 val job = launch(Dispatchers.IO) {
@@ -361,8 +373,12 @@ class McpClient internal constructor(private val endpoint: McpEndpoint, private 
                 }
                 job.invokeOnCompletion { response.close() }
             }
-        })
         }
+        val enqueue = {
+            coroutineContext.ensureActive()
+            requests.start(call, { close(CancellationException("MCP connection disabled")) }) { call.enqueue(callback) }
+        }
+        if (admission == null) enqueue() else admission.submit(enqueue)
         awaitClose { call.cancel(); requests.finish(call) }
     }
 
