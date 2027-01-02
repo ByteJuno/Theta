@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
+import io.github.bytejuno.thetacore.modalCaptureTarget
 import io.github.bytejuno.thetacore.settings.chooseSetting
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.Density
@@ -59,7 +60,7 @@ class SubagentSettingsTest {
     private fun capture(name: String, sheet: Boolean = false) {
         val dir = System.getenv("THETA_UI_EVIDENCE") ?: return
         File(dir, "subagents-" + name + ".png").outputStream().use {
-            val target = if (sheet) rule.onNode(isDialog()) else rule.onRoot()
+            val target = if (sheet) rule.modalCaptureTarget() else rule.onRoot()
             check(target.captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
         }
     }

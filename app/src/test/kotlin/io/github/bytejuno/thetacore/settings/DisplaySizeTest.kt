@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.unit.Density
+import io.github.bytejuno.thetacore.modalCaptureTarget
 import io.github.bytejuno.thetacore.ui.theme.*
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -55,7 +56,7 @@ class DisplaySizeTest {
     private fun capture(name: String) {
         val dir = System.getenv("THETA_UI_EVIDENCE") ?: return
         File(dir, "sizes-$name.png").outputStream().use {
-            check(rule.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+            check(rule.modalCaptureTarget().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
         }
     }
     private fun save(label: String, expected: DisplaySizes) {

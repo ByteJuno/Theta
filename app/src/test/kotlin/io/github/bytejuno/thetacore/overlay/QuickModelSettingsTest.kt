@@ -7,7 +7,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
+import io.github.bytejuno.thetacore.modalCaptureTarget
 import io.github.bytejuno.thetacore.settings.chooseSetting
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.Density
@@ -38,7 +40,7 @@ class QuickModelSettingsTest {
     private fun capture(name: String, sheet: Boolean = false) {
         val dir = System.getenv("THETA_UI_EVIDENCE") ?: return
         File(dir, "assistant-" + name + ".png").outputStream().use {
-            val target = if (sheet) rule.onNode(isDialog()) else rule.onRoot()
+            val target = if (sheet) rule.modalCaptureTarget() else rule.onRoot()
             check(target.captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
         }
     }
@@ -114,6 +116,8 @@ class QuickModelSettingsTest {
             text("保存").assertIsNotEnabled()
             text("截屏翻译").performScrollTo().performClick()
             settle()
+            text("截屏翻译").assertIsSelected()
+                .assert(hasAnyAncestor(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup)))
             capture("ball-workflow", true)
             rule.onNodeWithContentDescription("恢复默认位置").performScrollTo().performClick()
             assertNull(result)

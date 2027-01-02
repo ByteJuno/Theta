@@ -25,6 +25,7 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.chat.markdown.MarkdownText
+import io.github.bytejuno.thetacore.modalCaptureTarget
 import io.github.bytejuno.thetacore.plugin.DataPersona
 import io.github.bytejuno.thetacore.provider.*
 import io.github.bytejuno.thetacore.sdk.ExternalSessionGroup
@@ -249,7 +250,7 @@ class ChatReadingDesignTest {
                 rule.waitForIdle()
                 System.getenv("THETA_UI_EVIDENCE")?.let { dir ->
                     File(dir, "inspector-$name-${style.name.lowercase()}.png").outputStream().use {
-                        val node = if (dialog) rule.onNode(isDialog()) else rule.onRoot()
+                        val node = if (dialog) rule.modalCaptureTarget() else rule.onRoot()
                         check(node.captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
                     }
                 }
@@ -690,7 +691,7 @@ class ChatReadingDesignTest {
             rule.onNodeWithText("Atlas").performClick()
             rule.onNodeWithText(if (zh) "写作助手" else "Writer").assertIsDisplayed().performClick()
             rule.onNode(isSelected() and hasText(if (zh) "写作助手" else "Writer")).assertIsDisplayed()
-            capture("picker", rule.onNode(isDialog()))
+            capture("picker", rule.modalCaptureTarget())
             rule.onNodeWithText("Nova").performScrollTo().assertIsDisplayed().performClick()
             rule.runOnIdle { assertEquals(ModelRef("local", "Nova"), model) }
             // A persisted selection closes the sheet, leaving model and persona in the toolbar.

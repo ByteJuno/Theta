@@ -5,9 +5,11 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.modalCaptureTarget
 import io.github.bytejuno.thetacore.sdk.*
 import io.github.bytejuno.thetacore.terminal.TerminalScreen
 import io.github.bytejuno.thetacore.terminal.SharedFolders
@@ -46,7 +48,7 @@ class DailyToolsScreenTest {
     }
     private fun capture(name: String, dialog: Boolean = false) {
         val root = System.getenv("THETA_UI_EVIDENCE") ?: return
-        val node = if (dialog) rule.onNode(isDialog()) else rule.onRoot()
+        val node = if (dialog) rule.modalCaptureTarget() else rule.onRoot()
         File(root, name).outputStream().use {
             check(node.captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
         }
@@ -123,7 +125,9 @@ class DailyToolsScreenTest {
             rule.onNodeWithContentDescription("在 Linux 中共享 设计稿9").performClick()
             waitText("/shared/设计稿9")
             capture("folders-search.png", dialog = true)
-            rule.onNodeWithText("设计稿9").performClick()
+            rule.onNodeWithText("设计稿9").assertIsNotSelected()
+                .assert(hasAnyAncestor(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup)))
+                .performClick()
             waitText("设计稿9 · Linux 共享 4 项")
             rule.onNodeWithText("pwd").assertExists()
             rule.onNodeWithText(activity.getString(R.string.console_linux)).performClick()

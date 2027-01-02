@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.protocol.*
+import io.github.bytejuno.thetacore.modalCaptureTarget
 import io.github.bytejuno.thetacore.provider.*
 import io.github.bytejuno.thetacore.plugin.AndroidAgentStore
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
@@ -121,7 +122,7 @@ class ChatControlSurfacesTest {
                 rule.onNodeWithText(activity.getString(R.string.picker_provider_session_window, "Alpha", 8192L)).assertIsDisplayed()
                 val manage = rule.onNodeWithText(if (zh) "管理服务商与模型" else "Manage providers & models")
                 manage.assertIsDisplayed()
-                capture(rule.onNode(isDialog()), "picker")
+                capture(rule.modalCaptureTarget(), "picker")
                 manage.performClick()
                 rule.runOnIdle { assertEquals(1, providerVisits) }
             }

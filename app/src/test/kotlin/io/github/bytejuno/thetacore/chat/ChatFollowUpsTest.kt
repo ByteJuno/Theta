@@ -11,6 +11,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.Density
 import io.github.bytejuno.thetacore.agent.ledger.ComposerFollowUp
+import io.github.bytejuno.thetacore.modalCaptureTarget
 import io.github.bytejuno.thetacore.ui.theme.ThetaTheme
 import io.github.bytejuno.thetacore.ui.theme.UiStyle
 import io.github.bytejuno.thetacore.ui.theme.themePreferenceStore
@@ -74,7 +75,7 @@ class ChatFollowUpsTest {
         rule.mainClock.advanceTimeBy(850)
         rule.waitForIdle()
         File(root, name).outputStream().use {
-            check(rule.onNode(isDialog()).captureToImage().asAndroidBitmap()
+            check(rule.modalCaptureTarget().captureToImage().asAndroidBitmap()
                 .compress(Bitmap.CompressFormat.PNG, 100, it))
         }
     }
