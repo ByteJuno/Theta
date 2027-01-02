@@ -27,6 +27,65 @@ class ChatScreenStateTest {
     private val session = "shared"
     private fun image(id: String) = PendingUserImage(id, "image/png", id.toByteArray())
 
+    @Test fun recallKeepsMergedTextWhenAnotherWindowReconcilesBeforePublication() = runBlocking {
+        val files = draftsFor(listOf(session, "other"))
+        val book = ChatComposerDrafts(files)
+        val draft = book[session]
+        book["other"].edit("unrelated")
+        draft.edit("queued")
+        draft.images = listOf(image("queued-image"))
+        draft.documents = listOf(ComposerDocument("file", "note.txt", "text/plain", 3, "doc"))
+        book.checkpoint()
+        val queue = files().queue
+        val initial = book.identities(listOf(session)).single()
+        val pending = requireNotNull(queue.moveDraft(session, emptyList(), initial.textVersion, draft.input,
+            initial.imageIds, initial.documentIds, first = false))
+        book.applyQueueTransfer(session, draft, initial, files().read(session))
+        draft.edit("in composer")
+        draft.images = listOf(image("in-draft"))
+        book.checkpoint()
+        val before = book.identities(listOf(session)).single()
+        draft.transferring = true
+        assertTrue(queue.recall(session, pending, pending.single(), before.textVersion, draft.input,
+            before.imageIds, before.documentIds))
+        val committed = files().read(session)
+        // The quick window resumes after the queue commit and before the main window publishes it.
+        reconcileDraftsAsync(book, session, null)
+        book.applyQueueTransfer(session, draft, before, committed)
+        draft.transferring = false
+        book.checkpoint()
+        assertTrue(files().followUps(session).isEmpty())
+        for (copy in listOf(draft, ChatComposerDrafts(files)[session])) {
+            assertEquals("in composer\nqueued", copy.input)
+            assertEquals(committed.version, copy.textVersion)
+            assertEquals(listOf("in-draft", "queued-image"), copy.images.map { String(it.bytes) })
+            assertEquals("doc", copy.documents.single().text)
+        }
+        assertEquals("unrelated", book["other"].input)
+    }
+
+    @Test fun recallDoesNotOverrideAnEditMadeAfterReconciliation() {
+        val files = draftsFor(listOf(session))
+        val book = ChatComposerDrafts(files)
+        val draft = book[session]
+        draft.edit("draft")
+        book.checkpoint()
+        val row = ComposerFollowUp("q1", "queued")
+        assertTrue(files().replaceFollowUps(session, emptyList(), listOf(row)))
+        val before = book.identities(listOf(session)).single()
+        draft.transferring = true
+        assertTrue(files().queue.recall(session, listOf(row), row, before.textVersion, draft.input,
+            before.imageIds, before.documentIds))
+        val committed = files().read(session)
+        book.reconcile(session)
+        draft.edit("newer")
+        book.applyQueueTransfer(session, draft, before, committed)
+        draft.transferring = false
+        book.checkpoint()
+        assertEquals("newer", draft.input)
+        assertEquals("newer", files().read(session).text)
+    }
+
     @Test fun foregroundSavePersistsAttachmentsAndClearsOnlyTheCurrentSession() = runBlocking {
         val files = draftsFor(listOf(session, "inactive"))
         val book = ChatComposerDrafts(files)

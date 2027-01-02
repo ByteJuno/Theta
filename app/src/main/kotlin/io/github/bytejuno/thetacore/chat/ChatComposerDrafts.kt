@@ -36,6 +36,20 @@ internal class ChatComposerDraft(
     private var pickerImporting by mutableStateOf(false)
     var entryImporting by mutableStateOf(false)
     var transferring by mutableStateOf(false)
+    private var clearedDuringTransfer: Pair<String, String>? = null
+
+    // Another window can reconcile the consumed source between SQLite commit and UI
+    // publication. Only that exact version change is part of the transfer, never an edit.
+    fun rotateConsumedVersion(): String {
+        val fresh = UUID.randomUUID().toString()
+        clearedDuringTransfer = if (transferring) textVersion to fresh else null
+        textVersion = fresh
+        return fresh
+    }
+
+    fun acceptsQueueResult(source: String): Boolean = textVersion == source ||
+        transferring && clearedDuringTransfer?.let { (old, fresh) -> source == old && textVersion == fresh } == true
+
     var importing: Boolean
         get() = pickerImporting || entryImporting || transferring
         set(value) { pickerImporting = value }
@@ -187,7 +201,7 @@ internal class ChatComposerDrafts(private val store: () -> SessionComposerStore?
     fun applyQueueTransfer(id: String, draft: ChatComposerDraft, source: DraftIdentitySnapshot, committed: ComposerSnapshot) {
         if (!isLiveDraft(id, draft)) return
         val version = committed.version ?: UUID.randomUUID().toString()
-        if (draft.textVersion == source.textVersion) {
+        if (draft.acceptsQueueResult(source.textVersion)) {
             draft.input = committed.text
             draft.textVersion = version
         }
@@ -333,8 +347,7 @@ internal class ChatComposerDrafts(private val store: () -> SessionComposerStore?
             if (textConsumedInDb || textClearedByReceipt) {
                 draft.input = ""
                 if (textConsumedInDb) {
-                    val fresh = UUID.randomUUID().toString()
-                    draft.textVersion = fresh
+                    val fresh = draft.rotateConsumedVersion()
                     val baseline = saved[id]
                     saved[id] = baseline?.copy(version = fresh, emptyText = true) ?: SavedParts(fresh, true, emptyList())
                 }
