@@ -20,7 +20,6 @@ import io.github.bytejuno.thetacore.ui.theme.LocalThetaInGlassOverlay
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaChoiceIndicator
 import io.github.bytejuno.thetacore.ui.theme.ThetaLeadingIcon
-import io.github.bytejuno.thetacore.ui.theme.ThetaRowArrow
 import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.disabledContentColor
@@ -32,6 +31,7 @@ import top.yukonga.miuix.kmp.basic.BasicComponentColors
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider as MiuixHorizontalDivider
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 @Composable
@@ -82,42 +82,57 @@ internal fun MiuixLink(
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val rowModifier = modifier.fillMaxWidth().semantics(mergeDescendants = true) {
+        role = Role.Button
+        if (!enabled) disabled()
+    }
+    val startAction: (@Composable () -> Unit)? = if (leadingContent != null) {
+        {
+            Box(Modifier.padding(end = 4.dp).then(if (enabled) Modifier else Modifier.alpha(0.45f))) {
+                leadingContent()
+            }
+        }
+    } else icon?.let { resource ->
+        {
+            ThetaLeadingIcon(
+                resource,
+                Modifier.padding(end = 4.dp),
+                tint = iconTint ?: colors.onSurfaceVariant,
+                enabled = enabled,
+            )
+        }
+    }
     WithSafeSquircle {
-        BasicComponent(
-            modifier = modifier.fillMaxWidth().semantics(mergeDescendants = true) {
-                role = Role.Button
-                if (!enabled) disabled()
-            },
-            title = title,
-            summary = summary,
-            titleColor = BasicComponentColors(colors.onSurface, colors.disabledContentColor),
-            summaryColor = BasicComponentColors(colors.onSurfaceVariant, colors.disabledContentColor),
-            enabled = enabled,
-            onClick = onClick,
-            role = Role.Button,
-            startAction = if (leadingContent != null) {
-                { Box(Modifier.padding(end = 12.dp).then(if (enabled) Modifier else Modifier.alpha(0.45f))) { leadingContent() } }
-            } else icon?.let { resource ->
-                {
-                    ThetaLeadingIcon(resource, Modifier.padding(end = 12.dp),
-                        tint = iconTint ?: colors.onSurfaceVariant, enabled = enabled)
-                }
-            },
-            endActions = {
-                if (trailingContent != null) {
-                    trailingContent()
-                } else {
-                    ThetaRowArrow(enabled = enabled)
-                }
-            },
-        )
+        val titleColor = BasicComponentColors(colors.onSurface, colors.disabledContentColor)
+        val summaryColor = BasicComponentColors(colors.onSurfaceVariant, colors.disabledContentColor)
+        if (trailingContent == null) {
+            ArrowPreference(
+                modifier = rowModifier,
+                title = title,
+                titleColor = titleColor,
+                summary = summary,
+                summaryColor = summaryColor,
+                startAction = startAction,
+                onClick = onClick,
+                enabled = enabled,
+            )
+        } else {
+            BasicComponent(
+                modifier = rowModifier,
+                title = title,
+                summary = summary,
+                titleColor = titleColor,
+                summaryColor = summaryColor,
+                enabled = enabled,
+                onClick = onClick,
+                role = Role.Button,
+                startAction = startAction,
+                endActions = { trailingContent() },
+            )
+        }
     }
 }
 
-/** BasicComponent is the native preference row, with one accessible toggle owner.
- * switchModifier belongs to that interactive owner so tags remain visible in merged semantics.
- * The endActions switch is decorative.
- */
 @Composable
 internal fun MiuixSwitchRow(
     title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit,
@@ -129,12 +144,12 @@ internal fun MiuixSwitchRow(
         BasicComponent(
             modifier = Modifier.then(switchModifier).fillMaxWidth().semantics(mergeDescendants = true) {
                 role = Role.Switch
-                toggleableState = ToggleableState(checked)
+                this.toggleableState = ToggleableState(checked)
                 if (!enabled) disabled()
             },
             title = title,
-            summary = subtitle,
             titleColor = BasicComponentColors(colors.onSurface, colors.disabledContentColor),
+            summary = subtitle,
             summaryColor = BasicComponentColors(colors.onSurfaceVariant, colors.disabledContentColor),
             enabled = enabled,
             onClick = { toggle(!checked) },
@@ -155,18 +170,17 @@ internal fun MiuixRadioRow(
     val colors = MaterialTheme.colorScheme
     WithSafeSquircle {
         BasicComponent(
-            modifier = modifier.fillMaxWidth()
-                .semantics(mergeDescendants = true) {
-                    role = Role.RadioButton
-                    this.selected = selected
-                    if (!enabled) disabled()
-                },
+            modifier = modifier.fillMaxWidth().semantics(mergeDescendants = true) {
+                role = Role.RadioButton
+                this.selected = selected
+                if (!enabled) disabled()
+            },
             title = label,
-            summary = subtitle,
             titleColor = BasicComponentColors(
                 if (selected) colors.primary else colors.onSurface,
                 colors.disabledContentColor,
             ),
+            summary = subtitle,
             summaryColor = BasicComponentColors(colors.onSurfaceVariant, colors.disabledContentColor),
             enabled = enabled,
             onClick = onClick,

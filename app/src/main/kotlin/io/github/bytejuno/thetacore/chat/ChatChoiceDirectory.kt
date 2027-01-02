@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -37,7 +38,7 @@ internal fun <T> ColumnScope.ChatChoiceDirectory(
         ThetaSearchField(query, { query = it.take(96) }, strings.get(searchLabel), Modifier.padding(vertical = 8.dp))
     }
     key(term) {
-        LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 420.dp)) {
+        LazyColumn(Modifier.fillMaxWidth().selectableGroup().weight(1f, fill = false).heightIn(max = 420.dp)) {
             if (term.isEmpty() && shortcuts != null) item { shortcuts() }
             if (matches.isEmpty() && term.isNotEmpty()) item {
                 Text(strings.get(noMatchLabel), Modifier.padding(vertical = 16.dp),

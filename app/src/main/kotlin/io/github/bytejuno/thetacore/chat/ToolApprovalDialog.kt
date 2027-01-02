@@ -22,6 +22,7 @@ import io.github.bytejuno.thetacore.settings.SettingsFilterBar
 import io.github.bytejuno.thetacore.settings.SettingsGroupSpacing
 import io.github.bytejuno.thetacore.settings.SettingsListItem
 import io.github.bytejuno.thetacore.settings.SettingsRadioRow
+import io.github.bytejuno.thetacore.settings.SettingsRadioGroup
 import io.github.bytejuno.thetacore.settings.SettingsRefreshAction
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
@@ -261,14 +262,16 @@ internal fun ToolRulesContent(data: ToolApprovalSnapshot, saved: ChatApprovalSet
                     Text(strings.get(R.string.tool_rules_minimum_risk), Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                         style = MaterialTheme.typography.labelLarge)
                     val choices = listOf<Risk?>(null) + Risk.entries.filter { it >= tool.declaredRisk }
-                    choices.forEachIndexed { index, risk ->
-                        if (index > 0) SettingsCardDivider(insetStart = 0.dp)
-                        SettingsRadioRow(
-                            label = strings.get(risk?.let(::riskLabel) ?: R.string.tool_rules_default),
-                            selected = saved.riskOverrides[tool.toolKey] == risk,
-                            enabled = !busy && !saved.rulesUnavailable,
-                            onClick = { setRisk(tool.toolKey, risk) },
-                        )
+                    SettingsRadioGroup {
+                        choices.forEachIndexed { index, risk ->
+                            if (index > 0) SettingsCardDivider(insetStart = 0.dp)
+                            SettingsRadioRow(
+                                label = strings.get(risk?.let(::riskLabel) ?: R.string.tool_rules_default),
+                                selected = saved.riskOverrides[tool.toolKey] == risk,
+                                enabled = !busy && !saved.rulesUnavailable,
+                                onClick = { setRisk(tool.toolKey, risk) },
+                            )
+                        }
                     }
                 }
             }

@@ -119,7 +119,7 @@ internal fun ImageGenerationSettingsContent(
         val aspects = active?.aspects ?: IMAGE_ASPECT_RATIOS
         val resolutions = active?.resolutions ?: IMAGE_RESOLUTIONS
         // Keep the off action available for a stale binding even when its provider disappeared.
-        if (imageEntries.isNotEmpty() || activeRef != null) SettingsItemGroup(imageEntries.size + 1) { index ->
+        if (imageEntries.isNotEmpty() || activeRef != null) SettingsItemGroup(imageEntries.size + 1, radioGroup = true) { index ->
             if (index == 0) {
                 SettingsRadioRow(
                     label = strings.get(R.string.image_settings_model_none),

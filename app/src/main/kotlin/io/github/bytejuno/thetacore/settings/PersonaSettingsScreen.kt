@@ -489,22 +489,24 @@ private fun ColumnScope.PersonaSettingsBody(
         ),
     )
     SettingsCard {
-        SettingsRadioRow(
-            label = strings.get(R.string.chat_persona_none),
-            selected = state.selection.id == null,
-            enabled = enabled && !state.busy,
-            onClick = { select(null) },
-        )
-        state.personas.forEach { item ->
-            SettingsCardDivider()
+        SettingsRadioGroup {
             SettingsRadioRow(
-                label = item.name,
-                subtitle = item.systemPrompt.lineSequence().firstOrNull { it.isNotBlank() }
-                    ?.take(160) ?: strings.get(R.string.chat_persona_next_run),
-                selected = state.selection.id == item.id,
+                label = strings.get(R.string.chat_persona_none),
+                selected = state.selection.id == null,
                 enabled = enabled && !state.busy,
-                onClick = { select(item.id) },
+                onClick = { select(null) },
             )
+            state.personas.forEach { item ->
+                SettingsCardDivider()
+                SettingsRadioRow(
+                    label = item.name,
+                    subtitle = item.systemPrompt.lineSequence().firstOrNull { it.isNotBlank() }
+                        ?.take(160) ?: strings.get(R.string.chat_persona_next_run),
+                    selected = state.selection.id == item.id,
+                    enabled = enabled && !state.busy,
+                    onClick = { select(item.id) },
+                )
+            }
         }
         if (!state.busy && state.personas.isEmpty()) {
             SettingsCardDivider()

@@ -238,7 +238,7 @@ internal object HostThetaUiKit : ThetaUiKit {
 
     @Composable
     override fun ItemGroup(size: Int, modifier: Modifier, item: @Composable (Int) -> Unit) {
-        Box(modifier) { SettingsItemGroup(size, item) }
+        Box(modifier) { SettingsItemGroup(size, item = item) }
     }
 
     @Composable

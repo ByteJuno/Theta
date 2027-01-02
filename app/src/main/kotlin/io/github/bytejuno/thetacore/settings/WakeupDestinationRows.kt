@@ -22,17 +22,19 @@ internal fun WakeupDestinationRows(selected: WakeupDestination, onSelect: (Wakeu
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    SettingsRadioRow(
-        label = strings.get(R.string.wakeup_destination_quick_ask),
-        subtitle = strings.get(R.string.wakeup_destination_quick_ask_desc),
-        selected = selected == WakeupDestination.QUICK_ASK,
-        onClick = { onSelect(WakeupDestination.QUICK_ASK) },
-    )
-    SettingsCardDivider()
-    SettingsRadioRow(
-        label = strings.get(R.string.wakeup_destination_full_chat),
-        subtitle = strings.get(R.string.wakeup_destination_full_chat_desc),
-        selected = selected == WakeupDestination.FULL_CHAT,
-        onClick = { onSelect(WakeupDestination.FULL_CHAT) },
-    )
+    SettingsRadioGroup {
+        SettingsRadioRow(
+            label = strings.get(R.string.wakeup_destination_quick_ask),
+            subtitle = strings.get(R.string.wakeup_destination_quick_ask_desc),
+            selected = selected == WakeupDestination.QUICK_ASK,
+            onClick = { onSelect(WakeupDestination.QUICK_ASK) },
+        )
+        SettingsCardDivider()
+        SettingsRadioRow(
+            label = strings.get(R.string.wakeup_destination_full_chat),
+            subtitle = strings.get(R.string.wakeup_destination_full_chat_desc),
+            selected = selected == WakeupDestination.FULL_CHAT,
+            onClick = { onSelect(WakeupDestination.FULL_CHAT) },
+        )
+    }
 }

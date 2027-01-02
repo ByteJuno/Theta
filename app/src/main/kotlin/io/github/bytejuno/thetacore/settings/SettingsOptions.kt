@@ -8,21 +8,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.ui.theme.LocalGlassPageBackdrop
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaDropdownMenu
 import io.github.bytejuno.thetacore.ui.theme.ThetaMenuItem
 import io.github.bytejuno.thetacore.ui.theme.ThetaPageWindow
 import io.github.bytejuno.thetacore.ui.theme.disabledContentColor
 import io.github.bytejuno.thetacore.ui.theme.thetaIconPainter
-import io.github.bytejuno.thetacore.ui.theme.thetaPopupSurfaceColors
-import top.yukonga.miuix.kmp.basic.DropdownDefaults
-import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
+import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 
 /** Display one current value. Open the complete set of choices only on demand. */
 @Composable
@@ -31,29 +29,20 @@ internal fun <T> SettingsOptions(title: String, choices: List<T>, selected: T, e
     if (choices.isEmpty()) return
     val index = choices.indexOf(selected).coerceAtLeast(0)
     val labels = choices.map { label(it) }
-    // Keep the title and value stacked when the system font is larger.
-    if (LocalThetaThemeTokens.current.hyper && LocalDensity.current.fontScale < 1.3f) {
-        val colors = MaterialTheme.colorScheme
-        val isDark = colors.surface.luminance() < 0.5f
-        val popupColors = thetaPopupSurfaceColors(colors, isDark)
+    val showInlineValue = LocalDensity.current.fontScale < 1.3f
+    if (LocalThetaThemeTokens.current.hyper) {
         ThetaPageWindow {
-            WindowDropdownPreference(
-                title = title,
-                items = labels,
-                selectedIndex = index,
-                enabled = enabled,
-                dropdownColors = DropdownDefaults.dropdownColors(
-                    contentColor = colors.onSurface,
-                    summaryColor = colors.onSurfaceVariant,
-                    containerColor = popupColors.container,
-                    selectedContentColor = colors.primary,
-                    selectedSummaryColor = colors.primary,
-                    selectedContainerColor = colors.primaryContainer.copy(alpha = if (isDark) 0.28f else 0.45f),
-                    selectedIndicatorColor = colors.primary,
-                ),
+            GlassDropdownPreference(
                 onSelectedIndexChange = { next ->
                     if (enabled && next in choices.indices && next != index) select(choices[next])
                 },
+                items = labels,
+                selectedIndex = index,
+                title = title,
+                backdrop = LocalGlassPageBackdrop.current,
+                enabled = enabled,
+                showValue = showInlineValue,
+                summary = labels[index].takeUnless { showInlineValue },
             )
         }
     } else {
@@ -65,11 +54,7 @@ internal fun <T> SettingsOptions(title: String, choices: List<T>, selected: T, e
                     tint = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant
                         else MaterialTheme.colorScheme.disabledContentColor)
             }
-            if (LocalThetaThemeTokens.current.hyper) {
-                MiuixLink(title, labels[index], null, enabled, trailingContent = trailing) { expanded = true }
-            } else {
-                Md3Link(title, labels[index], enabled = enabled, trailingContent = trailing) { expanded = true }
-            }
+            Md3Link(title, labels[index], enabled = enabled, trailingContent = trailing) { expanded = true }
             ThetaDropdownMenu(expanded && enabled, { expanded = false }) {
                 labels.forEachIndexed { i, text ->
                     ThetaMenuItem(text = { Text(text) },

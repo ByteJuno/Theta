@@ -8,9 +8,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.settings.SettingsCard
+import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsDisclosure
 import io.github.bytejuno.thetacore.settings.SettingsOptions
 import io.github.bytejuno.thetacore.settings.SettingsRadioRow
+import io.github.bytejuno.thetacore.settings.SettingsRadioGroup
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecretTextField
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
@@ -93,16 +95,19 @@ internal fun WebProfileEditor(
         }
         if (fetch) {
             Text(strings.get(R.string.web_reader_format), style = MaterialTheme.typography.titleSmall)
-            ReaderFormat.entries.forEach { format ->
-                SettingsRadioRow(
-                    label = strings.get(when (format) {
-                        ReaderFormat.JSON -> R.string.web_reader_json
-                        ReaderFormat.TEXT -> R.string.web_reader_text
-                        ReaderFormat.HTML -> R.string.web_reader_html
-                    }),
-                    selected = draft.readerFormat == format, enabled = enabled,
-                    onClick = { update(draft.copy(readerFormat = format)) },
-                )
+            SettingsRadioGroup {
+                ReaderFormat.entries.forEachIndexed { index, format ->
+                    if (index > 0) SettingsCardDivider()
+                    SettingsRadioRow(
+                        label = strings.get(when (format) {
+                            ReaderFormat.JSON -> R.string.web_reader_json
+                            ReaderFormat.TEXT -> R.string.web_reader_text
+                            ReaderFormat.HTML -> R.string.web_reader_html
+                        }),
+                        selected = draft.readerFormat == format, enabled = enabled,
+                        onClick = { update(draft.copy(readerFormat = format)) },
+                    )
+                }
             }
         }
         if (directBody) {
