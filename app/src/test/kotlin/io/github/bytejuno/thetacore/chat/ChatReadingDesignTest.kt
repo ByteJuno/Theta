@@ -687,13 +687,17 @@ class ChatReadingDesignTest {
             capture("running")
             rule.onNodeWithContentDescription(activity.getString(R.string.chat_stop)).assertIsDisplayed().performClick()
             rule.runOnIdle { assertEquals(1, stopped); state = state.copy(active = false) }
-            rule.onNodeWithText("Atlas").performClick()
+            rule.onNode(hasText(activity.getString(R.string.app_name)) and hasClickAction()).performClick()
             rule.onNodeWithText(if (zh) "写作助手" else "Writer").assertIsDisplayed().performClick()
             rule.onNode(isSelected() and hasText(if (zh) "写作助手" else "Writer")).assertIsDisplayed()
+            rule.onNodeWithText("Nova").assertDoesNotExist()
+            rule.onNode(hasContentDescription(activity.getString(R.string.close)) and hasAnyAncestor(isDialog())).performClick()
+            rule.waitUntil(5000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
+            rule.onNodeWithContentDescription(activity.getString(R.string.chat_composer_model, "Atlas")).performClick()
             capture("picker", rule.onNode(isDialog()))
             rule.onNodeWithText("Nova").performScrollTo().assertIsDisplayed().performClick()
             rule.runOnIdle { assertEquals(ModelRef("local", "Nova"), model) }
-            // A persisted selection closes the sheet, leaving model and persona in the toolbar.
+            // The header keeps the identity; the composer reflects the selected model.
             rule.waitUntil(5000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
             rule.onNodeWithContentDescription(activity.getString(R.string.chat_new)).performClick()
             if (hyper) {

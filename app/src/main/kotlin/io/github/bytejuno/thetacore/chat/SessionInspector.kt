@@ -83,7 +83,7 @@ internal fun SessionInspector(
     val state = snapshot.chat
     val strings = uiStrings()
     val style = LocalThetaThemeTokens.current.uiStyle
-    val title = snapshot.remote?.state?.title ?: state.sessions.firstOrNull { it.sessionId == state.sessionId }?.title?.takeIf { it.isNotBlank() }
+    val title = snapshot.remote?.state?.title ?: state.conversationTitle
     val panelTitle = strings.get(R.string.inspector_title)
     var tab by rememberSaveable(state.sessionId) { mutableStateOf(InspectorTab.Trail) }
     var context by remember(state.sessionId) { mutableStateOf(false) }

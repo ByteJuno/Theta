@@ -227,8 +227,8 @@ class ChatDualShellTest {
         rule.onNodeWithText(activity.getString(R.string.chat_image_add_photo)).assertIsDisplayed()
     }
 
-    @Test fun usageFollowsEffectivePlanInMaterial() = exercisePlanUsage(UiStyle.MATERIAL3, quick = false)
-    @Test fun usageFollowsEffectivePlanInQuickHyper() = exercisePlanUsage(UiStyle.HYPER, quick = true)
+    @Test fun materialPickerExcludesAccountManagement() = exercisePlanUsage(UiStyle.MATERIAL3, quick = false)
+    @Test fun quickHyperPickerExcludesAccountManagement() = exercisePlanUsage(UiStyle.HYPER, quick = true)
 
     private fun exercisePlanUsage(style: UiStyle, quick: Boolean) = withActivity(style) { activity, view ->
         val plan = PlanProvider("demo", "ChatGPT", listOf(EnabledModel("Alpha"))) { error("no network") }
@@ -240,11 +240,9 @@ class ChatDualShellTest {
         view.setContent { ThetaTheme { ChatModelSheet(current, actions()) {} } }
         val link = rule.onNodeWithText(activity.getString(R.string.plan_manage_usage))
         val label = rule.onNodeWithText(activity.getString(R.string.plan_in_use))
-        label.assertIsDisplayed()
-        link.assertIsDisplayed().performClick()
-        val intent = org.robolectric.Shadows.shadowOf(activity.application).nextStartedActivity
-        assertEquals("https://chatgpt.com/settings/usage", intent.dataString)
-        assertNull(intent.extras)
+        label.assertDoesNotExist()
+        link.assertDoesNotExist()
+        rule.onAllNodesWithText("Alpha").assertCountEquals(2)
         rule.runOnIdle { current = current.copy(models = ModelSelectionState(base.copy(
             bindings = ModelBindings(ModelRef("direct", "Alpha"))))) }
         label.assertDoesNotExist()
@@ -257,7 +255,23 @@ class ChatDualShellTest {
     @Test fun modelSheetGroupsAndSelectsAcrossProvidersInMaterial() = exerciseModelSheet(UiStyle.MATERIAL3)
     @Test fun modelSheetGroupsAndSelectsAcrossProvidersInMiuix() = exerciseModelSheet(UiStyle.HYPER)
 
-    @Test fun largePersonaDirectoryKeepsModelPickerAndOpensManagement() = withActivity(UiStyle.HYPER) { activity, view ->
+    @Test fun composerSearchUsesTheModelIdAndDoesNotOfferIdentityActions() = withActivity(UiStyle.HYPER) { activity, view ->
+        val models = List(20) { EnabledModel("chat-$it", alias = "Daily $it") }
+        val catalog = ProviderCatalog(listOf(catalog().providers.first().copy(models = models)))
+        val current = snapshot().copy(models = ModelSelectionState(catalog),
+            persona = ChatPersonaState(listOf(DataPersona("writer", "Writer", "Help")), busy = false))
+        var picked: ModelRef? = null
+        view.setContent { ThetaTheme { ChatModelSheet(current, actions().copy(selectModel = { picked = it })) {} } }
+        rule.onNodeWithText("Writer").assertDoesNotExist()
+        rule.onNodeWithContentDescription(activity.getString(R.string.identity_personas)).assertDoesNotExist()
+        val search = rule.onNode(hasSetTextAction())
+        search.performClick().performTextInput("first dailY chat-19")
+        search.assertIsFocused()
+        rule.onNodeWithText("Daily 19").assertIsDisplayed().performClick()
+        rule.runOnIdle { assertEquals(ModelRef("one", "chat-19"), picked) }
+    }
+
+    @Test fun largePersonaDirectoryStaysSeparateFromTheModelPicker() = withActivity(UiStyle.HYPER) { activity, view ->
         val personas = List(30) { DataPersona("id-$it", "Writer ${it + 1}", "Help") }
         var current by mutableStateOf(snapshot().copy(persona = ChatPersonaState(personas, busy = false)))
         var managed = 0
@@ -265,7 +279,7 @@ class ChatDualShellTest {
             current = current.copy(persona = current.persona.copy(selection = PersonaSelection(id = id)))
         }, personas = { managed++ })
         view.setContent { ThetaTheme { DefaultChatSurface(current, callbacks) } }
-        rule.onNodeWithText("Alpha").performClick()
+        rule.onNode(hasText(activity.getString(R.string.app_name)) and hasClickAction()).performClick()
         rule.onNodeWithText(activity.getString(R.string.chat_persona)).performClick()
         val input = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
         input.performTextReplacement("missing")
@@ -274,8 +288,8 @@ class ChatDualShellTest {
         rule.onNodeWithText("Writer 30").assertIsDisplayed().performClick()
         rule.runOnIdle { assertEquals("id-29", current.persona.selection.id) }
         rule.onNode(hasText("Writer 30") and hasAnyAncestor(isDialog())).assertIsDisplayed()
-        rule.onNodeWithText("Beta").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithContentDescription(activity.getString(R.string.identity_personas)).performScrollTo().performClick()
+        rule.onNodeWithText("Beta").assertDoesNotExist()
+        rule.onNodeWithText(activity.getString(R.string.identity_personas)).performScrollTo().performClick()
         rule.waitUntil(5000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
         rule.runOnIdle { assertEquals(1, managed) }
     }
@@ -330,17 +344,21 @@ class ChatDualShellTest {
             current = current.copy(models = ModelSelectionState(current.models.catalog.copy(bindings = ModelBindings(ref))))
         })
         view.setContent { ThetaTheme { DefaultChatSurface(current, callbacks) } }
-        rule.onNodeWithText(activity.getString(R.string.chat_models_loading)).assertIsDisplayed().assertIsNotEnabled()
+        rule.onNodeWithContentDescription(activity.getString(R.string.chat_composer_model, activity.getString(R.string.chat_models_loading)))
+            .assertIsDisplayed().assertIsNotEnabled()
         rule.onNodeWithText(activity.getString(R.string.chat_profile_unconfigured)).assertDoesNotExist()
         rule.onNodeWithText(activity.getString(R.string.providers_connect)).assertDoesNotExist()
         rule.runOnIdle { current = snapshot() }
-        rule.onNodeWithText("Alpha").performClick()
-        rule.onAllNodesWithText("First provider").assertCountEquals(2)
-        rule.onAllNodesWithText("Second provider").assertCountEquals(2)
+        rule.onNodeWithContentDescription(activity.getString(R.string.chat_composer_model, "Alpha")).performClick()
+        rule.onNodeWithText("First provider").assertIsDisplayed()
+        rule.onNodeWithText("Second provider").assertIsDisplayed()
+        rule.onNodeWithText("Alpha").assertIsSelected()
+        rule.onNodeWithText(activity.getString(R.string.identity_personas)).assertDoesNotExist()
+        rule.onNodeWithText(activity.getString(R.string.chat_profile_manage)).assertDoesNotExist()
         rule.onNodeWithText("Beta").performClick()
         rule.waitUntil(5000) { selected == ModelRef("two", "Beta") }
-        rule.waitUntil(5000) { rule.onAllNodesWithText(activity.getString(R.string.providers_search)).fetchSemanticsNodes().isEmpty() }
-        rule.onNodeWithText("Beta").assertIsDisplayed()
+        rule.waitUntil(5000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithContentDescription(activity.getString(R.string.chat_composer_model, "Beta")).assertIsDisplayed()
     }
 
     private fun record(binding: CallBinding, status: Status = Status.SUCCEEDED) = InvocationRecord(2, 1,
@@ -1815,8 +1833,8 @@ class ChatDualShellTest {
         )
     }
 
-    @Test fun topBarShowsRoleAboveModelWithoutSessionTitleInHyper() = exerciseMuseTopBar(UiStyle.HYPER)
-    @Test fun topBarShowsRoleAboveModelWithoutSessionTitleInMaterial() = exerciseMuseTopBar(UiStyle.MATERIAL3)
+    @Test fun topBarShowsTitleAboveIdentityInHyper() = exerciseMuseTopBar(UiStyle.HYPER)
+    @Test fun topBarShowsTitleAboveIdentityInMaterial() = exerciseMuseTopBar(UiStyle.MATERIAL3)
 
     private fun exerciseMuseTopBar(style: UiStyle) = withActivity(style) { activity, view ->
         val persona = DataPersona("p-reviewer", "Code Reviewer", "Review code carefully")
@@ -1835,18 +1853,12 @@ class ChatDualShellTest {
         )
         view.setContent { ThetaTheme { DefaultChatSurface(current, actions()) } }
         rule.waitForIdle()
-        // Default role is Theta above model label; session title never replaces the header.
         val appName = activity.getString(R.string.app_name)
-        val modelBounds = rule.onNodeWithText("Alpha", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        val topBarRoleBounds = rule.onAllNodesWithText(appName, useUnmergedTree = true)
-            .fetchSemanticsNodes()
-            .minByOrNull { it.boundsInRoot.top }
-            ?.boundsInRoot
-        assertNotNull("Expected default role '$appName' in top bar", topBarRoleBounds)
-        assertTrue("Expected role above model: $topBarRoleBounds vs $modelBounds", topBarRoleBounds!!.bottom <= modelBounds.top + 4f)
-        rule.onAllNodesWithText("Quarterly Budget Plan").assertCountEquals(0)
-
-        // Selecting a persona updates the top bar role while keeping model underneath.
+        fun bounds(text: String) = rule.onNodeWithText(text, useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val title = "Quarterly Budget Plan"
+        assertTrue(bounds(title).bottom <= bounds(appName).top + 1f)
+        rule.onNode(hasText(title) and hasText("Alpha")).assertDoesNotExist()
+        rule.onNodeWithContentDescription(activity.getString(R.string.chat_composer_model, "Alpha")).assertIsDisplayed()
         rule.runOnIdle {
             current = current.copy(
                 persona = ChatPersonaState(
@@ -1857,9 +1869,10 @@ class ChatDualShellTest {
             )
         }
         rule.waitForIdle()
-        val personaBounds = rule.onNodeWithText("Code Reviewer", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        val modelAfterPersona = rule.onNodeWithText("Alpha", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        assertTrue(personaBounds.bottom <= modelAfterPersona.top + 4f)
-        rule.onAllNodesWithText("Quarterly Budget Plan").assertCountEquals(0)
+        assertTrue(bounds(title).bottom <= bounds("Code Reviewer").top + 1f)
+        rule.onNode(hasText(title) and hasText("Code Reviewer")).assertHasClickAction()
+        rule.runOnIdle { current = current.copy(chat = current.chat.copy(sessionId = "fresh")) }
+        rule.onNodeWithText(title).assertDoesNotExist()
+        rule.onNodeWithText("Code Reviewer").assertIsDisplayed()
     }
 }

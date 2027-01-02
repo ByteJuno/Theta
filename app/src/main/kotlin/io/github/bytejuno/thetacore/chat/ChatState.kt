@@ -80,6 +80,10 @@ internal data class ChatState(
     val goalRound: Int? = null,
     val interruptedGoal: GoalCheckpoint? = null,
     val goalCanResume: Boolean = false,
+    // The drawer can be filtered to a different group while this conversation remains open.
+    val selectedPreview: SessionPreview? = null,
 ) {
+    val conversationTitle: String? get() = (selectedPreview?.takeIf { it.sessionId == sessionId }
+        ?: sessions.firstOrNull { it.sessionId == sessionId })?.title?.takeIf { it.isNotBlank() }
     fun replyModel(index: Int) = if (index in messages.indices) replyModels[messageOffset + index] else null
 }
