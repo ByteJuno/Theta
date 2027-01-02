@@ -131,6 +131,29 @@ class McpOAuthTest {
         }
     }
 
+    @Test fun unauthorizedToolCallRotatesGrantButNeverReplays() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val target = server.url("/mcp")
+            val endpoint = server.url("/token").toString()
+            var grant: McpGrant? = McpGrant(endpoint, endpoint, "client", target.toString(), "old", "refresh", Long.MAX_VALUE)
+            val tokens = McpRefreshingTokens(protocol(), { grant }, { _, next -> grant = next })
+            server.enqueue(MockResponse.Builder().code(401).build())
+            server.enqueue(response("""{"access_token":"replacement","token_type":"Bearer"}"""))
+            server.enqueue(MockResponse.Builder().code(500).build())
+            val transport = okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+                chain.proceed(chain.request().newBuilder().url(target).build())
+            }.build()
+            val client = McpClient(McpEndpoint("https://resource.example/mcp", oauth = tokens), transport)
+            try { client.call("write", kotlinx.serialization.json.buildJsonObject {}, "call") { _, _ -> }; fail() }
+            catch (denied: McpException) { assertEquals(401, denied.httpStatus) }
+            assertEquals("replacement", grant?.access)
+            assertEquals(2, server.requestCount)
+            assertEquals("tools/call", server.takeRequest(1, TimeUnit.SECONDS)?.headers?.get("Mcp-Method"))
+            assertEquals("/token", server.takeRequest(1, TimeUnit.SECONDS)?.url?.encodedPath)
+        }
+    }
+
     @Test fun repeatedUnauthorizedRetriesOnceThenClearsTheGrant() = runBlocking {
         MockWebServer().use { server ->
             server.start()

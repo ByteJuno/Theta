@@ -253,6 +253,11 @@ internal class HostToolExecutionService(
         }
         if (record.state != Status.READY) return@withGate checked
         val entry = catalog.current(requireNotNull(record.input.definition)) ?: return@withGate Mutation.Blocked("Definition unavailable")
+        // A refreshed MCP endpoint or schema cannot inherit a frozen call's approval.
+        if (entry.tool is io.github.bytejuno.thetacore.mcp.McpTool &&
+            !entry.definition.sameRegistrationAs(requireNotNull(record.input.definition))) {
+            return@withGate observe(ledger.rejectUnsubmitted(callId, "MCP tool definition changed"))
+        }
         if (entry.failureWindow?.isQuarantined(entry.tool) == true) {
             return@withGate observe(ledger.rejectUnsubmitted(callId, "Plugin tool quarantined after repeated failures"))
         }

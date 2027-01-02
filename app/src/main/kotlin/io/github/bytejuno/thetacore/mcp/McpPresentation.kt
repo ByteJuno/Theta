@@ -7,6 +7,7 @@ internal fun McpConnectionView.stateText(): Int = when (state) {
     "login_required", "oauth_available" -> R.string.mcp_oauth_required
     "recovery_blocked" -> R.string.mcp_recovery_blocked
     "ready" -> R.string.mcp_ready
+    "on_demand" -> R.string.mcp_on_demand
     "refreshing" -> R.string.mcp_refreshing
     "failed" -> R.string.mcp_refresh_failed
     else -> R.string.mcp_disabled

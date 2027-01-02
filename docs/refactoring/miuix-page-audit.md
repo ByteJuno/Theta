@@ -6,6 +6,14 @@
 - 2027-01-02：Skill 示例与 [上游发布](https://github.com/compose-miuix-ui/miuix/releases/tag/v0.9.5-rc08) 均为 `0.9.5-rc08`。`gradle/libs.versions.toml` 的 UI、Blur、Glass、Material、Symbols、Preference 共用版本；`:app:dependencyInsight --configuration debugRuntimeClasspath --dependency top.yukonga.miuix.kmp` 确认 Android 解析一致，没有再升级的版本差。
 - [#612](https://github.com/ByteJuno/Theta/pull/612) 已合入 `d92f34a0`，该 PR 的 build、paired-keep-size 均通过。下述跟进基于该提交，不沿用上一次 CI 结论。
 
+## 2027-01-02：MCP 零 TTL 与流式诊断补验
+
+- 联合工作区基于 [#624](https://github.com/ByteJuno/Theta/pull/624) 的 `e0bc2400`，叠加 [#623](https://github.com/ByteJuno/Theta/pull/623) 的 `57b22a4b` 流式修复，另补旧版 MCP 输入续轮测试及协议说明。
+- 按 Miuix Skill `ff8d29a` 的 `SKILL.md` 与 `references/verify.md` 核对。受影响入口为「设置 → MCP」的连接状态，以及聊天错误卡片的详情和「复制报错」；沿用双风格共享的状态映射与复制逻辑，没有新增路由、弹层或返回行为。
+- Windows / JDK 25：`OpenAiChatTest` 与 MCP 核心测试共 79 项、App 的 MCP 集成/引用/记录/预设及聊天诊断测试共 45 项，均无失败或跳过。随后 `:agent-core:test` 全量共 944 项，943 通过、1 跳过，无失败或错误。新增回归覆盖 `2025-11-25` 协议下零 TTL 连接的输入续轮：目录未变时正常提交，目录变化时不发送旧续轮，保留先前调用的副作用不确定性。
+- `:app:verifyUiResources` 通过全部 4328 个英文、简体和繁体键；`:app:assembleDebug` 通过。尾帧测试使用合成 SSE，MCP 使用本机回环 HTTP，未访问真实账号或付费模型。
+- 本轮未做 Compose 渲染、模拟器、真机或双风格六态交互验收，也未获得真实中转的脱敏 SSE 尾帧。旧截图与上述 JVM 测试均不作为这些路径的实测证据。
+
 ## 运行证据索引
 
 **模拟器**：Pixel 8 API 36、1080×2400、英文、系统浅色；用 `android-lab/phone.py` 在 `emulator-5554` 点按、输入、返回、抓帧。以 `SettingsNavigation.kt` 的 30 个枚举值对照 `MainActivity.kt`、`SettingsScreen.kt` 及其子页。每行按 **Miuix 跟随系统 / 浅 / 深、Material 3 跟随系统 / 浅 / 深** 排列。跟随系统与强制浅色的实际亮度相同，选中项不同。

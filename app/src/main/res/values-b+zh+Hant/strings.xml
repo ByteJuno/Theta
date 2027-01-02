@@ -468,6 +468,7 @@
     <string name="mcp_retry">重試</string>
     <string name="mcp_empty">暫無 MCP 連線。可手動新增或匯入資料包預設。</string>
     <string name="mcp_ready">已就緒 · %1$d 個工具</string>
+    <string name="mcp_on_demand">已連線 · %1$d 個工具 · 每次呼叫前重新驗證</string>
     <string name="mcp_refreshing">正在重新整理 · 新呼叫已暫停</string>
     <string name="mcp_refresh_failed">重新整理失敗 · 呼叫保持暫停，請點重新整理重試</string>
     <string name="mcp_disabled">已停用</string>

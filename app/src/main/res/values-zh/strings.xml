@@ -468,6 +468,7 @@
     <string name="mcp_retry">重试</string>
     <string name="mcp_empty">暂无 MCP 连接。可手动添加或导入数据包预设。</string>
     <string name="mcp_ready">已就绪 · %1$d 个工具</string>
+    <string name="mcp_on_demand">已连接 · %1$d 个工具 · 每次调用前重新验证</string>
     <string name="mcp_refreshing">正在刷新 · 新调用已暂停</string>
     <string name="mcp_refresh_failed">刷新失败 · 调用保持暂停，请点刷新重试</string>
     <string name="mcp_disabled">已停用</string>
