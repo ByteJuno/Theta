@@ -85,10 +85,15 @@ class ReadingProvidersTest {
             assertEquals(2.0, body.getJSONObject("voice_setting").getDouble("speed"), 0.0)
             assertEquals(mini.ttsVoice, body.getJSONObject("voice_setting").getString("voice_id"))
             server.respond("""{"base_resp":{"status_code":0},"voice_generation":[{"voice_id":"my-id","voice_name":"小白","description":["中文","轻柔"]}],
+                "voice_cloning":[{"voice_id":"clone-1","voice_name":"我授权的复刻"}],
                 "system_voice":[{"voice_id":"my-id"},{"voice_id":"bad\nid"},{"voice_id":"news"}]}""")
-            val voices = client.voices(auth)
-            assertEquals(listOf("my-id", "news"), voices.map { it.id })
-            assertEquals("my-id", filterVoices(voices, "轻柔 白 ID").single().id)
+            val catalog = client.voices(auth)
+            assertEquals(listOf("clone-1", "my-id", "news"), catalog.voices.map { it.id })
+            assertEquals(ReadingVoiceGroup.REPLICATED, catalog.voices.first().group)
+            assertEquals(ReadingVoiceGroup.DESIGNED, catalog.voices[1].group)
+            assertEquals(ReadingVoiceGroup.SERVICE_PRESET, catalog.voices.last().group)
+            assertEquals("clone-1", filterVoices(catalog.voices, "授权 复刻").single().id)
+            assertFalse(catalog.partial)
             assertEquals("/v1/get_voice", server.takeRequest().url.encodedPath)
             for ((code, hex) in listOf(1004 to "00", 2013 to "00", 0 to "a", 0 to "zz")) {
                 server.respond("""{"base_resp":{"status_code":$code,"status_msg":"sensitive"},"data":{"audio":"$hex"}}""")
@@ -119,11 +124,35 @@ class ReadingProvidersTest {
             val part = body.getJSONArray("input").getJSONObject(0).getJSONArray("content").getJSONObject(0)
             assertEquals("soft", part.getJSONArray("annotations").getJSONObject(0).getString("style"))
             server.respond("""{"voices":[{"id":"Puck","display_name":"Puck","language_code":"en","gender":"male"}]}""")
-            assertEquals("Puck", filterVoices(client.voices(auth), "en male").single().id)
+            val first = client.voices(auth)
+            assertEquals("Puck", filterVoices(first.voices, "en male").single().id)
+            assertFalse(first.partial)
             val list = server.takeRequest()
             assertEquals("GET", list.method)
-            assertEquals("prebuilt", list.url.queryParameter("type"))
+            assertNull(list.url.queryParameter("type"))
+            assertEquals("100", list.url.queryParameter("page_size"))
+            assertNull(list.url.queryParameter("page_token"))
             assertEquals("test-token", list.headers["x-goog-api-key"])
+            server.respond("""{"voices":[{"id":"voice_designed","display_name":"深夜讲述","type":"prompted","language_code":"zh-CN","description":"温柔低沉"}],"next_page_token":"next-a"}""")
+            server.respond("""{"voices":[{"id":"voice_cloned","display_name":"我的复刻","type":"replicated","accent":"上海"}]}""")
+            val all = client.voices(auth)
+            assertEquals(listOf("voice_designed", "voice_cloned"), all.voices.map { it.id })
+            assertEquals(listOf(ReadingVoiceGroup.DESIGNED, ReadingVoiceGroup.REPLICATED), all.voices.map { it.group })
+            assertEquals(ReadingVoiceGroup.DESIGNED, filterVoices(all.voices, "zh-CN 低沉").single().group)
+            val pageOne = server.takeRequest()
+            val pageTwo = server.takeRequest()
+            assertEquals("100", pageOne.url.queryParameter("page_size"))
+            assertNull(pageOne.url.queryParameter("type"))
+            assertNull(pageOne.url.queryParameter("page_token"))
+            assertEquals("next-a", pageTwo.url.queryParameter("page_token"))
+            assertNull(pageTwo.url.queryParameter("type"))
+            server.respond("""{"voices":[{"id":"Puck","display_name":"Puck","type":"prebuilt"},{"id":"voice_x","display_name":"custom","type":"prompted"}]}""")
+            val legacy = client.voices(server.auth(google.copy(ttsModel = "gemini-2.5-flash-preview-tts")))
+            assertEquals(listOf("Puck"), legacy.voices.map { it.id })
+            assertEquals(ReadingVoiceGroup.SERVICE_PRESET, legacy.voices.single().group)
+            val legacyRequest = server.takeRequest()
+            assertEquals("/v1/voices", legacyRequest.url.encodedPath)
+            assertEquals("prebuilt", legacyRequest.url.queryParameter("type"))
             val old = server.auth(google.copy(ttsModel = "gemini-2.5-flash-preview-tts"))
             server.respond("""{"candidates":[{"content":{"parts":[{"inlineData":{"mimeType":"audio/L16;codec=pcm;rate=24000","data":"AQI="}}]}}]}""")
             val wrapped = client.speech(old, "text", 1f)
@@ -133,6 +162,104 @@ class ReadingProvidersTest {
             server.respond("""{"steps":[{"type":"model_output","content":[{"type":"audio","data":"AQI="}]}]}""")
             assertTrue(runCatching { client.speech(auth, "test", 1f) }.exceptionOrNull() is VoiceFailure)
         }
+    }
+
+    @Test fun malformedGeminiCatalogPagesStopAndKnownServiceErrorsStayGeneric() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val client = OpenAiVoiceClient()
+            val auth = server.auth(google)
+            server.respond("""{"voices":[{"id":"Puck","display_name":"Puck"}],"next_page_token":"same"}""")
+            server.respond("""{"voices":[{"id":"Puck","display_name":"Duplicate"},{"id":"Kore","display_name":"Kore"}],"next_page_token":"same"}""")
+            val repeated = client.voices(auth)
+            assertEquals(listOf("Puck", "Kore"), repeated.voices.map { it.id })
+            assertTrue(repeated.partial)
+            server.takeRequest()
+            server.takeRequest()
+            server.respond("""{"error":{"code":403,"message":"private key or account details"}}""")
+            val failure = runCatching { client.voices(auth) }.exceptionOrNull() as VoiceFailure
+            assertEquals(R.string.voice_remote_failed, failure.resource)
+            assertFalse(failure.toString().contains("private key"))
+            server.takeRequest()
+            val malformed = runCatching {
+                decodeGeminiCatalogPage(
+                    """{"voices":[],"next_page_token":"bad\npage"}""".toByteArray(),
+                    prebuiltOnly = false,
+                )
+            }
+            assertTrue(malformed.isFailure)
+        }
+    }
+
+    @Test fun geminiCatalogStopsAtOneThousandVoicesAndMarksTheRemainingPages() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            repeat(10) { page ->
+                val items = org.json.JSONArray()
+                repeat(120) { index ->
+                    val number = page * 120 + index
+                    items.put(JSONObject().put("id", "voice-$number").put("display_name", "Voice $number"))
+                }
+                val json = JSONObject().put("voices", items).apply {
+                    if (page != 9) put("next_page_token", "page-${page + 1}")
+                }
+                server.respond(json.toString())
+            }
+            val catalog = OpenAiVoiceClient().voices(server.auth(google))
+            assertEquals(MAX_READING_CATALOG_VOICES, catalog.voices.size)
+            assertEquals(MAX_READING_CATALOG_VOICES, catalog.voices.map { it.id }.distinct().size)
+            assertTrue(catalog.partial)
+            assertEquals(9, server.requestCount)
+        }
+    }
+
+    @Test fun camelCaseCatalogMetadataAndOpaqueCursorKeepExistingEndpointAndLegacyScope() = runBlocking {
+        val page = """{"voices":[
+            {"voiceId":"voice_a","voiceType":"REPLICATED","languageCode":"zh-CN","displayName":"清晨"},
+            {"voice_id":"voice_b","voice_type":"PROMPTED"},
+            {"name":"voices/voice_custom"},
+            {"name":"voices/Kore","type":"PREBUILT"}],"nextPageToken":"x+/=?&a=b"}"""
+        assertEquals(listOf("Kore"), decodeGeminiCatalogPage(page.toByteArray(), true).voices.map { it.id })
+        MockWebServer().use { server ->
+            server.start()
+            server.respond(page)
+            server.respond("""{"voices":[]}""")
+            val result = OpenAiVoiceClient().voices(server.auth(google))
+            assertFalse(result.partial)
+            assertEquals(listOf("voice_a", "voice_b", "voice_custom", "Kore"), result.voices.map { it.id })
+            assertEquals("voice_a", filterVoices(result.voices, "清晨 zh-cn").single().id)
+            assertEquals(listOf(ReadingVoiceGroup.REPLICATED, ReadingVoiceGroup.DESIGNED,
+                ReadingVoiceGroup.DESIGNED, ReadingVoiceGroup.SERVICE_PRESET), result.voices.map { it.group })
+            val first = server.takeRequest()
+            val second = server.takeRequest()
+            assertEquals(first.url.encodedPath, second.url.encodedPath)
+            assertEquals("x+/=?&a=b", second.url.queryParameter("page_token"))
+            assertEquals(setOf("page_size", "page_token"), second.url.queryParameterNames)
+            assertEquals("test-token", second.headers["x-goog-api-key"])
+        }
+    }
+
+    @Test fun geminiCatalogCapsPaginationEvenWhenPagesAreEmpty() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            repeat(10) { index -> server.respond("""{"voices":[],"nextPageToken":"page-$index"}""") }
+            val result = OpenAiVoiceClient().voices(server.auth(google))
+            assertTrue(result.partial)
+            assertTrue(result.voices.isEmpty())
+            assertEquals(10, server.requestCount)
+        }
+    }
+
+    @Test fun geminiCatalogCombinesBuiltInAndAccountVoicesWithoutShowingDuplicateIds() {
+        val remote = listOf(
+            ReadingVoice("Puck", "Puck from service", group = ReadingVoiceGroup.SERVICE_PRESET),
+            ReadingVoice("voice_design", "Custom design", group = ReadingVoiceGroup.DESIGNED),
+        )
+        val merged = voiceGroups(remote, builtInVoices(google)).values.flatten()
+        assertEquals(ReadingVoiceGroup.SERVICE_PRESET, merged.first().group)
+        assertEquals("Puck from service", merged.first().name)
+        assertEquals(1, merged.count { it.id == "Puck" })
+        assertTrue(builtInVoices(google).all { it.group == ReadingVoiceGroup.BUILT_IN })
     }
 
     @Test fun redirectsAreNeverFollowedAndUnsupportedStylesAreOmitted() = runBlocking {

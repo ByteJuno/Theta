@@ -9,7 +9,17 @@
     <string name="speech_voice_search">搜索名称、音色 ID 或描述</string>
     <string name="speech_load">从服务加载</string>
     <string name="speech_loading">正在加载…</string>
+    <string name="speech_voices_all">全部</string>
+    <string name="speech_filter_replicated">复刻</string>
+    <string name="speech_filter_designed">设计</string>
+    <string name="speech_filter_preset">服务预置</string>
+    <string name="speech_filter_service">其他</string>
+    <string name="speech_filter_builtin">内置</string>
     <string name="speech_source">服务提供 · %1$d</string>
+    <string name="speech_voices_replicated">复刻音色 · %1$d</string>
+    <string name="speech_voices_designed">设计音色 · %1$d</string>
+    <string name="speech_voices_service_preset">服务预置 · %1$d</string>
+    <string name="speech_voices_partial">服务音色未全部列出。可以在设置中手动填写已知音色 ID。</string>
     <string name="speech_offline">内置 · %1$d</string>
     <string name="speech_empty">没有匹配的音色</string>
     <string name="speech_empty_remote">服务没有返回音色，仍可选择内置音色</string>
