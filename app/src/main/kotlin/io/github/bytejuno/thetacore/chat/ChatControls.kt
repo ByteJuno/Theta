@@ -90,7 +90,11 @@ internal class ChatControls(
             (!interrupt || current.executionId != null && current.executionId == expected.executionId) &&
             current.active && current.acceptedMessages == expected.acceptedMessages + 1 &&
             current.acceptedDraft?.textVersion == expected.queued.id && pending == expected.followUps
-        if (!advanced && (head != expected.queued || current.followUps != expected.followUps)) return false
+        // Pause can win the gate while the draft is being saved. A plain append to
+        // the identical list is safe, but must keep the pause and its reason intact.
+        val appendToHeld = recall == null && !interrupt && head?.held == true && head.entry != null &&
+            expected.queued?.entry == head.entry && current.followUps == expected.followUps
+        if (!advanced && !appendToHeld && (head != expected.queued || current.followUps != expected.followUps)) return false
         val execution = executionOf(session)
         // The preceding turn may have settled while the draft checkpoint was on IO.
         // This token is cleared on admission and only published on clean foreground completion.
@@ -106,7 +110,8 @@ internal class ChatControls(
             if (!store.queue.recall(session, pending, recall, draft.textVersion, text, draft.imageIds, draft.documentIds)) return false
             pending - recall
         }
-        promote(session, next, execution, held = head?.held == true && !interrupt)
+        if (appendToHeld) tails[session] = next.drop(1)
+        else promote(session, next, execution, held = head?.held == true && !interrupt)
         if (interrupt && !justCompleted) {
             steerHead(session, requireNotNull(execution), head?.held == true || head?.pauseRest == true,
                 next[priority.size].id)

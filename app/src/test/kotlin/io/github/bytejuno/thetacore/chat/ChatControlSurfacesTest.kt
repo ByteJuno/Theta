@@ -188,6 +188,46 @@ class ChatControlSurfacesTest {
     @Test @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
     fun chineseSmallScreenLargeTextControlsRemainReachable() = exercise(2f, true)
 
+    @Test fun followUpMenuSurvivesStreamingButCannotTargetASuccessorOrAnotherSession() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            var chat by mutableStateOf(ChatState(loading = false, active = true, sessionId = "s", executionId = "first"))
+            val submissions = mutableListOf<Pair<String?, Boolean>>()
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                val current = chat
+                val snapshot = ChatUiSnapshot(current, ModelSelectionState(), ChatApprovalSettings(),
+                    ChatPersonaState(busy = false), "", ChatDraftSnapshot("my draft", emptyList(), null), 0)
+                val callbacks = actions().copy(queue = { submissions.add(current.executionId to it) })
+                MaterialTheme {
+                    Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.BottomCenter) {
+                        ComposerFollowUpButton(snapshot, callbacks, editable = true, boundary = 570)
+                    }
+                }
+            } })
+            fun open() = rule.onNodeWithContentDescription(activity.getString(R.string.chat_follow_up_options)).performClick()
+            fun steer() = rule.onNodeWithText(activity.getString(R.string.chat_controls_interrupt))
+            open()
+            rule.runOnIdle { chat = chat.copy(draft = "streaming") }
+            steer().assertIsDisplayed()
+            rule.runOnIdle { chat = chat.copy(executionId = "second") }
+            steer().assertDoesNotExist()
+            open()
+            steer().assertIsDisplayed()
+            rule.runOnIdle { chat = chat.copy(sessionId = "other") }
+            steer().assertDoesNotExist()
+            open()
+            rule.runOnIdle { chat = chat.copy(active = false) }
+            rule.waitForIdle()
+            rule.runOnIdle { chat = chat.copy(active = true) }
+            steer().assertDoesNotExist()
+            rule.runOnIdle { assertTrue(submissions.isEmpty()) }
+            open()
+            steer().performClick()
+            rule.runOnIdle { assertEquals(listOf("second" to true), submissions) }
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun resendKeepsOversizedPasteButOnlySubmitsTheCorrectedPrompt() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {

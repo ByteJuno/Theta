@@ -223,8 +223,10 @@ internal fun ComposerFollowUpButton(snapshot: ChatUiSnapshot, actions: ChatUiAct
         snapshot.chat.active -> R.string.chat_follow_up_options
         else -> R.string.chat_controls_queue
     })
-    var expanded by remember { mutableStateOf(false) }
-    LaunchedEffect(enabled) { if (!enabled) expanded = false }
+    // Streaming updates keep the menu open. A new run must not inherit a pending choice.
+    var expanded by remember(snapshot.chat.sessionId, snapshot.chat.executionId, snapshot.chat.active, enabled) {
+        mutableStateOf(false)
+    }
     fun submit(interrupt: Boolean) {
         expanded = false
         if (!enabled) return

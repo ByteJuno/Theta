@@ -38,6 +38,7 @@ class ChatFollowUpsTest {
     private var recalled: ComposerFollowUp? = null
     private var conflict = false
     private var interrupted = false
+    private var execution by mutableStateOf("run")
     private fun show(style: UiStyle = UiStyle.HYPER, scale: Float = 1f, test: () -> Unit) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {
@@ -56,10 +57,10 @@ class ChatFollowUpsTest {
                 CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
                     ThetaTheme(systemDark = style == UiStyle.HYPER) {
                         val head = rows.firstOrNull()?.let {
-                            QueuedChatMessage(it.id, "s", it.text, emptyList(), emptyList(), null, "run", false, entry = it)
+                            QueuedChatMessage(it.id, "s", it.text, emptyList(), emptyList(), null, execution, false, entry = it)
                         }
                         FollowUpSheet(ChatState(loading = false, sessionId = "s", active = true, queued = head,
-                            executionId = "run", followUps = rows.drop(1)), actions) { closed = true }
+                            executionId = execution, followUps = rows.drop(1)), actions) { closed = true }
                     }
                 }
             } })
@@ -125,6 +126,23 @@ class ChatFollowUpsTest {
         rule.onAllNodesWithContentDescription("消息操作")[1].performClick()
         text("插话优先发送").performClick()
         rule.runOnIdle { assertEquals(listOf(second, first), rows); assertTrue(interrupted); assertTrue(closed) }
+    }
+
+    @Test fun queueItemMenuCannotPromoteAcrossTurnsOrRemoveAnEditedMessage() = show {
+        fun open() = rule.onAllNodesWithContentDescription("消息操作")[1].performClick()
+        open()
+        text("插话优先发送").assertIsDisplayed()
+        rule.runOnIdle { execution = "next" }
+        text("插话优先发送").assertDoesNotExist()
+        open()
+        text("移除").assertIsDisplayed()
+        val changed = second.copy(text = "已在另一个窗口修改")
+        rule.runOnIdle { rows = listOf(first, changed) }
+        text("移除").assertDoesNotExist()
+        rule.runOnIdle { assertFalse(interrupted); assertFalse(closed); assertEquals(listOf(first, changed), rows) }
+        open()
+        text("插话优先发送").performClick()
+        rule.runOnIdle { assertTrue(interrupted); assertEquals(listOf(changed, first), rows) }
     }
 
     @Test fun fullQueueStillAllowsRecallAndRemoval() {
