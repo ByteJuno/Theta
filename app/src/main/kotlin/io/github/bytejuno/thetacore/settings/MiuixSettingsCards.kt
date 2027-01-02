@@ -148,12 +148,8 @@ internal fun MiuixSwitchRow(
                 checked = checked,
                 onCheckedChange = toggle,
                 title = title,
-                modifier = Modifier.fillMaxWidth().clearAndSetSemantics {
+                modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
                     role = Role.Switch
-                    this[SemanticsProperties.Text] = listOfNotNull(
-                        androidx.compose.ui.text.AnnotatedString(title),
-                        subtitle?.let { androidx.compose.ui.text.AnnotatedString(it) },
-                    )
                     this.toggleableState = ToggleableState(checked)
                     if (!enabled) disabled()
                     this.onClick(label = title) {
@@ -185,12 +181,8 @@ internal fun MiuixRadioRow(
             selected = selected,
             onClick = onClick,
             modifier = Modifier.fillMaxWidth()
-                .clearAndSetSemantics {
+                .semantics(mergeDescendants = true) {
                     role = Role.RadioButton
-                    this[SemanticsProperties.Text] = listOfNotNull(
-                        androidx.compose.ui.text.AnnotatedString(label),
-                        subtitle?.let { androidx.compose.ui.text.AnnotatedString(it) },
-                    )
                     this.selected = selected
                     if (!enabled) disabled()
                     this.onClick(label = label) {
