@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -115,7 +116,7 @@ internal fun ColumnScope.VoiceDirectory(config: OpenAiVoiceConfig, preview: Voic
     }
     (failure ?: preview.error)?.let { Text(strings.get(it), color = MaterialTheme.colorScheme.error) }
     if (remote?.isEmpty() == true) SettingsHintText(strings.get(R.string.speech_empty_remote))
-    LazyColumn(Modifier.fillMaxWidth().weight(1f).heightIn(max = 520.dp), state = list) {
+    LazyColumn(Modifier.fillMaxWidth().weight(1f).heightIn(max = 520.dp).selectableGroup(), state = list) {
         if (builtIn.isEmpty() && loaded.isEmpty()) item { SettingsHintText(strings.get(R.string.speech_empty)) }
         listOf(R.string.speech_source to loaded, R.string.speech_offline to builtIn).forEach { (title, voices) ->
             if (voices.isNotEmpty()) {

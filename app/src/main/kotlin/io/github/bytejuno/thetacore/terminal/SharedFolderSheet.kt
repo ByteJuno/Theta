@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -141,7 +143,7 @@ internal fun SharedFolderSheet(store: SharedFolders, snapshot: FolderSnapshot, s
             issue?.let { Text(strings.get(it.messageId), color = MaterialTheme.colorScheme.error) }
             val shown = snapshot.rows.filter { it.name.contains(query.trim(), true) || it.path.contains(query.trim(), true) }
             key(query) {
-                LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 480.dp)) {
+                LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 480.dp).selectableGroup()) {
                     if (query.isBlank()) {
                         item { SettingsHintText(strings.get(R.string.shared_help)) }
                         item { FolderChoice(strings.get(R.string.drawer_workspace), null, selected == null && !usingProject,
@@ -180,7 +182,7 @@ private fun FolderChoice(title: String, path: String?, chosen: Boolean, enabled:
     hint: String? = null, missing: Boolean = false, controls: @Composable RowScope.() -> Unit = {}) {
     val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).semantics { selected = chosen }.clickable(enabled = enabled, role = Role.RadioButton,
+        Row(Modifier.weight(1f).selectable(chosen, enabled = enabled, role = Role.RadioButton,
             onClick = choose).heightIn(min = 54.dp).padding(end = 8.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (chosen || !LocalThetaThemeTokens.current.hyper) {

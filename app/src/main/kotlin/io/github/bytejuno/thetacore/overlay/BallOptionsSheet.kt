@@ -59,18 +59,20 @@ internal fun BallShortcutPanel(host: ThetaApplication, resumed: Boolean) {
             ThetaBottomSheet(onDismissRequest = ball::dismissPanel, skipPartiallyExpanded = true) {
                 Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState())) {
                     ThetaSheetHeader(strings.get(R.string.ball_switch), ball::dismissPanel)
-                    chat.sessions.forEach { session ->
-                        val selected = chat.sessionId == session.sessionId
-                        Row(Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton) {
-                            ball.dismissPanel()
-                            if (!selected) host.chat.select(session.sessionId)
-                        }.heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            ThetaChoiceIndicator(selected, enabled = true)
-                            Text(session.title?.takeIf { it.isNotBlank() } ?: strings.get(R.string.ball_untitled),
-                                Modifier.weight(1f), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                            if (session.sessionId in running) Text(strings.get(R.string.drawer_running),
-                                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    SettingsRadioGroup {
+                        chat.sessions.forEach { session ->
+                            val selected = chat.sessionId == session.sessionId
+                            Row(Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton) {
+                                ball.dismissPanel()
+                                if (!selected) host.chat.select(session.sessionId)
+                            }.heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                ThetaChoiceIndicator(selected, enabled = true)
+                                Text(session.title?.takeIf { it.isNotBlank() } ?: strings.get(R.string.ball_untitled),
+                                    Modifier.weight(1f), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                if (session.sessionId in running) Text(strings.get(R.string.drawer_running),
+                                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            }
                         }
                     }
                     if (chat.moreSessionsAvailable) ThetaTextButton(onClick = { host.chat.moreSessions() }) {
@@ -154,16 +156,18 @@ internal fun BallOptionsSheet(initial: BallOptions, items: List<QuickWorkflowPre
                 if (choosing) {
                     Text(strings.get(R.string.ball_workflow_select), style = MaterialTheme.typography.labelLarge,
                         color = colors.onSurfaceVariant)
-                    items.forEach { item ->
-                        val selected = draft.tap == BallOptions.action(item)
-                        Row(Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton) {
-                            draft = draft.copy(tap = BallOptions.action(item)); missing = false
-                        }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            ThetaChoiceIndicator(selected, enabled = true)
-                            Text(item.title, Modifier.weight(1f))
-                            if (item.attachScreenshot) Icon(thetaIconPainter(R.drawable.ic_chat_camera),
-                                strings.get(R.string.quick_workflow_screenshot), tint = colors.onSurfaceVariant)
+                    SettingsRadioGroup {
+                        items.forEach { item ->
+                            val selected = draft.tap == BallOptions.action(item)
+                            Row(Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton) {
+                                draft = draft.copy(tap = BallOptions.action(item)); missing = false
+                            }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                ThetaChoiceIndicator(selected, enabled = true)
+                                Text(item.title, Modifier.weight(1f))
+                                if (item.attachScreenshot) Icon(thetaIconPainter(R.drawable.ic_chat_camera),
+                                    strings.get(R.string.quick_workflow_screenshot), tint = colors.onSurfaceVariant)
+                            }
                         }
                     }
                 }
