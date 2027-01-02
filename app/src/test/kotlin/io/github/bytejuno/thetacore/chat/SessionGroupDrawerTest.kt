@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.Density
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.agent.run.SessionPreview
+import io.github.bytejuno.thetacore.modalCaptureTarget
 import io.github.bytejuno.thetacore.provider.ModelSelectionState
 import io.github.bytejuno.thetacore.sdk.ExternalSessionGroup
 import io.github.bytejuno.thetacore.sdk.ExternalSessionItem
@@ -158,7 +159,7 @@ class SessionGroupDrawerTest {
             capture("batch-actions", rule.onRoot())
             text(R.string.drawer_batch_delete).assertIsDisplayed().performClick()
             rule.onNodeWithText(activity.resources.getQuantityString(R.plurals.drawer_delete_count, 2, 2)).assertIsDisplayed()
-            capture("batch-confirm", rule.onNode(isDialog()))
+            capture("batch-confirm", rule.modalCaptureTarget())
             rule.runOnIdle { active = setOf("b") }
             confirm().assertIsNotEnabled()
             rule.onNode(hasText(activity.getString(R.string.cancel)) and hasAnyAncestor(isDialog())).performClick()
@@ -208,7 +209,7 @@ class SessionGroupDrawerTest {
             assertEquals(all.fetchSemanticsNode().boundsInRoot.center.y, picker.fetchSemanticsNode().boundsInRoot.center.y, 2f)
             icon(R.string.session_group_manage).assertDoesNotExist()
             icon(R.string.group_switch).performClick()
-            capture("groups-list", rule.onNode(isDialog()))
+            capture("groups-list", rule.modalCaptureTarget())
             input().performTextReplacement("不存在")
             rule.onNodeWithText(activity.getString(R.string.group_no_match)).assertIsDisplayed()
             input().performTextReplacement(" 50 ")

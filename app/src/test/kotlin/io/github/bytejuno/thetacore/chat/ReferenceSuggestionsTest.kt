@@ -3,6 +3,7 @@ package io.github.bytejuno.thetacore.chat
 import android.app.Application
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
+import io.github.bytejuno.thetacore.modalCaptureTarget
 import io.github.bytejuno.thetacore.workspace.WorkspaceBrowser
 import io.github.bytejuno.thetacore.mcp.McpReferenceServer
 import io.github.bytejuno.thetacore.mcp.McpReferenceTool
@@ -447,7 +448,7 @@ class ReferenceSuggestionsTest {
             rule.onNode(hasSetTextAction()).performTextReplacement("public")
             System.getenv("THETA_UI_EVIDENCE")?.let { root ->
                 File(root, "reference-preview.png").outputStream().use {
-                    check(rule.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+                    check(rule.modalCaptureTarget().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
                 }
             }
             click("引用摘录")

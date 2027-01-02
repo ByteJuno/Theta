@@ -24,6 +24,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -79,7 +80,7 @@ internal fun RemoteControlSettingsContent(
     var portText by remember(cfg.port) { mutableStateOf(cfg.port.toString()) }
     var tokenText by remember(cfg.bearerToken) { mutableStateOf(cfg.bearerToken) }
     var passphraseText by remember(cfg.intentPassphrase) { mutableStateOf(cfg.intentPassphrase) }
-    var history by remember { mutableStateOf(false) }
+    var history by rememberSaveable { mutableStateOf(false) }
     if (history && historyPage != null) {
         historyPage { history = false }
         return

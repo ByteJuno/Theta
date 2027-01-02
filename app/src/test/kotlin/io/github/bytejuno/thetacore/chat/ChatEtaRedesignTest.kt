@@ -24,6 +24,7 @@ import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.agent.provider.openai.OpenAiParameters
 import io.github.bytejuno.thetacore.agent.run.*
+import io.github.bytejuno.thetacore.modalCaptureTarget
 import io.github.bytejuno.thetacore.provider.*
 import io.github.bytejuno.thetacore.sdk.TerminalMode
 import io.github.bytejuno.thetacore.subagent.reasoningResource
@@ -621,7 +622,7 @@ class ChatEtaRedesignTest {
 
     private fun captureMenu(name: String, dialog: Boolean = false) {
         val dir = System.getenv("THETA_UI_EVIDENCE") ?: return
-        val node = if (dialog) rule.onNode(isDialog()) else rule.onRoot()
+        val node = if (dialog) rule.modalCaptureTarget() else rule.onRoot()
         java.io.File(dir, "$name.png").apply { parentFile.mkdirs() }.outputStream().use {
             check(node.captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
         }

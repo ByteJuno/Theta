@@ -13,6 +13,7 @@ import io.github.bytejuno.thetacore.settings.SettingsItemGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import io.github.bytejuno.thetacore.settings.AddAction
 import io.github.bytejuno.thetacore.settings.ItemMenu
 import io.github.bytejuno.thetacore.settings.ItemAction
@@ -65,7 +66,7 @@ internal fun McpScreen(host: ThetaApplication, close: () -> Unit) {
     var selected by remember { mutableStateOf<McpConnectionView?>(null) }
     var preset by remember { mutableStateOf<McpPreset?>(null) }
     var replacing by remember { mutableStateOf(false) }
-    var history by remember { mutableStateOf(false) }
+    var history by rememberSaveable { mutableStateOf(false) }
     fun action(block: suspend () -> Unit) {
         busy = true; error = false
         scope.launch {

@@ -12,6 +12,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.Density
@@ -80,7 +81,9 @@ class VoiceDirectoryTest {
             settle()
             rule.onNodeWithText("Kore").assertDoesNotExist()
             rule.onNodeWithContentDescription(activity.getString(R.string.speech_preview_name, "Puck")).assertIsEnabled()
-            rule.onNodeWithText("Puck").performClick()
+            rule.onNodeWithText("Puck").assertIsNotSelected()
+                .assert(hasAnyAncestor(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup)))
+                .performClick()
             settle()
             assertNull(saved)
             rule.onAllNodes(hasSetTextAction())[1].performScrollTo().performTextInput("轻快自然")
@@ -189,7 +192,9 @@ class VoiceDirectoryTest {
                 rule.onNodeWithText("我的复刻").assertIsDisplayed()
                 settle()
                 capture("account-voices-zh")
-                rule.onNodeWithText(activity.getString(R.string.speech_filter_designed)).performClick()
+                rule.onNodeWithText(activity.getString(R.string.speech_filter_designed))
+                    .assert(hasAnyAncestor(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup)))
+                    .performClick()
                 settle()
                 rule.onNodeWithText("我的复刻").assertDoesNotExist()
                 rule.onNodeWithText("自定义讲述").assertIsDisplayed()

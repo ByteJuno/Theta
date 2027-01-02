@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.Density
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.chat.*
+import io.github.bytejuno.thetacore.modalCaptureTarget
 import io.github.bytejuno.thetacore.subagent.primary
 import io.github.bytejuno.thetacore.subagent.sampleCatalog
 import io.github.bytejuno.thetacore.subagent.secondary
@@ -62,7 +63,7 @@ class ChatTitleSettingsTest {
     private fun capture(name: String, sheet: Boolean = false) {
         val dir = System.getenv("THETA_UI_EVIDENCE") ?: return
         File(dir, "titles-$name.png").outputStream().use {
-            val target = if (sheet) rule.onNode(isDialog()) else rule.onRoot()
+            val target = if (sheet) rule.modalCaptureTarget() else rule.onRoot()
             check(target.captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
         }
     }

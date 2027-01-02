@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.modalCaptureTarget
 import io.github.bytejuno.thetacore.ui.theme.ThetaTheme
 import java.io.File
 import org.junit.Assert.*
@@ -79,7 +80,7 @@ class BriefTopicsTest {
         rule.onNodeWithText(note.content).assertDoesNotExist()
         System.getenv("THETA_SYSTEM_UI_EVIDENCE")?.let { dir ->
             File(dir, "topic-history-zh.png").outputStream().use {
-                check(rule.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+                check(rule.modalCaptureTarget().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
             }
         }
         reveal(activity.getString(R.string.focus_note_expand)).performClick()

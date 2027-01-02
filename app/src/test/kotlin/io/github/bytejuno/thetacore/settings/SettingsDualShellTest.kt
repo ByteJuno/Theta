@@ -45,7 +45,7 @@ class SettingsDualShellTest {
                         CompositionLocalProvider(LocalThetaThemeTokens provides tokens) {
                             if (style == UiStyle.HYPER) {
                                 MiuixTheme(colors = miuixColorsFrom(colors, false)) {
-                                    ThetaGlassRootHost(canvasColor = tokens.canvas, content = content)
+                                    ThetaGlassRootHost(content = content)
                                 }
                             } else content()
                         }
@@ -235,14 +235,19 @@ class SettingsDualShellTest {
             CompositionLocalProvider(LocalThetaPageActive provides active) {
                 val strings = uiStrings()
                 if (sheet) ThetaBottomSheet(onDismissRequest = { sheet = false }) {
-                    Text(strings.get(R.string.import_code))
+                    Text(strings.get(R.string.import_code), Modifier.fillMaxWidth())
                 } else ThetaDialog(
                     title = strings.get(R.string.chat_settings), onDismissRequest = {},
                     confirmLabel = strings.get(R.string.web_save), onConfirm = { confirms++ },
                 ) { Text(strings.get(R.string.import_data)) }
             }
         }) { activity ->
-            rule.onNodeWithText(activity.getString(R.string.import_code)).assertIsDisplayed()
+            val body = rule.onNodeWithText(activity.getString(R.string.import_code)).assertIsDisplayed()
+            if (style == UiStyle.HYPER) {
+                val bounds = body.fetchSemanticsNode().boundsInRoot
+                assertEquals(16f, bounds.left, 1f)
+                assertEquals(344f, bounds.right, 1f)
+            }
             rule.runOnIdle { sheet = false }
             rule.onNodeWithText(activity.getString(R.string.web_save)).performClick()
             assertEquals(1, confirms)

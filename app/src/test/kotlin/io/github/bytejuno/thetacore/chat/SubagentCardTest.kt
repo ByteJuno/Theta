@@ -11,6 +11,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.Density
 import io.github.bytejuno.thetacore.agent.ledger.*
+import io.github.bytejuno.thetacore.modalCaptureTarget
 import io.github.bytejuno.thetacore.subagent.*
 import io.github.bytejuno.thetacore.ui.theme.*
 import java.io.File
@@ -75,7 +76,7 @@ class SubagentCardTest {
     private fun capture(name: String) {
         val dir = System.getenv("THETA_UI_EVIDENCE") ?: return
         File(dir, "subagents-$name.png").outputStream().use {
-            check(rule.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+            check(rule.modalCaptureTarget().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
         }
     }
 

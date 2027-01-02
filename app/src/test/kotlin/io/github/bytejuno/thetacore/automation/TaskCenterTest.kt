@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
+import io.github.bytejuno.thetacore.modalCaptureTarget
 import io.github.bytejuno.thetacore.settings.chooseSetting
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.Density
@@ -95,7 +96,7 @@ class TaskCenterTest {
             rule.waitForIdle()
             System.getenv("THETA_UI_EVIDENCE")?.let { root ->
                 File(root, "task-health-zh-dark.png").outputStream().use {
-                    check(rule.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+                    check(rule.modalCaptureTarget().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
                 }
             }
             rule.onNodeWithContentDescription(activity.getString(R.string.close)).performClick()
@@ -277,7 +278,7 @@ class TaskCenterTest {
     private fun captureArchive(name: String) {
         val folder = System.getenv("THETA_UI_EVIDENCE") ?: return
         File(folder, name).outputStream().use {
-            check(rule.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+            check(rule.modalCaptureTarget().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
         }
     }
 
@@ -410,7 +411,7 @@ class TaskCenterTest {
             option(R.string.task_tools_read).performScrollTo().performClick()
             System.getenv("THETA_UI_EVIDENCE")?.let { root ->
                 File(root, "task-scope-zh.png").outputStream().use {
-                    check(rule.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+                    check(rule.modalCaptureTarget().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
                 }
             }
             option(R.string.task_tools_confirm).performClick()

@@ -1,88 +1,87 @@
-# Theta Miuix 页面审计
+# Theta Android · Miuix 逐页审计
 
-## 目标
+## 范围与版本
 
-以 `compose-miuix-ui/miuix-skills` 的 `skills/miuix/SKILL.md` 为主准则，对 Theta 的全部自有页面逐页检查并重构。覆盖 Miuix/Hyper 与 Material 3 两种 UI 风格，以及系统、浅色、深色配色；不改变业务数据、导航、保存状态或产品行为。
+- 依据 [compose-miuix-ui/miuix-skills @ ff8d29a](https://github.com/compose-miuix-ui/miuix-skills/tree/ff8d29ab6252c474e9cb3d8335bc7c1f84c98b9e/skills/miuix) 的 `SKILL.md`、`references/{setup,theme,layout,groups,preferences,surfaces,overlays,navigation,verify}.md`。沿用 Theta 既有 Miuix/Hyper 与 Material 3 双风格；它们不是 OS3/OS4 开关。保留应用的路由、文案、数据回调与返回栈，不把示例的 Pager 或桌面窗口引入设置层级。
+- 2027-01-02：Skill 示例与 [上游发布](https://github.com/compose-miuix-ui/miuix/releases/tag/v0.9.5-rc08) 均为 `0.9.5-rc08`。`gradle/libs.versions.toml` 的 UI、Blur、Glass、Material、Symbols、Preference 共用版本；`:app:dependencyInsight --configuration debugRuntimeClasspath --dependency top.yukonga.miuix.kmp` 确认 Android 解析一致，没有再升级的版本差。
+- [#612](https://github.com/ByteJuno/Theta/pull/612) 已合入 `d92f34a0`，该 PR 的 build、paired-keep-size 均通过。下述跟进基于该提交，不沿用上一次 CI 结论。
 
-核对主题 Provider 与语义颜色、组件选择、卡片/分组、滚动与 Insets、弹层/返回、状态与无障碍。优先使用项目已有的 `SettingsPage`、主题 token 和 UI primitive；skill 中 OS3/OS4 建议仅在对应行为适用时采用，不把 OS4 Glass 机械套到 Theta。
+## 运行证据索引
 
-## Skill 依据与证据口径
+**模拟器**：Pixel 8 API 36、1080×2400、英文、系统浅色；用 `android-lab/phone.py` 在 `emulator-5554` 点按、输入、返回、抓帧。以 `SettingsNavigation.kt` 的 30 个枚举值对照 `MainActivity.kt`、`SettingsScreen.kt` 及其子页。每行按 **Miuix 跟随系统 / 浅 / 深、Material 3 跟随系统 / 浅 / 深** 排列。跟随系统与强制浅色的实际亮度相同，选中项不同。
 
-- 主准则为 [`compose-miuix-ui/miuix-skills` 的 Miuix Skill](https://github.com/compose-miuix-ui/miuix-skills/blob/main/skills/miuix/SKILL.md)，重点对照 `references/preferences.md`、`overlays.md`、`verify.md`。Skill 示例目标版本为 `0.9.5-rc08`。
-- `源码核对` 表示已跟读导航入口、页面状态、组件和弹层实现；`运行核对` 表示该页面根表面已在模拟器观察，不能据此推断其所有详情、弹层、IME 或重建路径都通过。
-- Compose/Robolectric 测试、Android 仪器测试、模拟器截图分别记录；编译通过不等于页面视觉验收。
+- [图 1](evidence/miuix-audit/routes-1.png) · [图 2](evidence/miuix-audit/routes-2.png) · [图 3](evidence/miuix-audit/routes-3.png) · [图 4](evidence/miuix-audit/routes-4.png) · [图 5](evidence/miuix-audit/routes-5.png) · [图 6](evidence/miuix-audit/routes-6.png)：`fce89fda` 的 30 个根表面 × 6 种偏好，共 180 帧。按设置搜索或实际父入口进入，返回后重新定位。核对标题、空态、分组、语义色、选中/禁用状态和系统栏；长列表截图只代表可见区域。表中 2.3 表示图 2 第 3 行。
+- [图 7 · 六态交互](evidence/miuix-audit/routes-7.png)：会话抽屉、模型 Sheet、显示尺寸、从外观返回的设置搜索。逐列打开，不从外观页单张截图推断其他页面。
+- [A · 详情与输入](evidence/miuix-audit/device-forms.png)、[B · 分区与面板](evidence/miuix-audit/device-panels.png)：同一构建的表单、菜单、系统键盘、Back、工作流、环境和权限目录；md 为 Material 3 深色，hd 为 Miuix 深色。
+- [F · 最终改动复验](evidence/miuix-audit/final-smoke.png)：`c6aa6c43` Debug 覆盖安装后冷启动，About 确认版本。复验后加的三处选择列表及取消路径，最后切回 Miuix 跟随系统。APK SHA-256：`13CB9C59E73DC6046212F1FD0CD5B276C60DE0BC6C1E59BCC70325915D4B4AA4`。
 
-## 完成标准
+**Compose / Robolectric**：使用本地样本驱动非空状态，不要求连接真实账号、安装插件或调用付费服务。[C · 会话、角色与模型](evidence/miuix-audit/fixtures-chat.png)、[D · 设置详情](evidence/miuix-audit/fixtures-settings.png)、[E · 主题和对比](evidence/miuix-audit/fixtures-themes.png) 取自本轮测试导出，图注对应导出文件名（前两个聊天图注简写尺寸）。这是测试宿主绘制结果，并非 AVD 或真机。下表按实际断言记录交互或状态验证，不把所有单测都当作渲染测试。
 
-- 每个应用根页、设置目的地和列出的内部详情状态都完成源码检查并记录问题与处理结果。
-- Hyper 和 Material 3 两种风格在系统/浅色/深色下使用一致的语义角色；组件形态可以不同，但没有未解释的主题绕行或低对比硬编码色。
-- 长列表、表单、弹层和详情页核对 Insets、标题/滚动、键盘可达性、Back/取消路径和状态保留。
-- 对可运行路径做交互/语义测试；能用模拟器时补实际页面截图核对。静态检查、单测、模拟器和真机证据分开记录，不以编译通过冒充视觉验收。
-- 最后运行相关测试和构建，并逐项关闭本表。
+- [G · 弹层窗口对照](evidence/miuix-audit/fixtures-modals.png)：第一行是 Miuix 深色待发列表、Material 3 大字待发编辑与上下文摘要，第二行是来源检索、任务时间线和多智能体工作台。由 `ChatFollowUpsTest`、`ChatContextSheetTest`、`ChatSourcesSheetTest`、`TaskCenterTest`、`SubagentCardTest` 渲染。
+- [H · 跟随系统时保留草稿](evidence/miuix-audit/fixtures-night.png)：`DisplaySizeTest` 在两种风格下打开「显示与字号」，将界面调至 101%，保持弹层打开，用 Compose 的 `LocalConfiguration` 切换 Android 夜间配置（浅→深→浅）。检查宿主表面亮度、插件 SDK 的深色标记和未提交的编辑值，取消后仍为 100%。图中浅色取自切回后的帧；不等同于切换模拟器全局设置或重建 Activity。
 
-## 路由清单
+- [I · 顶栏身份与输入区模型](evidence/miuix-audit/fixtures-picker.png)：集成 [#614](https://github.com/ByteJuno/Theta/pull/614) 后，按会话、顶栏身份、输入区模型排列。上排 Miuix 英文浅色，下排 Material 3 中文深色、320 dp、1.6 倍字。图 1、图 7 及首轮存档仍为各自构建时的入口，不代表新版两张 Sheet 的内容。
 
-`SettingsDestination` 的 30 个状态均按 dispatcher、实际入口和页面/弹层实现做了源码核对；模拟器已逐页打开并留存 30 个路由根表面截图，另留存聊天模型/Persona 入口弹层。路由表中的运行勾选只表示该根表面已在模拟器实际渲染，不表示其全部详情、对话框、IME、Back、重建和主题组合均完成设备验收；这些边界分别列在“跨页表面”和“保留的问题与验收边界”。
+- [J · 音色列表与分类](evidence/miuix-audit/fixtures-voices.png)：集成 [#616](https://github.com/ByteJuno/Theta/pull/616) 后，分别核对内置音色、模拟账号目录及编辑草稿。横向分类和纵向音色列表是两个独立单选组；账号目录来自 MockWebServer，不是实际账号。
 
-| 状态 | 实际入口与关键实现 | 源码核对 | 运行核对 | 发现 / 处理 |
-| --- | --- | --- | --- | --- |
-| CHAT | `ChatScreen`、`ChatRoute`、`DefaultChatSurface`、会话抽屉、模型/Persona 选择器、消息与工具详情 | [x] | [x] | 复用 Miuix/MD3 Chat 壳；`ChatChoiceDirectory` 的单选列表补了父级 `selectableGroup`。已运行观察空聊天根页、模型 Sheet 并从 Assistant personas 入口进入 Persona 页；输入焦点、会话抽屉、消息/工具详情、IME 和滚动位置仍待逐项验收。 |
-| HOME | `SettingsHome`、索引分组/搜索、快捷路由与动态插件设置项 | [x] | [x] | 30 项 dispatcher 路由可达性已核对；设置搜索实际打开所有可索引目的地，另按真实入口打开 `PERSONAS`、`TOOLS` 和后台分区。动态插件设置页取决于已安装插件，本模拟器没有测试插件。 |
-| PROVIDERS | `ProviderConnectionsScreen`、服务商表单、`ProviderModelSheet`、模型编辑/目录/删除和替换确认 | [x] | [x] | 统一 Preference 行和双主题 Sheet；模型 Picker 使用单选组语义。编辑草稿跨 Activity 重建未保证，未改业务保存策略。 |
-| USAGE | `UsageSettingsScreen`、时间范围/账本/趋势、价格编辑与清空确认 | [x] | [x] | 图表有选择状态和描述；价格编辑草稿用临时状态，重建后保留尚未验证。 |
-| PERSONAS | `IdentitiesScreen` 人格模式、默认提示词及相关 Persona 选择器 | [x] | [x] | 默认提示词有 dirty 状态，但退出页没有按 dirty 单独拦截；保存忙碌与返回的边界待实测。 |
-| MEMORY | `MemoryScreen`、详情/编辑/预览、简报、研究笔记和学习提案 | [x] | [x] | 覆盖编辑、空态及多个确认弹层；部分简报草稿用普通 Compose 状态，进程重建恢复未验。 |
-| AUTOMATION | `AutomationScreen`、任务详情/编辑、笔记本、归档、工具与日期/时间选择 | [x] | [x] | 使用共用 Theme/Sheet/Dialog；任务编辑、IME、取消和保存后状态未实机核对。 |
-| MCP | `McpScreen`、连接详情/认证编辑、预设与调用记录 | [x] | [x] | 认证方式选项补父级单选语义；敏感 token 输入和取消/返回路径未设备核对。 |
-| PLUGINS | `PluginsScreen`、发现/市场、详情、安装、脚本编辑/测试与插件数据页 | [x] | [x] | Theta 容器分风格；动态插件内容和外部会话不纳入自有页面，但容器主题、标题和返回仍待实测。 |
-| WEB_SEARCH | `WebSearchSettingsScreen`、自定义 Profile 编辑、响应映射/测试、密钥和恢复确认 | [x] | [x] | Reader 格式补父级单选语义；离开编辑页的草稿策略未改，键盘/取消行为待验证。 |
-| DEVICE_PERMISSIONS | `DevicePermissionsScreen` 全部分区、状态总览、跳系统设置与分区目录弹层 | [x] | [x] | 分区选择补 `selectableGroup`，选择状态可保存；系统设置往返刷新和各分区 Insets 未验。 |
-| HOST_CAPABILITIES | `HostCapabilitiesScreen` MODE/INSTALL/TOOLS/FILES/BROWSER 面板及安装/移除确认 | [x] | [x] | Linux 运行模式、发行版选择补单选组语义；多个普通 `remember` 表单跨 Activity 重建会丢草稿的风险已记录。 |
-| REMOTE_CONTROL | `RemoteControlSettingsScreen`、端口/令牌/口令、设置保存与调用记录子页 | [x] | [x] | 编辑依显式保存；未保存状态离页语义保持原样，IME/Back 未运行验证。 |
-| SAFETY | `ChatApprovalDialog` 设置入口、授权状态/规则摘要与跳转到工具规则 | [x] | [x] | 规则页与安全设置使用共享主题及确认样式；保存错误和系统 Back 设备路径待验。 |
-| TOOLS | `ToolApprovalDialog` 搜索/筛选、单条与批量授权撤销、风险策略 | [x] | [x] | 风险单选组补语义；单条撤销与批量撤销当前确认策略不同，保留现有业务交互并记作待评估。 |
-| APPEARANCE | `AppearanceSettingsScreen`、主题预览、尺寸/色板编辑和手势设置 | [x] | [x] | 统一跟随 Theme tokens；模拟器已核对 Miuix/M3 × system/light/dark 六种状态；色板编辑弹层已运行取样，主题预览、尺寸弹层和手势详情仍待逐项验收。 |
-| LANGUAGE | 语言设置入口、`AppLanguageSetting`、插件语言包选择 | [x] | [x] | 选项用共同单选行；插件包读取错误会退化为空列表，界面没有失败重试，未改语言数据行为。 |
-| BACKGROUND | `DevicePermissionsScreen` 后台分区及 `BackgroundDiagnostics` | [x] | [x] | 后台权限的实际入口是设备权限内部分区；`BACKGROUND` 另有 dispatcher 分支但未找到生产调用点。 |
-| FLOATING_PROGRESS | `FloatingProgressSettings`、权限/预览、快捷工作流和编辑弹窗 | [x] | [x] | 工作流编辑草稿不是 saveable；删除当前无额外确认，保留既有行为。权限跳转和浮层叠层未实测。 |
-| VOICE | `VoiceSettings`、识别/合成、试听/校对、录音存储与移除确认 | [x] | [x] | 共用设置壳和弹层；服务编辑显式保存/取消，系统 Back 的未保存草稿处理待设备验证。 |
-| BACKUP | `BackupSettingsScreen`、选择导出范围、系统文件夹选择、预览/恢复确认与自动备份 | [x] | [x] | 导入确认、忙碌态和错误态均已静态检查；SAF 往返、长预览和窗口尺寸待运行核对。 |
-| ABOUT | `AboutThetaScreen`、构建信息复制及 `HostUpdateCard` 更新状态 | [x] | [x] | 加载/失败/版本状态与共享主题已核对；复制和外链待实机验证。 |
-| WORKSPACE | `WorkspaceScreen`、文件/目录、搜索、导入/导出与文件预览 | [x] | [x] | 路径状态及文件弹层代码已检查；文件选择器回跳、键盘、取消/Back 未运行验收。 |
-| TERMINAL | `TerminalScreen`、PTY、Shell/Linux 会话、共享目录选择/编辑/删除 | [x] | [x] | 终端和设置状态分离；IME、焦点、命令输入和系统返回需要模拟器核验。 |
-| GALLERY | `GeneratedImageGalleryScreen`、网格/空错态、全屏预览、翻页/分享/删除 | [x] | [x] | 全屏预览显式使用 Theta Canvas；系统栏对比和返回手势未实机查看。 |
-| IMAGE_GENERATION | `ImageGenerationSettingsScreen`、模型能力/宽高比/分辨率与 Provider 回链 | [x] | [x] | 模型选项补父级单选组语义，旧绑定仍有可取消入口；目录读取失败缺少页内重试，保留当前行为。 |
-| CHARACTERS | `IdentitiesScreen` 角色模式、角色库/详情/记忆/编辑/故事与导入导出 | [x] | [x] | Persona/角色入口和共享壳已核对；角色编辑有未保存确认，真实 Back 与弹层焦点待验。 |
-| SUBAGENTS | `SubagentSettingsScreen`、模型 picker 与 `ForkReviewCard` 审阅弹层 | [x] | [x] | 审阅选择状态不是 saveable；模型和审阅弹窗的恢复/键盘未实测。 |
-| CHAT_TITLES | `ChatTitleSettingsScreen`、模型/推理、长度和生成策略 | [x] | [x] | 忙碌时禁用返回、保存失败有反馈；异步模型选择只做源码检查。 |
-| SKILLS | `SkillsSettingsScreen`、加载/失败/空态、刷新和插件回链 | [x] | [x] | 错误只显示通用提示，具体失败来源未呈现；刷新路径未实测。 |
+## 逐页核对
 
-## 已完成的共性源码调整
-
-- 所有同一套 Miuix 依赖均为 `0.9.5-rc08`，与当前 `compose-miuix-ui/miuix-skills` 示例一致；上游当前发行版也是该版本，因此本轮不引入更高版本的 API 差异。
-- Hyper 设置导航行、开关和单选行复用 Miuix Preference；保持 Material 3 外观分支。对 Miuix Preference 包装语义做了单一可访问选择/开关节点，回归测试校验角色、选中状态与点击更新。
-- 多处单选组补了父级 `selectableGroup`，包括主题/语言、设备分区、模型 Picker、MCP 认证、Web 阅读格式、Persona/角色与 Chat/Automation 选择目录；两种 UI 风格都有语义/独占选择测试。
-- Hyper Dialog 和 Sheet 使用当前版本 Glass 组件，取消/确认按钮沿用 Glass 角色色；Sheet Insets 交由 Glass 默认窗口处理，避免与 Activity 层重复计算。测试宿主同步使用 `ThetaGlassRootHost`。
-- 主题首帧同步读取已保存偏好，并在应用根更新系统任务卡片颜色；不改导航栈或用户配置格式。
-
-## 保留的问题与验收边界
-
-- 为避免把外观重构扩成业务行为变更，未保存表单的退出语义、语言包/目录加载错误的提示策略、工作流/单项授权删除是否需要确认，以及各业务状态的重建恢复没有在本次强行改写；具体源码问题已记入对应路由行。
-- `BACKGROUND`、`REMOTE_CONTROL`、`VOICE`、`PERSONAS`、`HOST_CAPABILITIES`、`FLOATING_PROGRESS`、`USAGE`、`SUBAGENTS` 等页面存在使用普通 Compose `remember` 保存未提交草稿/弹层状态的实现；Activity 重建时的保留尚未验证，不可宣称满足完整草稿恢复。
-- 30 条路由根表面已在模拟器逐页打开并截图（见“逐路由运行证据”）；详情/弹层只完成源码核对和已有 UI 测试索引，尚未逐项设备交互、IME、旋转重建及完整 Back 验收，不能把根页截图当作这些状态的运行通过。
-- Windows Robolectric Native Graphics 会在 `RenderNodeNatives.nCreate` 或 ICU/SQLite native 初始化崩溃；相关失败不计为页面通过证据，完整 `testDebugUnitTest` 需由受支持的 CI 环境确认。
-
-## 跨页表面
-
-| 表面 | 源码核对 | 运行核对 | 记录 |
+| 目的地 | 源码入口和子表面 | 图.行 | 运行路径和处理结果 |
 | --- | --- | --- | --- |
-| `PluginsScreen` 从设置/聊天进入的导航、列表/市场/详情、导入与安装确认 | [x] | [ ] | 插件容器、详情和市场壳按应用风格分派；动态插件 View 的返回和真实安装未运行。 |
-| 插件动态 Host 页面、数据页和外部会话 | [x] | [ ] | 核对 Theta 容器、标题、主题/返回桥接；插件自己的任意 UI 不计作 Theta 源码页面。 |
-| Chat 会话抽屉、消息/工具详情、搜索/模型/Persona 选择器、确认弹窗与底部表单 | [x] | [ ] | 选择目录补单选组语义；实际输入焦点、IME、Back 和筛选后焦点待运行。 |
-| 设置、Provider、Automation、Memory、MCP、Terminal、Gallery、Plugins 的 Dialog/Sheet/Dropdown/Menu 与状态面 | [x] | [ ] | 使用统一主题包装器；代码内存在普通 `remember` 草稿和条件式弹层卸载路径，退出动画/重建保留未实机确认。 |
-| 切换主题后列表位置、选中项、编辑草稿；取消/系统 Back/键盘 | [x] | [ ] | 偏好首帧同步和共享语义已测；全页面状态保留、所有取消入口与 IME 尚无逐页运行证据。 |
+| CHAT | `ChatScreen`、`ChatRoute`、`DefaultChatSurface`、会话抽屉、模型/Persona 选择器、消息与工具详情 | [1.1](evidence/miuix-audit/routes-1.png) | 会话抽屉见图 7。新版 `ChatIdentitySheet` 与 `ChatModelSheet` 分开，模型、少量人格和窄屏推理强度各自成组。`ChatReadingDesignTest` 验证身份与模型单选分组、入口隔离及选择回调（I）；`ChatDualShellTest` 验证双风格多轮消息、长工具输出内滚、键盘抬起后加号菜单与模型切换；`ChatSessionDrawerTest` 验证搜索、分组重建。工具详情、来源、批量删除和审批见 C、G。 |
+| HOME | `SettingsHome`、索引分组/搜索、快捷路由与动态插件设置项 | [1.2](evidence/miuix-audit/routes-1.png) | 设置首页搜索→外观切换→返回仍显示原词（图 7）。`SettingsIntegrationScreenTest` 验证双风格清除按钮只有一个、跨语言别名定位，`SettingsNavigationTest` 验证直接入口不生成多余父页。 |
+| PROVIDERS | `ProviderConnectionsScreen`、服务商表单、`ProviderModelSheet`、模型编辑/目录/删除和替换确认 | [1.3](evidence/miuix-audit/routes-1.png) | 新建→自定义连接→Back 后没有新增条目（A）。`ModelDirectoryTest` 验证目录筛选、协议切换、模型编辑、批量导入预览和取消默认模型移除（C）。密钥重新输入失败不覆盖记录由 `ProviderSettingsEditorTest` 验证。 |
+| USAGE | `UsageSettingsScreen`、时间范围/账本/趋势、价格编辑与清空确认 | [1.4](evidence/miuix-audit/routes-1.png) | `UsageSettingsUiTest` 实测双风格区间、价格覆盖、清空和 Activity 重建；按 provider/model 定位草稿，不在重建时提交。参考价改为单选，验证倍率与币种换算。 |
+| PERSONAS | `IdentitiesScreen` 人格模式、默认提示词及相关 Persona 选择器 | [1.5](evidence/miuix-audit/routes-1.png) | 采集时经聊天模型 Sheet，新版经聊天顶栏 → Assistant personas（I）。核对默认提示词、无插件空态、插件回链；`ChatDualShellTest` 验证大目录搜索与管理回调，`CharacterLibraryTest` 验证切换角色/人格保留选页，`SettingsIntegrationScreenTest` 验证独立运行提示。未改变离页保存策略。 |
+| MEMORY | `MemoryScreen`、详情/编辑/预览、简报、研究笔记和学习提案 | [2.1](evidence/miuix-audit/routes-2.png) | `MemoryScreenTest` 验证增改、置顶、过滤与清空确认；`MemoryDocumentsTest`、`BriefInputEditorTest`、`BriefExclusionsEditorTest` 覆盖预览/冲突与简报字段（D）；`ResearchNoteUiTest`、`LearningProposalsUiTest` 覆盖笔记导出前确认及提案审批。 |
+| AUTOMATION | `AutomationScreen`、任务详情/编辑、笔记本、归档、工具与日期/时间选择 | [2.2](evidence/miuix-audit/routes-2.png) | `TaskCenterTest` 验证目录→详情返回、笔记本重建、归档筛选分页、工具取消/保存和调度时间校验（D）；`AutomationEditorTest` 验证窄屏大字、模型和事件表单。归档 Sheet 与其余弹层一并恢复内边距。 |
+| MCP | `McpScreen`、连接详情/认证编辑、预设与调用记录 | [2.3](evidence/miuix-audit/routes-2.png) | 添加连接→选 Bearer→只输入名称 Draft，第一次 Back 收键盘且保留名称，第二次回空列表；调用记录默认 All（A）。`McpCallsScreenTest` 验证搜索和清除确认。保留历史页，不将令牌写入 Bundle。 |
+| PLUGINS | `PluginsScreen`、发现/市场、详情、安装、脚本编辑/测试与插件数据页 | [2.4](evidence/miuix-audit/routes-2.png) | 搜索 extensions 后选最后的 Extensions and plugins，不把首行 Skills 算作插件页。管理菜单见 A；`PluginsScreenTest`、`MarketDiscoverTest` 覆盖两种导入菜单、详情、安装确认及撤回态（D）；`HostThetaUiKitTest` 验证动态容器嵌套返回，`ScriptPluginsUiTest` 验证脚本开关和删除。 |
+| WEB_SEARCH | `WebSearchSettingsScreen`、自定义 Profile 编辑、响应映射/测试、密钥和恢复确认 | [2.5](evidence/miuix-audit/routes-2.png) | 引擎下拉见 A。`SettingsIntegrationScreenTest` 验证两种风格下自定义搜索与阅读配置分离、密钥清除及恢复默认确认；`ReaderFormatEditorTest` 验证切换保留 JSON 映射。 |
+| DEVICE_PERMISSIONS | `DevicePermissionsScreen` 全部分区、状态总览、跳系统设置与分区目录弹层 | [3.1](evidence/miuix-audit/routes-3.png) | 从后台分区调出单选目录，逐项打开常用、后台、通知渠道、闹钟、屏幕、无障碍、虚拟显示和通知访问（B）。`SystemSettingsPolishTest` 验证权限刷新和大字；未申请 Root 或更改系统授权。 |
+| HOST_CAPABILITIES | `HostCapabilitiesScreen` MODE/INSTALL/TOOLS/FILES/BROWSER 面板及安装/移除确认 | [3.2](evidence/miuix-audit/routes-3.png) | 逐项打开模式、安装、工具、文件、浏览器（B）；模式及发行版单选有组语义。安装、移除确认仅核对源码，不在 AVD 改动运行环境。 |
+| REMOTE_CONTROL | `RemoteControlSettingsScreen`、端口/令牌/口令、设置保存与调用记录子页 | [3.3](evidence/miuix-audit/routes-3.png) | 调用记录默认 Incoming，与 MCP 入口区分（A）。`RemoteControlSettingsUiTest` 验证端口、令牌和复制；保存子页标记，不持久化未提交的密码明文。 |
+| SAFETY | `ChatApprovalDialog` 设置入口、授权状态/规则摘要与跳转到工具规则 | [3.4](evidence/miuix-audit/routes-3.png) | Manage grants → TOOLS → Back 回安全设置。`SettingsIntegrationScreenTest` 覆盖规则摘要展开及最低风险保存；运行时审批内容见 C。 |
+| TOOLS | `ToolApprovalDialog` 搜索/筛选、单条与批量授权撤销、风险策略 | [3.5](evidence/miuix-audit/routes-3.png) | 展开单项核对风险互斥和禁用态（A）。`ToolApprovalManagementTest` 验证写入失败保留原规则；单条和批量撤销的确认策略未改，不对实际授权执行撤销。 |
+| APPEARANCE | `AppearanceSettingsScreen`、主题预览、尺寸/色板编辑和手势设置 | [4.1](evidence/miuix-audit/routes-4.png) | 六种外观选中状态见图 4，尺寸、返回和搜索见图 7，预览与手势展开见 A。`DisplaySizeTest` 验证跨壳、色板预览/取消和大字尺寸；`OfficialThemesUiTest`、`PluginThemeUiTest` 覆盖三种主题包、失效与回退（E）。 |
+| LANGUAGE | 语言设置入口、`AppLanguageSetting`、插件语言包选择 | [4.2](evidence/miuix-audit/routes-4.png) | 核对语言目录单一选中。`SystemSettingsPolishTest` 验证跟随系统中/英/繁体、大字和不支持语言回退；`LocalePackSettingTest` 覆盖插件语言包。 |
+| BACKGROUND | `DevicePermissionsScreen` 后台分区及 `BackgroundDiagnostics` | [4.3](evidence/miuix-audit/routes-4.png) | diagnostics 打开设备权限的后台分区，与 BACKGROUND 分支共享 DevicePermissionsScreen；未把它当成另一个生产入口。`SystemSettingsPolishTest` 验证帮助折叠/展开和失败手动路径。 |
+| FLOATING_PROGRESS | `FloatingProgressSettings`、权限/预览、快捷工作流和编辑弹窗 | [4.4](evidence/miuix-audit/routes-4.png) | 工作流菜单→编辑→Back 放弃（A）；悬浮球→启动工作流未选项时保存禁用（F）。`QuickModelSettingsTest` 验证选中、取消、显式保存、停靠复位。编辑只保留 ID 和表单，非整份对象。 |
+| VOICE | `VoiceSettings`、识别/合成、试听/校对、录音存储与移除确认 | [4.5](evidence/miuix-audit/routes-4.png) | 朗读→Gemini→搜索 Puck→选择→取消，重开仍用系统服务（F）。`VoiceDirectoryTest` 验证音色选择、独立试听、草稿、试录退出及新版账号目录分类与搜索（J）；`VoiceSettingsTest` 验证校对取消与密钥处理（D）。 |
+| BACKUP | `BackupSettingsScreen`、选择导出范围、系统文件夹选择、预览/恢复确认与自动备份 | [5.1](evidence/miuix-audit/routes-5.png) | `BackupSettingsUiTest` 验证空选择禁用、短窗口长预览、恢复前确认、忙碌/错误和自动备份。未导入真实备份或写入外部目录。 |
+| ABOUT | `AboutThetaScreen`、构建信息复制及 `HostUpdateCard` 更新状态 | [5.2](evidence/miuix-audit/routes-5.png) | 逐列核对构建信息（图 5），后续包复核见 F。`SettingsIntegrationScreenTest` 验证只复制构建信息；未安装更新。 |
+| WORKSPACE | `WorkspaceScreen`、文件/目录、搜索、导入/导出与文件预览 | [5.3](evidence/miuix-audit/routes-5.png) | 新建目录、变更 Sheet 及取消系统文件选择返回见 A。`DailyToolsScreenTest` 验证搜索、预览返回、创建、只读差异；不从文件选择器调起推断导入成功。 |
+| TERMINAL | `TerminalScreen`、PTY、Shell/Linux 会话、共享目录选择/编辑/删除 | [5.4](evidence/miuix-audit/routes-5.png) | 共享目录 Sheet 见 F。`DailyToolsScreenTest` 验证目录增改删、搜索后开关与选择独立、会话输入、暂停及重跑确认（D）；使用测试终端，不代表真实 Linux。 |
+| GALLERY | `GeneratedImageGalleryScreen`、网格/空错态、全屏预览、翻页/分享/删除 | [5.5](evidence/miuix-audit/routes-5.png) | 空态与模型回链见图 5；`GeneratedImageGalleryUiTest` 验证全屏预览、缩放/分页、分享、损坏文件及筛选后确认删除（C）。全屏独立 Dialog 保留 Canvas，不套设置 Sheet。 |
+| IMAGE_GENERATION | `ImageGenerationSettingsScreen`、模型能力/宽高比/分辨率与 Provider 回链 | [6.1](evidence/miuix-audit/routes-6.png) | `ImageGenerationSettingsTest` 验证两种空目录回链、能力约束、宽高比、分辨率和修改默认项，未执行在线生成。 |
+| CHARACTERS | `IdentitiesScreen` 角色模式、角色库/详情/记忆/编辑/故事与导入导出 | [6.2](evidence/miuix-audit/routes-6.png) | `CharacterLibraryTest` 验证创建/删除、大字、编辑冲突、记忆清除确认、剧情和世界预览、导入图导出（C）。与人格入口共享实现，图 1、6 分别核对初始 Tab。 |
+| SUBAGENTS | `SubagentSettingsScreen`、模型 picker 与 `ForkReviewCard` 审阅弹层 | [6.3](evidence/miuix-audit/routes-6.png) | `SubagentSettingsTest` 验证不可用模型修复、模型和推理选择（C）；`ForkReviewCardTest` 验证筛选、取消不授权、请求切换不复用上次选择。 |
+| CHAT_TITLES | `ChatTitleSettingsScreen`、模型/推理、长度和生成策略 | [6.4](evidence/miuix-audit/routes-6.png) | `ChatTitleSettingsTest` 验证窄屏长标签和生成策略独立保存/关闭，模型选择见 C。 |
+| SKILLS | `SkillsSettingsScreen`、加载/失败/空态、刷新和插件回链 | [6.5](evidence/miuix-audit/routes-6.png) | `SettingsIntegrationScreenTest` 验证两种风格下空态与加载失败不同，`PluginOverhaulUiTest` 验证脚本工作台、诊断及市场入口；未改加载错误策略。 |
 
-## 运行证据与范围
+## 共性问题与修复
+
+| 触发场景 | 源码定位与改法 | 验证 |
+| --- | --- | --- |
+| 设置项内外两层都可操作，朗读时可能出现重复动作；部分目录的单选项没有分组 | `MiuixSettingsCards.kt` 使用 Preference 行，`SettingsCards.kt` 提供组；`VoiceDirectory.kt`、`BallOptionsSheet.kt`、`SharedFolderSheet.kt` 为单选列表补组，不合并旁边的试听、启用和编辑按钮 | `SettingsDualShellTest`、`VoiceDirectoryTest`、`DailyToolsScreenTest`、`QuickModelSettingsTest` 检查组、选择语义、禁用或回调 |
+| 外观页切换风格时，加入/移除 Glass 宿主会重建导航子树 | `ThetaTheme.kt` 用 `movableContentOf` 移动同一份页面内容；保留双风格各自宿主与主题，首帧使用已提交偏好 | `DisplaySizeTest.switchingShellKeepsTheSettingsStackAndSearch`、`ThemePreferenceStateTest` 与图 7 |
+| 高反差正文透过模态层；Glass 默认内容边距归零后，部分 Sheet 贴边 | `HyperComponents.kt` 保留 GlassDialog / GlassBottomSheet，改用不透明主题表面，不采样页面或遮罩；`ThetaGlass.kt` 移除不用的全场景录制，保留栏位独立采样和弹层宿主。公共 Sheet 取 pageInset，`TaskArchiveSheet.kt` 显式 16 dp；不重复加窗口安全区 | `LiquidGlassAndTypographyTest` 用高反差底图实测明暗两种 Dialog/Sheet 像素；`SettingsDualShellTest` 断言 360 dp 宽下左右各 16 dp、返回与卸载 |
+| 价格弹层重建丢编辑内容，详情标记与业务对象混存 | `UsageSettingsScreen.kt`、`ModelPriceEditSheet.kt` 保存标识和小型表单状态，参考项按 ID 回查；`McpScreen.kt`、`RemoteControlSettingsScreen.kt` 只恢复记录页；`FloatingProgressSettings.kt` 按工作流 ID 查回对象 | 双风格价格草稿有重建断言；历史页和工作流验证入口及返回，未据此宣称所有编辑器都支持进程恢复 |
+| 同窗口 Glass 层只有 Dialog 语义，没有独立 Android 窗口；对独立窗口反过来截宿主根又会得到空图 | `ModalCapture.kt` 先断言 Dialog 可见；单根时截 Compose 宿主，多根时截独立 Dialog。保留各测试原来的交互断言 | 重新导出并检查此前空白的 8 张图片，见 G。此问题只影响测试取图，不是应用弹层空白 |
+| 横屏、窄屏大字、返回手势和 SDK 容器 | 复用设置页滚动/折叠标题与内容宽度限制；按当前页面委托 Back，模态层独立消费。主题包经宿主 tokens 映射 | `TabletSettingsLayoutTest`、`SettingsBackSurfaceTest`、`HostThetaUiKitTest`、`PluginThemeUiTest`；不是折叠屏实机测试 |
+
+## 验证与边界
+
+- Windows 通过 ASCII 工作路径与临时目录运行 Gradle Wrapper，`:app:assembleDebug`、`:app:verifyUiResources` 通过。集成 #615、#614、#616 后（`c13264bd`）定向 `:app:testDebugUnitTest` 的 JUnit XML：109 个类，947 项，943 通过、4 跳过、0 失败、0 错误。包含上表的测试类；不是所有模块的全量 CI。
+- 此次导出 402 张 PNG，逐张检查 RGB 极值，未发现纯色图；该检查只排查空白输出，不代替视觉验收。逐项复看修复前空白的 8 张：上下文、待发、来源、任务时间线、多智能体工作台的任务/草稿/空态/禁用态。
+- 跳过的是 `grantedChineseDarkLargeTextPersistsOptInAndOptOut`、`realShortcutShellKeepsDirectoryBetweenLines`、`isolatedLinuxProcessesReadAndWriteThroughTwoAliases`、`removeDeletesReadOnlyDirectoriesContainingFiles`，不计通过。
+- 可复跑示例：在仓库根创建空输出目录，将 `THETA_UI_EVIDENCE` 指向其绝对路径，再执行 `./gradlew :app:testDebugUnitTest --tests '*DailyToolsScreenTest' --tests '*QuickModelSettingsTest' --tests '*VoiceDirectoryTest' --tests '*SharedChatImageUiTest' --tests '*UsageSettingsUiTest' --tests '*DisplaySizeTest' --tests '*LiquidGlassAndTypographyTest' --tests '*SettingsDualShellTest' --rerun-tasks`。其它分组可分别设置 `THETA_{SYSTEM_UI,PLUGIN_UI,MARKET_UI,WEB_UI,HYPER,NOTIFICATION_UI,ACCESSIBILITY_UI}_EVIDENCE`。不要将真实消息、凭据或用户文件用作截图夹具。
+- 一次 AVD 与本地构建并行时启动无响应；单独冷启动后重新采集，异常窗口和未命中入口的截图不计。旧版 Windows native 崩溃记录也不计为运行通过。
+- 未操作物理手机。未在模拟器对每个详情做六态笛卡尔积、系统深色自动切换、所有输入法/旋转/进程死亡或外部服务端到端测试。第三方插件自身界面、系统选择器和外部浏览器不属 Theta 实现。保留既有业务确认策略，未用真实数据执行不可逆操作。
+
+## 首轮截图存档（#612，b143e904）
+
+以下是首轮基线，不代替本轮对照图或回归结果。
 
 ### 模拟器截图
 
@@ -137,52 +136,3 @@
 | SKILLS | [`page-skills-miuix-light.png`](evidence/page-skills-miuix-light.png) |
 
 额外详情/弹层取样：聊天模型 Sheet [`chat-model-sheet-miuix-light.png`](evidence/chat-model-sheet-miuix-light.png) 展示角色和 Assistant personas 快捷入口；Provider 添加/模型源选择页 [`provider-editor-miuix-light.png`](evidence/provider-editor-miuix-light.png)；主题 Accent/night background 编辑弹层 [`appearance-palette-editor-miuix-system-light.png`](evidence/appearance-palette-editor-miuix-system-light.png)。`PERSONAS`、`TOOLS` 已从模型 Sheet/Tool permissions 的实际入口继续进入并截图。
-
-### 页面测试索引
-
-以下为仓库已有的屏幕/路线相关测试文件，供 PR 的完整 `testDebugUnitTest` 对照执行；测试文件存在不等于该页面在本机已逐项实机验收。
-
-| 路由 | 相关测试 |
-| --- | --- |
-| CHAT | `ChatDualShellTest`、`ChatSessionDrawerTest`、`ChatScreenStateTest` |
-| HOME | `SettingsIntegrationScreenTest`、`SettingsIndexTest`、`SettingsNavigationTest` |
-| PROVIDERS | `ProviderSettingsFormTest`、`ProviderSettingsEditorTest`、`ChatDualShellTest` |
-| USAGE | `UsageSettingsUiTest` |
-| PERSONAS | `PersonaSettingsTest`、`SettingsIntegrationScreenTest` |
-| MEMORY | `MemoryScreenTest`、`ResearchNoteUiTest`、`LearningProposalsUiTest` |
-| AUTOMATION | `AutomationEditorTest`、`AutomationNavigationTest`、`TaskCenterTest` |
-| MCP | `McpCallsScreenTest`、`McpIntegrationTest` |
-| PLUGINS | `PluginsScreenTest`、`PluginOverhaulUiTest` |
-| WEB_SEARCH | `ReaderFormatEditorTest`、`SettingsIntegrationScreenTest` |
-| DEVICE_PERMISSIONS | `DevicePermissionsTest`、`SettingsIntegrationScreenTest` |
-| HOST_CAPABILITIES / TERMINAL / WORKSPACE | `TerminalAndLinuxEnvTest`、`LinuxEnvironmentFeaturesTest`、`DailyToolsScreenTest` |
-| REMOTE_CONTROL | `RemoteControlSettingsUiTest` |
-| SAFETY / TOOLS | `ChatApprovalModesAppTest`、`ToolApprovalManagementTest`、`SettingsIntegrationScreenTest` |
-| APPEARANCE | `DisplaySizeTest`、`OfficialThemesUiTest`、`PluginThemeUiTest`、`ThemePreferenceStateTest` |
-| LANGUAGE / BACKGROUND / FLOATING_PROGRESS | `LocalePackSettingTest`、`SystemSettingsPolishTest`、`FloatingProgressViewTest` |
-| VOICE | `VoiceSettingsTest` |
-| BACKUP / ABOUT | `BackupSettingsUiTest`、`SettingsIntegrationScreenTest` |
-| GALLERY | `GeneratedImageGalleryUiTest` |
-| IMAGE_GENERATION | `ImageGenerationSettingsTest` |
-| CHARACTERS | `CharacterLibraryTest`、`CharacterMemoryToolsTest` |
-| SUBAGENTS | `SubagentSettingsTest`、`ForkReviewCardTest` |
-| CHAT_TITLES | `ChatTitleSettingsTest` |
-| SKILLS | `SettingsIntegrationScreenTest` |
-
-## 自动化验证记录
-
-- 通过：在 `style/miuix-page-audit` (`b143e904`) 上重新执行 `:app:assembleDebug`；安装该 APK 后，About 页构建信息显示 `b143e904`，逐路由截图均在该构建下重新采集。
-- 通过：`assembleRelease`、`:app:assembleDebugAndroidTest`、`lintDebug`、`:agent-core:test`、`:samples:storage-fixture:verifyStorageFixtureSources`、`:app:verifyUiResources`（此前本轮记录）。
-- 通过：本机复跑 `SettingsDualShellTest`、`ThemePreferenceStateTest`、`UiConsistencyGuardTest`；既有记录还包括 `SettingsNavigationTest`、`LiquidGlassAndTypographyTest`。覆盖双风格行交互/禁用状态、单选组语义/互斥选择、Chat choice 目录、路由、主题首帧和 Glass 弹层语义。
-- 通过：`:app:connectedDebugAndroidTest`，目标为 Pixel 8 API 36 AVD；该 instrumentation suite 不是 30 个 UI 路由的逐页测试。
-- 未通过（本机环境）：完整 `:app:testDebugUnitTest` 在 Robolectric native runtime 的 ICU/SQLite 初始化阶段崩溃；本次 `SettingsIntegrationScreenTest` 同样在 Windows `RenderNodeNatives.nCreate` 崩溃，先前 `McpCallsScreenTest` 也有相同 native 崩溃。不是可用的页面失败/通过结论。
-- `:app:testDebugUnitTest` 的页面索引测试须在 Linux PR CI 中完整执行并通过，才可将全量测试记为通过。
-
-## 环境记录
-
-- 审查基线：`origin/main`，分支 `style/miuix-page-audit`。
-- 页面清单来源：`SettingsNavigation.kt`、`SettingsScreen.kt`、`MainActivity.kt` 及其实际子页入口。
-- Miuix 版本：`gradle/libs.versions.toml` 为统一版本引用 `0.9.5-rc08`；`dependencyInsight` 确认 debug `miuix-ui-android:0.9.5-rc08`，Glass 与 Preference 依赖对齐。符合 Skill 示例版本，本次不再升级。
-- 设备操作只使用 `android-lab/phone.py`，仅用 `emulator-5554`，未操作 PLK110 真机。仪器测试清理了模拟器应用后，已通过 `phone.py` 重装当前 Debug APK 并回到 Miuix 默认聊天页。
-- Windows 路径含非 ASCII 字符；Gradle 通过临时 `subst T:` 盘符别名执行，未改仓库 Gradle 路径设置。
-- `dist/` 是已有未跟踪目录，审查期间不得暂存或删除。

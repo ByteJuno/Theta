@@ -1141,12 +1141,11 @@ private fun MiuixDialog(
         }
     }
     ThetaPageWindow {
-        ThetaGlassBackdropLease(active = true)
         WithSafeSquircle {
             GlassDialog(
                 onDismissRequest = onDismissRequest,
                 show = true,
-                backdrop = currentGlassOverlayBackdrop(),
+                backdrop = null,
                 title = title,
                 titleColor = colors.onSurface,
                 maxWidth = if (wide) SettingsWideDialogMaxWidth else SettingsDialogMaxWidth,
@@ -1245,7 +1244,7 @@ internal fun ThetaBottomSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     skipPartiallyExpanded: Boolean = false,
-    horizontalInset: Dp = if (LocalThetaThemeTokens.current.hyper) 0.dp else 20.dp,
+    horizontalInset: Dp = if (LocalThetaThemeTokens.current.hyper) LocalThetaThemeTokens.current.pageInset else 20.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     when (LocalThetaThemeTokens.current.uiStyle) {
@@ -1263,12 +1262,11 @@ private fun MiuixBottomSheet(
     val isDark = colors.surface.luminance() < 0.5f
     val bg = thetaPopupSurfaceColors(colors, isDark).container
     ThetaPageWindow {
-        ThetaGlassBackdropLease(active = true)
         WithSafeSquircle {
             GlassBottomSheet(
                 onDismissRequest = onDismissRequest,
                 show = true,
-                backdrop = currentGlassOverlayBackdrop(),
+                backdrop = null,
                 modifier = modifier,
                 sheetMaxWidth = SettingsBottomSheetMaxWidth,
                 insideMargin = DpSize(0.dp, 0.dp),

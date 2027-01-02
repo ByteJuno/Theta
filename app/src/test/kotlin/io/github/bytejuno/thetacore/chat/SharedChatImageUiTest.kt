@@ -16,6 +16,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.modalCaptureTarget
 import io.github.bytejuno.thetacore.plugin.*
 import io.github.bytejuno.thetacore.ui.theme.ThetaTheme
 import java.io.ByteArrayOutputStream
@@ -77,7 +78,7 @@ class SharedChatImageUiTest {
             close.assertIsDisplayed()
             System.getenv("THETA_UI_EVIDENCE")?.let { dir ->
                 File(dir, if (zh) "shared-image-zh-dark-large.png" else "shared-image-en-light.png").outputStream().use {
-                    check(rule.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+                    check(rule.modalCaptureTarget().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
                 }
             }
             close.performClick()

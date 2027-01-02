@@ -17,6 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -243,8 +244,9 @@ private fun QuickWorkflows(host: ThetaApplication) {
     val store = remember(host) { QuickWorkflowPresets(host) }
     var items by remember { mutableStateOf(store.read()) }
     var widgetExtra by remember { mutableStateOf(store.widgetExtra()?.id) }
-    var editing by remember { mutableStateOf<QuickWorkflowPreset?>(null) }
-    var adding by remember { mutableStateOf(false) }
+    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
+    val editing = items.firstOrNull { it.id == editingId }
+    var adding by rememberSaveable { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     fun update(action: () -> List<QuickWorkflowPreset>) {
         runCatching { action() }.onSuccess {
@@ -278,7 +280,7 @@ private fun QuickWorkflows(host: ThetaApplication) {
                         }
                     }
                     ItemMenu(strings.get(R.string.item_actions, item.title), listOf(
-                        ItemAction(R.string.quick_workflow_edit, true) { editing = item },
+                        ItemAction(R.string.quick_workflow_edit, true) { editingId = item.id },
                         ItemAction(R.string.quick_workflow_pin, index != 0) { update { store.pin(item.id) } },
                         ItemAction(if (widgetExtra == item.id) R.string.quick_widget_hide else R.string.quick_widget_show, index != 0) {
                             update { store.setWidgetExtra(item.id.takeUnless { it == widgetExtra }) }
@@ -297,12 +299,12 @@ private fun QuickWorkflows(host: ThetaApplication) {
         }
     }
     if (adding || editing != null) {
-        QuickWorkflowEditor(editing, dismiss = { adding = false; editing = null }) { title, prompt, screenshot ->
+        QuickWorkflowEditor(editing, dismiss = { adding = false; editingId = null }) { title, prompt, screenshot ->
             val previous = editing
             runCatching {
                 if (previous == null) store.add(title, prompt, screenshot)
                 else store.edit(previous.copy(title = title, prompt = prompt, attachScreenshot = screenshot))
-            }.onSuccess { items = it; adding = false; editing = null; failed = false; ball.refresh() }
+            }.onSuccess { items = it; adding = false; editingId = null; failed = false; ball.refresh() }
                 .onFailure { failed = true }
         }
     }
@@ -313,9 +315,9 @@ private fun QuickWorkflowEditor(item: QuickWorkflowPreset?, dismiss: () -> Unit,
     save: (String, String, Boolean) -> Unit,
 ) {
     val strings = uiStrings()
-    var title by remember(item?.id) { mutableStateOf(item?.title.orEmpty()) }
-    var prompt by remember(item?.id) { mutableStateOf(item?.prompt.orEmpty()) }
-    var screenshot by remember(item?.id) { mutableStateOf(item?.attachScreenshot ?: false) }
+    var title by rememberSaveable(item?.id) { mutableStateOf(item?.title.orEmpty()) }
+    var prompt by rememberSaveable(item?.id) { mutableStateOf(item?.prompt.orEmpty()) }
+    var screenshot by rememberSaveable(item?.id) { mutableStateOf(item?.attachScreenshot ?: false) }
     ThetaDialog(
         title = strings.get(if (item == null) R.string.quick_workflow_add else R.string.quick_workflow_edit),
         onDismissRequest = dismiss,

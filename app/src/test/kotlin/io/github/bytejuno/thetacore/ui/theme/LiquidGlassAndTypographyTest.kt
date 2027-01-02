@@ -5,11 +5,21 @@ import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.settings.SettingsOptions
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
@@ -260,26 +270,33 @@ class LiquidGlassAndTypographyTest {
         }
     }
 
-    @Test fun demandSceneBackdropLeaseRemainsActiveUntilAllLeasesReleased() = withHyperActivity { _, view ->
-        var holder: ThetaDemandSceneBackdrop? = null
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun hyperModalSurfacesCoverContrastingPageContent() = withHyperActivity { _, view ->
+        var sheet by mutableStateOf(false)
+        var dark by mutableStateOf(false)
+        val sample: @Composable () -> Unit = {
+            Box(Modifier.size(48.dp).testTag("empty-modal-body"))
+        }
         view.setContent {
-            ThetaTheme {
-                val delegate = rememberLayerBackdrop(backgroundColor = Color.Black)
-                holder = remember(delegate) { ThetaDemandSceneBackdrop(delegate, Color.Black) }
+            ThetaTheme(systemDark = dark) {
+                Box(Modifier.fillMaxSize().background(Color.Magenta))
+                if (sheet) ThetaBottomSheet(onDismissRequest = {}) { sample() }
+                else ThetaDialog(onDismissRequest = {}) { sample() }
             }
         }
-        rule.waitForIdle()
-        val scene = requireNotNull(holder)
-        assertFalse(scene.isActive)
-        scene.acquireLease()
-        scene.acquireLease()
-        assertTrue(scene.isActive)
-        scene.releaseLease()
-        assertTrue(scene.isActive)
-        scene.releaseLease()
-        assertFalse(scene.isActive)
-        scene.releaseLease()
-        assertFalse(scene.isActive)
+        for (night in listOf(false, true)) {
+            for (bottomSheet in listOf(false, true)) {
+                rule.runOnIdle { dark = night; sheet = bottomSheet }
+                rule.mainClock.advanceTimeBy(1000)
+                val sampleCenter = rule.onNodeWithTag("empty-modal-body").assertIsDisplayed()
+                    .fetchSemanticsNode().boundsInRoot.center
+                val pixels = rule.onRoot().captureToImage().toPixelMap()
+                val center = pixels[sampleCenter.x.toInt(), sampleCenter.y.toInt()]
+                assertEquals(1f, center.alpha, 0.01f)
+                assertTrue("dark=$night, sheet=$bottomSheet, actual=$center",
+                    if (night) center.red < 0.4f else center.green > 0.8f)
+            }
+        }
     }
 
     @Test fun hyperDropdownMenuAndSettingsOptionsRenderAndSelect() = withHyperActivity { _, view ->

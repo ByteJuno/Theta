@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.Density
+import io.github.bytejuno.thetacore.modalCaptureTarget
 import io.github.bytejuno.thetacore.ui.theme.*
 import io.github.bytejuno.thetacore.browser.SharedBrowserAndBridgesTest
 import io.github.bytejuno.thetacore.browser.SharedBrowserController
@@ -61,7 +62,7 @@ class ChatSourcesSheetTest {
     private fun capture(name: String) {
         val dir = System.getenv("THETA_UI_EVIDENCE") ?: return
         File(dir, name).outputStream().use {
-            check(rule.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+            check(rule.modalCaptureTarget().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
         }
     }
 

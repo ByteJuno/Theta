@@ -16,6 +16,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.Density
 import io.github.bytejuno.thetacore.agent.ledger.SessionGroup
+import io.github.bytejuno.thetacore.modalCaptureTarget
 import io.github.bytejuno.thetacore.ui.theme.*
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -72,7 +73,7 @@ class SessionProjectTest {
     private fun capture(name: String, dialog: Boolean = true) {
         val dir = System.getenv("THETA_UI_EVIDENCE") ?: return
         File(dir, name).outputStream().use {
-            val target = if (dialog) rule.onNode(isDialog()) else rule.onRoot()
+            val target = if (dialog) rule.modalCaptureTarget() else rule.onRoot()
             check(target.captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
         }
     }

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.Density
 import io.github.bytejuno.thetacore.agent.ledger.ComposerFollowUp
+import io.github.bytejuno.thetacore.modalCaptureTarget
 import io.github.bytejuno.thetacore.ui.theme.ThetaTheme
 import io.github.bytejuno.thetacore.ui.theme.UiStyle
 import io.github.bytejuno.thetacore.ui.theme.themePreferenceStore
@@ -69,14 +70,12 @@ class ChatFollowUpsTest {
     }
     private fun text(value: String) = rule.onNodeWithText(value)
     private fun field() = rule.onNode(hasSetTextAction())
-    private fun capture(name: String, glass: Boolean = false) {
+    private fun capture(name: String) {
         val root = System.getenv("THETA_UI_EVIDENCE") ?: return
         rule.mainClock.advanceTimeBy(850)
         rule.waitForIdle()
         File(root, name).outputStream().use {
-            // Miuix marks the sheet content as a dialog inside its host window.
-            val window = if (glass) rule.onNode(isRoot() and hasAnyDescendant(isDialog())) else rule.onNode(isDialog())
-            check(window.captureToImage().asAndroidBitmap()
+            check(rule.modalCaptureTarget().captureToImage().asAndroidBitmap()
                 .compress(Bitmap.CompressFormat.PNG, 100, it))
         }
     }
@@ -93,7 +92,7 @@ class ChatFollowUpsTest {
 
     @Test fun editAndMoveKeepAttachmentIdentityAndConflictKeepsInput() = show {
         text("1 张图片 · 1 份文档").assertIsDisplayed()
-        capture("queue-dark.png", glass = true)
+        capture("queue-dark.png")
         text("上移").performClick()
         rule.runOnIdle { assertEquals(second, rows.first()) }
         rule.onAllNodesWithText("编辑")[1].performClick()

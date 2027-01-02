@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -123,7 +124,7 @@ internal fun ColumnScope.VoiceDirectory(config: OpenAiVoiceConfig, preview: Voic
         }) { Text(strings.get(if (loading) R.string.speech_loading else R.string.speech_load)) }
     }
     if (all.size > 1) {
-        LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        LazyRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             item { ThetaFilterChip(category == null, { category = null }, strings.get(R.string.speech_voices_all)) }
             items(ReadingVoiceGroup.entries.filter { it in all }) { group ->
                 ThetaFilterChip(category == group, { category = group },
@@ -131,7 +132,7 @@ internal fun ColumnScope.VoiceDirectory(config: OpenAiVoiceConfig, preview: Voic
             }
         }
     }
-    LazyColumn(Modifier.fillMaxWidth().weight(1f).heightIn(max = 520.dp), state = list) {
+    LazyColumn(Modifier.fillMaxWidth().weight(1f).heightIn(max = 520.dp).selectableGroup(), state = list) {
         if (error != null) item { Text(strings.get(error), color = MaterialTheme.colorScheme.error) }
         if (remote?.partial == true) item { SettingsHintText(strings.get(R.string.speech_voices_partial)) }
         else if (remote?.voices?.isEmpty() == true) item { SettingsHintText(strings.get(R.string.speech_empty_remote)) }

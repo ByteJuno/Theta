@@ -25,6 +25,7 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.chat.markdown.MarkdownText
+import io.github.bytejuno.thetacore.modalCaptureTarget
 import io.github.bytejuno.thetacore.plugin.DataPersona
 import io.github.bytejuno.thetacore.provider.*
 import io.github.bytejuno.thetacore.sdk.ExternalSessionGroup
@@ -249,7 +250,7 @@ class ChatReadingDesignTest {
                 rule.waitForIdle()
                 System.getenv("THETA_UI_EVIDENCE")?.let { dir ->
                     File(dir, "inspector-$name-${style.name.lowercase()}.png").outputStream().use {
-                        val node = if (dialog) rule.onNode(isDialog()) else rule.onRoot()
+                        val node = if (dialog) rule.modalCaptureTarget() else rule.onRoot()
                         check(node.captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
                     }
                 }
@@ -689,13 +690,15 @@ class ChatReadingDesignTest {
             rule.runOnIdle { assertEquals(1, stopped); state = state.copy(active = false) }
             rule.onNode(hasText(activity.getString(R.string.app_name)) and hasClickAction()).performClick()
             rule.onNodeWithText(if (zh) "写作助手" else "Writer").assertIsDisplayed().performClick()
-            rule.onNode(isSelected() and hasText(if (zh) "写作助手" else "Writer")).assertIsDisplayed()
+            val inChoiceGroup = hasAnyAncestor(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
+            rule.onNode(isSelected() and hasText(if (zh) "写作助手" else "Writer")).assertIsDisplayed().assert(inChoiceGroup)
             rule.onNodeWithText("Nova").assertDoesNotExist()
+            capture("identity", rule.modalCaptureTarget())
             rule.onNode(hasContentDescription(activity.getString(R.string.close)) and hasAnyAncestor(isDialog())).performClick()
             rule.waitUntil(5000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
             rule.onNodeWithContentDescription(activity.getString(R.string.chat_composer_model, "Atlas")).performClick()
-            capture("picker", rule.onNode(isDialog()))
-            rule.onNodeWithText("Nova").performScrollTo().assertIsDisplayed().performClick()
+            capture("picker", rule.modalCaptureTarget())
+            rule.onNodeWithText("Nova").assert(inChoiceGroup).performScrollTo().assertIsDisplayed().performClick()
             rule.runOnIdle { assertEquals(ModelRef("local", "Nova"), model) }
             // The header keeps the identity; the composer reflects the selected model.
             rule.waitUntil(5000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }

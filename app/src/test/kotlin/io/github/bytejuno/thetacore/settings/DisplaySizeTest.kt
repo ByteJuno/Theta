@@ -1,16 +1,22 @@
 package io.github.bytejuno.thetacore.settings
 
 import android.app.Application
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.unit.Density
+import io.github.bytejuno.thetacore.modalCaptureTarget
+import io.github.bytejuno.thetacore.sdk.ui.ThetaUi
 import io.github.bytejuno.thetacore.ui.theme.*
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -29,6 +35,9 @@ import org.robolectric.annotation.GraphicsMode
 class DisplaySizeTest {
     @get:Rule val rule = createEmptyComposeRule()
     private lateinit var state: ThemePreferenceState
+    private var systemDark by mutableStateOf(false)
+    private var sdkDark = false
+    private var darkSurface = false
     private fun settle() { rule.mainClock.advanceTimeBy(850); rule.waitForIdle() }
     private fun show(style: UiStyle, scale: Float, test: (ThemePreferenceStore) -> Unit) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
@@ -36,10 +45,17 @@ class DisplaySizeTest {
             val activity = controller.get()
             val store = themePreferenceStore(activity)
             runBlocking { store.setUiStyle(style) }
+            systemDark = style == UiStyle.HYPER
             activity.setContentView(ComposeView(activity).apply { setContent {
-                CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
-                    ThetaTheme(systemDark = style == UiStyle.HYPER) {
+                val configuration = Configuration(LocalConfiguration.current).apply {
+                    val night = if (systemDark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+                    uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or night
+                }
+                CompositionLocalProvider(LocalConfiguration provides configuration, LocalDensity provides Density(1f, scale)) {
+                    ThetaTheme {
                         state = LocalThemePreferenceState.current
+                        sdkDark = ThetaUi.isDark
+                        darkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
                         AppearanceSettingsScreen {}
                     }
                 }
@@ -55,13 +71,73 @@ class DisplaySizeTest {
     private fun capture(name: String) {
         val dir = System.getenv("THETA_UI_EVIDENCE") ?: return
         File(dir, "sizes-$name.png").outputStream().use {
-            check(rule.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+            check(rule.modalCaptureTarget().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
         }
     }
     private fun save(label: String, expected: DisplaySizes) {
         text(label).assertIsDisplayed().performClick()
         rule.waitUntil(8000) { !state.saving && state.preference.sizes == expected }
         settle()
+    }
+
+    @Test @Config(qualifiers = "en-w360dp-h800dp-mdpi")
+    fun switchingShellKeepsTheSettingsStackAndSearch() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            lateinit var navigator: SettingsNavigator
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                ThetaTheme {
+                    state = LocalThemePreferenceState.current
+                    navigator = rememberSettingsNavigator()
+                    SettingsRouteMotion(navigator.navigation) { destination ->
+                        when (destination) {
+                            SettingsDestination.HOME -> SettingsHome(navigator::open, navigator::back)
+                            SettingsDestination.APPEARANCE -> AppearanceSettingsScreen(navigator::back)
+                            else -> Unit
+                        }
+                    }
+                }
+            } })
+            rule.waitUntil(8000) { ::state.isInitialized && !state.loading }
+            rule.runOnIdle { navigator.open(SettingsDestination.HOME) }
+            settle()
+            rule.onNode(hasSetTextAction()).performTextInput("miuix")
+            open("Appearance & theme")
+            for (style in listOf(UiStyle.MATERIAL3, UiStyle.HYPER)) {
+                val label = if (style == UiStyle.HYPER) "Miuix (Default)" else "Material 3"
+                open(label)
+                rule.waitUntil(8000) { !state.saving && state.preference.uiStyle == style }
+                settle()
+                assertEquals(SettingsDestination.APPEARANCE, navigator.navigation.current)
+                text(label).assertIsSelected()
+            }
+            rule.runOnIdle { navigator.back() }
+            settle()
+            text("miuix").assertIsDisplayed()
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun miuixFollowsNightModeWithPendingSizeChange() = followSystem(UiStyle.HYPER)
+
+    @Test fun materialFollowsNightModeWithPendingSizeChange() = followSystem(UiStyle.MATERIAL3)
+
+    private fun followSystem(style: UiStyle) = show(style, 1f) { store ->
+        open("显示与字号")
+        adjust("增大界面大小")
+        for (night in listOf(false, true, false)) {
+            rule.runOnIdle { systemDark = night }
+            settle()
+            assertEquals(ThemeMode.SYSTEM, state.preference.mode)
+            assertEquals(night, sdkDark)
+            assertEquals(night, darkSurface)
+            text("101%").assertIsDisplayed()
+            text("保存").assertIsEnabled()
+            capture("system-${style.name.lowercase()}-${if (night) "dark" else "light"}")
+        }
+        text("取消").performClick()
+        settle()
+        assertEquals(DisplaySizes(), runBlocking { store.current() }.sizes)
     }
 
     @Test fun previewCancelCommitAndResetStayIndependentOfPalette() = show(UiStyle.HYPER, 1f) { store ->

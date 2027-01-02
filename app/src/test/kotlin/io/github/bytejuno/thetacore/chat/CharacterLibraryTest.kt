@@ -12,6 +12,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.Density
 import io.github.bytejuno.thetacore.agent.ledger.*
+import io.github.bytejuno.thetacore.modalCaptureTarget
 import io.github.bytejuno.thetacore.ui.theme.*
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -76,7 +77,7 @@ class CharacterLibraryTest {
     private fun settle() { rule.mainClock.advanceTimeBy(850); rule.waitForIdle() }
     private fun capture(name: String, dialog: Boolean = false) {
         val dir = System.getenv("THETA_UI_EVIDENCE") ?: return
-        val target = if (dialog) rule.onNode(isDialog()) else rule.onRoot()
+        val target = if (dialog) rule.modalCaptureTarget() else rule.onRoot()
         File(dir, "character-" + name + ".png").outputStream().use {
             check(target.captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
         }
