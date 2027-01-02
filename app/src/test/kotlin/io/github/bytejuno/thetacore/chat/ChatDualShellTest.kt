@@ -1854,7 +1854,10 @@ class ChatDualShellTest {
         view.setContent { ThetaTheme { DefaultChatSurface(current, actions()) } }
         rule.waitForIdle()
         val appName = activity.getString(R.string.app_name)
-        fun bounds(text: String) = rule.onNodeWithText(text, useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        // The offscreen drawer has its own title in the unmerged tree.
+        fun bounds(text: String) = rule.onNode(hasText(text) and hasAnyAncestor(hasContentDescription(
+            activity.getString(if (style == UiStyle.HYPER) R.string.chat_shell_miuix else R.string.chat_shell_md3))),
+            useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val title = "Quarterly Budget Plan"
         assertTrue(bounds(title).bottom <= bounds(appName).top + 1f)
         rule.onNode(hasText(title) and hasText("Alpha")).assertDoesNotExist()
