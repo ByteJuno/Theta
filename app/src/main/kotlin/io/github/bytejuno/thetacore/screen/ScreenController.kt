@@ -216,9 +216,11 @@ internal class ScreenController(
         if (routes == null || env == null) return executeHere(action, env)
         val admission = routes.beginAction(env.runId, action.writes, owner) ?: return screenHandoffResult()
         var observed = false
+        var appliedMainInput = false
         try {
             if (routes.needsObservation(env.runId)) clearSnapshot()
             val result = withContext(admission) { executeHere(action, env) }
+            appliedMainInput = action.writes && !result.isError && result.effect == ToolEffect.APPLIED
             if (!result.isError && action.name in setOf("screen_observe", "screen_capture", "screen_ui_tree")) {
                 val data = result.structured as? JsonObject
                 val protected = data?.get("protectedBlackScreen") == JsonPrimitive(true) ||
@@ -229,7 +231,7 @@ internal class ScreenController(
             }
             return result
         } finally {
-            routes.endAction(admission, observed)
+            routes.endAction(admission, observed, appliedMainInput)
         }
     }
 

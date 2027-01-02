@@ -59,6 +59,9 @@ internal class PresentToUserTool(
             )
         }
 
+        // A request to leave the UI with the user also applies if it is already
+        // on the physical display, or the transport cannot confirm the move.
+        routes.handOffToUser(env.runId)
         if (session.state.value.displayId == null) {
             return ToolResult(
                 text = "Already on the main screen (Display 0).",

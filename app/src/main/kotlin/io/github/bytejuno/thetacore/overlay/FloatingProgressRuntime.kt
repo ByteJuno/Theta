@@ -6,6 +6,8 @@ import android.view.Display
 import android.widget.Toast
 import android.app.AppOpsManager
 import android.app.Application
+import android.app.KeyguardManager
+import android.os.PowerManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -327,6 +329,9 @@ internal class FloatingProgressRuntime(private val host: Application,
 
     fun presentResult(sessionId: String, executionId: String, chatState: ChatState, notice: Int, attention: Boolean) {
         val usedTool = toolExecutionIds.remove(executionId)
+        if (chatState.returnFromMainScreen && !attention && notice == R.string.chat_complete) {
+            returnAfterControl(sessionId, executionId)
+        }
         if (attention || !enabled.value || !permission.value || state.isForeground || state.task?.monitoring == true) return
         if (!usedTool) return
         if (notice != R.string.chat_complete && notice != R.string.chat_model_failed) return
@@ -341,6 +346,24 @@ internal class FloatingProgressRuntime(private val host: Application,
         }.orEmpty().trim()
         if (body.isBlank()) return
         resultCard.show(OverlayResultPayload(sessionId = sessionId, title = title, body = body, failed = failed))
+    }
+
+    private fun returnAfterControl(sessionId: String, executionId: String) {
+        // Result delivery runs outside the owner gate. A different session, new turn,
+        // lock screen or fresh control target must win over a late presentation.
+        val current = chat().state.value
+        if (state.isForeground || current.sessionId != sessionId || current.completedSpeechExecution != executionId ||
+            current.loading || current.active || current.pending || current.error != null ||
+            VirtualDisplayRuntime.controlRoutes.active.value.main.isNotEmpty() ||
+            !host.getSystemService(PowerManager::class.java).isInteractive ||
+            host.getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
+        try {
+            host.startActivity(floatingTaskIntent(host, sessionId), primaryDisplayOptions())
+        } catch (error: RuntimeException) {
+            android.util.Log.w("ThetaOverlay", "Chat return unavailable: ${error.javaClass.simpleName}")
+        }
+        // Android can silently decline a background launch. Keep the normal notification
+        // and result card until the chat is actually visible, without a retry loop.
     }
 
     private data class TaskSelection(

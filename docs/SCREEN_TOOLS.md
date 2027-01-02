@@ -151,6 +151,12 @@ replay clears all saved flows. Tool calls and results remain in chat history.
   and the main-screen action switches between pause and resume. Other tasks have
   a red × to stop. Tap a docked capsule and use the up arrow to return it
   to the top. Approval and recovery titles open the relevant chat directly.
+- After a successful main-screen action, a completed interactive conversation returns
+  to its original chat on the primary display. A queued follow-up or goal continuation
+  defers this until the last turn. Screenshots alone, virtual display work, explicit
+  handoff to the user, paused and unattended tasks never request a return. If the
+  device is locked, the selected chat has changed or Android blocks background
+  launches, the existing notification and optional result card remain available.
 - If the capsule is disabled or unavailable, Theta shows a hint in the foreground.
   In the background it requests a system Live Update and falls back to a standard
   notification when promotion is unavailable. Ordinary background tasks still prefer
