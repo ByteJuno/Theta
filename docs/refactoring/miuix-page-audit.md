@@ -17,6 +17,9 @@
 
 **Compose / Robolectric**：使用本地样本驱动非空状态，不要求连接真实账号、安装插件或调用付费服务。[C · 会话、角色与模型](evidence/miuix-audit/fixtures-chat.png)、[D · 设置详情](evidence/miuix-audit/fixtures-settings.png)、[E · 主题和对比](evidence/miuix-audit/fixtures-themes.png) 取自本轮测试导出，图注对应导出文件名（前两个聊天图注简写尺寸）。这是测试宿主绘制结果，并非 AVD 或真机。下表按实际断言记录交互或状态验证，不把所有单测都当作渲染测试。
 
+- [G · 弹层窗口对照](evidence/miuix-audit/fixtures-modals.png)：第一行是 Miuix 深色待发列表、Material 3 大字待发编辑与上下文摘要，第二行是来源检索、任务时间线和多智能体工作台。由 `ChatFollowUpsTest`、`ChatContextSheetTest`、`ChatSourcesSheetTest`、`TaskCenterTest`、`SubagentCardTest` 渲染。
+- [H · 跟随系统时保留草稿](evidence/miuix-audit/fixtures-night.png)：`DisplaySizeTest` 在两种风格下打开「显示与字号」，将界面调至 101%，保持弹层打开，用 Compose 的 `LocalConfiguration` 切换 Android 夜间配置（浅→深→浅）。检查宿主表面亮度、插件 SDK 的深色标记和未提交的编辑值，取消后仍为 100%。图中浅色取自切回后的帧；不等同于切换模拟器全局设置或重建 Activity。
+
 ## 逐页核对
 
 | 目的地 | 源码入口和子表面 | 图.行 | 运行路径和处理结果 |
@@ -60,12 +63,13 @@
 | 外观页切换风格时，加入/移除 Glass 宿主会重建导航子树 | `ThetaTheme.kt` 用 `movableContentOf` 移动同一份页面内容；保留双风格各自宿主与主题，首帧使用已提交偏好 | `DisplaySizeTest.switchingShellKeepsTheSettingsStackAndSearch`、`ThemePreferenceStateTest` 与图 7 |
 | 高反差正文透过模态层；Glass 默认内容边距归零后，部分 Sheet 贴边 | `HyperComponents.kt` 保留 GlassDialog / GlassBottomSheet，改用不透明主题表面，不采样页面或遮罩；`ThetaGlass.kt` 移除不用的全场景录制，保留栏位独立采样和弹层宿主。公共 Sheet 取 pageInset，`TaskArchiveSheet.kt` 显式 16 dp；不重复加窗口安全区 | `LiquidGlassAndTypographyTest` 用高反差底图实测明暗两种 Dialog/Sheet 像素；`SettingsDualShellTest` 断言 360 dp 宽下左右各 16 dp、返回与卸载 |
 | 价格弹层重建丢编辑内容，详情标记与业务对象混存 | `UsageSettingsScreen.kt`、`ModelPriceEditSheet.kt` 保存标识和小型表单状态，参考项按 ID 回查；`McpScreen.kt`、`RemoteControlSettingsScreen.kt` 只恢复记录页；`FloatingProgressSettings.kt` 按工作流 ID 查回对象 | 双风格价格草稿有重建断言；历史页和工作流验证入口及返回，未据此宣称所有编辑器都支持进程恢复 |
-| 导出测试截图时，同窗口 Glass 层具备 Dialog 语义却没有独立 Android DialogWindowProvider | `ModalCapture.kt` 定位具有 Dialog 语义或包含该语义的 Compose 根，替换对应截图目标，保留交互断言和原生全屏 Dialog | 打开证据导出重新运行；同窗口 Sheet、确认弹窗及独立图库预览均有内容 |
+| 同窗口 Glass 层只有 Dialog 语义，没有独立 Android 窗口；对独立窗口反过来截宿主根又会得到空图 | `ModalCapture.kt` 先断言 Dialog 可见；单根时截 Compose 宿主，多根时截独立 Dialog。保留各测试原来的交互断言 | 重新导出并检查此前空白的 8 张图片，见 G。此问题只影响测试取图，不是应用弹层空白 |
 | 横屏、窄屏大字、返回手势和 SDK 容器 | 复用设置页滚动/折叠标题与内容宽度限制；按当前页面委托 Back，模态层独立消费。主题包经宿主 tokens 映射 | `TabletSettingsLayoutTest`、`SettingsBackSurfaceTest`、`HostThetaUiKitTest`、`PluginThemeUiTest`；不是折叠屏实机测试 |
 
 ## 验证与边界
 
-- Windows 通过 ASCII 工作路径与临时目录运行 Gradle Wrapper，`:app:assembleDebug`、`:app:verifyUiResources` 通过。定向 `:app:testDebugUnitTest` 的 JUnit XML：106 个类，913 项，909 通过、4 跳过、0 失败、0 错误。包含上表的测试类；不是所有模块的全量 CI。
+- Windows 通过 ASCII 工作路径与临时目录运行 Gradle Wrapper，`:app:assembleDebug`、`:app:verifyUiResources` 通过。集成 #615 后定向 `:app:testDebugUnitTest` 的 JUnit XML：106 个类，916 项，912 通过、4 跳过、0 失败、0 错误。包含上表的测试类；不是所有模块的全量 CI。
+- 此次导出 396 张 PNG，逐张检查 RGB 极值，未发现纯色图；该检查只排查空白输出，不代替视觉验收。逐项复看修复前空白的 8 张：上下文、待发、来源、任务时间线、多智能体工作台的任务/草稿/空态/禁用态。
 - 跳过的是 `grantedChineseDarkLargeTextPersistsOptInAndOptOut`、`realShortcutShellKeepsDirectoryBetweenLines`、`isolatedLinuxProcessesReadAndWriteThroughTwoAliases`、`removeDeletesReadOnlyDirectoriesContainingFiles`，不计通过。
 - 可复跑示例：在仓库根创建空输出目录，将 `THETA_UI_EVIDENCE` 指向其绝对路径，再执行 `./gradlew :app:testDebugUnitTest --tests '*DailyToolsScreenTest' --tests '*QuickModelSettingsTest' --tests '*VoiceDirectoryTest' --tests '*SharedChatImageUiTest' --tests '*UsageSettingsUiTest' --tests '*DisplaySizeTest' --tests '*LiquidGlassAndTypographyTest' --tests '*SettingsDualShellTest' --rerun-tasks`。其它分组可分别设置 `THETA_{SYSTEM_UI,PLUGIN_UI,MARKET_UI,WEB_UI,HYPER,NOTIFICATION_UI,ACCESSIBILITY_UI}_EVIDENCE`。不要将真实消息、凭据或用户文件用作截图夹具。
 - 一次 AVD 与本地构建并行时启动无响应；单独冷启动后重新采集，异常窗口和未命中入口的截图不计。旧版 Windows native 崩溃记录也不计为运行通过。
