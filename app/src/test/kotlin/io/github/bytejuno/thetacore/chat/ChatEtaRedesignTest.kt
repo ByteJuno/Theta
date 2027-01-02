@@ -659,7 +659,7 @@ class ChatEtaRedesignTest {
         rule.onNode(hasContentDescription(activity.getString(R.string.close)) and hasAnyAncestor(isDialog())).performClick()
         rule.waitUntil(5000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
         val button = rule.onNodeWithContentDescription(activity.getString(R.string.chat_composer_model, "o3-mini"))
-        button.assertIsDisplayed().assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,
+        button.assertIsDisplayed().assertHasClickAction().assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,
             activity.getString(R.string.chat_reasoning_chip_cd, "高")))
         rule.onNodeWithContentDescription(activity.getString(R.string.chat_reasoning_chip_cd, "高")).assertDoesNotExist()
         rule.onNodeWithText("Draft").assertIsDisplayed()

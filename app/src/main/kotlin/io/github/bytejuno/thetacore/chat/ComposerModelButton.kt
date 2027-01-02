@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,7 +25,6 @@ import io.github.bytejuno.thetacore.provider.reasoningOptions
 import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
 import io.github.bytejuno.thetacore.ui.theme.ThetaSegmentedTabs
 import io.github.bytejuno.thetacore.ui.theme.ThetaMascot
-import io.github.bytejuno.thetacore.ui.theme.thetaIconPainter
 import io.github.bytejuno.thetacore.ui.theme.thetaPress
 import io.github.bytejuno.thetacore.uiStrings
 
@@ -54,7 +52,7 @@ internal fun ComposerModelButton(
     val dark = colors.surface.luminance() < 0.5f
     val paper = if (dark) colors.surfaceContainerHigh else colors.surfaceContainerLowest
     val source = remember { MutableInteractionSource() }
-    BoxWithConstraints(Modifier.widthIn(max = if (quick) 280.dp else 208.dp).heightIn(min = 48.dp).clip(CircleShape)
+    BoxWithConstraints(Modifier.widthIn(min = 48.dp, max = if (quick) 280.dp else 208.dp).heightIn(min = 48.dp).clip(CircleShape)
         .thetaPress(enabled, source)
         .clickable(enabled = enabled, interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
         .semantics {
@@ -75,8 +73,6 @@ internal fun ComposerModelButton(
                 Text(strings.get(R.string.chat_model_effort_suffix, effort), Modifier.widthIn(max = effortWidth).clearAndSetSemantics {},
                     color = colors.onSurfaceVariant, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Icon(thetaIconPainter(R.drawable.ic_chat_chevron_down), null,
-                Modifier.size(14.dp), tint = colors.onSurfaceVariant)
         }
     }
 }
