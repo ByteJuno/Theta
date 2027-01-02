@@ -68,7 +68,7 @@
     <string name="chat_welcome_card_4_prompt">你现在有哪些可用工具，可以帮我完成哪些操作？</string>
 
     <!-- Compact queue strip & top bar indicator -->
-    <string name="chat_queue_steer_cd">中止当前回复并立即发送</string>
+    <string name="chat_queue_steer_cd">优先发送这条补充</string>
     <string name="chat_queue_recall_cd">编辑排队消息</string>
     <string name="chat_queue_attachments_only">%1$d 个附件</string>
     <string name="chat_queue_attachment_suffix">+%1$d</string>
