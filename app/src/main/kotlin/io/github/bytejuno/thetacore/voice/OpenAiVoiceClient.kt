@@ -11,8 +11,10 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
@@ -77,14 +79,45 @@ internal class OpenAiVoiceClient(client: OkHttpClient = SharedHttpClient.instanc
         return parse { config.decodeSpeech(response.bytes) }
     }
 
-    suspend fun voices(credentials: VoiceCredentials): List<ReadingVoice> {
+    suspend fun voices(credentials: VoiceCredentials): ReadingVoiceCatalog {
         val config = credentials.config.normalized()
-        val google = config.ttsEngine == VoiceEngineMode.GEMINI
-        if (!google && config.ttsEngine != VoiceEngineMode.MINIMAX) return builtInVoices(config)
-        val path = if (google) "/voices?type=prebuilt&page_size=50" else "/get_voice"
-        val body = if (google) null else JSONObject().put("voice_type", "all").jsonBody()
-        val response = exchange(config.baseUrl + path, credentials.token(), body, 2 * 1024 * 1024, google)
-        return parse { decodeCatalog(response.bytes, google) }
+        if (!config.ttsEngine.hasReadingCatalog) return ReadingVoiceCatalog(builtInVoices(config))
+        val token = credentials.token()
+        return withTimeoutOrNull(20_000) {
+            if (config.ttsEngine == VoiceEngineMode.GEMINI) {
+                geminiVoices(config, token)
+            } else {
+                val body = JSONObject().put("voice_type", "all").jsonBody()
+                val response = exchange(config.baseUrl + "/get_voice", token, body, CATALOG_RESPONSE_BYTES)
+                parse { decodeMiniMaxCatalog(response.bytes) }
+            }
+        } ?: throw VoiceFailure(R.string.voice_remote_failed)
+    }
+
+    private suspend fun geminiVoices(config: OpenAiVoiceConfig, token: String): ReadingVoiceCatalog {
+        val endpoint = (config.baseUrl + "/voices").toHttpUrl()
+        val voices = linkedMapOf<String, ReadingVoice>()
+        val visited = hashSetOf<String>()
+        var cursor: String? = null
+        repeat(10) {
+            val url = endpoint.newBuilder().addQueryParameter("page_size", "100").apply {
+                if (config.legacyGemini) addQueryParameter("type", "prebuilt")
+                cursor?.let { addQueryParameter("page_token", it) }
+            }.build()
+            val response = exchange(url.toString(), token, null, CATALOG_RESPONSE_BYTES, google = true)
+            val page = parse { decodeGeminiCatalogPage(response.bytes, config.legacyGemini) }
+            for (voice in page.voices) {
+                if (voice.id in voices) continue
+                if (voices.size == MAX_READING_CATALOG_VOICES) return ReadingVoiceCatalog(voices.values.toList(), partial = true)
+                voices[voice.id] = voice
+            }
+            val next = page.nextToken ?: return ReadingVoiceCatalog(voices.values.toList())
+            if (voices.size == MAX_READING_CATALOG_VOICES || !visited.add(next)) {
+                return ReadingVoiceCatalog(voices.values.toList(), partial = true)
+            }
+            cursor = next
+        }
+        return ReadingVoiceCatalog(voices.values.toList(), partial = true)
     }
 
     private fun JSONObject.jsonBody() = toString().toRequestBody("application/json; charset=utf-8".toMediaType())
@@ -148,3 +181,5 @@ internal class OpenAiVoiceClient(client: OkHttpClient = SharedHttpClient.instanc
             })
         }
 }
+
+private const val CATALOG_RESPONSE_BYTES = 2 * 1024 * 1024

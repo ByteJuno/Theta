@@ -89,22 +89,67 @@ internal fun OpenAiVoiceConfig.decodeSpeech(bytes: ByteArray): ByteArray {
     return wav
 }
 
-private fun String.cleanLabel() = take(256).map { if (it.isISOControl()) ' ' else it }.joinToString("").trim()
+internal const val MAX_READING_CATALOG_VOICES = 1000
 
-internal fun decodeCatalog(bytes: ByteArray, gemini: Boolean): List<ReadingVoice> {
+internal data class GeminiCatalogPage(val voices: List<ReadingVoice>, val nextToken: String?)
+
+internal fun decodeGeminiCatalogPage(bytes: ByteArray, prebuiltOnly: Boolean): GeminiCatalogPage {
     val response = JSONObject(bytes.toString(Charsets.UTF_8))
-    if (!gemini) response.checkMiniMax()
-    val arrays = if (gemini) listOf(response.getJSONArray("voices")) else
-        listOf("voice_cloning", "voice_generation", "system_voice").mapNotNull { response.optJSONArray(it) }
-    require(arrays.isNotEmpty())
-    return arrays.asSequence().flatMap { it.objects() }.mapNotNull { item ->
-        val id = (item.opt(if (gemini) "id" else "voice_id") as? String)?.trim() ?: return@mapNotNull null
-        if (id.isEmpty() || id.length > 256 || id.any(Char::isISOControl)) return@mapNotNull null
-        val name = (item.opt(if (gemini) "display_name" else "voice_name") as? String).orEmpty().cleanLabel()
-        val raw = item.opt("description")
-        val description = if (raw is JSONArray) (0 until minOf(5, raw.length()))
-            .mapNotNull { raw.opt(it) as? String }.joinToString(" ") else (raw as? String).orEmpty()
-        val tags = listOf("language_code", "gender", "pitch").mapNotNull { item.opt(it) as? String }
-        ReadingVoice(id, name.ifBlank { id }, (tags + description).joinToString(" ").cleanLabel())
-    }.distinctBy { it.id }.take(1000).toList()
+    require(response.isNull("error"))
+    val nextToken = listOf("next_page_token", "nextPageToken").firstNotNullOfOrNull { key ->
+        if (response.isNull(key)) null else {
+            val token = response.get(key) as String
+            require(token.length <= 2048 && token.none(Char::isISOControl))
+            token.takeUnless(String::isBlank)
+        }
+    }
+    val rows = if (response.isNull("voices")) null else response.getJSONArray("voices")
+    val voices = rows?.objects().orEmpty().mapNotNull { item ->
+        val id = item.catalogField("voice_id", "voiceId", "id")
+            ?: item.catalogField("name")?.substringAfterLast('/') ?: return@mapNotNull null
+        val type = item.catalogField("type", "voice_type", "voiceType").orEmpty().uppercase()
+        val group = when {
+            "REPLICAT" in type || "CLON" in type -> ReadingVoiceGroup.REPLICATED
+            "PROMPT" in type || "DESIGN" in type -> ReadingVoiceGroup.DESIGNED
+            "PREBUILT" in type || "SYSTEM" in type -> ReadingVoiceGroup.SERVICE_PRESET
+            id.startsWith("voice_") -> ReadingVoiceGroup.DESIGNED
+            type.isEmpty() && prebuiltOnly -> ReadingVoiceGroup.SERVICE_PRESET
+            else -> ReadingVoiceGroup.SERVICE
+        }
+        if (prebuiltOnly && group != ReadingVoiceGroup.SERVICE_PRESET) return@mapNotNull null
+        item.catalogVoice(id, item.catalogField("display_name", "displayName"), group)
+    }.distinctBy { it.id }.take(MAX_READING_CATALOG_VOICES + 1).toList()
+    return GeminiCatalogPage(voices, nextToken)
 }
+
+internal fun decodeMiniMaxCatalog(bytes: ByteArray): ReadingVoiceCatalog {
+    val response = JSONObject(bytes.toString(Charsets.UTF_8))
+    response.checkMiniMax()
+    val voices = sequenceOf(
+        "voice_cloning" to ReadingVoiceGroup.REPLICATED,
+        "voice_generation" to ReadingVoiceGroup.DESIGNED,
+        "system_voice" to ReadingVoiceGroup.SERVICE_PRESET,
+    ).flatMap { (field, group) ->
+        val rows = if (response.isNull(field)) null else response.getJSONArray(field)
+        rows?.objects().orEmpty().mapNotNull { it.catalogVoice(it.catalogField("voice_id"), it.catalogField("voice_name"), group) }
+    }.distinctBy { it.id }.take(MAX_READING_CATALOG_VOICES + 1).toList()
+    return ReadingVoiceCatalog(voices.take(MAX_READING_CATALOG_VOICES), voices.size > MAX_READING_CATALOG_VOICES)
+}
+
+private fun JSONObject.catalogField(vararg keys: String): String? = keys.firstNotNullOfOrNull {
+    (opt(it) as? String)?.trim()?.takeIf(String::isNotEmpty)
+}
+
+private fun JSONObject.catalogVoice(id: String?, label: String?, group: ReadingVoiceGroup): ReadingVoice? {
+    if (id.isNullOrBlank() || id.length > 256 || id.any { it.isISOControl() || it.category == CharCategory.FORMAT }) return null
+    val name = label.orEmpty().cleanLabel()
+    val raw = opt("description")
+    val description = if (raw is JSONArray) (0 until minOf(5, raw.length()))
+        .mapNotNull { (raw.opt(it) as? String)?.cleanLabel() }.joinToString(" ") else (raw as? String).orEmpty()
+    val tags = listOf("language_code", "languageCode", "gender", "pitch", "accent").mapNotNull { (opt(it) as? String)?.cleanLabel() }
+    return ReadingVoice(id, name.ifBlank { id }, (tags.distinct() + description).joinToString(" ").cleanLabel(), group)
+}
+
+private fun String.cleanLabel(): String = take(256).let { clipped ->
+    if (clipped.lastOrNull()?.isHighSurrogate() == true) clipped.dropLast(1) else clipped
+}.map { if (it.isISOControl() || it.category == CharCategory.FORMAT) ' ' else it }.joinToString("").trim()

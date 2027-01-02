@@ -3,7 +3,25 @@ package io.github.bytejuno.thetacore.voice
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.UiStrings
 
-internal data class ReadingVoice(val id: String, val name: String = id, val description: String = "")
+internal enum class ReadingVoiceGroup(val title: Int, val filter: Int) {
+    REPLICATED(R.string.speech_voices_replicated, R.string.speech_filter_replicated),
+    DESIGNED(R.string.speech_voices_designed, R.string.speech_filter_designed),
+    SERVICE_PRESET(R.string.speech_voices_service_preset, R.string.speech_filter_preset),
+    SERVICE(R.string.speech_source, R.string.speech_filter_service),
+    BUILT_IN(R.string.speech_offline, R.string.speech_filter_builtin),
+}
+
+internal data class ReadingVoice(
+    val id: String,
+    val name: String = id,
+    val description: String = "",
+    val group: ReadingVoiceGroup = ReadingVoiceGroup.BUILT_IN,
+)
+
+internal data class ReadingVoiceCatalog(val voices: List<ReadingVoice>, val partial: Boolean = false)
+
+internal val VoiceEngineMode.hasReadingCatalog: Boolean
+    get() = this == VoiceEngineMode.MINIMAX || this == VoiceEngineMode.GEMINI
 
 internal fun ReadingVoice.localized(strings: UiStrings): ReadingVoice {
     val tag = when (id.substringAfter("Chinese (Mandarin)_").removePrefix("English_").removePrefix("Japanese_")) {
@@ -100,6 +118,9 @@ internal fun builtInVoices(config: OpenAiVoiceConfig): List<ReadingVoice> = when
     VoiceEngineMode.OPENAI_COMPATIBLE -> listOf("alloy", "echo", "fable", "onyx", "nova", "shimmer") +
         if (config.supportsStyle) listOf("ash", "ballad", "coral", "sage", "verse", "marin", "cedar") else emptyList()
 }.map { ReadingVoice(it, it.replace('_', ' ')) }
+
+internal fun voiceGroups(remote: List<ReadingVoice>, builtIn: List<ReadingVoice>) =
+    (remote + builtIn).distinctBy { it.id }.groupBy { it.group }
 
 internal fun filterVoices(voices: List<ReadingVoice>, query: String): List<ReadingVoice> {
     val words = query.trim().split(Regex("\\s+"))
