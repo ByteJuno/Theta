@@ -215,6 +215,8 @@ sealed interface ModelEvent {
 6. 单个事件不超过 64 KiB。图片、音频等大内容先写入 `BlobStore`，再发 `MediaPart`，绝不走文本增量。
 7. 收到 `KeepAlive` 时内核重置空闲计时器。推理模型可能很久没有输出，适配器看到对方的心跳就要转发。
 
+OpenAI Chat 在 `finish_reason` 与 `[DONE]` 之间允许无变化的尾帧：空 `delta`、空内容或相同的结束原因，不要求附带 `usage`。尾帧不重复生成文本、工具或终止事件；新的正文、思考、拒绝内容、工具调用、冲突结束原因和异常索引仍按 `PROTOCOL` 失败。错误详情及「复制报错」保留固定的帧分类，不记录原始 SSE、字段值、聊天正文或密钥。`[DONE]`、响应身份和用量校验保持不变。
+
 **宿主调度的工具只在 `Finished` 之后、且结束原因允许执行时运行。** 流失败时不执行其中的客户端工具，但服务端工具可能已经执行；不能由此推导整个模型请求没有副作用。发送前按适配器的 `executionMode` 冻结本次请求类型，透传 `extraBody` 可能启用的服务端工具也必须计入。未知按 `MAY_EXECUTE_SERVER_TOOLS` 处理；重试、换 Key 和备用模型统一受第 2.8 节的恢复门槛约束。
 
 **默认超时**（可配置）：首个事件 180 秒，事件之间 120 秒。超时后内核取消收集并按 `TIMEOUT` 处理。这同样是判定失败，不保证非协作的适配器已经停止。
@@ -532,7 +534,7 @@ class ToolException(message: String, val effect: ToolEffect?) : Exception(messag
 |---|---|
 | `server/discover` | 协商版本。旧服务器走 `initialize` 流程 |
 | `tools/list`、`nextCursor` | 翻到底，不设上限 |
-| `ttlMs`、`notifications/tools/list_changed` | 后台刷新工具定义，下一运行或步骤边界更新目录 |
+| `ttlMs`、`notifications/tools/list_changed` | 正 TTL 定时刷新；零 TTL 在每次工具请求前重新验证，变更通知立即使旧目录失效 |
 | `subscriptions/listen` | 订阅 `toolsListChanged` |
 | `inputSchema`、`outputSchema` | 对应 `ToolSpec` |
 | `annotations` | 展示元数据（标题、提示标签等） |
@@ -547,6 +549,8 @@ class ToolException(message: String, val effect: ToolEffect?) : Exception(messag
 | `notifications/progress` | 对应 `env.progress` |
 | 响应流中断 | 满足幂等重试条件时重发，否则返回中断错误交由模型自行决定是否重调 |
 | 取消 | HTTP 关闭响应流，stdio 发 `notifications/cancelled` |
+
+`ttlMs: 0` 表示目录不可缓存，不代表传输或认证失败。连接页显示「已连接 · N 个工具 · 每次调用前重新验证」，工具仍可供模型发现；每次实际调用以及用户输入后的续轮都重新拉取完整目录，不做零延时后台轮询。验证失败、连接停用或定义改变时不提交旧调用，后续运行使用新目录；已开始的调用仍保留其副作用不确定性。零 TTL 快照不进入只读 `@MCP` 引用选择器。工具请求收到 401 时不自动重放。
 
 ### 5.2 外部驱动接口与宿主内置 MCP Server（2026-12-03 新增）
 

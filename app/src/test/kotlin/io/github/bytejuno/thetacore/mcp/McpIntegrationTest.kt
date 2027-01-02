@@ -651,6 +651,58 @@ class McpIntegrationTest {
         } }
     }
 
+    @Test fun legacyZeroTtlRechecksInputContinuationsWithoutReplayingChangedTools() = runBlocking {
+        for (changeDuringInput in listOf(false, true)) {
+            val methods = java.util.concurrent.CopyOnWriteArrayList<String>()
+            val changed = java.util.concurrent.atomic.AtomicBoolean()
+            val replacement = Json.parseToJsonElement("""{"type":"object","additionalProperties":false}""").jsonObject
+            Server { request ->
+                val method = request.getValue("method").jsonPrimitive.content
+                methods += method
+                when (method) {
+                    "server/discover" -> buildJsonObject { putJsonObject("error") { put("code", -32601) } }
+                    "initialize" -> buildJsonObject { putJsonObject("result") { put("protocolVersion", "2025-11-25") } }
+                    "notifications/initialized" -> buildJsonObject { putJsonObject("result") {} }
+                    "tools/list" -> directoryResponse(request, if (changed.get()) replacement else schema, 0)
+                    "tools/call" -> buildJsonObject {
+                        put("result", if (request.getValue("params").jsonObject.containsKey("inputResponses"))
+                            buildJsonObject { putJsonArray("content") {} } else requiredInput())
+                    }
+                    else -> null
+                }
+            }.use { server -> Fixture().use { fixture ->
+                val directory = Files.createTempDirectory("theta-mcp-zero-ttl-input").toFile()
+                try {
+                    val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+                    val store = McpConnectionStore(directory, AesGcmSecretCipher("mcp") { key })
+                    store.save(McpConnection("connection", "Local", server.url, true))
+                    val manager = McpManager(store, fixture.owner)
+                    manager.attach(fixture.catalog)
+                    await { manager.connections.value.single().state == "on_demand" }
+                    val connection = manager.connections.value.single()
+                    assertTrue(connection.ready)
+                    assertEquals(io.github.bytejuno.thetacore.R.string.mcp_on_demand, connection.stateText())
+                    val record = fixture.approve(fixture.prepare(fixture.catalog.freeze("run").values.single()))
+                    fixture.service.dispatch(record.callId)
+                    await { fixture.service.activeInputs(listOf(record.callId)).isNotEmpty() }
+                    val input = fixture.service.activeInputs(listOf(record.callId)).getValue(record.callId)
+                    changed.set(changeDuringInput)
+                    assertTrue(fixture.service.respondInput("session", record.callId, input.id,
+                        buildJsonObject { put("name", "chosen") }))
+                    fixture.service.awaitObservedExit(record.callId)
+                    val completed = requireNotNull(fixture.ledger.get(record.callId))
+                    assertEquals(if (changeDuringInput) Status.FAILED else Status.SUCCEEDED, completed.state)
+                    if (changeDuringInput) assertEquals(Effect.UNKNOWN, completed.result!!.effect)
+                    assertEquals(3, methods.count { it == "tools/list" })
+                    assertEquals(if (changeDuringInput) 1 else 2, methods.count { it == "tools/call" })
+                    assertTrue(fixture.service.activeInputs(listOf(record.callId)).isEmpty())
+                    assertTrue(methods.contains("initialize"))
+                    completed.validate()
+                } finally { directory.deleteRecursively() }
+            } }
+        }
+    }
+
     @Test fun zeroTtlFailureOrInvalidationDuringListCannotSubmit() = runBlocking {
         for (disable in listOf(false, true)) {
             val lists = java.util.concurrent.atomic.AtomicInteger()
