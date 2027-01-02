@@ -1904,7 +1904,9 @@ internal class ChatSessionOwner(
                 sessionWakeups?.onSessionIdle(run.sessionId)
             }
             val returnToChat = controlledPhone && isDisplayed && completed && !run.fromWakeup &&
-                !run.stoppedByUser && waiting == null && !waitingWakeup && finalSnapshot.recoveries.isEmpty()
+                !run.stoppedByUser && waiting == null && !waitingWakeup && finalSnapshot.recoveries.isEmpty() &&
+                finalSnapshot.reconciliation == null && finalSnapshot.result?.serverExecutionUnknown != true &&
+                finalSnapshot.records.values.none { it.input.runId == run.runId && (it.restartRequired || it.hasUnverifiedEffect()) }
             val successor = activeRuns[run.sessionId]
             if (returnToChat && successor != null) {
                 VirtualDisplayRuntime.controlRoutes.deferReturn(successor.executionId)

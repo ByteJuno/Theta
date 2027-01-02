@@ -6,8 +6,6 @@ import android.view.Display
 import android.widget.Toast
 import android.app.AppOpsManager
 import android.app.Application
-import android.app.KeyguardManager
-import android.os.PowerManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -23,6 +21,7 @@ import io.github.bytejuno.thetacore.agent.ledger.Status
 import io.github.bytejuno.thetacore.agent.protocol.Role
 import io.github.bytejuno.thetacore.automation.automationSessionIntent
 import io.github.bytejuno.thetacore.chat.AndroidChatTaskPresence
+import io.github.bytejuno.thetacore.chat.ChatResultNotifications
 import io.github.bytejuno.thetacore.chat.ChatSessionOwner
 import io.github.bytejuno.thetacore.chat.ChatState
 import io.github.bytejuno.thetacore.chat.ChatTaskProgress
@@ -355,8 +354,7 @@ internal class FloatingProgressRuntime(private val host: Application,
         if (state.isForeground || current.sessionId != sessionId || current.completedSpeechExecution != executionId ||
             current.loading || current.active || current.pending || current.error != null ||
             VirtualDisplayRuntime.controlRoutes.active.value.main.isNotEmpty() ||
-            !host.getSystemService(PowerManager::class.java).isInteractive ||
-            host.getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
+            !ChatResultNotifications.unlocked(host)) return
         try {
             host.startActivity(floatingTaskIntent(host, sessionId), primaryDisplayOptions())
         } catch (error: RuntimeException) {

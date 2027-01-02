@@ -2,8 +2,8 @@
 <resources>
     <string name="floating_progress_title">悬浮助手</string>
     <string name="floating_progress_description">普通后台任务优先使用流体云。展开悬浮条可暂停主屏操控或查看虚拟屏。</string>
-    <string name="floating_progress_fallback">未授权时，屏幕操控提示显示在 Theta 内，切到后台后使用流体云或通知。</string>
-    <string name="floating_progress_granted">已授权。开启后，操控主屏、虚拟屏或 Theta 时优先显示悬浮条。关闭后，前台显示应用内提示，后台使用流体云或通知。</string>
+    <string name="floating_progress_fallback">进度显示在 Theta 内，后台使用流体云或通知。未授权时，系统可能拦截主屏操控结束后的自动返回。点按结果通知即可回到原对话。</string>
+    <string name="floating_progress_granted">已授权。主屏操控完成后，Theta 会尝试回到原对话，关闭悬浮条也有效。若系统拦截，可点按结果通知或悬浮卡片返回。</string>
     <string name="control_main">正在操控主屏</string>
     <string name="control_self">正在操控 Theta</string>
     <string name="control_virtual">正在操控虚拟屏</string>

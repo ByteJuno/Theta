@@ -399,7 +399,7 @@ internal fun ChatState.queueHoldLabel(): Int = queued?.blockedReason ?: when {
 internal fun chatControlsBlocked(disk: SqliteRunHistory, host: HostToolExecutionService,
     allowInterrupted: Boolean = false): Boolean = chatBlockReason(disk, host, allowInterrupted) != null
 
-private fun InvocationRecord.hasUnverifiedEffect() =
+internal fun InvocationRecord.hasUnverifiedEffect() =
     (result?.effect == Effect.UNKNOWN || evidence.any { it.outcome?.effect == Effect.UNKNOWN }) &&
         isolation?.resolution != RecoveryResolution.VERIFIED_CLEAR
 

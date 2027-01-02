@@ -19,7 +19,7 @@ import io.github.bytejuno.thetacore.overlay.primaryDisplayOptions
 internal object ChatResultNotifications {
     private val views = mutableMapOf<Any, String>()
 
-    private fun unlocked(context: Context) =
+    fun unlocked(context: Context) =
         context.getSystemService(PowerManager::class.java).isInteractive &&
             !context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
 

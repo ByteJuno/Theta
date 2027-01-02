@@ -218,10 +218,12 @@ class FloatingProgressRuntimeTest {
 
     @Test fun differentSelectedConversationDoesNotGetReplaced() = controlReturn(switch = true)
 
+    @Test fun unverifiedToolOutcomeLeavesThePageOpenForInspection() = controlReturn(unknown = true)
+
     @Test fun readOnlyMainRoutingDoesNotBringTheAppBack() = controlReturn(write = false)
 
     private fun controlReturn(queue: Boolean = false, locked: Boolean = false, switch: Boolean = false,
-        write: Boolean = true, visible: Boolean = false, asleep: Boolean = false) = scenario {
+        write: Boolean = true, visible: Boolean = false, asleep: Boolean = false, unknown: Boolean = false) = scenario {
         val root = Files.createTempDirectory("control-return").toFile()
         val entered = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
@@ -235,6 +237,7 @@ class FloatingProgressRuntimeTest {
                 routes.endAction(action, observed = !write, appliedMainInput = write)
                 entered.complete(Unit)
                 release.await()
+                if (unknown) return ToolResult("verify", effect = ToolEffect.UNKNOWN)
                 return ToolResult("done", effect = if (write) ToolEffect.APPLIED else ToolEffect.NONE)
             }
         }
@@ -276,7 +279,7 @@ class FloatingProgressRuntimeTest {
             assertFalse(owner.state.value.returnFromMainScreen)
             assertTrue(f.failures.toString(), f.failures.isEmpty())
             withContext(Dispatchers.Main) {
-                if (!locked && !switch && write && !visible && !asleep) {
+                if (!locked && !switch && write && !visible && !asleep && !unknown) {
                     val launch = requireNotNull(shadowOf(app).nextStartedActivity)
                     assertEquals(QuickEntryContract.ACTION_FULL_CHAT, launch.action)
                     assertEquals(session, launch.getStringExtra(AUTOMATION_SESSION))
