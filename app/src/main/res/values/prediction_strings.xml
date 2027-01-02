@@ -1,0 +1,11 @@
+<resources>
+    <string name="prediction_title">Input prediction</string>
+    <string name="prediction_enable">Suggest my next message</string>
+    <string name="prediction_cost">After a reply, send recent conversation text to the prediction model. Each extra request may incur charges.</string>
+    <string name="prediction_model">Prediction model</string>
+    <string name="prediction_follow">Follow chat effort</string>
+    <string name="prediction_help">In a regular or project chat, press Space or long-press the empty field to accept. Suggestions are editable and never sent automatically. Unsupported effort levels use the prediction model’s default.</string>
+    <string name="prediction_accept">Accept input prediction</string>
+    <string name="prediction_space">Space to fill</string>
+    <string name="goal_running">Goal in progress</string>
+</resources>

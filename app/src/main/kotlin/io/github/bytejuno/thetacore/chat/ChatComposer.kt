@@ -5,9 +5,11 @@ import top.yukonga.miuix.kmp.squircle.squircleSurface
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import io.github.bytejuno.thetacore.ui.theme.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,10 +21,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.contextmenu.builder.item
+import androidx.compose.foundation.text.contextmenu.modifier.appendTextContextMenuComponents
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -88,7 +98,7 @@ internal fun chatComposerAvailability(state: ChatState, savingModel: Boolean, dr
             (draft.text.isNotBlank() || draft.images.isNotEmpty() || draft.documents.isNotEmpty()), state.active || state.pending)
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun ChatComposerContent(
     compact: Boolean,
@@ -561,19 +571,40 @@ internal fun ChatComposerContent(
                     lineHeight = 22.sp,
                     lineHeightStyle = EditorialLineHeightStyle,
                 )
+                val prediction = snapshot.prediction?.takeIf {
+                    edit && quickFocus == null && remote == null && !commands.visible && !dictation.listening &&
+                        !attachments && !manageQueue && draft.text.isEmpty() && draft.images.isEmpty() && draft.documents.isEmpty()
+                }
                 val editor: @Composable (Modifier) -> Unit = { modifier ->
                     key(state.sessionId) {
+                        val acceptLabel = strings.get(R.string.prediction_accept)
+                        val accept by rememberUpdatedState {
+                            if (prediction != null && editing.text.isEmpty() && field.composition == null &&
+                                actions.acceptPrediction(prediction)) {
+                                editing = TextFieldValue(prediction.text, TextRange(prediction.text.length))
+                                true
+                            } else false
+                        }
+                        val predictionAlpha by animateFloatAsState(if (prediction == null) 0f else 1f)
+                        val suggestionMenu = if (prediction == null) Modifier else Modifier
+                            .appendTextContextMenuComponents {
+                                item(R.string.prediction_accept, acceptLabel) { close(); accept() }
+                            }.semantics { customActions = listOf(CustomAccessibilityAction(acceptLabel, accept)) }
                         // Keep IME composition and the selection while typing. A programmatic
                         // replacement (slash, skill, recalled draft) starts at its end.
                         BasicTextField(
                             value = field,
                             onValueChange = { next ->
+                                if (next.text.singleOrNull() == ' ' && next.composition == null && accept()) return@BasicTextField
                                 val changed = next.text != editing.text
                                 editing = next
                                 if (changed) actions.edit(next.text)
                             },
-                            modifier = modifier.heightIn(min = 36.dp).focusRequester(inputFocus).onPreviewKeyEvent { event ->
-                                if (showReferences && event.key == Key.Escape && event.type == KeyEventType.KeyDown) {
+                            modifier = modifier.heightIn(min = 36.dp).focusRequester(inputFocus).then(suggestionMenu).onPreviewKeyEvent { event ->
+                                if (event.key == Key.Spacebar && event.type == KeyEventType.KeyDown &&
+                                    !event.isAltPressed && !event.isCtrlPressed && !event.isMetaPressed && !event.isShiftPressed &&
+                                    field.composition == null && accept()) true
+                                else if (showReferences && event.key == Key.Escape && event.type == KeyEventType.KeyDown) {
                                     dismissed = true
                                     true
                                 } else commands.onKey(event)
@@ -586,7 +617,14 @@ internal fun ChatComposerContent(
                             decorationBox = { innerTextField ->
                                 Box(Modifier.padding(horizontal = if (quickFocus == null) 10.dp else 6.dp, vertical = 5.dp),
                                     contentAlignment = if (quickFocus == null) Alignment.TopStart else Alignment.CenterStart) {
-                                    if (draft.text.isEmpty()) Text(
+                                    if (prediction != null) {
+                                        Column(Modifier.fillMaxWidth().graphicsLayer { alpha = predictionAlpha }) {
+                                            Text(prediction.text, style = inputStyle, color = colors.onSurfaceVariant.copy(alpha = 0.76f),
+                                                maxLines = if (compact) 1 else 3, overflow = TextOverflow.Ellipsis)
+                                            Text(strings.get(R.string.prediction_space), color = colors.primary,
+                                                style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    } else if (draft.text.isEmpty()) Text(
                                         if (remote?.state?.readOnly == true) strings.get(R.string.remote_read_only)
                                         else if (remote != null) strings.get(R.string.chat_message)
                                         else if (state.active && edit) strings.get(R.string.chat_running_hint)

@@ -1,0 +1,11 @@
+<resources>
+    <string name="prediction_title">輸入預測</string>
+    <string name="prediction_enable">預測下一句話</string>
+    <string name="prediction_cost">回覆結束後，將最近幾輪對話正文交給預測模型。每次預測會額外請求一次模型，可能產生費用。</string>
+    <string name="prediction_model">預測模型</string>
+    <string name="prediction_follow">跟隨對話強度</string>
+    <string name="prediction_help">在一般或專案對話中，按空白鍵或長按空白輸入框接受預測。填入後可以編輯，不會自動傳送。預測模型不支援所選思考強度時，使用該模型的預設設定。</string>
+    <string name="prediction_accept">接受輸入預測</string>
+    <string name="prediction_space">按空白鍵填入</string>
+    <string name="goal_running">進行中的目標</string>
+</resources>

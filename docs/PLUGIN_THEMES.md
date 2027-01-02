@@ -2,11 +2,19 @@
 
 A confirmed data ZIP can contain `themes/<id>.json`. Themes are declarative data;
 they do not execute code, open URLs, or register SDK extensions. Enable the data
-plugin, then select its theme in **Settings → Appearance and theme**. The palette
-selection is exclusive with Material You and Theta brand colors; light/dark/system
-mode remains independent. Disabling, uninstalling, quarantining, or removing the
-selected theme restores Theta brand colors and clears the unavailable selection.
-Re-enabling the plugin does not silently reselect its theme.
+plugin, then select its theme in **Settings → Appearance & theme**. A plugin theme
+can supply its own colors or request a wallpaper-based palette. This choice is
+independent of Miuix / Material 3 and the system / light / dark mode.
+
+If a selected theme becomes unavailable (for example, after disabling or removing
+its plugin), Theta clears the theme selection, turns off wallpaper color and
+restores the previously saved built-in palette. It does not reset UI style,
+light/dark mode or text size. Re-enabling the plugin does not reselect its theme.
+
+For host and sample UI changes, follow the [Miuix Skill](https://github.com/compose-miuix-ui/miuix-skills)
+and [Theta UI guidelines](UI_DESIGN.md). Check both UI styles in light and dark
+mode, including removal of the active theme. A palette must not change navigation
+or the behavior of controls.
 
 ```json
 {
@@ -64,7 +72,7 @@ The host checks WCAG sRGB relative luminance contrast of at least **4.5:1** for
 text/surface combinations, primary links/buttons, bubble text, capsule text, and
 host error text against overridden surfaces. Both light and dark variants must
 pass against the brand fallback. Dynamic themes are additionally checked against
-both actual wallpaper palettes at composition time; an incompatible theme is not
-selectable and an active incompatible theme falls back to the brand palette.
+both actual wallpaper palettes at composition time. An incompatible theme cannot
+be selected. If already active, it follows the same fallback described above.
 The host retains all `error`, `onError`, `errorContainer`, and `onErrorContainer`
 roles used by expanded tool approval, error, and recovery cards.

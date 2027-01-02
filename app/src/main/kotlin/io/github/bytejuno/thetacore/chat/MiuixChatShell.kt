@@ -89,12 +89,9 @@ internal fun MiuixChatShell(
                             ) {
                                 // The glass layer extends above its measured top edge. Draw the goal
                                 // and the composer together so it cannot cover the bottom of the goal.
-                                Column(Modifier.fillMaxWidth()) {
-                                    if (snapshot.remote == null) ChatGoalStrip(snapshot.chat, actions)
-                                    else snapshot.remote.accessories()
+                                ChatComposerDock(snapshot, actions) {
                                     Box(
-                                        Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = ReadingColumnWidth)
-                                            .navigationBarsPadding().padding(horizontal = ChatComposerInset, vertical = ChatChromeGap)
+                                        Modifier.fillMaxWidth()
                                             .semantics { contentDescription = strings.get(R.string.chat_shell_glass_bottom) },
                                     ) {
                                         MiuixComposerCabin(compact, snapshot, actions, autoStartVoiceToken, openModel, glass = enableBlur, backdrop = stageBackdrop)

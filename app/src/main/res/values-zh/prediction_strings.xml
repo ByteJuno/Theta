@@ -1,0 +1,11 @@
+<resources>
+    <string name="prediction_title">输入预测</string>
+    <string name="prediction_enable">预测下一句话</string>
+    <string name="prediction_cost">回复结束后，将最近几轮对话正文交给预测模型。每次预测会额外请求一次模型，可能产生费用。</string>
+    <string name="prediction_model">预测模型</string>
+    <string name="prediction_follow">跟随对话强度</string>
+    <string name="prediction_help">在普通或项目对话中，按空格键或长按空输入框接受预测。填入后可以编辑，不会自动发送。预测模型不支持所选思考强度时，使用该模型的默认设置。</string>
+    <string name="prediction_accept">接受输入预测</string>
+    <string name="prediction_space">按空格键填充</string>
+    <string name="goal_running">进行中的目标</string>
+</resources>

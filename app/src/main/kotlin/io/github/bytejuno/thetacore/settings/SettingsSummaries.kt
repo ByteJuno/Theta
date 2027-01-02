@@ -69,6 +69,7 @@ internal fun settingsSummaries(host: ThetaApplication): Map<SettingsDestination,
     val voice = voicePreference(voiceStore())
     val agents by host.builtinSubagents.preferences.collectAsState()
     val titles by host.chatTitles.preferences.collectAsState()
+    val prediction by host.inputPredictions.preferences.collectAsState()
     val usageBook by host.usageLedger.state.collectAsState()
     val usagePrices by host.usagePricing.state.collectAsState()
     val todayUsage = remember(usageBook, usagePrices) {
@@ -105,6 +106,8 @@ internal fun settingsSummaries(host: ThetaApplication): Map<SettingsDestination,
         quick.model?.let { put(SettingsDestination.FLOATING_PROGRESS, strings.get(R.string.quick_model_queued, it.modelId)) }
         put(SettingsDestination.CHAT_TITLES, if (!titles.enabled) strings.get(R.string.subagents_disabled)
             else strings.get(R.string.titles_summary, titles.model?.modelId ?: strings.get(R.string.subagents_follow), titles.length))
+        put(SettingsDestination.INPUT_PREDICTION, if (!prediction.enabled) strings.get(R.string.subagents_disabled)
+            else prediction.model?.modelId ?: strings.get(R.string.subagents_follow))
         put(SettingsDestination.SUBAGENTS, if (agents.enabled) strings.get(R.string.subagents_summary, agents.parallel, agents.steps)
             else strings.get(R.string.subagents_disabled))
         models.second?.let { put(SettingsDestination.IMAGE_GENERATION, it) }

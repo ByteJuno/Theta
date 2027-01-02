@@ -130,35 +130,6 @@ internal fun createChatTitles(host: ThetaApplication): ChatTitles {
         val model = seed.config.model?.let { ref ->
             resolveModelSnapshot(ref.providerId, ref.modelId, host.plugins.modelProviders, host.providerSettings)
         } ?: seed.chatModel
-        val target = model.target(host.modelTransport)
-        val result = StringBuilder()
-        var finished = false
-        var latestUsage: TokenUsage? = null
-        try {
-            target.provider.chat(titleRequest(seed, reply, model), target.credentials).collect { event ->
-                when (event) {
-                    is ModelEvent.Usage -> latestUsage = event.usage
-                    is ModelEvent.TextDelta -> { check(!finished && result.length + event.text.length <= 512); result.append(event.text) }
-                    is ModelEvent.Finished -> { check(event.reason == FinishReason.STOP); finished = true }
-                    is ModelEvent.Failed, is ModelEvent.ToolCallStart -> error("Title unavailable")
-                    else -> Unit
-                }
-            }
-        } finally {
-            latestUsage?.let { usage ->
-                runCatching {
-                    host.usageLedger.record(
-                        providerId = model.settings.providerId,
-                        modelId = model.settings.model,
-                        protocol = model.protocol,
-                        source = io.github.bytejuno.thetacore.usage.UsageSource.BACKGROUND,
-                        sessionId = null,
-                        usage = usage,
-                    )
-                }
-            }
-        }
-        check(finished)
-        result.toString()
+        host.generateBackgroundText(model, titleRequest(seed, reply, model))
     }
 }

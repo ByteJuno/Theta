@@ -1,5 +1,7 @@
 # Eta-informed Theta refactoring
 
+This is a historical comparison, not the UI specification. For current design, implementation and review, use the [Miuix Skill and Theta UI guidelines](../UI_DESIGN.md). See the [per-screen audit](miuix-page-audit.md) for build-specific evidence.
+
 ## Native LaTeX math and multi-backend image generation
 
 `MarkdownParser` now extracts display math (`$$...$$`, `\[...\]`) and tight inline math (`$...$`, `\(...\)`) into Private Use Area placeholders outside fenced code blocks, inline code spans, and escaped dollars before CommonMark parses emphasis, preserving currency ranges and streaming prefixes. Display blocks render via a clean-room Compose `LatexRenderer` inside themed Miuix/MD3 cards with horizontal scrolling and raw-formula copy; inline math flows inside paragraphs via `FlowRow` and supports tap-to-copy. `LatexParser` covers Greek letters, operators, blackboard-bold symbols, fractions, roots, scripts, accents, `\left`/`\right`, and `matrix`/`pmatrix`/`bmatrix`/`vmatrix`/`cases`/`aligned` environments with bounded depth and length.

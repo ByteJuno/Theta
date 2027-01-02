@@ -1,5 +1,7 @@
 # Theta Android · Miuix 逐页审计
 
+本页按构建记录已核对的范围，不是最新界面的操作手册。新改动按 [UI 设计规范](../UI_DESIGN.md)指定的 Miuix Skill 复核，在对应入口补记版本、检查方法、结果和未测项；保留旧截图与原提交的对应关系。
+
 ## 范围与版本
 
 - 依据 [compose-miuix-ui/miuix-skills @ ff8d29a](https://github.com/compose-miuix-ui/miuix-skills/tree/ff8d29ab6252c474e9cb3d8335bc7c1f84c98b9e/skills/miuix) 的 `SKILL.md`、`references/{setup,theme,layout,groups,preferences,surfaces,overlays,navigation,verify}.md`。沿用 Theta 既有 Miuix/Hyper 与 Material 3 双风格；它们不是 OS3/OS4 开关。保留应用的路由、文案、数据回调与返回栈，不把示例的 Pager 或桌面窗口引入设置层级。

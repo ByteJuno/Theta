@@ -26,6 +26,7 @@ class SettingsIndexTest {
             SettingsDestination.PROVIDERS to listOf("models.dev", "Vertex AI", "ChatGPT", "Magpie"),
             SettingsDestination.VOICE to listOf("聽寫後自動校對", "自动校对", "proofread dictation", "千問 OSS"),
             SettingsDestination.MEMORY to listOf("主動簡報", "主动简报", "研究筆記", "daily briefings"),
+            SettingsDestination.INPUT_PREDICTION to listOf("输入预测", "輸入預測", "input prediction"),
             SettingsDestination.HOST_CAPABILITIES to listOf("Debian", "Linux SSH"),
             SettingsDestination.LANGUAGE to listOf("繁中", "繁體中文", "traditional Chinese"),
         )) for (query in queries) assertEquals(query, listOf(destination), matches(query))

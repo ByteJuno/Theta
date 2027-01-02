@@ -16,6 +16,8 @@ import io.github.bytejuno.thetacore.sdk.MessagePartRenderer
 import io.github.bytejuno.thetacore.sdk.SlashCommand
 import kotlinx.serialization.json.JsonObject
 
+internal const val CHAT_GOAL_STRIP = "chat-goal-strip"
+
 /** App-only read projection. No owner, store or mutable draft is exposed to the surface. */
 internal data class ChatUiSnapshot(
     val chat: ChatState,
@@ -37,6 +39,7 @@ internal data class ChatUiSnapshot(
     val tailAnchorToken: Long = 0L,
     val screenTask: ComposerScreenTask? = null,
     val remote: RemotePresentation? = null,
+    val prediction: PredictionOffer? = null,
 )
 internal data class ChatDraftSnapshot(val text: String, val images: List<PendingUserImage>, val error: Int?,
     val documents: List<ComposerDocument> = emptyList(), val importing: Boolean = false, val reviewing: Boolean = false)
@@ -141,6 +144,7 @@ internal data class ChatUiActions(
     val openBrowser: (() -> Unit)? = null,
     val openSkills: (() -> Unit)? = null,
     val commandCurrent: (String) -> Boolean = { true },
+    val acceptPrediction: (PredictionOffer) -> Boolean = { false },
     val resumeGoalRun: (() -> Unit)? = null,
     val pauseGoalRun: (() -> Unit)? = null,
     val saveCommandGoal: ((goal: io.github.bytejuno.thetacore.agent.run.ChatGoal, run: Boolean, consumedDraft: String?) -> Unit)? = null,
