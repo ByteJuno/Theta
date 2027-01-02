@@ -22,6 +22,8 @@
 
 - [I · 顶栏身份与输入区模型](evidence/miuix-audit/fixtures-picker.png)：集成 [#614](https://github.com/ByteJuno/Theta/pull/614) 后，按会话、顶栏身份、输入区模型排列。上排 Miuix 英文浅色，下排 Material 3 中文深色、320 dp、1.6 倍字。图 1、图 7 及首轮存档仍为各自构建时的入口，不代表新版两张 Sheet 的内容。
 
+- [J · 音色列表与分类](evidence/miuix-audit/fixtures-voices.png)：集成 [#616](https://github.com/ByteJuno/Theta/pull/616) 后，分别核对内置音色、模拟账号目录及编辑草稿。横向分类和纵向音色列表是两个独立单选组；账号目录来自 MockWebServer，不是实际账号。
+
 ## 逐页核对
 
 | 目的地 | 源码入口和子表面 | 图.行 | 运行路径和处理结果 |
@@ -45,7 +47,7 @@
 | LANGUAGE | 语言设置入口、`AppLanguageSetting`、插件语言包选择 | [4.2](evidence/miuix-audit/routes-4.png) | 核对语言目录单一选中。`SystemSettingsPolishTest` 验证跟随系统中/英/繁体、大字和不支持语言回退；`LocalePackSettingTest` 覆盖插件语言包。 |
 | BACKGROUND | `DevicePermissionsScreen` 后台分区及 `BackgroundDiagnostics` | [4.3](evidence/miuix-audit/routes-4.png) | diagnostics 打开设备权限的后台分区，与 BACKGROUND 分支共享 DevicePermissionsScreen；未把它当成另一个生产入口。`SystemSettingsPolishTest` 验证帮助折叠/展开和失败手动路径。 |
 | FLOATING_PROGRESS | `FloatingProgressSettings`、权限/预览、快捷工作流和编辑弹窗 | [4.4](evidence/miuix-audit/routes-4.png) | 工作流菜单→编辑→Back 放弃（A）；悬浮球→启动工作流未选项时保存禁用（F）。`QuickModelSettingsTest` 验证选中、取消、显式保存、停靠复位。编辑只保留 ID 和表单，非整份对象。 |
-| VOICE | `VoiceSettings`、识别/合成、试听/校对、录音存储与移除确认 | [4.5](evidence/miuix-audit/routes-4.png) | 朗读→Gemini→搜索 Puck→选择→取消，重开仍用系统服务（F）。`VoiceDirectoryTest` 验证音色选择、独立试听、草稿和试录退出；`VoiceSettingsTest` 验证校对取消与密钥处理（D）。 |
+| VOICE | `VoiceSettings`、识别/合成、试听/校对、录音存储与移除确认 | [4.5](evidence/miuix-audit/routes-4.png) | 朗读→Gemini→搜索 Puck→选择→取消，重开仍用系统服务（F）。`VoiceDirectoryTest` 验证音色选择、独立试听、草稿、试录退出及新版账号目录分类与搜索（J）；`VoiceSettingsTest` 验证校对取消与密钥处理（D）。 |
 | BACKUP | `BackupSettingsScreen`、选择导出范围、系统文件夹选择、预览/恢复确认与自动备份 | [5.1](evidence/miuix-audit/routes-5.png) | `BackupSettingsUiTest` 验证空选择禁用、短窗口长预览、恢复前确认、忙碌/错误和自动备份。未导入真实备份或写入外部目录。 |
 | ABOUT | `AboutThetaScreen`、构建信息复制及 `HostUpdateCard` 更新状态 | [5.2](evidence/miuix-audit/routes-5.png) | 逐列核对构建信息（图 5），后续包复核见 F。`SettingsIntegrationScreenTest` 验证只复制构建信息；未安装更新。 |
 | WORKSPACE | `WorkspaceScreen`、文件/目录、搜索、导入/导出与文件预览 | [5.3](evidence/miuix-audit/routes-5.png) | 新建目录、变更 Sheet 及取消系统文件选择返回见 A。`DailyToolsScreenTest` 验证搜索、预览返回、创建、只读差异；不从文件选择器调起推断导入成功。 |
@@ -70,8 +72,8 @@
 
 ## 验证与边界
 
-- Windows 通过 ASCII 工作路径与临时目录运行 Gradle Wrapper，`:app:assembleDebug`、`:app:verifyUiResources` 通过。集成 #615 后定向 `:app:testDebugUnitTest` 的 JUnit XML：106 个类，916 项，912 通过、4 跳过、0 失败、0 错误。包含上表的测试类；不是所有模块的全量 CI。
-- 此次导出 396 张 PNG，逐张检查 RGB 极值，未发现纯色图；该检查只排查空白输出，不代替视觉验收。逐项复看修复前空白的 8 张：上下文、待发、来源、任务时间线、多智能体工作台的任务/草稿/空态/禁用态。
+- Windows 通过 ASCII 工作路径与临时目录运行 Gradle Wrapper，`:app:assembleDebug`、`:app:verifyUiResources` 通过。集成 #615、#614、#616 后（`c13264bd`）定向 `:app:testDebugUnitTest` 的 JUnit XML：109 个类，947 项，943 通过、4 跳过、0 失败、0 错误。包含上表的测试类；不是所有模块的全量 CI。
+- 此次导出 402 张 PNG，逐张检查 RGB 极值，未发现纯色图；该检查只排查空白输出，不代替视觉验收。逐项复看修复前空白的 8 张：上下文、待发、来源、任务时间线、多智能体工作台的任务/草稿/空态/禁用态。
 - 跳过的是 `grantedChineseDarkLargeTextPersistsOptInAndOptOut`、`realShortcutShellKeepsDirectoryBetweenLines`、`isolatedLinuxProcessesReadAndWriteThroughTwoAliases`、`removeDeletesReadOnlyDirectoriesContainingFiles`，不计通过。
 - 可复跑示例：在仓库根创建空输出目录，将 `THETA_UI_EVIDENCE` 指向其绝对路径，再执行 `./gradlew :app:testDebugUnitTest --tests '*DailyToolsScreenTest' --tests '*QuickModelSettingsTest' --tests '*VoiceDirectoryTest' --tests '*SharedChatImageUiTest' --tests '*UsageSettingsUiTest' --tests '*DisplaySizeTest' --tests '*LiquidGlassAndTypographyTest' --tests '*SettingsDualShellTest' --rerun-tasks`。其它分组可分别设置 `THETA_{SYSTEM_UI,PLUGIN_UI,MARKET_UI,WEB_UI,HYPER,NOTIFICATION_UI,ACCESSIBILITY_UI}_EVIDENCE`。不要将真实消息、凭据或用户文件用作截图夹具。
 - 一次 AVD 与本地构建并行时启动无响应；单独冷启动后重新采集，异常窗口和未命中入口的截图不计。旧版 Windows native 崩溃记录也不计为运行通过。
