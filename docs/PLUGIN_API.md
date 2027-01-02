@@ -315,7 +315,9 @@ if (bridge.supported) {
 
 #### 7. 统一宿主主题与组件（`io.github.bytejuno.thetacore.sdk.ui`）
 
-为避免插件直接依赖不稳定或未对齐的第三方 Miuix 库（以及重复实现外观），SDK 通过宿主注入的稳定契约开放主题令牌与常用设置/交互组件，不向 `sdk/` 暴露 `top.yukonga.miuix` 或宿主机密类：
+仓库内的插件 UI 与宿主一样，设计、实现和评审都要按 [Theta UI 规范](UI_DESIGN.md)使用 [Miuix Skill](https://github.com/compose-miuix-ui/miuix-skills)。Skill 指导布局与交互，不是 SDK 依赖。使用 `sdk.ui` 接收宿主主题与组件，不把 `top.yukonga.miuix` 类型或宿主内部类引入 SDK 契约。
+
+设置页优先使用 `ThetaSettingsPage`，不要重复添加系统栏留白。弹窗和底部面板复用 `ThetaDialog`、`ThetaBottomSheet`。分别在 Miuix 和 Material 3 下核对明暗切换、键盘遮挡、焦点与返回顺序：关闭弹层应回到原表单，不能同时退出页面或提交草稿。
 
 - **主题与上下文**：`ThetaUi`（`tokens`、`style`、`isHyper`、`isDark`、`onBack`、`isHostConnected`）、`ThetaUiTokens` / `thetaUiTokens { ... }`（含 `ThetaUiStyle.HYPER` / `MATERIAL3`、语义配色、间距、圆角与形状）、`LocalThetaUiTokens`、`LocalThetaUiKit`、`LocalThetaPageBack`。
 - **共享组件**：`ThetaText`、`ThetaSettingsPage`、`ThetaSectionTitle`、`ThetaCard`、`ThetaItemGroup`、`ThetaHintText`、`ThetaDivider`、`ThetaStatusBadge`、`ThetaEmptyStateCard`、`ThetaSwitchRow`、`ThetaRadioRow`、`ThetaLinkRow`、`ThetaSwitch`、`ThetaCheckbox`、`ThetaSlider`、`ThetaPrimaryButton`、`ThetaSecondaryButton`、`ThetaTonalButton`、`ThetaFilterChip`、`ThetaSegmentedTabs`、`ThetaTextField`、`ThetaCircularProgress`、`ThetaLinearProgress`、`ThetaDialog`、`ThetaConfirmDialog`、`ThetaBottomSheet`、`ThetaDropdownMenu`。

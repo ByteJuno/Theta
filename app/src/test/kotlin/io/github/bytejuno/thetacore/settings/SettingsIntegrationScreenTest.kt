@@ -82,8 +82,9 @@ class SettingsIntegrationScreenTest {
             val first = rule.onNodeWithText(activity.getString(R.string.providers_title))
             val second = rule.onNodeWithText(activity.getString(R.string.usage_title))
             val third = rule.onNodeWithText(activity.getString(R.string.titles_page))
-            val fourth = rule.onNodeWithText(activity.getString(R.string.memory_title))
-            listOf(first to second, third to fourth).forEach { (above, below) ->
+            val fourth = rule.onNodeWithText(activity.getString(R.string.prediction_title))
+            val fifth = rule.onNodeWithText(activity.getString(R.string.memory_title))
+            listOf(first to second, third to fourth, fourth to fifth).forEach { (above, below) ->
                 below.performScrollTo().assertIsDisplayed()
                 val gap = below.fetchSemanticsNode().boundsInRoot.top - above.fetchSemanticsNode().boundsInRoot.bottom
                 assertEquals(2f, gap, .1f)

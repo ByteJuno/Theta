@@ -22,6 +22,8 @@ internal val hubSections = listOf(
     HubSection(R.string.hub_conversations, listOf(
         SettingsEntry(R.string.titles_page, SettingsDestination.CHAT_TITLES, R.drawable.ic_chat_edit,
             "自動標題 對話標題 重新命名 自动标题 会话标题 重命名 首轮 提问 摘要 auto title chat rename"),
+        SettingsEntry(R.string.prediction_title, SettingsDestination.INPUT_PREDICTION, R.drawable.ic_step_keyboard,
+            "输入预测 輸入預測 补全 補全 空格 空白鍵 下一句 input prediction autocomplete suggestion"),
         SettingsEntry(R.string.memory_title, SettingsDestination.MEMORY, R.drawable.ic_settings_memory,
             "记忆 記憶 偏好 主动简报 主動簡報 每日简报 每日簡報 关注主题 關注主題 研究笔记 研究筆記 遗忘 遺忘 memory memories daily briefings focus research notes forget"),
     )),

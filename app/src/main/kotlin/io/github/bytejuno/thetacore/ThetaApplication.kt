@@ -46,6 +46,7 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
         }
     }
     internal val chatTitles by lazy { io.github.bytejuno.thetacore.chat.createChatTitles(this) }
+    internal val inputPredictions by lazy { io.github.bytejuno.thetacore.chat.createInputPredictions(this) }
     internal val chatGpt by lazy {
         io.github.bytejuno.thetacore.provider.ChatGptSessions(
             io.github.bytejuno.thetacore.provider.PlanStore(java.io.File(noBackupFilesDir, "plan-accounts.enc"),

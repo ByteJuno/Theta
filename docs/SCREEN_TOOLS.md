@@ -183,10 +183,11 @@ replay clears all saved flows. Tool calls and results remain in chat history.
   mode, routing stays on Display 0 when virtual display is disabled, when the target app
   is already visible in the foreground on Display 0, or after the current run has switched
   to Display 0; otherwise it executes on the background virtual display.
-- **Lossless handoff to main screen (`host/present_to_user`)**: Moves the active app task
+- **Handoff to main screen (`host/present_to_user`)**: Tries to move the active app task
   from the background virtual display onto physical Display 0 via
-  `ActivityTaskManager.moveRootTaskToDisplay` (preserving current page state) with package
-  launch fallback, and switches the run's active canvas to `main`. Use it for checkout,
+  `ActivityTaskManager.moveRootTaskToDisplay` and switches the run's active canvas
+  to `main`. If the task cannot be moved, launching the package instead may not
+  restore the same page. Use it for checkout,
   QR codes, login, OTP/CAPTCHA, `FLAG_SECURE` screens, or pages requiring direct user
   viewing/takeover. Unavailable during unattended scheduled runs (`UNATTENDED_FORBIDDEN`).
 - **Manual pause on the main screen**. The current conversation shows a progress row

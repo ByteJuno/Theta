@@ -1,6 +1,8 @@
 # Theta 设计文档
 
-草案 v0.3，2026-11-06。插件接口见 [PLUGIN_API.md](PLUGIN_API.md)，模型和工具调用的完整约定见 [PROTOCOL.md](PROTOCOL.md)。
+本文保留架构决策与分阶段验收计划。插件接口见 [PLUGIN_API.md](PLUGIN_API.md)，模型和工具调用见 [PROTOCOL.md](PROTOCOL.md)。里程碑描述不等同于当前界面或设备验收结果。
+
+**界面设计与评审必须使用 [compose-miuix-ui/miuix-skills](https://github.com/compose-miuix-ui/miuix-skills)**。适用版本、参考页、宿主组件和验收要求统一维护在 [UI 设计规范](UI_DESIGN.md)。Miuix 与 Material 3 共用业务状态、路由、确认和恢复规则；插件通过 [SDK UI 契约](PLUGIN_API.md) 接入。当前入口与运行证据见[逐页审计](refactoring/miuix-page-audit.md)。
 
 ## 1. 目标
 
@@ -300,7 +302,7 @@ Hook 是厂商适配的主力，调研里相关改动有 28 个 fork、33 个 is
 
 **语言包**：Android 资源里的字符串无法被插件覆盖，所以界面文字从第一天起就走统一的字符串表，语言包按键值覆盖。这件事后补的代价很大。
 
-**界面语言（2026-11-10 确认）**：内置中文和英文两种，默认跟随系统语言，App 设置里可以手动切换，切换后立即生效，不需要重启。所有界面文字都放进字符串表，两种语言同时提供，代码里不直接写界面文字。发给模型的系统提示和协议文本不在此范围内。
+**界面语言**：默认跟随系统，可在「设置 → 应用语言」选择简体中文、繁體中文、English 或可用语言包。新增宿主文案按功能同步维护 `values/`、`values-zh/`、`values-b+zh+Hant/` 下的同名资源，运行 `:app:verifyUiResources` 检查键与格式参数。发给模型的系统提示和协议文本不在此范围内。
 
 **第一方插件**：内置功能写在 `plugins/` 下，只依赖 SDK，编译进 App，生命周期和第三方相同，但不走动态加载。
 

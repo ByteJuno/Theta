@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
@@ -37,6 +38,7 @@ class ComposerCommandsTest {
     private val goal = ChatGoal("整理明天的会议资料", "列出待办和负责人", plan = listOf(GoalItem("核对时间", done = true), GoalItem("列出待办")))
     private var chat by mutableStateOf(ChatState(sessionId = "current", loading = false))
     private var draft by mutableStateOf("")
+    private var prediction by mutableStateOf<PredictionOffer?>(null)
     private var documents = emptyList<ComposerDocument>()
     private var launches = 0
     private var pauses = 0
@@ -84,13 +86,19 @@ class ComposerCommandsTest {
                     if (run) launches++
                 },
                 compactContext = { compactions++ }, openSkills = {}, openBrowser = { browser++ }, openTerminal = {}, commandCurrent = { live && it == draft },
-                runSlashCommand = { _, _ -> fail("builtin leaked to plugin") })
+                runSlashCommand = { _, _ -> fail("builtin leaked to plugin") },
+                acceptPrediction = { offer ->
+                    if (live && draft.isEmpty() && offer.session == chat.sessionId) {
+                        draft = offer.text
+                        true
+                    } else false
+                })
             activity.setContentView(ComposeView(activity).apply { setContent {
                 CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
                     ThetaTheme(systemDark = style == UiStyle.HYPER) {
                         val snapshot = ChatUiSnapshot(chat, ModelSelectionState(catalog), ChatApprovalSettings(),
                             ChatPersonaState(busy = false, skills = listOf(skill)), "", ChatDraftSnapshot(draft, emptyList(), null, documents),
-                            1, slashCommands = commands)
+                            1, slashCommands = commands, prediction = prediction)
                         DefaultChatSurface(snapshot, actions)
                     }
                 }
@@ -431,6 +439,43 @@ class ComposerCommandsTest {
         }
     }
 
+    @Test fun predictionSpaceFillsOnlyTheDraftInMaterial() = exercisePrediction(UiStyle.MATERIAL3)
+    @Test fun predictionSpaceFillsOnlyTheDraftInMiuix() = exercisePrediction(UiStyle.HYPER)
+
+    private fun exercisePrediction(style: UiStyle) {
+        val text = "可以列出需要带的东西吗？"
+        prediction = PredictionOffer(text, "current", "run", PredictionPreferences(enabled = true), catalog.quickRoute())
+        ui(style) { activity ->
+            val editor = rule.onNode(hasSetTextAction())
+            rule.onNodeWithText(activity.getString(R.string.prediction_space)).assertIsDisplayed()
+            capture("$style-prediction-preview")
+            editor.performTextInput(" ")
+            rule.runOnIdle { assertEquals(text, draft) }
+            rule.onNodeWithText(activity.getString(R.string.prediction_space)).assertDoesNotExist()
+            rule.onNodeWithContentDescription(activity.getString(R.string.chat_send)).assertIsEnabled()
+            editor.performTextClearance()
+            rule.onNodeWithText(activity.getString(R.string.prediction_space)).assertIsDisplayed()
+            editor.performKeyInput { pressKey(Key.Spacebar) }
+            rule.runOnIdle { assertEquals(text, draft) }
+            capture("$style-prediction-accepted")
+        }
+    }
+
+    @Test fun predictionDoesNotReplaceTypedTextOrAStaleDraft() {
+        prediction = PredictionOffer("建议内容", "current", "run", PredictionPreferences(enabled = true), catalog.quickRoute())
+        ui { activity ->
+            val editor = rule.onNode(hasSetTextAction())
+            editor.performTextInput("用户自己的文字")
+            editor.performTextInput(" ")
+            rule.runOnIdle { assertEquals("用户自己的文字 ", draft) }
+            rule.onNodeWithText(activity.getString(R.string.prediction_space)).assertDoesNotExist()
+            editor.performTextClearance()
+            rule.runOnIdle { live = false }
+            editor.performTextInput(" ")
+            rule.runOnIdle { assertEquals(" ", draft) }
+        }
+    }
+
     @Test fun cardPositionsAndActions() = exerciseCard(UiStyle.MATERIAL3, 1f)
     @Test @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
     fun narrowDarkCardPositionsAndActions() = exerciseCard(UiStyle.HYPER, 1.35f)
@@ -448,6 +493,12 @@ class ComposerCommandsTest {
             assertTrue(bounds.all { it.width >= 48f && it.height >= 48f })
             assertTrue(bounds.zipWithNext().all { (a, b) -> a.right <= b.left })
             assertTrue(bounds.last().bottom <= rule.onNode(hasSetTextAction()).fetchSemanticsNode().boundsInRoot.top)
+            val strip = rule.onNodeWithTag(CHAT_GOAL_STRIP).fetchSemanticsNode().boundsInRoot
+            val composer = rule.onNodeWithContentDescription(activity.getString(
+                if (style == UiStyle.HYPER) R.string.chat_shell_glass_bottom else R.string.chat_shell_island))
+                .fetchSemanticsNode().boundsInRoot
+            assertTrue(strip.left > composer.left && strip.right < composer.right)
+            assertEquals(strip.bottom, composer.top, 1f)
             capture("$style-active")
             pause.performClick()
             rule.runOnIdle { assertEquals(goal.copy(phase = GoalPhase.PAUSED), chat.chatGoal) }

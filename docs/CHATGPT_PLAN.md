@@ -1,6 +1,6 @@
 # ChatGPT 订阅预览
 
-在模型服务设置中点「使用 ChatGPT 继续」，在系统浏览器授权，再返回 Theta。每个注册有独立编号和模型列表。在聊天页的模型选择器中选择相应账号下的模型。只有该账号的请求消耗其订阅额度。登录不改动已有 API Key、默认服务商或其他会话的模型。
+在「设置 → 服务商与模型」点「使用 ChatGPT 继续」，在系统浏览器授权，再返回 Theta。每个注册有独立编号和模型列表。点聊天输入框下方的模型名，选择相应账号下的模型。只有该账号的请求消耗其订阅额度。登录不改动已有 API Key、默认服务商或其他会话的模型。
 
 本功能采用 [OpenAI 开源工具注册流程](https://developers.openai.com/siwc/token-sharing-open-source/sign-in)，需要账号有模型调用权限。未完成 Android 真实账号验收。此预览不代表已获合作方移动客户端授权。[原生移动客户端流程](https://developers.openai.com/siwc/native-mobile)有独立的注册与 HTTPS App Link 要求。
 

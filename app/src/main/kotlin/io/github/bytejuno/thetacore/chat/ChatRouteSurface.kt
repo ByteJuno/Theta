@@ -280,6 +280,15 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
             !draftLocked() && liveComposer() && composer.review == null && composer.input == text && live.executionId == state.executionId &&
                 live.active == state.active && live.chatGoal == state.chatGoal && live.interruptedGoal == state.interruptedGoal
         },
+        acceptPrediction = { offer ->
+            if (!draftLocked() && liveComposer() && settings.navigation.current == null &&
+                offer.isCurrent(host.inputPredictions.preferences.value, snapshot.copy(chat = liveState(), models = models.state.value,
+                    draft = ChatDraftSnapshot(composer.input, composer.images, null, composer.documents,
+                        composer.importing, composer.review != null)))) {
+                composer.edit(offer.text)
+                true
+            } else false
+        },
         resumeGoalRun = state.chatGoal?.takeIf { it.phase == GoalPhase.PAUSED &&
             it.reviewCandidate.isBlank() && state.sessionId != null && quick == null }?.let { goal -> {
             if (liveComposer() && !locked() && liveState().chatGoal == goal) {
@@ -494,6 +503,8 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
     }
     val destination = settings.navigation.current
     val chatVisible = remote == null && destination == null && io.github.bytejuno.thetacore.ui.theme.LocalThetaPageActive.current
+    val prediction = if (quick == null && remote == null && activeCustomSurface == null)
+        rememberInputPrediction(host.inputPredictions, snapshot, chatVisible) else null
     ChatSessionNavigation(owner, state.sessionId, chatVisible)
     CompositionLocalProvider(LocalToolInputDrafts provides toolInputDrafts,
         LocalUsagePricing provides host.usagePricing,
@@ -522,7 +533,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
                     io.github.bytejuno.thetacore.browser.LocalBrowserController provides
                         io.github.bytejuno.thetacore.browser.BrowserRuntime.get(host).controller,
                 ) {
-                    DefaultChatSurface(snapshot, actions, autoStartVoiceToken, drawerDismissToken)
+                    DefaultChatSurface(snapshot.copy(prediction = prediction), actions, autoStartVoiceToken, drawerDismissToken)
                 }
                 else {
                     val settingsContent: @Composable () -> Unit = {

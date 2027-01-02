@@ -28,16 +28,23 @@ If the provider connects but you cannot send a message, check that a chat model 
 
 | Goal | Where to start |
 |---|---|
+| Switch model or identity | Tap the model name below the input field to change the model for this chat and adjust reasoning effort when supported. Tap the title or identity in the top bar for **Characters & personas**. Manage defaults and [ChatGPT accounts](docs/CHATGPT_PLAN.md) in **Settings → Providers and models**. |
+| Add a follow-up | While a reply is in progress, enter a message and tap **Send follow-up**. **Steer** does not interrupt the request. It can join after a tool batch when eligible; otherwise it gets priority after a normal finish. **Queue message** adds it in order. Open **Queue** to edit, reorder or pause. |
+| Suggest the next message | Opt in under **Settings → Input prediction**; it is off by default. An extra model request after a reply can incur charges. Press Space or long-press the empty field to accept. Suggestions only fill the draft and never send automatically. See [Input prediction](docs/INPUT_PREDICTION.md). |
+| Inspect the chat goal | A narrower goal strip sits directly above the composer, with a target icon, status and summary. Tap the text for details. Delete, pause/resume and edit stay on the right; deleting or resuming execution still requires confirmation. |
 | Organize projects | Use **Groups** in the sidebar for project instructions, working directories and conversations. Tap a folder to toggle it. Theta remembers each group's state across restarts. At a window width of 600 dp or more, the sidebar can sit beside the conversation or collapse. |
 | Inspect a conversation | Tap **Conversation details** at the top right or swipe left on a phone. **Trail** opens first, with search and shortcuts to each turn. **Overview** shows usage and project files. **Tasks** contains the goal, agent task board and pending work. |
 | Open a terminal | Tap the terminal icon in the upper right of Conversation details to open an interactive shell in the project folder. Tap **＋** for a new tab. Shells stay live in the app process until stopped or exited. Scroll the key strip for more keys. Long-press and drag to select text to copy. |
 | Inspect an answer | Tap the summary above a reply to review reasoning, tool calls and updates in order. Approval requests stay visible. Tap the timing below the latest answer for performance details. |
-| Revise a sent message | Tap your message bubble and choose **Copy** or **Edit and resend**. Long-press the text to select a passage. |
-| Check usage | Open **Conversation details → Overview → Context & usage** to inspect requests and compaction. **Settings → Usage & cost** shows global token usage. Cost estimates use custom rates first, then manually synced `models.dev` rates and built-in rates. Check the provider's invoice for actual charges. |
+| Inspect or revise a message | Tap a message for its timestamp. Long-press your message for **Copy**, **Select text** or **Edit and resend**. Sending the edit starts a new chat and preserves the original history. |
+| Check usage | Open **Conversation details → Overview → Context & usage** to inspect requests and compaction. **Settings → Usage & cost** shows global token usage. Cost estimates use custom rates first, then synced `models.dev` rates and built-in rates. Check your provider's invoice for actual charges. |
+| Manage memory and research notes | Open **Settings → Long-term memory** for profile history, [focus topics and briefings](docs/FOCUS_BRIEFINGS.md). Export a research note as Markdown or save a copy to the workspace. |
 | Automate recurring work | In **Settings → Scheduled tasks**, choose a schedule or device event. Each task can have one sidebar timeline. Previewing a result keeps it out of the chat list. See [triggers, retention and troubleshooting](docs/AUTOMATION_EN.md). |
 | Wait for a result | A process exit, timer or local condition can wake the current conversation. Local polling uses no model tokens. Inference after wakeup can incur charges. |
 | Browse or control a device | Preview, expand or take over the shared browser in chat. Device control supports annotated screens, main and virtual displays, touch takeover and `present_to_user`. See [Screen tools](docs/SCREEN_TOOLS.md). |
-| Use voice and images | Hold the microphone to dictate and slide up to cancel. Depending on the model, use speech recognition, read-aloud, image generation, Gemini reference-image editing and the shared gallery. |
+| Dictate or listen | Hold the microphone to dictate and slide up to cancel. After [automatic correction](docs/VOICE_TRANSCRIPTION.md), restore the original transcript before editing or sending. **Settings → Voice and read aloud** separates recognition from playback. Gemini and MiniMax can [load account voices](docs/VOICE_READING.md). |
+| Generate and find images | **Settings → Image generation** shows options supported by the model. **Image gallery** collects results across chats. See [Image services](docs/IMAGE_SERVICES.md). |
+| Switch appearance or language | **Settings → Appearance & theme** controls Miuix / Material 3, light and dark modes, colors and text size. **App language** supports the system default, Simplified Chinese, Traditional Chinese, English and available language packs. |
 | Start outside Theta | Share content, select text, use a Quick Settings tile, or open the floating ball or home-screen widget. See [Quick entry](docs/QUICK_ENTRY.md). |
 
 ## Models and runtime
@@ -96,7 +103,9 @@ These entries match the modules and included build in [settings.gradle.kts](sett
 ## Developer guides
 
 - [Architecture](docs/DESIGN.md) · [Execution protocol](docs/PROTOCOL.md) · [Ledger and archive storage](docs/LEDGER_STORAGE.md)
-- [UI guidelines](docs/UI_DESIGN.md) · [Quick entry](docs/QUICK_ENTRY.md) · [Screen and virtual display tools](docs/SCREEN_TOOLS.md)
+- UI design, development and review must follow the [Miuix Skill](https://github.com/compose-miuix-ui/miuix-skills) and [Theta UI guidelines](docs/UI_DESIGN.md). See the [per-screen audit and evidence](docs/refactoring/miuix-page-audit.md).
+- [Quick entry](docs/QUICK_ENTRY.md) · [Screen and virtual display tools](docs/SCREEN_TOOLS.md) · [Terminal](docs/TERMINAL.md)
+- [Calendar](docs/SYSTEM_CALENDAR.md) · [Context and model catalog](docs/CONTEXT_AND_CATALOG.md) · [Character memory](docs/CHARACTER_MEMORY.md)
 - [Plugin API](docs/PLUGIN_API.md) · [Build, scan and publish plugins](docs/PLUGIN_PUBLISHING.md) · [Theme packs](docs/PLUGIN_THEMES.md)
 
 ## Community & Feedback
