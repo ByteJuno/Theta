@@ -448,6 +448,7 @@ class ComposerCommandsTest {
         ui(style) { activity ->
             val editor = rule.onNode(hasSetTextAction())
             rule.onNodeWithText(activity.getString(R.string.prediction_space)).assertIsDisplayed()
+            capture("$style-prediction-preview")
             editor.performTextInput(" ")
             rule.runOnIdle { assertEquals(text, draft) }
             rule.onNodeWithText(activity.getString(R.string.prediction_space)).assertDoesNotExist()
