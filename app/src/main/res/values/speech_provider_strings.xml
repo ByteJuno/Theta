@@ -9,7 +9,17 @@
     <string name="speech_voice_search">Search names, IDs or descriptions</string>
     <string name="speech_load">Load from service</string>
     <string name="speech_loading">Loading…</string>
+    <string name="speech_voices_all">All</string>
+    <string name="speech_filter_replicated">Replicated</string>
+    <string name="speech_filter_designed">Designed</string>
+    <string name="speech_filter_preset">Presets</string>
+    <string name="speech_filter_service">Other</string>
+    <string name="speech_filter_builtin">Built in</string>
     <string name="speech_source">From service · %1$d</string>
+    <string name="speech_voices_replicated">Replicated voices · %1$d</string>
+    <string name="speech_voices_designed">Designed voices · %1$d</string>
+    <string name="speech_voices_service_preset">Service presets · %1$d</string>
+    <string name="speech_voices_partial">Some service voices are missing from this list. You can enter a known voice ID in settings.</string>
     <string name="speech_offline">Built in · %1$d</string>
     <string name="speech_empty">No matching voices</string>
     <string name="speech_empty_remote">No voices returned. Built-in voices are available.</string>

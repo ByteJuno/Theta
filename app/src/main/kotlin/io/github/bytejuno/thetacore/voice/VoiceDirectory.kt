@@ -3,6 +3,7 @@ package io.github.bytejuno.thetacore.voice
 import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
@@ -17,6 +18,7 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.settings.SettingsHintText
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.ui.theme.ThetaChoiceIndicator
+import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
 import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSearchField
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
@@ -24,7 +26,6 @@ import io.github.bytejuno.thetacore.ui.theme.thetaIconPainter
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Lives only while editing. Never expose key material through a saved state or a generated toString. */
@@ -71,7 +72,7 @@ internal class VoicePreview(context: Context, private val store: OpenAiVoiceConf
         requested = config.copy(ttsVoice = id)
         reader.toggle(id, sample, rate)
     }
-    suspend fun load(): List<ReadingVoice> = withContext(Dispatchers.IO) {
+    suspend fun load(): ReadingVoiceCatalog = withContext(Dispatchers.IO) {
         // The user may be browsing for a replacement after clearing the custom voice ID.
         val query = config.copy(ttsVoice = defaultReadingConfig(config.ttsEngine).ttsVoice)
         OpenAiVoiceClient().voices(store.preview(query, key, revision))
@@ -82,47 +83,64 @@ internal class VoicePreview(context: Context, private val store: OpenAiVoiceConf
 internal fun ColumnScope.VoiceDirectory(config: OpenAiVoiceConfig, preview: VoicePreview,
     choose: (String) -> Unit) {
     val strings = uiStrings()
-    val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
     var query by remember { mutableStateOf("") }
-    var remote by remember(preview) { mutableStateOf<List<ReadingVoice>?>(null) }
+    var remote by remember(preview) { mutableStateOf<ReadingVoiceCatalog?>(null) }
+    var request by remember(preview) { mutableIntStateOf(0) }
     var loading by remember(preview) { mutableStateOf(false) }
     var failure by remember(preview) { mutableStateOf<Int?>(null) }
-    val loaded = remember(remote, query) { filterVoices(remote.orEmpty(), query) }
-    val builtIn = remember(config, remote, query, strings) {
-        val ids = remote.orEmpty().mapTo(hashSetOf()) { it.id }
-        filterVoices(builtInVoices(config).filterNot { it.id in ids }.map { it.localized(strings) }, query)
+    var category by remember(preview) { mutableStateOf<ReadingVoiceGroup?>(null) }
+    val all = remember(config, remote, strings) {
+        voiceGroups(remote?.voices.orEmpty(), builtInVoices(config).map { it.localized(strings) })
     }
-    LaunchedEffect(query, remote) { list.scrollToItem(0) }
+    val groups = remember(all, query, category) {
+        all.filterKeys { category == null || category == it }
+            .mapValues { filterVoices(it.value, query) }.filterValues { it.isNotEmpty() }
+    }
+    LaunchedEffect(preview, request) {
+        if (request == 0) return@LaunchedEffect
+        try { remote = preview.load() }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (error: VoiceFailure) { failure = error.resource }
+        catch (_: Exception) { failure = R.string.voice_remote_failed }
+        finally { loading = false }
+    }
+    val error = failure ?: preview.error
+    LaunchedEffect(query, category, remote, error) { list.scrollToItem(0) }
     ThetaSearchField(
         query = query,
         onQueryChange = { query = it.take(100) },
         placeholder = strings.get(R.string.speech_voice_search),
         modifier = Modifier.fillMaxWidth(),
     )
-    if (config.ttsEngine == VoiceEngineMode.MINIMAX || config.ttsEngine == VoiceEngineMode.GEMINI) {
+    if (config.ttsEngine.hasReadingCatalog) {
         ThetaSecondaryButton(enabled = !loading, modifier = Modifier.fillMaxWidth(), onClick = {
             loading = true
+            category = null
+            remote = null
             failure = null
-            scope.launch {
-                try { remote = preview.load() }
-                catch (cancelled: CancellationException) { throw cancelled }
-                catch (error: VoiceFailure) { failure = error.resource }
-                catch (_: Exception) { failure = R.string.voice_remote_failed }
-                finally { loading = false }
-            }
+            request++
         }) { Text(strings.get(if (loading) R.string.speech_loading else R.string.speech_load)) }
     }
-    (failure ?: preview.error)?.let { Text(strings.get(it), color = MaterialTheme.colorScheme.error) }
-    if (remote?.isEmpty() == true) SettingsHintText(strings.get(R.string.speech_empty_remote))
+    if (all.size > 1) {
+        LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            item { ThetaFilterChip(category == null, { category = null }, strings.get(R.string.speech_voices_all)) }
+            items(ReadingVoiceGroup.entries.filter { it in all }) { group ->
+                ThetaFilterChip(category == group, { category = group },
+                    strings.get(group.filter))
+            }
+        }
+    }
     LazyColumn(Modifier.fillMaxWidth().weight(1f).heightIn(max = 520.dp), state = list) {
-        if (builtIn.isEmpty() && loaded.isEmpty()) item { SettingsHintText(strings.get(R.string.speech_empty)) }
-        listOf(R.string.speech_source to loaded, R.string.speech_offline to builtIn).forEach { (title, voices) ->
-            if (voices.isNotEmpty()) {
-                item { SettingsSectionTitle(strings.get(title, voices.size)) }
-                items(voices, key = { it.id }) { voice ->
-                    VoiceItem(voice, config.ttsVoice == voice.id, preview, choose)
-                }
+        if (error != null) item { Text(strings.get(error), color = MaterialTheme.colorScheme.error) }
+        if (remote?.partial == true) item { SettingsHintText(strings.get(R.string.speech_voices_partial)) }
+        else if (remote?.voices?.isEmpty() == true) item { SettingsHintText(strings.get(R.string.speech_empty_remote)) }
+        if (groups.isEmpty() && !loading) item { SettingsHintText(strings.get(R.string.speech_empty)) }
+        ReadingVoiceGroup.entries.forEach { group ->
+            val voices = groups[group] ?: return@forEach
+            if (category == null) item { SettingsSectionTitle(strings.get(group.title, voices.size)) }
+            items(voices, key = { it.id }) { voice ->
+                VoiceItem(voice, config.ttsVoice == voice.id, preview, choose)
             }
         }
     }
