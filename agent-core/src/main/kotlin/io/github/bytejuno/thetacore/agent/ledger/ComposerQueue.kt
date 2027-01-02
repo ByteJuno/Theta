@@ -70,8 +70,9 @@ class ComposerQueue internal constructor(private val database: AgentDatabase, pr
 
     /** The UI checkpoints the draft first. Reject stale snapshots without touching either side. */
     fun moveDraft(session: String, expected: List<ComposerFollowUp>, version: String, text: String,
-        images: List<String>, documents: List<String>, first: Boolean, modelRoute: ChatModelRoute? = null): List<ComposerFollowUp>? {
-        if (expected.size >= MAX_COMPOSER_FOLLOW_UPS || text.length > 32_000 ||
+        images: List<String>, documents: List<String>, first: Boolean, modelRoute: ChatModelRoute? = null,
+        priorityPrefix: Int = 0): List<ComposerFollowUp>? {
+        if (priorityPrefix !in 0..expected.size || expected.size >= MAX_COMPOSER_FOLLOW_UPS || text.length > 32_000 ||
             text.isBlank() && images.isEmpty() && documents.isEmpty()) return null
         return database.transaction {
             if (!current(session, expected) || !matchesDraft(session, version, text, images, documents)) return@transaction null
@@ -79,7 +80,7 @@ class ComposerQueue internal constructor(private val database: AgentDatabase, pr
             copyParts(session, "image", item.imageKind, 0)
             copyParts(session, "document", item.documentKind, 0)
             drafts.consumeInTransaction(session, ComposerConsumption(setOf(version), images.toSet(), documentIds = documents.toSet()))
-            val next = if (first) listOf(item) + expected else expected + item
+            val next = expected.toMutableList().apply { add(if (first) priorityPrefix else size, item) }
             next.forEachIndexed { index, row -> put(session, row, index) }
             next
         }

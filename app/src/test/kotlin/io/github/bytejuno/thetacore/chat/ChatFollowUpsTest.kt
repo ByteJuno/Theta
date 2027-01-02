@@ -69,12 +69,14 @@ class ChatFollowUpsTest {
     }
     private fun text(value: String) = rule.onNodeWithText(value)
     private fun field() = rule.onNode(hasSetTextAction())
-    private fun capture(name: String) {
+    private fun capture(name: String, glass: Boolean = false) {
         val root = System.getenv("THETA_UI_EVIDENCE") ?: return
         rule.mainClock.advanceTimeBy(850)
         rule.waitForIdle()
         File(root, name).outputStream().use {
-            check(rule.onNode(isDialog()).captureToImage().asAndroidBitmap()
+            // Miuix marks the sheet content as a dialog inside its host window.
+            val window = if (glass) rule.onNode(isRoot() and hasAnyDescendant(isDialog())) else rule.onNode(isDialog())
+            check(window.captureToImage().asAndroidBitmap()
                 .compress(Bitmap.CompressFormat.PNG, 100, it))
         }
     }
@@ -91,7 +93,7 @@ class ChatFollowUpsTest {
 
     @Test fun editAndMoveKeepAttachmentIdentityAndConflictKeepsInput() = show {
         text("1 张图片 · 1 份文档").assertIsDisplayed()
-        capture("queue-dark.png")
+        capture("queue-dark.png", glass = true)
         text("上移").performClick()
         rule.runOnIdle { assertEquals(second, rows.first()) }
         rule.onAllNodesWithText("编辑")[1].performClick()
@@ -121,7 +123,7 @@ class ChatFollowUpsTest {
 
     @Test fun menuCanPromoteASelectedMessageToInterruptAndRetainTheRest() = show {
         rule.onAllNodesWithContentDescription("消息操作")[1].performClick()
-        text("停止并先发这条").performClick()
+        text("插话优先发送").performClick()
         rule.runOnIdle { assertEquals(listOf(second, first), rows); assertTrue(interrupted); assertTrue(closed) }
     }
 

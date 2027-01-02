@@ -892,6 +892,22 @@ open class SqliteRunHistory private constructor(
         return if (hasValue("last-task-event")) read<String>("last-task-event") else null
     }
 
+    /** Preserve the active run, model, goal and accounting. The queue receipt and input
+     * commit together, so recovery sees exactly one of the two even after process death. */
+    @Synchronized internal fun appendSteering(expectedRevision: Long, identity: RunIdentity, item: ComposerFollowUp): Boolean {
+        ready()
+        if (!runActive || identity.unattended || identity.sessionId != sessionId || head.revision != expectedRevision ||
+            item.attachments != 0 || item.text.isBlank() || item.text.length > 32_000 ||
+            hasPendingIntent() || loadBarrier() != null || chatRecoveryIdentity() != identity ||
+            chatContext()?.modelRoute != item.modelRoute) return false
+        return database.access {
+            if (SessionComposerStore(database).followUps(sessionId).firstOrNull() != item) return@access false
+            appendBatch(expectedRevision, listOf(message(Role.USER, textPart(item.text))), null, false,
+                draft = ComposerConsumption(setOf(item.id), emptySet()))
+            true
+        }
+    }
+
     @Synchronized fun appendChatInput(expectedRevision: Long, input: Message, identity: RunIdentity,
         draft: ComposerConsumption? = null, modelRoute: ChatModelRoute? = null, goalRound: GoalCheckpoint? = null) {
         ready()

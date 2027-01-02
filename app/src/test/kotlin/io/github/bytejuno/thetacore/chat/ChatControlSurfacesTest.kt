@@ -410,6 +410,41 @@ class ChatControlSurfacesTest {
         } finally { controller.pause().stop().destroy() }
     }
 
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
+    fun pendingSteeringHasOneRecallTargetAndDoesNotOfferToSteerTwice() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val view = ComposeView(activity)
+            activity.setContentView(view)
+            val entry = io.github.bytejuno.thetacore.agent.ledger.ComposerFollowUp("q", "只处理今天的记录")
+            val head = QueuedChatMessage("q", "s", entry.text, emptyList(), emptyList(), null, "run", false,
+                entry = entry, priorityRuns = mapOf(entry.id to "run"))
+            val snapshot = ChatUiSnapshot(ChatState(loading = false, sessionId = "s", queued = head,
+                active = true, executionId = "run"), ModelSelectionState(), ChatApprovalSettings(),
+                ChatPersonaState(busy = false), "", ChatDraftSnapshot("other", emptyList(), null, emptyList()), 0)
+            var recalls = 0
+            var paused = false
+            val actions = actions().copy(
+                recallEntry = { row, done -> assertEquals(entry, row); recalls++; done(true) },
+                reviseQueue = { _, _ -> fail("No queue mutation from preview") },
+                pauseQueue = { paused = true })
+            view.setContent { MaterialTheme {
+                Column(Modifier.width(320.dp)) { ChatQueueStatus(snapshot, actions) { fail("Unexpected sheet") } }
+            } }
+            rule.onNodeWithText(activity.getString(R.string.queue_steering)).assertIsDisplayed()
+            rule.onNodeWithContentDescription(activity.getString(R.string.chat_queue_steer_cd)).assertDoesNotExist()
+            System.getenv("THETA_UI_EVIDENCE")?.let { dir ->
+                java.io.File(dir, "steering-zh.png").outputStream().use {
+                    check(rule.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                }
+            }
+            rule.onNodeWithText(entry.text).performClick()
+            rule.onNodeWithText(activity.getString(R.string.queue_pause)).performClick()
+            rule.runOnIdle { assertEquals(1, recalls); assertTrue(paused) }
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun attachedQueueHasOneActionSurface() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {

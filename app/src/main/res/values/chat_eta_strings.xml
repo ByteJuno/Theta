@@ -68,7 +68,7 @@
     <string name="chat_welcome_card_4_prompt">What tools do you have available right now to help me get things done?</string>
 
     <!-- Compact queue strip & top bar indicator -->
-    <string name="chat_queue_steer_cd">Stop current reply and send now</string>
+    <string name="chat_queue_steer_cd">Send as a priority follow-up</string>
     <string name="chat_queue_recall_cd">Edit queued message</string>
     <string name="chat_queue_attachments_only">%1$d attachment(s)</string>
     <string name="chat_queue_attachment_suffix">+%1$d</string>

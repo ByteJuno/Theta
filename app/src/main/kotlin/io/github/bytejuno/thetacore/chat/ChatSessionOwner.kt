@@ -133,7 +133,15 @@ internal class ChatSessionOwner(
             val result = withContext(Dispatchers.IO) {
                 gate.withLock {
                     if (!controls.transfer(expected, source, text, recall, interrupt, modelRoute)) null
-                    else requireNotNull(composerStore).read(id)
+                    else {
+                        val committed = requireNotNull(composerStore).read(id)
+                        if (recall == null && expected.queued == null && expected.active) {
+                            // A rejected dispatch must never resurrect the already transferred draft.
+                            try { controls.dispatchCompleted(id, expected.executionId) }
+                            catch (error: Exception) { reportRunError(id, error) }
+                        }
+                        committed
+                    }
                 }
             }
             if (result == null) {
@@ -2095,6 +2103,15 @@ internal class ChatSessionOwner(
                     }
                 },
                 hooks = hooks,
+                steerAtToolBoundary = if (config.protocol !in setOf("openai-chat", "openai-responses")) null else { append ->
+                    gate.withLock {
+                        currentCoroutineContext().ensureActive()
+                        if (activeRuns[run.sessionId] === run && controls.deliverSteering(run, append)) {
+                            cachedPage = null
+                            refreshRun(run)
+                        }
+                    }
+                },
                 refreshToolsAtStepBoundary = {
                     withContext(Dispatchers.IO) {
                         onBeforeStepToolsRefresh?.invoke()
