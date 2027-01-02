@@ -109,7 +109,7 @@ internal fun TaskArchiveSheet(
     var deletingItem by remember { mutableStateOf<TaskArchiveItem?>(null) }
     val search = if (directory) directoryQuery else text
     val channelList = rememberLazyListState()
-    ThetaBottomSheet(onDismissRequest = dismiss, skipPartiallyExpanded = true, horizontalInset = if (LocalThetaThemeTokens.current.hyper) 0.dp else 16.dp) {
+    ThetaBottomSheet(onDismissRequest = dismiss, skipPartiallyExpanded = true, horizontalInset = 16.dp) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding(),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

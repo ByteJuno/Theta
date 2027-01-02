@@ -1244,7 +1244,7 @@ internal fun ThetaBottomSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     skipPartiallyExpanded: Boolean = false,
-    horizontalInset: Dp = if (LocalThetaThemeTokens.current.hyper) 0.dp else 20.dp,
+    horizontalInset: Dp = if (LocalThetaThemeTokens.current.hyper) LocalThetaThemeTokens.current.pageInset else 20.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     when (LocalThetaThemeTokens.current.uiStyle) {
