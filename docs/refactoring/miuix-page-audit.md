@@ -2,6 +2,21 @@
 
 本页按构建记录已核对的范围，不是最新界面的操作手册。新改动按 [UI 设计规范](../UI_DESIGN.md)指定的 Miuix Skill 复核，在对应入口补记版本、检查方法、结果和未测项；保留旧截图与原提交的对应关系。
 
+## 增量复核：输入预测与目标条
+
+- 源码基线为 `982d1775`；`98666cf9` 只补充预测预览导出和设置相邻行断言。依据同一版 Skill `ff8d29a` 的 `layout`、`preferences`、`overlays` 与 `verify`，复用设置开关、模型选择器和弹层宿主。目标条仅组合顶部圆角、语义色和既有操作，不另建主题或全屏采样层。
+- 新增 `INPUT_PREDICTION` 后，当前设置目录为 **8 组、26 个静态入口、31 个目的地**。下方历史表与 180 帧截图仍对应原来的 30 个目的地，不能作为新增页面的设备验收。已按源码顺序核对 UI 规范中的全部 26 个标题和路由，并检查本次文档的本地链接。
+- 输入预测默认关闭。`InputPredictionsTest`、`ChatPredictionTest` 验证开启后才请求、只观察前台新完成的一轮、切会话或离页取消、配置失效和迟到结果隔离；`ComposerCommandsTest` 在两种风格下分别验证软键盘提交空格和实体空格键填入完整草稿，不自动发送，不覆盖已有输入或失效草稿，清空后可再次显示同一条建议。
+- `ComposerCommandsTest` 验证目标条两侧比输入框各窄 14 dp、底边与输入框上沿相接，以及详情、编辑、暂停、继续和删除确认；覆盖 Material 3 常规宽度、Miuix 320 dp 和 1.35 倍字。`InputPredictionSettingsTest` 验证默认关闭、费用说明、独立模型与推理强度、持久化、损坏设置停用，以及 Material 3 320 dp / 1.5 倍字的滚动可达性。
+- Linux 隔离测试宿主的相关回归 **241 项通过，0 失败、0 错误、0 跳过**。还覆盖聊天双风格、紧凑布局、待发列表、身份与模型、目标详情、设置双风格、显示字号与玻璃排版检查。首轮扩展回归曾有 1 项失败：旧设置测试把「会话标题」和「长期记忆」当作相邻项；补入预测行后逐一检查两段间距，保留原 2 dp 断言，重跑全部相关测试通过。未修改断言阈值或超时来放行。
+- 下图由上述 Robolectric / Compose 测试导出，使用测试会话和模拟模型目录。它们是布局与交互证据，**不是模拟器、真机或真实付费服务验收**。本次未重跑历史全页面六态设备巡检，也未实测各输入法的组字、长按菜单和读屏手势。
+
+| 检查面 | Miuix 深色 | Material 3 浅色 |
+| --- | --- | --- |
+| 空输入框的预测与空格提示 | [预测预览](evidence/miuix-audit/input-prediction-hyper.png) | [预测预览](evidence/miuix-audit/input-prediction-material.png) |
+| 收窄并贴合输入框的目标条 | [320 dp / 大字](evidence/miuix-audit/goal-strip-hyper.png) | [常规宽度](evidence/miuix-audit/goal-strip-material.png) |
+| 预测设置 | [独立模型与强度回退](evidence/miuix-audit/input-prediction-settings-hyper.png) | [320 dp / 大字滚至说明](evidence/miuix-audit/input-prediction-settings-material.png) |
+
 ## 范围与版本
 
 - 依据 [compose-miuix-ui/miuix-skills @ ff8d29a](https://github.com/compose-miuix-ui/miuix-skills/tree/ff8d29ab6252c474e9cb3d8335bc7c1f84c98b9e/skills/miuix) 的 `SKILL.md`、`references/{setup,theme,layout,groups,preferences,surfaces,overlays,navigation,verify}.md`。沿用 Theta 既有 Miuix/Hyper 与 Material 3 双风格；它们不是 OS3/OS4 开关。保留应用的路由、文案、数据回调与返回栈，不把示例的 Pager 或桌面窗口引入设置层级。
