@@ -2,7 +2,7 @@
     <string name="chat_shell_md3">Material chat</string>
     <string name="chat_shell_miuix">Miuix chat</string>
     <string name="chat_shell_island">Message composer island</string>
-    <string name="chat_shell_glass_top">Floating model toolbar</string>
+    <string name="chat_shell_glass_top">Conversation toolbar</string>
     <string name="chat_shell_glass_bottom">Floating message composer</string>
     <string name="chat_shell_commands">Commands</string>
     <string name="chat_shell_command_prefix">/</string>

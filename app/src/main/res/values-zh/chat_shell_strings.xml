@@ -2,7 +2,7 @@
     <string name="chat_shell_md3">Material 聊天</string>
     <string name="chat_shell_miuix">Miuix 聊天</string>
     <string name="chat_shell_island">悬浮消息输入岛</string>
-    <string name="chat_shell_glass_top">悬浮模型工具栏</string>
+    <string name="chat_shell_glass_top">会话顶栏</string>
     <string name="chat_shell_glass_bottom">悬浮消息输入舱</string>
     <string name="chat_shell_commands">命令</string>
     <string name="chat_shell_command_prefix">/</string>

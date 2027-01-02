@@ -116,15 +116,14 @@ class ChatControlSurfacesTest {
                 settingsButton().performClick()
                 rule.runOnIdle { assertEquals(2, settingsVisits) }
                 dismissDrawer()
-                rule.onNodeWithText("Atlas").performClick()
+                rule.onNodeWithContentDescription(activity.getString(R.string.chat_composer_model, "Atlas")).performClick()
                 rule.onNode(isSelected() and hasText("Atlas")).assertIsDisplayed()
                 rule.onNodeWithText("Nova").assertIsNotSelected()
-                rule.onNodeWithText(activity.getString(R.string.picker_provider_session_window, "Alpha", 8192L)).assertIsDisplayed()
+                rule.onNodeWithText(activity.getString(R.string.picker_provider_session_window, "Alpha", 8192L)).assertDoesNotExist()
                 val manage = rule.onNodeWithText(if (zh) "管理服务商与模型" else "Manage providers & models")
-                manage.assertIsDisplayed()
+                manage.assertDoesNotExist()
                 capture(rule.modalCaptureTarget(), "picker")
-                manage.performClick()
-                rule.runOnIdle { assertEquals(1, providerVisits) }
+                rule.runOnIdle { assertEquals(0, providerVisits) }
             }
         } finally { controller.pause().stop().destroy() }
     }

@@ -560,7 +560,7 @@ class ChatEtaRedesignTest {
                 val strings = io.github.bytejuno.thetacore.uiStrings()
                 shellLabel = strings.terminalModeLabel(TerminalMode.SHELL)
                 Column {
-                    ModelEffortOptions("o3-mini", "medium",
+                    ModelEffortOptions("medium",
                         listOf(null, "none", "off", "low", "medium", "high", "xhigh"),
                         enabled = true, select = { selectedLevel = it })
                     ChatReasoningNotice(
@@ -649,9 +649,12 @@ class ChatEtaRedesignTest {
         rule.onNodeWithText("思考强度").assertDoesNotExist()
         rule.onNodeWithText("o3-mini").assertIsDisplayed().performClick()
         rule.onNodeWithText("思考强度").assertIsDisplayed()
+        rule.onNode(hasText("o3-mini") and hasAnyAncestor(isDialog())).assertIsSelected()
+        rule.onNodeWithText("低").assertIsSelected()
         rule.onNodeWithText("关闭").performClick()
         rule.onNodeWithText("默认").performClick()
         rule.onNodeWithText("高").performClick()
+        rule.onNodeWithText("高").assertIsSelected()
         rule.runOnIdle { assertEquals(listOf("none", null, "high"), selections) }
         captureMenu("model-sheet-zh", dialog = true)
         rule.onNode(hasContentDescription(activity.getString(R.string.close)) and hasAnyAncestor(isDialog())).performClick()

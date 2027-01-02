@@ -73,7 +73,7 @@ internal fun ChatNavigationHost(
     val dim = if (isDark) .34f else .16f
     val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.35f else 0.25f)
     val focus = LocalFocusManager.current
-    var modelSheet by rememberSaveable { mutableStateOf(false) }
+    var modelSheet by rememberSaveable(state.sessionId, snapshot.remote != null) { mutableStateOf(false) }
     val board = rememberTaskBoard(state, actions)
     val goal = rememberGoalSheet(state, actions)
     val trail = rememberChatTrail(state.sessionId)

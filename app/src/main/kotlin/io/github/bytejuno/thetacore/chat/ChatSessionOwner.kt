@@ -1429,7 +1429,8 @@ internal class ChatSessionOwner(
     private fun refreshSessionPreview(sessionId: String) {
         try {
             val entry = requireNotNull(tools?.sessionStore).sessionPreview(sessionId)
-            mutable.update { it.copy(sessions = it.sessions.map { saved -> if (saved.sessionId == entry.sessionId) entry else saved }) }
+            mutable.update { it.copy(sessions = it.sessions.map { saved -> if (saved.sessionId == entry.sessionId) entry else saved },
+                selectedPreview = if (it.sessionId == sessionId && it.archivedTask == null) entry else it.selectedPreview) }
         } catch (error: Exception) { report(error) }
     }
     fun resume(summaryWindowTokens: Long? = null, reconcileId: String? = null) = launchOperation {

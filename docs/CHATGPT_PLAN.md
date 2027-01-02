@@ -5,7 +5,7 @@
 本功能采用 [OpenAI 开源工具注册流程](https://developers.openai.com/siwc/token-sharing-open-source/sign-in)，需要账号有模型调用权限。未完成 Android 真实账号验收。此预览不代表已获合作方移动客户端授权。[原生移动客户端流程](https://developers.openai.com/siwc/native-mobile)有独立的注册与 HTTPS App Link 要求。
 
 - 授权时只监听本机回环地址，等待最多五分钟。完成、取消或离开页面会关闭监听。浏览器页返回后，仍以应用内账号状态为准。等待回调时可以点「重新打开浏览器」，继续同一次授权。该操作不会重置五分钟时限。收到回调后入口就会消失。
-- 已登录后，账号设置中会出现一个「管理用量」入口。聊天和快捷提问的模型选择面板也会在当前使用订阅时显示此入口。点按会打开 [ChatGPT 用量设置](https://chatgpt.com/settings/usage)，不会附加 Theta 的令牌或账号信息。请先确认浏览器当前登录的账号。
+- 已登录后，账号设置中会出现一个「管理用量」入口。点按会打开 [ChatGPT 用量设置](https://chatgpt.com/settings/usage)，不会附加 Theta 的令牌或账号信息。请先确认浏览器当前登录的账号。
 - 授权地址、回调和令牌不得写入日志或错误报告。设备标识、账号注册、令牌与模型目录存入应用私有的加密文件，排除 Android 备份。重新授权时核对账号身份。请勿向第三方提供这些信息。
 - 仅使用官方模型目录和 Responses 接口。服务商编辑页、插件和用户指定的代理地址不会收到订阅凭据。支持的请求字段与工具以[预览限制](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations)为准。图片生成、语音与自定义网关使用各自的配置。
 - 刷新目录失败可手动重试。退出会清除本机令牌、取消该注册的流式请求并尝试撤销远端会话。若撤销未确认，请在 ChatGPT 设置中断开 Theta。原会话不会自动改用其他账号，请在聊天页重新选择模型。

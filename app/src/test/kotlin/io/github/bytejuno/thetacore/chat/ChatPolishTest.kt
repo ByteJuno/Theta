@@ -103,7 +103,8 @@ class ChatPolishTest {
             rule.onNodeWithText(text(R.string.chat_new_wait_for_run)).assertDoesNotExist()
             rule.onNode(hasStateDescription(text(R.string.drawer_running))).assertIsDisplayed()
             val titles = mutableListOf<TextLayoutResult>()
-            rule.onNodeWithText("A long session title with details that remain searchable", useUnmergedTree = true)
+            rule.onNode(hasText("A long session title with details that remain searchable") and
+                hasAnyAncestor(hasStateDescription(text(R.string.drawer_running))), useUnmergedTree = true)
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(titles)) }
             assertEquals(1, titles.single().lineCount)
             assertTrue(titles.single().isLineEllipsized(0))
